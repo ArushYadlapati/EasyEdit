@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 afterAll(() => app.stop());
 
-const TOOLS = ["add_media", "add_text", "create_project", "edit_timeline", "fetch", "fill_template", "get_editing_guide", "get_project", "get_template", "list_assets", "list_projects", "list_templates", "save_style", "search", "undo_change"];
+const TOOLS = ["add_media", "add_text", "create_project", "edit_timeline", "fetch", "fill_template", "get_editing_guide", "get_project", "get_template", "list_assets", "list_projects", "list_templates", "save_style", "search", "search_stock", "undo_change"];
 
 // A conversation: one connected client, and a helper that calls a tool and returns its text.
 async function converse(email: string) {
@@ -48,7 +48,7 @@ const clipIn = (text: string) => /clip (\S+) on track/.exec(text)![1];
 const logRows = async (id: string) => rowsOf<{ version: number; actor: string }>(await app.db.execute(sql`select version, actor from project_ops where project_id = ${id} order by version`));
 
 describe("Claude and the website on one project", () => {
-  it("offers exactly the fifteen tools, in a list small enough to load into every conversation", async () => {
+  it("offers exactly the sixteen tools, in a list small enough to load into every conversation", async () => {
     const { client } = await converse("ada@gmail.com");
     try {
       const { tools } = await client.listTools();
@@ -61,8 +61,10 @@ describe("Claude and the website on one project", () => {
       // raised by exactly that; Arush's call
       // style review: +106 chars (save_style says notes and lists replace the saved ones whole, so read first; 15_778
       // measured), the cap raised by exactly that; Arush's call
-      expect(JSON.stringify(tools).length).toBeLessThan(15_779);
-      for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(["fetch", "get_editing_guide", "get_project", "get_template", "list_assets", "list_projects", "list_templates", "search"].includes(t.name));
+      // stock for agents: +736 chars (the search_stock tool and add_media's stock_id, 16_514 measured), the cap raised by
+      // exactly that; Arush asked for stock in the connector (11-28)
+      expect(JSON.stringify(tools).length).toBeLessThan(16_515);
+      for (const t of tools) expect(t.annotations?.readOnlyHint, t.name).toBe(["fetch", "get_editing_guide", "get_project", "get_template", "list_assets", "list_projects", "list_templates", "search", "search_stock"].includes(t.name));
       const keysOf = (name: string) => Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {}).sort();
       expect(keysOf("list_assets")).toEqual(["cursor", "kind", "search"]);
       expect(keysOf("add_media")).toEqual(["expected_version", "items", "project_id"]);
@@ -70,7 +72,8 @@ describe("Claude and the website on one project", () => {
       expect(keysOf("get_editing_guide")).toEqual(["space", "topic"]);
       expect(keysOf("save_style")).toEqual(["add_links", "fields", "notes", "space", "summary"]);
       // save_style asks YouTube, Vimeo or TikTok about a link; no other tool reaches outside EasyEdit.
-      for (const t of tools) expect(t.annotations?.openWorldHint, t.name).toBe(t.name === "save_style");
+      // Reaching outside sites: a video site for a style link, the stock sources for a search and a stock item.
+      for (const t of tools) expect(t.annotations?.openWorldHint, t.name).toBe(["save_style", "search_stock", "add_media"].includes(t.name));
       // It can clear fields and replace notes, like edit_timeline and undo_change can take things away.
       expect(tools.find((t) => t.name === "save_style")?.annotations?.destructiveHint).toBe(true);
       // An agent with no skill reads only this before "remember, never use emojis": it must know notes and lists go whole.

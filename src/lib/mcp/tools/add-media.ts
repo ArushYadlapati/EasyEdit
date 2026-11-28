@@ -9,10 +9,12 @@ import { getProject } from "@/lib/projects/service";
 import { TRACK_ACCEPTS, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { projectContext } from "../actors";
 import { editedText, priorEdit, runEdit, type EditDone } from "../edit";
+import { withStockAssets } from "../stock-items";
 import { assetInOtherSpace, assetReason, conflictResult, mediaItemOutside, NO_ROOM_FOR_MEDIA, notFoundText, roleMessage, tooManyMediaItems } from "../errors";
 import { fail, ok, type ToolContext, type ToolResult } from "../types";
 
-export type MediaItem = { asset_id: string; start_seconds?: number; in_seconds?: number; duration_seconds?: number; track_id?: string };
+// An item names an asset of the library, or a stock_id from search_stock, which is added to the space's media first.
+export type MediaItem = { asset_id?: string; stock_id?: string; start_seconds?: number; in_seconds?: number; duration_seconds?: number; track_id?: string };
 
 const NOTHING_APPLIED = "Nothing was applied.";
 
@@ -38,8 +40,23 @@ export async function addMediaTool(
   if (!project) return fail(notFoundText(input.project_id));
   if (project.version !== input.expected_version) return conflictResult(ctx, input.project_id, input.expected_version);
 
-  const facts = await loadAssetFacts(ctx.db, ctx.actor.spaceId, input.items.map((item) => item.asset_id));
-  for (const [i, item] of input.items.entries()) {
+  // The library's items are checked before any stock file is fetched, so a wrong id costs no download.
+  const library = input.items.flatMap((item, i) => (item.asset_id !== undefined && item.stock_id === undefined ? [{ i, id: item.asset_id }] : []));
+  const given = await loadAssetFacts(ctx.db, ctx.actor.spaceId, library.map((n) => n.id));
+  for (const { i, id } of library) {
+    const trouble = assetTrouble(given.get(id));
+    if (trouble) {
+      const elsewhere = trouble === "missing" ? await assetInOtherSpace(ctx, id, ctx.actor.spaceId) : null;
+      return fail(`items[${i}]: ${elsewhere ?? assetReason(trouble, id)}\n${NOTHING_APPLIED}`);
+    }
+  }
+
+  const named = await withStockAssets(ctx, input.items);
+  if (!named.ok) return fail(named.text);
+  const { items, notes } = named;
+
+  const facts = await loadAssetFacts(ctx.db, ctx.actor.spaceId, items.map((item) => item.asset_id));
+  for (const [i, item] of items.entries()) {
     // No clip type is passed: the clip takes the asset's kind.
     const trouble = assetTrouble(facts.get(item.asset_id));
     if (trouble) {
@@ -51,7 +68,7 @@ export async function addMediaTool(
   const { doc } = project;
   const clips: Omit<MediaClip, "id">[] = [];
   const trackIds: (string | null)[] = [];
-  for (const [i, item] of input.items.entries()) {
+  for (const [i, item] of items.entries()) {
     const fact = facts.get(item.asset_id)!;
     const trackId = usableTrackId(doc, fact, item.track_id);
     const previous = clips.at(-1);
@@ -76,7 +93,7 @@ export async function addMediaTool(
   );
   if (!placement.ok) return fail(NO_ROOM_FOR_MEDIA);
 
-  return answer(ctx, input.items.length, await runEdit(ctx, { ...edit, ops: placement.ops }));
+  return answer(ctx, input.items.length, await runEdit(ctx, { ...edit, ops: placement.ops }), notes);
 }
 
 // The track an item names, when there is one and it takes the asset's kind. Any other track_id counts as not given.
@@ -92,8 +109,10 @@ function trackEnd(doc: TimelineDoc, fact: AssetFact, trackId: string | undefined
   return Math.max(0, ...(track?.clips ?? []).map((c) => c.start + c.duration));
 }
 
-function answer(ctx: ToolContext, count: number, done: EditDone): ToolResult {
-  if (!done.ok) return done.result;
+// notes: what happened to each stock item, after the first line.
+function answer(ctx: ToolContext, count: number, done: EditDone, notes: string[] = []): ToolResult {
+  // Refused (the project changed meanwhile, say): the stock files are in the media all the same, and a repeat uses them.
+  if (!done.ok) return notes.length > 0 ? { ...done.result, text: [done.result.text, ...notes].join("\n") } : done.result;
   const clips = count === 1 ? "1 clip" : `${count} clips`;
-  return ok(editedText(ctx, `Added ${clips} as version ${done.applied.version}.`, done));
+  return ok(editedText(ctx, [`Added ${clips} as version ${done.applied.version}.`, ...notes].join("\n"), done));
 }

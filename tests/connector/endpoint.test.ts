@@ -153,7 +153,7 @@ describe("POST /api/mcp", () => {
 
   it("exports only POST, with a time limit", () => {
     expect(Object.keys(route).sort()).toEqual(["POST", "maxDuration"]);
-    expect(route.maxDuration).toBe(30);
+    expect(route.maxDuration).toBe(60);
   });
 
   it("an unexpected failure tells the caller nothing about the server", async () => {

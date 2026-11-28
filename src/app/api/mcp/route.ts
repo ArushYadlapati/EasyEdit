@@ -17,7 +17,8 @@ import { registerTools } from "@/lib/mcp/server";
 // a browser never sends a bearer token on its own. The website's routes keep apiRoute and never accept one.
 // Two kinds of token: an OAuth access token from the sign-in server (Claude, ChatGPT, Cursor and the rest), and a
 // member's personal access token (ee_at_…) for an agent that can only send a header.
-export const maxDuration = 30;
+// 60 s: add_media with stock fetches each file and sends it on to the space's Drive inside the one call.
+export const maxDuration = 60;
 
 // Only POST: each request stands alone, and Next answers every other method with 405.
 export function POST(request: Request): Promise<Response> {

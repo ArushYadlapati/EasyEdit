@@ -1,4 +1,4 @@
-import { STOCK_PAGE, type StockItem, type StockKind } from "./types";
+import { STOCK_PAGE, type AgentStockItem, type StockItem, type StockKind } from "./types";
 
 // Pexels' API, as far as the stock library uses it: the address of a search, and its answer read into our items.
 // Pure: nothing here fetches. Every address an item carries is checked to be Pexels' own, over https, so the browser
@@ -111,3 +111,42 @@ export function readSearch(kind: StockKind, body: unknown): { items: StockItem[]
 
 // Whether an address is one of Pexels' file servers': the only place the browser fetches a stock file from.
 export const isStockFile = (address: string): boolean => addressOn(address, FILE_HOSTS) !== null;
+
+// The address of one video or photo, for an agent that names it by id.
+export const detailUrl = (kind: StockKind, id: string): string => (kind === "video" ? `${API}/videos/videos/${encodeURIComponent(id)}` : `${API}/v1/photos/${encodeURIComponent(id)}`);
+
+// One video or photo as Pexels sends it alone, or null.
+export const readOne = (kind: StockKind, body: unknown): StockItem | null => (kind === "video" ? videoOf(body) : photoOf(body));
+
+// A smaller copy of a picture on Pexels' image server, `width` pixels across (it resizes on request), or null when the
+// address is not one of its pictures.
+export function sizedPicture(address: string, width: number): string | null {
+  const checked = addressOn(address, new Set(["images.pexels.com"]));
+  if (!checked) return null;
+  const url = new URL(checked);
+  url.search = new URLSearchParams({ auto: "compress", cs: "tinysrgb", w: String(width) }).toString();
+  return url.href;
+}
+
+// A Pexels result as an agent is shown it. Pexels asks for no credit, so none is given.
+// Words someone else wrote, for one line: control and format characters out, white space made single.
+const plainLine = (value: string, max: number) => Array.from(value.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim()).slice(0, max).join("");
+
+export function agentItemOf(item: StockItem): AgentStockItem {
+  const words = item.fileName.replace(/(?:^|-)pexels-\d+\.(?:mp4|jpg)$/, "").replace(/-/g, " ").trim();
+  return {
+    id: `${item.kind}:${item.id}`,
+    kind: item.kind,
+    title: words || (item.kind === "video" ? "Untitled video" : "Untitled photo"),
+    seconds: item.seconds,
+    width: item.width || null,
+    height: item.height || null,
+    by: plainLine(item.by, 60) || "Pexels",
+    license: "Pexels",
+    credit: null,
+    page: item.page,
+    thumb: item.thumb,
+    file: item.file,
+    fileName: item.fileName,
+  };
+}

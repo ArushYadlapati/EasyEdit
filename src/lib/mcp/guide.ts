@@ -1,4 +1,5 @@
 import { FONT_LIST } from "@/lib/brand/fonts";
+import { DUCK_LEVEL, DUCK_RAMP_SECONDS, VOICE_CLEANUP } from "@/lib/editor/sound";
 import { DEFAULT_TEXT_SECONDS, TEXT_FONT, TOOL_PRESETS } from "@/lib/editor/text-presets";
 import { LIMITS } from "@/lib/limits";
 import { safeAreaMargins } from "@/lib/render/safe-zones";
@@ -122,6 +123,24 @@ export const SERVER_INSTRUCTIONS =
 // The line above the guide's index of the video skill's topics.
 export const SKILLS_INTRO = "For more on a kind of change, call get_editing_guide with its topic:";
 
+// Stock and sound are explained in the guide, not in the tool list, which has a size cap.
+export const STOCK_REFERENCE = [
+  "- search_stock finds free stock: kind video or image from Pexels, music (Jamendo's catalogue) or sound (Freesound's sound effects) through Openverse. Its pictures show the first videos or photos. Music and sounds have none, so go by titles, lengths and what the person asks for.",
+  `- Put a result on the timeline with add_media, giving {"stock_id":"video:6754822"} in place of asset_id. The file is added to the project's space's media once (a repeat uses the same asset) and shows in list_assets after. At most ${LIMITS.connectorStockItems} stock items per call, and ${LIMITS.connectorStockPerDay} stock files a day.`,
+  "- Pexels asks for no credit. A CC BY file does: add_media's answer gives its credit line. Tell the person to put it in the video's description.",
+  "- Stock needs the space's storage (Google Drive). Without it, say so and point to the editor's Media tab.",
+].join("\n");
+
+export const EXAMPLE_VOLUME_KEYS = [{ at: 0, value: 1 }, { at: 15, value: 0.25 }];
+export const SOUND_REFERENCE = [
+  `- pan (video and audio clips, set with update_clip) places the sound from -1 (left) through 0 (the middle) to 1 (right). get_project shows pan=N.`,
+  `- sound is a clip's clean-up: {"lowCut":true,"gate":G,"bass":dB,"mid":dB,"treble":dB,"compress":C,"denoise":D}. gate, compress and denoise run 0 to 1, the three tone bands -12 to 12 dB. It merges part by part: name only the parts you change, and a part never set is off. The editor's Clean up voice is ${JSON.stringify({ op: "update_clip", clipId: "C", patch: { sound: VOICE_CLEANUP } })}. get_project shows sound={...}.`,
+  `- Volume can change over time: keyframes.volume on a video or audio clip, ${JSON.stringify({ op: "update_clip", clipId: "C", patch: { keyframes: { volume: EXAMPLE_VOLUME_KEYS } } })}, with values 0 to 4 and the same rules as other keyframes. A keyed volume replaces the clip's volume. An audio clip takes no other keyframes.`,
+  `- A track's volume, ${JSON.stringify({ op: "update_track", trackId: "a1", patch: { volume: 0.5 } })}, makes every clip on it louder or quieter on top of its own; get_project shows vol=N after the track. muted:true silences a track.`,
+  `- To duck music under speech, key the music clip's volume down to ${DUCK_LEVEL} of its level over about ${DUCK_RAMP_SECONDS} s before each stretch of speech, and back up over the same after it. You can't hear the footage, so go by its captions, or ask where people talk.`,
+  "- Music under a short video starts at frame 0, sits at about 0.2 to 0.35 while someone talks, and fades out (fadeOut) over its last second or so.",
+].join("\n");
+
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export function buildEditingGuide(): string {
@@ -139,6 +158,7 @@ export function buildEditingGuide(): string {
     "## What is possible today",
     "- Create projects. Add and style text. Add video, images and audio from the library. Move, trim, split and delete clips. Add, rename, lock, hide, reorder and remove tracks. Change the format. Crop and stretch video, images and text.",
     "- Draw arrows, lines, boxes and ellipses to point at things or outline them (see Shapes below).",
+    "- Find free stock video, photos, music and sound effects and add them (see Stock below). Shape the sound: volume over time, pan, clean-up, fades and ducking (see Sound below).",
     "- You cannot watch or hear footage, and you cannot export or post. A space's style may include facts and frames from the person's own videos. Say so when asked. Never make up an asset id.",
     "",
     "## Working well",
@@ -181,6 +201,8 @@ export function buildEditingGuide(): string {
     "- A clip cannot run past the end of its footage. A trim that would is refused.",
     "- Captions show what is said in a captioned clip (see Captions below).",
   ];
+  lines.push("", "## Stock", ...STOCK_REFERENCE.split("\n"));
+  lines.push("", "## Sound", ...SOUND_REFERENCE.split("\n"));
   lines.push("", "## Effects: transitions, keyframes and text animation", ...EFFECTS_REFERENCE.split("\n"));
   lines.push("", "## Shapes", ...SHAPES_REFERENCE.split("\n"));
   lines.push("", "## Captions", ...CAPTIONS_REFERENCE.split("\n"));

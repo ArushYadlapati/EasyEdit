@@ -2,6 +2,7 @@ import type { DB } from "@/db";
 import type { Actor } from "@/lib/actor";
 import type { CurrentUser } from "@/lib/access-rules";
 import type { AgentKind } from "@/lib/connector/agents";
+import type { StockStorage } from "@/lib/stock/import";
 import type { Limits } from "@/lib/limits";
 import type { MySpace } from "@/lib/spaces/types";
 
@@ -17,7 +18,11 @@ export type ToolContext = {
   limits: Limits;
   now: () => Date;
   fetch?: typeof fetch;
+  // The stock library: this server's Pexels key (null: none, so no stock video or photos) and a space's storage, which
+  // a stock file an agent picks is put in. Left out, there is no stock at all. `fetch` above reaches the sources.
+  stock?: StockAccess;
 };
+export type StockAccess = { pexelsKey: string | null; storage: (db: DB, spaceId: string) => Promise<StockStorage | null>; origin: string };
 // A context already narrowed to one space: the actor is the agent acting for the person in that space.
 export type SpaceToolContext = ToolContext & { actor: Actor };
 // A picture a tool hands back after its text: the bytes as base64, and their type, such as image/jpeg.

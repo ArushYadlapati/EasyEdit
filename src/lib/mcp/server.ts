@@ -19,6 +19,8 @@ import { listAssetsTool } from "./tools/list-assets";
 import { listProjectsTool } from "./tools/list-projects";
 import { saveStyleTool, STYLE_LINKS_PER_CALL } from "./tools/save-style";
 import { SEARCH_RESULTS_MAX, SearchOutput, searchTool } from "./tools/search";
+import { searchStockTool } from "./tools/search-stock";
+import { AGENT_STOCK_KINDS } from "@/lib/stock/types";
 import { fillTemplateTool, getTemplateTool, listTemplatesTool } from "./tools/templates";
 import { undoChangeTool } from "./tools/undo-change";
 import type { ToolContext, ToolResult } from "./types";
@@ -287,14 +289,15 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Add media",
       description:
-        "Put one or more assets from list_assets on the timeline. Times are in seconds. Each item takes asset_id and, optionally, start_seconds, in_seconds (where in the footage to begin), duration_seconds and track_id. Without start_seconds, an item goes right after the one before it; the first goes after what is already on its track. Video and audio default to their full length, images to 3 seconds. It finds a free track of the right kind or makes one. Needs expected_version, like edit_timeline.",
+        "Put one or more assets from list_assets on the timeline. Times are in seconds. Each item takes asset_id (or a stock_id from search_stock, which is added to the space's media first) and, optionally, start_seconds, in_seconds (where in the footage to begin), duration_seconds and track_id. Without start_seconds, an item goes right after the one before it; the first goes after what is already on its track. Video and audio default to their full length, images to 3 seconds. It finds a free track of the right kind or makes one. Needs expected_version, like edit_timeline.",
       inputSchema: z.object({
         project_id: z.string().min(1),
         expected_version: z.number().int().min(0),
         items: z
           .array(
             z.object({
-              asset_id: z.string().min(1),
+              asset_id: z.string().min(1).optional(),
+              stock_id: z.string().min(1).max(60).optional(),
               start_seconds: z.number().min(0).optional(),
               in_seconds: z.number().min(0).optional(),
               duration_seconds: z.number().positive().optional(),
@@ -304,9 +307,22 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
           .min(1)
           .max(LIMITS.connectorMediaItems),
       }),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      // A stock item is fetched from Pexels or Openverse.
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     answer("add_media", (input) => addMediaTool(ctx, input)),
+  );
+
+  server.registerTool(
+    "search_stock",
+    {
+      title: "Search stock media",
+      description:
+        "Search free stock: Pexels videos and photos, Openverse music and sound effects (CC0, CC BY, public domain). No query: popular ones. Gives ids for add_media's stock_id, credit lines, and pictures of the first results.",
+      inputSchema: z.object({ kind: z.enum(AGENT_STOCK_KINDS), query: z.string().max(100).optional(), page: z.number().int().min(1).max(40).optional() }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    answer("search_stock", (input) => searchStockTool(ctx, input)),
   );
 
   server.registerTool(

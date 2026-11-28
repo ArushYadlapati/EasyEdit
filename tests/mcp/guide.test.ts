@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDIT_DESCRIPTION, EXAMPLE_CROP, EXAMPLE_KEYFRAMES, EXAMPLE_MEDIA_CLIP, EXAMPLE_TEXT_ANIMATION, EXAMPLE_TRANSITION, EFFECTS_REFERENCE, EXAMPLE_STRETCH, EXAMPLE_TEXT_CLIP, OP_REFERENCE, SERVER_INSTRUCTIONS, SKILLS_INTRO, buildEditingGuide } from "@/lib/mcp/guide";
+import { EDIT_DESCRIPTION, EXAMPLE_CROP, EXAMPLE_KEYFRAMES, EXAMPLE_MEDIA_CLIP, EXAMPLE_TEXT_ANIMATION, EXAMPLE_TRANSITION, EFFECTS_REFERENCE, EXAMPLE_STRETCH, EXAMPLE_TEXT_CLIP, OP_REFERENCE, SERVER_INSTRUCTIONS, SKILLS_INTRO, SOUND_REFERENCE, STOCK_REFERENCE, buildEditingGuide } from "@/lib/mcp/guide";
 import { checkAllowedOps } from "@/lib/mcp/op-rules";
 import { editTimelineTool } from "@/lib/mcp/tools/edit-timeline";
 import { getEditingGuideTool, type GuideInput } from "@/lib/mcp/tools/get-editing-guide";
@@ -294,5 +294,35 @@ describe("the guide's skills", () => {
     const odd = await getEditingGuideTool(ctx, { topic: 'a"b\nc' });
     expect(odd.isError).toBe(true);
     expect(odd.text.split("\n")).toHaveLength(1);
+  });
+});
+
+describe("the Stock and Sound sections", () => {
+  // Every op written out in the Sound section, as JSON between braces that starts with "op".
+  const soundOps = (): Record<string, unknown>[] => [...SOUND_REFERENCE.matchAll(/\{"op":.*?\}\}+(?=[,.;)]|$)/gm)].map((m) => JSON.parse(m[0]));
+
+  it("are in the guide, and the tool list stays without them", () => {
+    const guide = buildEditingGuide();
+    expect(guide).toContain(`## Stock\n${STOCK_REFERENCE}`);
+    expect(guide).toContain(`## Sound\n${SOUND_REFERENCE}`);
+    expect(EDIT_DESCRIPTION).not.toContain("## Sound");
+    expect(STOCK_REFERENCE).toContain('{"stock_id":"video:6754822"}');
+  });
+
+  it("show ops the engine takes on an audio clip and its track as written, and the project text shows what they set", async () => {
+    const ops = soundOps();
+    expect(ops.map((op) => op.op)).toEqual(["update_clip", "update_clip", "update_track"]);
+    const db = await makeTestDb();
+    const ctx = await toolContext(db);
+    const asset = await insertAsset(db, { kind: "audio", durationMs: 10_000, width: null, height: null, fps: null, videoCodec: null, previewStatus: "none" });
+    const { id } = await createProject(db, ctx.actor, { name: "Sound", format: "short_9x16" });
+    const clip = { id: "C", type: "audio", assetId: asset, start: 0, duration: 60, in: 0, speed: 1, volume: 1, transform: EXAMPLE_MEDIA_CLIP.transform };
+    const result = await editTimelineTool(ctx, { project_id: id, expected_version: 0, ops: [{ op: "add_clip", trackId: "a1", clip }, ...ops, { op: "update_clip", clipId: "C", patch: { pan: -0.5 } }] });
+    expect(result.isError, result.text).toBe(false);
+    expect(result.text).toContain('Track a1 [audio] "Audio 1" (vol=0.5)');
+    const line = result.text.split("\n").find((l) => l.startsWith("  C  audio"))!;
+    expect(line).toContain(" pan=-0.5 sound={");
+    for (const part of ['"lowCut":true', '"gate":0.25', '"mid":3', '"treble":1', '"compress":0.5', '"denoise":0.4']) expect(line).toContain(part);
+    expect(line).toContain(" kf.volume=0:1,15:0.25");
   });
 });

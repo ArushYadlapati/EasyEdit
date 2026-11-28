@@ -61,6 +61,10 @@ export const LIMITS = {
   mediaReadTokenMinSeconds: 600, // a read token handed to a browser has at least this long left
   connectorAssetsPage: 50, // assets per list_assets page
   connectorMediaItems: 20, // clips per add_media call
+  connectorStockItems: 3, // stock files one add_media call may fetch; each is fetched and stored by the server
+  connectorStockPerDay: 30, // stock files one member's AI agents may add in a day, all agents together
+  connectorStockFileBytes: 150 * 1024 * 1024, // one stock file an agent adds; Pexels' 1080p clips are well under it
+  connectorStockPictures: 8, // small pictures search_stock shows, of its first results
   teamNameChars: 60, // a team's name
   teamsPerDay: 10, // teams one person may create in 24 hours
   teamMembers: 100, // people in one team, counting invites still waiting

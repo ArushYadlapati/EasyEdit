@@ -7,6 +7,7 @@ import { requireRole, type Actor } from "@/lib/actor";
 import type { DriveClient } from "@/lib/drive/client";
 import { DriveError } from "@/lib/drive/token";
 import { LIMITS } from "@/lib/limits";
+import { actorUserId, displayActor, isAgentActor } from "@/lib/projects/display-actor";
 import { getUserNames } from "@/lib/projects/user-names";
 import { ServiceError } from "@/lib/service-error";
 import { ConnectionBrokenError } from "@/lib/storage/google-oauth";
@@ -69,13 +70,14 @@ function toView(row: AssetRow, names: Map<string, string>): AssetView {
     posterFileId: row.posterFileId,
     event: row.event,
     uploadedBy: row.uploadedBy,
-    uploadedByName: names.get(row.uploadedBy) ?? MEDIA_MESSAGES.formerMember,
+    // A file an AI agent added (a stock file) names the agent and the member it acted for: "Claude (for Ada Lovelace)".
+    uploadedByName: isAgentActor(row.uploadedBy) ? displayActor(row.uploadedBy, names) : (names.get(row.uploadedBy) ?? MEDIA_MESSAGES.formerMember),
     createdAt: row.createdAt.toISOString(),
   };
 }
 
 async function viewsOf(db: DB, rows: AssetRow[]): Promise<AssetView[]> {
-  const names = await getUserNames(db, rows.map((row) => row.uploadedBy));
+  const names = await getUserNames(db, rows.map((row) => actorUserId(row.uploadedBy)));
   return rows.map((row) => toView(row, names));
 }
 

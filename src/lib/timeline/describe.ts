@@ -97,6 +97,7 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
     if (clip.transitionIn) out += ` in=${transitionToken(clip.transitionIn)} ${framesToSeconds(clip.transitionIn.frames, fps)}s`;
     if (clip.transitionOut) out += ` out=${transitionToken(clip.transitionOut)} ${framesToSeconds(clip.transitionOut.frames, fps)}s`;
   }
+  if ((clip.type === "video" || clip.type === "audio") && clip.pan) out += ` pan=${clip.pan}`;
   if ((clip.type === "video" || clip.type === "audio") && clip.sound) {
     const set = Object.entries(clip.sound).filter(([, value]) => value !== 0 && value !== false).map(([key, value]) => `"${key}":${value}`);
     if (set.length > 0) out += ` sound={${set.join(",")}}`;
@@ -246,6 +247,8 @@ function describeTrack(track: Track, doc: TimelineDoc, detail: boolean): string[
     track.hidden && "hidden",
     track.muted && "muted",
     track.locked && "locked",
+    // A track's own loudness, on top of each clip's, only when it changes anything.
+    track.volume !== undefined && track.volume !== 1 && `vol=${track.volume}`,
   ].filter(Boolean);
   const suffix = flags.length > 0 ? ` (${flags.join(", ")})` : "";
   const lines = [`Track ${track.id} [${track.kind}] "${escapeQuoted(track.name)}"${suffix}`];

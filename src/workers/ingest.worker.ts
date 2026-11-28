@@ -18,6 +18,7 @@ import {
 } from "mediabunny";
 import type { Derived, IngestEvent, IngestRequest, PreviewProblem } from "@/lib/media/ingest-protocol";
 import { POSTER, PREVIEW, posterSize, posterTime, previewFps, previewSize, previewVideoBitrate } from "@/lib/media/preview-spec";
+import { probeMedia } from "./probe-media";
 import { kindFromName } from "@/lib/media/rules";
 import type { AssetProbe } from "@/lib/media/types";
 
@@ -31,35 +32,8 @@ const post = (event: IngestEvent) => self.postMessage(event);
 
 // ---- Reading a file ----
 
-// A video's or an audio file's facts, or null when the file is neither.
-async function probeMedia(file: Blob): Promise<AssetProbe | null> {
-  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(file) });
-  try {
-    if (!(await input.canRead())) return null;
-    const video = await input.getPrimaryVideoTrack();
-    const audio = await input.getPrimaryAudioTrack();
-    if (!video && !audio) return null;
-    const durationMs = Math.round((await input.computeDuration()) * 1000);
-    if (!video) return { kind: "audio", durationMs, width: null, height: null, fps: null, hasAudio: true, videoCodec: null };
-
-    const rate = (await video.computePacketStats(100)).averagePacketRate;
-    return {
-      kind: "video",
-      durationMs,
-      // As shown: after the pixel shape and the rotation, so these are never swapped. Whole numbers, as the library stores them.
-      width: Math.round(await video.getDisplayWidth()),
-      height: Math.round(await video.getDisplayHeight()),
-      fps: Number.isFinite(rate) && rate > 0 ? Math.round(rate * 100) / 100 : null,
-      hasAudio: audio !== null,
-      videoCodec: await video.getCodec(),
-    };
-  } finally {
-    input.dispose();
-  }
-}
-
 async function probe(file: Blob, fileName: string): Promise<AssetProbe | null> {
-  const media = await probeMedia(file);
+  const media = await probeMedia(new BlobSource(file));
   if (media) return media;
   if (kindFromName(fileName) !== "image") return null;
   const bitmap = await createImageBitmap(file);

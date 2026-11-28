@@ -4,6 +4,8 @@ import type { AgentKind } from "@/lib/connector/agents";
 import { appBaseUrl } from "@/lib/connector/config";
 import { LIMITS } from "@/lib/limits";
 import { listMySpaces } from "@/lib/spaces/service";
+import { storageFor } from "@/lib/spaces/storage";
+import { stockConfig } from "@/lib/stock/config";
 import type { ToolContext } from "./types";
 
 export { actorForProject, actorInSpace } from "./actors";
@@ -14,5 +16,6 @@ export { actorForProject, actorInSpace } from "./actors";
 export async function toolContextFor(user: CurrentUser, agent: AgentKind = "claude"): Promise<ToolContext> {
   const db = getDb();
   const spaces = await listMySpaces(db, user.id);
-  return { db, user, agent, spaces, baseUrl: appBaseUrl(), limits: LIMITS, now: () => new Date() };
+  const stock = { pexelsKey: stockConfig()?.key ?? null, storage: (on: typeof db, spaceId: string) => storageFor(on, spaceId), origin: appBaseUrl() };
+  return { db, user, agent, spaces, baseUrl: appBaseUrl(), limits: LIMITS, now: () => new Date(), stock };
 }

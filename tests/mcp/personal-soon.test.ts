@@ -122,7 +122,9 @@ describe("create_project while personal spaces are not offered", () => {
     // by exactly that; Arush's call
     // style review: +106 chars (save_style says notes and lists replace the saved ones whole, so read first; 15_818
     // measured), the cap raised by exactly that; Arush's call
-    expect(JSON.stringify(await toolList(await toolContext(db))).length).toBeLessThan(15_879);
+    // stock for agents: +736 chars (the search_stock tool and add_media's stock_id, 16_554 measured), the cap raised by
+    // exactly that; Arush asked for stock in the connector (11-28)
+    expect(JSON.stringify(await toolList(await toolContext(db))).length).toBeLessThan(16_555);
   });
 
   it("someone in no team is told to make one", async () => {

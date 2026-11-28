@@ -9,8 +9,11 @@ const MOVE_SERVER_FILES = ["src/lib/projects/move.ts", "src/lib/projects/move-ha
 // Posting to YouTube, and reading the channel's uploads for a style, call Google from the server, through the Drive
 // code's request and error helpers (server-only).
 const SOCIAL_SERVER_FILES = ["src/lib/social/youtube-api.ts", "src/lib/social/connect-handlers.ts", "src/lib/social/posts.ts", "src/lib/style/channel.ts"];
+// A stock file an AI agent picks is fetched by the server and sent to the space's Drive (server-only); the connector
+// reaches it only through this file.
+const STOCK_SERVER_FILES = ["src/lib/stock/import.ts"];
 const mayImportDrive = (file: string) =>
-  file.startsWith("src/lib/drive/") || file.startsWith("src/lib/storage/") || MEDIA_SERVER_FILES.includes(file) || file === SPACES_STORAGE || MOVE_SERVER_FILES.includes(file) || SOCIAL_SERVER_FILES.includes(file) || file.startsWith("src/app/api/");
+  file.startsWith("src/lib/drive/") || file.startsWith("src/lib/storage/") || MEDIA_SERVER_FILES.includes(file) || file === SPACES_STORAGE || MOVE_SERVER_FILES.includes(file) || SOCIAL_SERVER_FILES.includes(file) || STOCK_SERVER_FILES.includes(file) || file.startsWith("src/app/api/");
 const DRIVE_IMPORT = importsFrom("@/lib/drive");
 const USE_CLIENT = /^["']use client["']/;
 const PRINTS = /\bconsole\s*\.\s*(?:log|info|debug|warn)\b/;
