@@ -3,7 +3,7 @@ import { canvasItems } from "@/lib/editor/canvas-geometry";
 import type { Sizer } from "@/lib/editor/clip-box";
 import { drawFrame, type Ctx2D } from "@/lib/render/compositor";
 import { fixedLines, layoutText, linesRect, textRect } from "@/lib/render/text-layout";
-import type { TextClip, TextSpan, TimelineDoc } from "@/lib/timeline";
+import type { TextClip, TimelineDoc } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
@@ -124,7 +124,7 @@ describe("laying out a text at fixed breaks", () => {
 
   it("re-measures each styled line as the clip stands", () => {
     const clip = keyed({ spans: [{ from: 0, to: 2, fontWeight: 900 }] });
-    const styled = (c: TextClip) => ({ measure: fifty(c.style.letterSpacing ?? 0), styled: (s: string, _span: TextSpan | null) => fifty(c.style.letterSpacing ?? 0)(s) });
+    const styled = (c: TextClip) => ({ measure: fifty(c.style.letterSpacing ?? 0), styled: (s: string) => fifty(c.style.letterSpacing ?? 0)(s) });
     const fixed = fixedLines(clip, 0.5, 1080, styled);
     expect(fixed.map((l) => [l.text, l.width])).toEqual([["aa bb cc", 400], ["dd", 100]]);
   });

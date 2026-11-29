@@ -222,7 +222,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
-  { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title"], needsClip: true },
+  { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title", "letter by letter", "word by word", "stagger", "custom", "shine", "light sweep"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },
   { id: "versions", label: "Versions", group: "Review", side: "right", tab: "review", names: ["version"], keywords: ["history", "restore", "snapshot", "save point", "backup", "earlier", "review"] },
   { id: "captions-auto", label: "Auto captions", group: "Captions", side: "left", tab: "captions", keywords: ["subtitles", "transcribe", "transcript", "speech", "words", "cc"] },
