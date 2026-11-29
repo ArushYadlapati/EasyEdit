@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Sizer } from "@/lib/editor/clip-box";
 import { FOLLOW_MAX_SECONDS, FOLLOW_SIDE, PAIR_SIDE_MOST, STICK_TOLERANCE, filePlace, followEnds, followOps, followPlan, frameToPicture, pairFits, pairSide, pairStart, pictureToFrame, shownPlace, stuckPlaces, turnsOf } from "@/lib/editor/follow";
 import { packMoves } from "@/lib/media/steady";
-import { applyOps, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { applyOps, effectiveTransform, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "./fixtures";
 import { dotted } from "./follow-scene";
 import { docWithCaptions } from "../helpers/docs";
@@ -347,5 +347,42 @@ describe("staying on the background as the camera moves", () => {
     const kept = keysOf(followOps(x1, shaky, [], { smooth: 0, tolerance: STICK_TOLERANCE }));
     expect(off(kept)).toBeLessThanOrEqual(STICK_TOLERANCE + 0.00006); // each value is kept to four places
     expect(kept.length).toBeLessThanOrEqual(100);
+  });
+});
+
+// What Follow and Stick to the background leave in the project is nothing of their own: ordinary keyframes, set by
+// one ordinary update_clip, which an AI agent or a person could have written by hand. These four are the examples
+// the lane's notes give (notes/track.md), word for word.
+describe("what following writes, as ops anyone could write", () => {
+  const FOLLOW: OpInput = { op: "update_clip", clipId: "x1", patch: { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 60, value: 0.5 }, { at: 119, value: 0.5 }], y: [{ at: 0, value: 0.4 }, { at: 60, value: 0.4 }, { at: 119, value: 0.695 }] } } };
+  const FOLLOW_SIZE_AND_TURN: OpInput = { op: "update_clip", clipId: "x1", patch: { keyframes: { x: [{ at: 0, value: 0.523 }, { at: 119, value: 0.6775 }], y: [{ at: 0, value: 0.5727 }, { at: 119, value: 0.746 }], scale: [{ at: 0, value: 0.9013 }, { at: 119, value: 1.1028 }], rotation: [{ at: 0, value: -4.72 }, { at: 119, value: 3.89 }] } } };
+  const STICK: OpInput = { op: "update_clip", clipId: "x1", patch: { keyframes: { x: [{ at: 0, value: 0.596 }, { at: 40, value: 0.5533 }, { at: 119, value: 0.4691 }], y: [{ at: 0, value: 0.6661 }, { at: 40, value: 0.6407 }, { at: 119, value: 0.5905 }] } } };
+  const STOP_FOLLOWING: OpInput = { op: "update_clip", clipId: "x1", patch: { keyframes: { x: [], y: [], scale: [], rotation: [] } } };
+  const x1 = (d: TimelineDoc) => d.tracks[1].clips[0];
+  const run = (d: TimelineDoc, op: OpInput) => applyOps(d, prepareOps([op]));
+
+  it("position keyframes move the clip, counted from its own first frame", () => {
+    const after = run(doc(), FOLLOW).doc;
+    expect([effectiveTransform(x1(after), 60), effectiveTransform(x1(after), 90), effectiveTransform(x1(after), 179)].map((t) => [t.x, Number(t.y.toFixed(4))])).toEqual([[0.2, 0.4], [0.35, 0.4], [0.5, 0.695]]);
+  });
+  it("scale and rotation keyframes beside them make it grow and turn", () => {
+    const after = run(doc(), FOLLOW_SIZE_AND_TURN).doc;
+    const [first, last] = [effectiveTransform(x1(after), 60), effectiveTransform(x1(after), 179)];
+    expect([first.scale, first.rotation, last.scale, last.rotation]).toEqual([0.9013, -4.72, 1.1028, 3.89]);
+  });
+  it("a path of the camera's own is the same kind of thing", () => {
+    const after = run(doc(), STICK).doc;
+    expect(effectiveTransform(x1(after), 100).x).toBeCloseTo(0.5533, 6);
+  });
+  it("empty lists take the following off again, and each of these undoes to what was there before", () => {
+    const followed = run(doc(), FOLLOW_SIZE_AND_TURN);
+    const stopped = run(followed.doc, STOP_FOLLOWING);
+    expect(effectiveTransform(x1(stopped.doc), 179)).toBe(x1(stopped.doc).transform); // nothing is keyed any more
+    const back = applyOps(stopped.doc, JSON.parse(JSON.stringify(stopped.inverse))).doc;
+    expect(effectiveTransform(x1(back), 179).rotation).toBe(3.89);
+    // An undo of the first following leaves the four lists empty, which is a clip that is not keyed.
+    const unfollowed = applyOps(followed.doc, JSON.parse(JSON.stringify(followed.inverse))).doc;
+    expect(effectiveTransform(x1(unfollowed), 179)).toBe(x1(unfollowed).transform);
+    expect(x1(unfollowed).transform).toEqual(x1(doc()).transform);
   });
 });
