@@ -2,7 +2,8 @@ import { captionsShow } from "@/lib/captions/cues";
 import { graphemes } from "@/lib/text";
 import { drawCaptions } from "./captions";
 import { drawShape } from "./shapes";
-import type { AdjustmentClip, Clip, Crop, Grade, Mask, MediaClip, NestClip, TextClip, TextSpan, TimelineDoc, Track, Transform } from "@/lib/timeline";
+import { drawLight } from "./lights";
+import type { AdjustmentClip, Clip, Crop, Grade, LightClip, Mask, MediaClip, NestClip, TextClip, TextSpan, TimelineDoc, Track, Transform } from "@/lib/timeline";
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { moveAt } from "@/lib/media/steady";
 import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
@@ -20,7 +21,7 @@ export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "light";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -35,8 +36,9 @@ export type DrawOptions = {
   // same one each time for the same use: "tone" for a picture being warmed, cooled or vignetted, "finish" for one on
   // its way to the graphics card, "under" for the copy of the frame an adjustment layer works on, "mask" for a
   // picture being cut to its mask, "nest" for a nest's clips drawn together before the nest is placed, "motion" for a
-  // whipping clip drawn on its own before it is smeared along its move, and "motion-spread" for the other half of each
-  // step of that smear. Default: an OffscreenCanvas; null where there is none.
+  // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
+  // step of that smear, and "light" for a light clip's glows and motes adding up before they join the frame as one
+  // picture. Default: an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -82,11 +84,12 @@ export function adjustmentsAt(doc: TimelineDoc, frame: number): { track: Track; 
 export type DrawnClip = { track: Track; clip: Clip; tail: boolean };
 
 // The clip a crossfade blends from: the one on the same track that ends exactly where this one starts. An empty slot
-// has no picture to blend from, so a crossfade after one plays as if nothing came before it.
+// has no picture to blend from, and a light is not one to carry on under another clip, so a crossfade after either
+// plays as if nothing came before it.
 export function crossfadeFrom(track: Track, clip: Clip): Clip | null {
   if (clip.type !== "video" && clip.type !== "image") return null;
   if (clip.transitionIn?.kind !== "crossfade") return null;
-  return track.clips.find((c) => c.type !== "audio" && c.type !== "placeholder" && c.start + c.duration === clip.start) ?? null;
+  return track.clips.find((c) => c.type !== "audio" && c.type !== "placeholder" && c.type !== "light" && c.start + c.duration === clip.start) ?? null;
 }
 
 // A crossfade owns its cut: the outgoing clip draws whole up to it and on under the incoming one. Its own
@@ -849,7 +852,7 @@ function drawClip(
 ): void {
   const composite = clip.type === "placeholder" || clip.type === "adjustment" ? null : compositeOf(clip.blend);
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
-  const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
+  const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, { ...draw, alpha: 1 }, options, resolveFont);
   if (draw.smear && drawSmeared(ctx, draw.smear, draw.alpha, composite, own, options)) return;
   ctx.save();
   ctx.globalAlpha = draw.alpha;
@@ -858,13 +861,15 @@ function drawClip(
   ctx.restore();
 }
 
-// A clip placed, turned and scaled to its transform, and drawn. The caller saves and restores around it.
+// A clip placed, turned and scaled to its transform, and drawn. The caller saves and restores around it, and has
+// already set the clip's opacity and blend on the context. alpha: that opacity again, for a clip whose parts each
+// set their own (a light drawn with no layer).
 function placeClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook },
+  draw: { t: Transform; text: TextLook; alpha: number },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
@@ -881,6 +886,19 @@ function placeClip(
   else if (shown.type === "shape") drawShape(ctx, shown);
   else if (shown.type === "video" || shown.type === "image") drawMedia(ctx, doc, shown as MediaClip & { type: "video" | "image" }, frame, options);
   else if (shown.type === "nest" && frameTransform) drawNest(ctx, doc, shown, frame, options, frameTransform);
+  else if (shown.type === "light") drawLit(ctx, doc, shown, frame, draw, options);
+}
+
+// A light: its glows and motes are painted on a layer of their own, where they add up as light does ("lighter"), and
+// that layer joins the frame once, with the opacity and blend the frame already carries for the clip. Without a
+// layer it is drawn straight onto the frame, each part at the clip's opacity and with its blend.
+function drawLit(ctx: Ctx2D, doc: TimelineDoc, clip: LightClip, frame: number, draw: { t: Transform; alpha: number }, options: DrawOptions): void {
+  const layer = paintOnLayer(ctx, options, "light", (target) => {
+    target.globalCompositeOperation = "lighter";
+    drawLight(target, doc, clip, frame, draw.t);
+  });
+  if (layer) joinLayer(ctx, layer);
+  else drawLight(ctx, doc, clip, frame, draw.t, draw.alpha);
 }
 
 // A nest: its tracks are drawn together, at the frame of its own timeline that shows now, on a layer of their own
