@@ -223,6 +223,24 @@ describe("Duck under speech", () => {
     expect(duckOps(songDoc({}, (d) => (d.tracks[3].locked = true)), ["m1"])).toEqual({ ok: false, why: "nothing" });
   });
 
+  it("does not take a built-in sound for speech: the music holds under a whoosh or a hit", () => {
+    // The videos are gone, and two built-in sounds play over the song on a track of their own.
+    const effects = (doc: TimelineDoc) => {
+      doc.tracks[0].clips = [];
+      doc.tracks.push({ id: "a2", kind: "audio", name: "Audio 2", muted: false, hidden: false, locked: false, clips: [video("w1", 30, 15, { type: "audio", assetId: "sfx:whoosh-short" }), video("h1", 90, 84, { type: "audio", assetId: "sfx:impact-deep" })] });
+    };
+    expect(duckOps(songDoc({}, effects), ["m1"])).toEqual({ ok: false, why: "silent" });
+    // With a video speaking too, the music dips under the video alone.
+    const both = ducked(songDoc({}, (doc) => {
+      effects(doc);
+      doc.tracks[0].clips = [video("c1", 200, 40)];
+    }));
+    expect(keys(both)).toEqual([{ at: 191, value: 1 }, { at: 200, value: 0.25 }, { at: 239, value: 0.25 }, { at: 248, value: 1 }]);
+    // A built-in sound that is selected is turned down under speech like any other clip: a drone under a voice.
+    const drone = ducked(songDoc({ assetId: "sfx:drone-dark", duration: 240 }), ["m1"]);
+    expect(keys(drone)).toEqual([{ at: 0, value: 0.25 }, { at: 59, value: 0.25 }, { at: 68, value: 1 }]);
+  });
+
   it("replaces keyframes the clip already had", () => {
     const d = ducked(songDoc(RAMP));
     expect(keys(d)).toEqual([{ at: 0, value: 0.25 }, { at: 59, value: 0.25 }, { at: 68, value: 1 }]);

@@ -419,6 +419,13 @@ describe("learning from past projects", () => {
     await expect(addProjectReference(db, ada, id)).rejects.toMatchObject({ code: "INVALID", message: STYLE_MESSAGES.alreadyAdded });
   });
 
+  it("a built-in sound under the shots is a sound effect, not the project's music", async () => {
+    const { db, video } = await setup();
+    const id = await insertProject(db, { cam: await video(), song: "sfx:drone-dark", name: "Teaser" });
+    const reference = await addProjectReference(db, ada, id);
+    expect(reference.analysis).toMatchObject({ kind: "project", shots: { count: 2 }, music: null });
+  });
+
   it("refuses a deleted project and another space's", async () => {
     const { db, video, song } = await setup();
     const cam = await video();

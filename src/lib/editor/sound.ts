@@ -1,3 +1,4 @@
+import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import { DEFAULT_TRANSFORM, VOLUME_MAX, type Clip, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
 import { placeClips } from "./placement";
@@ -141,9 +142,10 @@ export type Ducked = { ok: true; ops: OpInput[]; clips: number } | { ok: false; 
 
 // Turns each selected clip down while other clips are heard over it, and back up after: volume keyframes that fall to
 // DUCK_LEVEL of its volume over DUCK_RAMP_SECONDS before the other sound starts and rise again after it ends. The
-// other sound is every clip that sounds and is not selected; where a file has captions, only its words count. A clip
-// already keyed gets a fresh set. Not ok with no selected clip that sounds on an unlocked track ("nothing"), or when
-// nothing else is heard over any of them ("silent").
+// other sound is every clip that sounds and is not selected; where a file has captions, only its words count. A
+// built-in sound is a sound effect, never speech: music holds its level under a whoosh or a hit. A clip already keyed
+// gets a fresh set. Not ok with no selected clip that sounds on an unlocked track ("nothing"), or when nothing else is
+// heard over any of them ("silent").
 export function duckOps(doc: TimelineDoc, clipIds: string[]): Ducked {
   const music = unlocked(soundClipsOf(doc, clipIds)).map(({ clip }) => clip).filter((clip) => clip.speed > 0);
   if (music.length === 0) return { ok: false, why: "nothing" };
@@ -151,7 +153,11 @@ export function duckOps(doc: TimelineDoc, clipIds: string[]): Ducked {
   const gap = Math.round(DUCK_GAP_SECONDS * doc.fps);
   const ramp = Math.max(1, Math.round(DUCK_RAMP_SECONDS * doc.fps));
   const heard = doc.tracks.flatMap((track) =>
-    track.muted ? [] : track.clips.filter((clip): clip is MediaClip => hasOwnSound(clip) && !chosen.has(clip.id) && clip.speed > 0 && (clip.volume > 0 || isKeyframed(clip, "volume"))),
+    track.muted
+      ? []
+      : track.clips.filter(
+          (clip): clip is MediaClip => hasOwnSound(clip) && !isBuiltInSound(clip.assetId) && !chosen.has(clip.id) && clip.speed > 0 && (clip.volume > 0 || isKeyframed(clip, "volume")),
+        ),
   );
   const speech = joined(heard.flatMap((clip) => speechSpans(doc, clip)), gap);
   const ops: OpInput[] = [];
