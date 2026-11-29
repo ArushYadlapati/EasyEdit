@@ -347,7 +347,8 @@ export type MediaClip = z.infer<typeof MediaClip>;
 
 // The first five are always there. The rest are optional, and absent means the value in TEXT_STYLE_DEFAULTS
 // (text-style.ts): slanted and underlined letters, the room between letters and between lines (as shares of the font
-// size), whether a long line is wrapped, an outline around the letters, a shadow under them and a box behind the lines.
+// size), whether a long line is wrapped, a second colour the letters' fill travels to, an outline around the letters,
+// a shadow under them and a box behind the lines.
 export const TextStyle = z.object({
   fontFamily: z.string(),
   fontSize: z.number().positive(),
@@ -361,6 +362,10 @@ export const TextStyle = z.object({
   // False keeps each typed line on one line: it is never broken at 90% of the frame's width, and a word wider than
   // that is never cut. Absent or true: wrapped, as a text always was.
   wrap: z.boolean().optional(),
+  // A second colour makes the fill a gradient: it travels from `color` to this one across the letters. null or
+  // absent: the one colour.
+  gradientColor: HexColor.nullable().optional(),
+  gradientAngle: z.number().min(-180).max(180).optional(), // degrees, the way the colour travels: 0 left to right, 90 top to bottom
   outlineColor: HexColor.nullable().optional(),
   outlineWidth: z.number().min(0).max(200).optional(), // project pixels
   shadowColor: HexColor.nullable().optional(),

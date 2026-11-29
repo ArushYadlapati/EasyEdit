@@ -13,8 +13,8 @@ import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { clipLook, effectWindows, type Smear } from "./effects";
-import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
-import { alignShift, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { hasBackground, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
+import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 
 export type { LocalRect };
 
@@ -166,6 +166,9 @@ const centred = ({ width, height }: { width: number; height: number }): LocalRec
 type TextLook = { reveal: number | null; litWord: number | null; litColor: string | null };
 const PLAIN_TEXT: TextLook = { reveal: null, litWord: null, litColor: null };
 
+// What a text's letters are filled with: its one colour, or its gradient.
+type Fill = string | CanvasGradient;
+
 type Placed = { g: string; at: number; word: number };
 
 // Each line's graphemes, with where each sits in the clip's text and which of its words it is in (−1 for a space).
@@ -204,11 +207,12 @@ function placeGraphemes(text: string, lines: TextLine[]): Placed[][] {
 
 // Draws a typed-in prefix or one word at a time. Each piece is drawn left-aligned from where the whole line starts,
 // so it lands where it sits in the line, whatever the line's alignment.
-// outline: the pieces' outlines are drawn, not the pieces, so every outline can go under every letter.
-function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, measure: (s: string) => number, outline = false): void {
-  const { color, align } = clip.style;
+// fill: what the letters are filled with, which is set already. outline: the pieces' outlines are drawn, not the
+// pieces, so every outline can go under every letter.
+function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, measure: (s: string) => number, fill: Fill, outline = false): void {
+  const { align } = clip.style;
   ctx.textAlign = "left";
-  let style = color;
+  let style = fill;
   const placed = placeGraphemes(clip.text, lines);
   lines.forEach((line, n) => {
     const width = measure(line.text);
@@ -233,7 +237,7 @@ function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Tex
       }
       let j = i;
       while (j < shown.length && shown[j].word === shown[i].word) j++;
-      const want = shown[i].word === look.litWord ? (look.litColor ?? color) : color;
+      const want = shown[i].word === look.litWord ? (look.litColor ?? fill) : fill;
       if (want !== style) {
         ctx.fillStyle = want;
         style = want;
@@ -247,10 +251,10 @@ function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Tex
 
 // A text with styled spans, drawn stretch by stretch: each in its own font and colour, from where the one before it
 // ended. A typed-in reveal shows only the characters reached so far, and a lit word takes its colour over its span's.
-// outline: the stretches' outlines are drawn, not the stretches. It leaves the font, colour and alignment as the
-// clip's own, for whatever is drawn next.
-function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, fontOf: (span: TextSpan | null) => string, outline: boolean): void {
-  const { color, align } = clip.style;
+// fill: what a stretch with no colour of its own is filled with. outline: the stretches' outlines are drawn, not the
+// stretches. It leaves the font, fill and alignment as the clip's own, for whatever is drawn next.
+function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, fontOf: (span: TextSpan | null) => string, fill: Fill, outline: boolean): void {
+  const { align } = clip.style;
   const measure = (s: string) => ctx.measureText(s).width;
   ctx.textAlign = "left";
   for (const line of lines) {
@@ -263,7 +267,7 @@ function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Te
       const shown = look.reveal === null ? run.cells : run.cells.filter((cell) => cell.at < look.reveal!);
       if (shown.length > 0) {
         const text = shown.map((cell) => cell.g).join("");
-        const own = run.span?.color ?? color;
+        const own = run.span?.color ?? fill;
         if (outline) ctx.strokeText(text, x, line.y);
         else {
           ctx.fillStyle = own;
@@ -286,7 +290,7 @@ function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Te
     }
   }
   ctx.font = fontOf(null);
-  ctx.fillStyle = color;
+  ctx.fillStyle = fill;
   ctx.textAlign = align;
 }
 
@@ -300,6 +304,21 @@ function underline(ctx: Ctx2D, clip: TextClip, left: number, y: number, width: n
 function withAlpha(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// A text's gradient: from its colour at one end of the line across its letters to its second colour at the other.
+// shift: how far right the letters are drawn from where they were laid out (a gradient stands where the drawing does
+// when it is used, so it is moved back to stay on them). A colour the canvas cannot read leaves the one colour.
+function gradientFill(ctx: Ctx2D, from: string, to: string, angle: number, box: LocalRect, shift: number): Fill {
+  const line = gradientLine(box, angle);
+  const gradient = ctx.createLinearGradient(line.x0 - shift, line.y0, line.x1 - shift, line.y1);
+  try {
+    gradient.addColorStop(0, from);
+    gradient.addColorStop(1, to);
+  } catch {
+    return from;
+  }
+  return gradient;
 }
 
 // A rounded box path made with arcTo, so every canvas can take it.
@@ -343,9 +362,12 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
           return width;
         }
       : undefined;
+  // The box the letters take up, worked out once however many of the looks below need it.
+  let rect: LocalRect | null = null;
+  const lettersBox = () => (rect ??= textRect(clip, doc.width, measure, styled));
   const crop = clip.transform.crop;
   if (crop && isCropped(crop)) {
-    const k = cropRect(textRect(clip, doc.width, measure, styled), crop);
+    const k = cropRect(lettersBox(), crop);
     // An uncut side moves out by the font size, so glyphs wider than their measured advance are not shaved, and by
     // whatever else the text draws around itself: its outline, its shadow and its box.
     const out =
@@ -362,10 +384,16 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.clip();
   }
   const lines = layoutText(clip, doc.width, measure, styled);
+  // With room between its letters, a line is measured wider than its letters by the room after the last one, and a
+  // canvas centres or right-aligns that whole width: the letters are moved back to where the alignment means them.
+  const shift = spacing === null ? 0 : alignShift(clip.style);
+  // What fills the letters and their underline: the text's colour, or one gradient across all of them, in the
+  // clip's own pixels, so it is scaled, stretched and turned with the clip.
+  const fill = hasGradient(extras) ? gradientFill(ctx, color, extras.gradientColor, extras.gradientAngle, gradientBox(clip, lines, lettersBox()), shift) : color;
 
   if (boxed) {
     // One box behind all the lines, as much larger than them as its padding, at its own opacity on top of the clip's.
-    const r = textRect(clip, doc.width, measure, styled);
+    const r = lettersBox();
     const pad = extras.backgroundPadding * fontSize;
     const box = { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad };
     const alpha = ctx.globalAlpha;
@@ -374,24 +402,21 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     roundedBox(ctx, box, Math.min(extras.backgroundRadius * fontSize, (box.right - box.left) / 2, (box.bottom - box.top) / 2));
     ctx.fill();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-  }
+    ctx.fillStyle = fill;
+  } else if (fill !== color) ctx.fillStyle = fill;
 
-  // With room between its letters, a line is measured wider than its letters by the room after the last one, and a
-  // canvas centres or right-aligns that whole width: the letters are moved back to where the alignment means them.
-  const shift = spacing === null ? 0 : alignShift(clip.style);
   if (shift !== 0) ctx.translate(shift, 0);
   const pieces = look.reveal !== null || look.litWord !== null;
   const letters = (outline: boolean) => {
     if (styled) {
-      drawStyledLines(ctx, clip, lines, look, fontOf, outline);
+      drawStyledLines(ctx, clip, lines, look, fontOf, fill, outline);
       return;
     }
     if (pieces) {
-      drawTextPieces(ctx, clip, lines, look, measure, outline);
+      drawTextPieces(ctx, clip, lines, look, measure, fill, outline);
       // The pieces are drawn from the left and in their own colours; the next pass starts as this one did.
       ctx.textAlign = align;
-      ctx.fillStyle = color;
+      ctx.fillStyle = fill;
       return;
     }
     for (const line of lines) {
@@ -408,7 +433,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   };
   if (!outlined && !shadowed) {
     // Plain text, the common case: one pass.
-    if (pieces && !styled) drawTextPieces(ctx, clip, lines, look, measure);
+    if (pieces && !styled) drawTextPieces(ctx, clip, lines, look, measure, fill);
     else letters(false);
     return;
   }

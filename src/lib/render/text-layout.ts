@@ -204,3 +204,25 @@ export function textRect(clip: TextClip, docWidth: number, measure: (s: string) 
   }
   return { left, top: lines[0].y - half, right, bottom: lines[lines.length - 1].y + half };
 }
+
+// The box a text's gradient runs across: as wide as its letters, and from the top of its first line's letters to the
+// feet of its last line's, a font size to a line. The room between lines is left out, so setting them further apart
+// never pales a one-line title. rect: the text's own box (textRect).
+export function gradientBox(clip: TextClip, lines: readonly TextLine[], rect: LocalRect): LocalRect {
+  const half = clip.style.fontSize / 2;
+  return { left: rect.left, top: lines[0].y - half, right: rect.right, bottom: lines[lines.length - 1].y + half };
+}
+
+// The line a gradient runs along to cross a box at an angle: through the box's middle, and long enough that the
+// corners furthest along it take the two end colours. 0 runs from left to right and 90 from top to bottom. Kept to a
+// thousandth of a pixel, so a straight angle gives straight numbers.
+export function gradientLine(box: LocalRect, angle: number): { x0: number; y0: number; x1: number; y1: number } {
+  const turn = (angle * Math.PI) / 180;
+  const dx = Math.cos(turn);
+  const dy = Math.sin(turn);
+  const x = (box.left + box.right) / 2;
+  const y = (box.top + box.bottom) / 2;
+  const reach = (Math.abs(dx) * (box.right - box.left) + Math.abs(dy) * (box.bottom - box.top)) / 2;
+  const kept = (v: number) => Math.round(v * 1000) / 1000 + 0; // + 0: never a minus zero
+  return { x0: kept(x - dx * reach), y0: kept(y - dy * reach), x1: kept(x + dx * reach), y1: kept(y + dy * reach) };
+}

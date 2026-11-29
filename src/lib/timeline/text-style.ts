@@ -9,6 +9,8 @@ export const TEXT_STYLE_DEFAULTS = {
   letterSpacing: 0, // × font size, added after each character
   lineHeight: 1.2, // × font size, from one line to the next
   wrap: true, // a line too wide for 90% of the frame is broken; false keeps every typed line whole
+  gradientColor: null as string | null, // null: the letters are one colour
+  gradientAngle: 90, // degrees: 0 travels from left to right, 90 from top to bottom
   outlineColor: null as string | null, // null: no outline
   outlineWidth: 0, // how far the outline reaches out from the letters
   shadowColor: null as string | null, // null: no shadow
@@ -32,6 +34,10 @@ export function textExtras(style: TextStyle): TextExtras {
   const all: Record<string, unknown> = { ...TEXT_STYLE_DEFAULTS };
   for (const key of TEXT_EXTRA_KEYS) if (style[key] !== undefined) all[key] = style[key];
   return all as TextExtras;
+}
+
+export function hasGradient(look: Pick<TextExtras, "gradientColor">): look is TextExtras & { gradientColor: string } {
+  return look.gradientColor !== null;
 }
 
 export function hasOutline(look: Pick<TextExtras, "outlineColor" | "outlineWidth">): look is TextExtras & { outlineColor: string } {

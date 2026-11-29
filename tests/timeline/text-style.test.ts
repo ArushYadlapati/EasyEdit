@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext, lookRange, type ClipField } from "@/lib/editor/inspector-fields";
-import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, hasBackground, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
+import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, hasBackground, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
 
 // The sample project's x1 is "hi" at 64 px.
@@ -97,6 +97,50 @@ describe("a text that keeps its lines whole", () => {
     const d = run(sampleDoc(), style({ wrap: false })).doc;
     expect(describeDoc(d, { detail: true })).toContain("wrap=false");
     expect(describeDoc(run(d, style({ wrap: true })).doc, { detail: true })).not.toMatch(/wrap/);
+  });
+});
+
+describe("a text's gradient", () => {
+  it("is off until it has a second colour, and travels from top to bottom unless told otherwise", () => {
+    const look = textExtras(x1(sampleDoc()).style);
+    expect([look.gradientColor, look.gradientAngle, hasGradient(look)]).toEqual([null, 90, false]);
+    const d = run(sampleDoc(), style({ gradientColor: "#FFAA00" })).doc;
+    expect(x1(d).style).toMatchObject({ color: "#ffffff", gradientColor: "#FFAA00" });
+    expect(hasGradient(textExtras(x1(d).style))).toBe(true);
+    // An angle alone is no gradient.
+    expect(hasGradient(textExtras(x1(run(sampleDoc(), style({ gradientAngle: 0 })).doc).style))).toBe(false);
+  });
+
+  it("the first change is undone to no gradient, through the stored undo, and redone", () => {
+    const set = run(sampleDoc(), style({ gradientColor: "#ff0000", gradientAngle: 45 }));
+    const undone = applyOps(set.doc, roundTrip(set.inverse));
+    expect(x1(undone.doc).style).toMatchObject({ gradientColor: null, gradientAngle: 90 });
+    expect(textExtras(x1(undone.doc).style)).toEqual(TEXT_STYLE_DEFAULTS);
+    const redone = applyOps(undone.doc, roundTrip(undone.inverse));
+    expect(x1(redone.doc).style).toMatchObject({ gradientColor: "#ff0000", gradientAngle: 45 });
+  });
+
+  it("takes a hex colour and an angle from -180 to 180, on a text only", () => {
+    const d = sampleDoc();
+    expect(() => run(d, style({ gradientColor: "red" }))).toThrow(/gradientColor/);
+    expect(() => run(d, style({ gradientColor: ["#ff0000", "#0000ff"] }))).toThrow(/gradientColor/);
+    expect(() => run(d, style({ gradientAngle: 181 }))).toThrow(/gradientAngle/);
+    expect(() => run(d, style({ gradientAngle: -180.5 }))).toThrow(/gradientAngle/);
+    expect(x1(run(d, style({ gradientAngle: -180 })).doc).style.gradientAngle).toBe(-180);
+    expect(() => run(d, [{ op: "update_clip", clipId: "c1", patch: { style: { gradientColor: "#ff0000" } } }])).toThrow(/style/);
+  });
+
+  it("an expect guards it, and it is listed for agents as an update_clip takes it", () => {
+    const d = run(sampleDoc(), style({ gradientColor: "#ff0000", gradientAngle: 45 })).doc;
+    const guarded = (was: string | null): OpInput[] => [{ op: "update_clip", clipId: "x1", patch: { style: { gradientColor: null } }, expect: { style: { gradientColor: was } } }];
+    expect(() => run(d, guarded(null))).toThrow();
+    expect(x1(run(d, guarded("#ff0000")).doc).style.gradientColor).toBeNull();
+    // A gradient never set holds none.
+    expect(x1(run(sampleDoc(), [{ op: "update_clip", clipId: "x1", patch: { style: { gradientColor: "#00ff00" } }, expect: { style: { gradientColor: null } } }]).doc).style.gradientColor).toBe("#00ff00");
+    expect(describeDoc(sampleDoc(), { detail: true })).not.toMatch(/gradient/);
+    expect(describeDoc(d, { detail: true })).toContain('gradientColor="#ff0000" gradientAngle=45');
+    // The angle a gradient has when none is given is not printed.
+    expect(describeDoc(run(sampleDoc(), style({ gradientColor: "#ff0000" })).doc, { detail: true })).toMatch(/gradientColor="#ff0000"(?! gradientAngle)/);
   });
 });
 

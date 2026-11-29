@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { drawFrame } from "@/lib/render/compositor";
-import { alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect, type StyledMeasure } from "@/lib/render/text-layout";
+import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect, type StyledMeasure } from "@/lib/render/text-layout";
 import { DEFAULT_TRANSFORM, type Clip, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
-import { fakeCtx, type Call } from "./fake-ctx";
+import { fakeCtx, type Call, type FakeGradient } from "./fake-ctx";
 
 // "hi" at 64 px in the middle of a 1080 × 1920 frame. The fake context measures half the font size a character, so
 // the line is 64 wide and, at the default line height, 76.8 tall.
@@ -97,7 +97,7 @@ describe("drawing a text's look", () => {
       ["restore"],
     ]);
     // A look that is switched off, as a style keeps it once it was touched, draws the same.
-    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, wrap: true, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
+    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, wrap: true, gradientColor: null, gradientAngle: 30, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
   });
 
   it("italic and letter spacing go into the font and the context", () => {
@@ -194,5 +194,132 @@ describe("drawing a text's look", () => {
     expect(stroked[0][1]).toBe(filled[0][1]);
     expect(String(filled[0][1]).length).toBeLessThan(5);
     expect(names(calls).indexOf("strokeText")).toBeLessThan(names(calls).indexOf("fillText"));
+  });
+});
+
+// A gradient as the fake context hands it out, with the stops it was given.
+const gradientOf = (...stops: [number, string][]) => ({ stops, addColorStop: expect.any(Function) });
+const fills = (calls: Call[]) => calls.filter(([name]) => name === "set fillStyle").map((call) => call[1]);
+
+describe("the line a text's gradient runs along", () => {
+  const box = { left: -100, top: -20, right: 100, bottom: 20 };
+  it("goes from left to right at 0 and from top to bottom at 90, through the box's middle", () => {
+    expect(gradientLine(box, 0)).toEqual({ x0: -100, y0: 0, x1: 100, y1: 0 });
+    expect(gradientLine(box, 90)).toEqual({ x0: 0, y0: -20, x1: 0, y1: 20 });
+    expect(gradientLine(box, -90)).toEqual({ x0: 0, y0: 20, x1: 0, y1: -20 });
+    expect(gradientLine(box, 180)).toEqual({ x0: 100, y0: 0, x1: -100, y1: 0 });
+    expect(gradientLine({ left: 10, top: 0, right: 30, bottom: 40 }, 90)).toEqual({ x0: 20, y0: 0, x1: 20, y1: 40 });
+  });
+  it("on a slant, is long enough that the box's far corners take the two end colours", () => {
+    const line = gradientLine({ left: -50, top: -50, right: 50, bottom: 50 }, 45);
+    expect([line.x0, line.y0, line.x1, line.y1]).toEqual([-50, -50, 50, 50]);
+    // A wide box at 45 degrees: the corner (100, 20) projects onto the end of the line.
+    const wide = gradientLine(box, 45);
+    const along = (x: number, y: number) => ((x - wide.x0) * (wide.x1 - wide.x0) + (y - wide.y0) * (wide.y1 - wide.y0)) / ((wide.x1 - wide.x0) ** 2 + (wide.y1 - wide.y0) ** 2);
+    expect(along(100, 20)).toBeCloseTo(1);
+    expect(along(-100, -20)).toBeCloseTo(0);
+    expect(along(0, 0)).toBeCloseTo(0.5);
+  });
+  it("crosses the letters, not the room between lines", () => {
+    // Two lines at 100 px set two font sizes apart: the letters run from 150 above the middle to 150 below it.
+    const two = styled({ fontSize: 100, lineHeight: 2 }, { text: "A\nB" });
+    const lines = layoutText(two, 1080, tenPerChar);
+    const rect = textRect(two, 1080, tenPerChar);
+    expect(rect).toMatchObject({ top: -200, bottom: 200 });
+    expect(gradientBox(two, lines, rect)).toEqual({ left: -5, right: 5, top: -150, bottom: 150 });
+    // One line is a font size tall, however far apart its lines would be.
+    const one = styled({ fontSize: 100, lineHeight: 4 });
+    expect(gradientBox(one, layoutText(one, 1080, tenPerChar), textRect(one, 1080, tenPerChar))).toMatchObject({ top: -50, bottom: 50 });
+  });
+});
+
+describe("a text filled with a gradient", () => {
+  it("is one gradient from its colour to the second, from the top of the letters to their feet", () => {
+    expect(draw(styled({ gradientColor: "#ff0000" }))).toEqual([
+      ["set font", '700 64px "Geist", sans-serif'], ["set fillStyle", "#ffffff"], ["set textAlign", "center"], ["set textBaseline", "middle"],
+      ["createLinearGradient", 0, -32, 0, 32], ["set fillStyle", gradientOf([0, "#ffffff"], [1, "#ff0000"])],
+      ["fillText", "hi", 0, 0],
+      ["restore"],
+    ]);
+  });
+
+  it("travels the way its angle says, across the letters' own box", () => {
+    expect(draw(styled({ gradientColor: "#ff0000", gradientAngle: 0 }))).toContainEqual(["createLinearGradient", -32, 0, 32, 0]);
+    expect(draw(styled({ gradientColor: "#ff0000", gradientAngle: 180 }))).toContainEqual(["createLinearGradient", 32, 0, -32, 0]);
+    // Left-aligned, the letters start at the left of the text's box.
+    expect(draw(styled({ gradientColor: "#ff0000", gradientAngle: 0, align: "left" }))).toContainEqual(["createLinearGradient", -486, 0, -422, 0]);
+  });
+
+  it("stays on the letters when room between them moves the line", () => {
+    // The letters are 48 wide and are moved 8 to the right, and the gradient is given in the moved space.
+    const calls = draw(styled({ gradientColor: "#ff0000", gradientAngle: 0, letterSpacing: 0.25 }));
+    expect(calls).toContainEqual(["createLinearGradient", -32, 0, 16, 0]);
+    expect(names(calls).indexOf("createLinearGradient")).toBeLessThan(names(calls).indexOf("translate"));
+  });
+
+  it("fills the underline too", () => {
+    const calls = draw(styled({ gradientColor: "#ff0000", underline: true }));
+    expect(fills(calls)).toEqual(["#ffffff", gradientOf([0, "#ffffff"], [1, "#ff0000"])]);
+    expect(names(calls).slice(-3)).toEqual(["fillRect", "fillText", "restore"]);
+  });
+
+  it("is under an outline's letters and over a background, which keeps its own colour", () => {
+    const outlined = draw(styled({ gradientColor: "#ff0000", outlineColor: "#000000", outlineWidth: 6 }));
+    expect(names(outlined).slice(-3)).toEqual(["strokeText", "fillText", "restore"]);
+    expect(fills(outlined).at(-1)).toEqual(gradientOf([0, "#ffffff"], [1, "#ff0000"]));
+    const boxed = draw(styled({ gradientColor: "#ff0000", backgroundColor: "#0000ff" }));
+    expect(fills(boxed)).toEqual(["#ffffff", "#0000ff", gradientOf([0, "#ffffff"], [1, "#ff0000"])]);
+    expect(names(boxed).indexOf("fill")).toBeLessThan(names(boxed).lastIndexOf("set fillStyle"));
+  });
+
+  it("leaves a span with a colour of its own in that colour", () => {
+    const clip = styled({ gradientColor: "#ff0000" }, { text: "red hot", spans: [{ from: 0, to: 3, color: "#00ff00" }] });
+    const calls = draw(clip);
+    const gradient = gradientOf([0, "#ffffff"], [1, "#ff0000"]);
+    // The span in its own green, the rest in the gradient, and the gradient left set for whatever is drawn next.
+    expect(fills(calls)).toEqual(["#ffffff", gradient, "#00ff00", gradient, gradient]);
+    const written = calls.filter(([name]) => name === "fillText").map((call) => call[1]);
+    expect(written).toEqual(["red", " hot"]);
+  });
+
+  it("fills a text that is typed in, letter by letter, and never falls back to the one colour", () => {
+    const clip = styled({ gradientColor: "#ff0000" }, { text: "hello", animationIn: { preset: "typewriter", frames: 20 } });
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [clip];
+    const { ctx, calls } = fakeCtx();
+    drawFrame(ctx, d, 9);
+    const own = calls.slice(calls.findIndex(([name]) => name === "createLinearGradient"));
+    // The gradient is across the whole text's box, though only some of it shows yet.
+    expect(own[0]).toEqual(["createLinearGradient", 0, -32, 0, 32]);
+    expect(fills(own).every((fill) => typeof fill !== "string")).toBe(true);
+    expect(own.filter(([name]) => name === "fillText")).toHaveLength(1);
+  });
+
+  it("a lit word keeps its own colour over the gradient", () => {
+    const clip = styled({ gradientColor: "#ff0000" }, { text: "go now", emphasis: { preset: "highlight_word", color: "#ffff00" } });
+    const calls = draw(clip);
+    const own = fills(calls.slice(names(calls).indexOf("createLinearGradient")));
+    expect(own.filter((fill) => typeof fill === "string")).toEqual(["#ffff00"]);
+    expect((own[0] as FakeGradient).stops).toEqual([[0, "#ffffff"], [1, "#ff0000"]]);
+  });
+
+  it("a colour the canvas cannot read leaves the text in its one colour", () => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [styled({ color: "no such colour", gradientColor: "#ff0000" })];
+    const { ctx, calls } = fakeCtx();
+    const picky = new Proxy(ctx as object, {
+      get: (target, key) =>
+        key === "createLinearGradient"
+          ? () => ({
+              addColorStop() {
+                throw new SyntaxError("not a colour");
+              },
+            })
+          : Reflect.get(target, key),
+      set: (target, key, value) => Reflect.set(target, key, value),
+    }) as typeof ctx;
+    expect(() => drawFrame(picky, d, 10)).not.toThrow();
+    expect(fills(calls).every((fill) => typeof fill === "string")).toBe(true);
+    expect(calls.filter(([name]) => name === "fillText")).toHaveLength(1);
   });
 });
