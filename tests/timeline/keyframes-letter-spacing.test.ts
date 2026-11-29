@@ -16,9 +16,11 @@ const keyed = (list: unknown = OPEN, style: Record<string, unknown> = {}) => run
 
 describe("the room between a text's letters over time", () => {
   it("is a property a clip can key, after a picture's colours and before the crop's sides", () => {
-    expect(KEYFRAME_PROPS.slice(0, 20)).toEqual(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_KEYS, "letterSpacing"]);
+    // Other properties may come to sit beside it there, so only its side of each is held to.
+    const at = KEYFRAME_PROPS.indexOf("letterSpacing");
+    expect(at).toBeGreaterThan(KEYFRAME_PROPS.indexOf(ADJUST_KEYS[ADJUST_KEYS.length - 1]));
+    expect(at).toBeLessThan(KEYFRAME_PROPS.indexOf("cropLeft"));
     expect(KEYFRAME_PROPS.slice(-4)).toEqual(["cropLeft", "cropTop", "cropRight", "cropBottom"]);
-    expect(KEYFRAME_PROPS).toHaveLength(24);
   });
 
   it("travels between its keyframes, holds the nearest outside them, and is the style's own without any", () => {
