@@ -451,6 +451,52 @@ function defaultLayer(width: number, height: number, use: LayerUse): Ctx2D | nul
   return ctx;
 }
 
+// The layer kept for one use, the size of the frame's canvas. Null where none can be made: what wanted it is then
+// drawn straight onto the frame.
+function layerFor(ctx: Ctx2D, options: DrawOptions, use: LayerUse): Ctx2D | null {
+  return (options.makeLayer ?? defaultLayer)(ctx.canvas.width, ctx.canvas.height, use);
+}
+
+// Something painted on a layer by itself. The layer is emptied and stands as the frame stands now (the frame's own
+// transform), so what paint draws lands where it would have on the frame. Whatever paint sets on the layer is taken
+// off again when it is done.
+function paintOn(ctx: Ctx2D, layer: Ctx2D, paint: (layer: Ctx2D) => void): void {
+  layer.save();
+  layer.setTransform(1, 0, 0, 1, 0, 0);
+  layer.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  layer.setTransform(ctx.getTransform());
+  try {
+    paint(layer);
+  } finally {
+    layer.restore();
+  }
+}
+
+// A clip painted plain on the layer for one use, for an effect that works on the whole of it at once before it joins
+// the frame as one picture (joinLayer). Hands back the layer, or null where none can be made, with nothing painted:
+// the caller then draws the clip as it is.
+export function paintOnLayer(ctx: Ctx2D, options: DrawOptions, use: LayerUse, paint: (layer: Ctx2D) => void): Ctx2D | null {
+  const layer = layerFor(ctx, options, use);
+  if (layer) paintOn(ctx, layer, paint);
+  return layer;
+}
+
+// How a layer joins the frame. alpha: the opacity of that draw. composite: its blend. filter: a canvas filter on it,
+// its lengths already in canvas pixels. Each holds for that one draw; one left out is the frame's own, as it stands.
+export type LayerJoin = { alpha?: number; composite?: GlobalCompositeOperation | null; filter?: string | null };
+
+// A layer drawn onto the frame, once and pixel for pixel: it is the size of the frame's canvas, so nothing is scaled
+// and nothing softens. The frame is left as it was, its transform too.
+export function joinLayer(ctx: Ctx2D, layer: Ctx2D, join: LayerJoin = {}): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (join.alpha !== undefined) ctx.globalAlpha = join.alpha;
+  if (join.composite) ctx.globalCompositeOperation = join.composite;
+  if (join.filter) ctx.filter = join.filter;
+  ctx.drawImage(layer.canvas, 0, 0);
+  ctx.restore();
+}
+
 // A picture with its colour changes. What a canvas filter can do (brightness, contrast, saturation, hue, blur) is set
 // as one. Warming, cooling and a vignette need the picture on a layer of its own first, so they touch nothing under it
 // and nothing outside it; the finished layer is then drawn onto the frame with the clip's own opacity and blend.
@@ -742,21 +788,18 @@ function drawSmeared(ctx: Ctx2D, smear: Smear, alpha: number, composite: GlobalC
   const length = horizontal ? across : down;
   if (length < 1) return false;
   const { width, height } = ctx.canvas;
-  const make = options.makeLayer ?? defaultLayer;
-  const first = make(width, height, "motion");
-  const second = first && make(width, height, "motion-spread");
+  // Both layers are asked for before anything is painted: without either, the clip is drawn as it is.
+  const first = layerFor(ctx, options, "motion");
+  const second = first && layerFor(ctx, options, "motion-spread");
   if (!first || !second) return false;
-  first.save();
-  first.setTransform(1, 0, 0, 1, 0, 0);
-  first.clearRect(0, 0, width, height);
-  first.setTransform(m);
-  smearing = true;
-  try {
-    paint(first);
-  } finally {
-    smearing = false;
-    first.restore();
-  }
+  paintOn(ctx, first, (layer) => {
+    smearing = true;
+    try {
+      paint(layer);
+    } finally {
+      smearing = false;
+    }
+  });
   const steps = Math.min(SMEAR_STEPS_MAX, Math.max(1, Math.ceil(Math.log2(length / SMEAR_GAP))));
   const gap = length / 2 ** steps;
   let from = first;
@@ -765,12 +808,7 @@ function drawSmeared(ctx: Ctx2D, smear: Smear, alpha: number, composite: GlobalC
     spreadStep(from, to, (gap * 2 ** i) / 2, horizontal, width, height);
     [from, to] = [to, from];
   }
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = alpha;
-  if (composite) ctx.globalCompositeOperation = composite;
-  ctx.drawImage(from.canvas, 0, 0);
-  ctx.restore();
+  joinLayer(ctx, from, { alpha, composite });
   return true;
 }
 

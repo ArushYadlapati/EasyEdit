@@ -111,11 +111,12 @@ describe("drawing an adjustment layer", () => {
     d.tracks[0].clips = [video("c", 0, 60)];
     d.tracks.splice(1, 0, { id: "o1", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false, clips: [layer("adj", 0, 30, extra)] });
     const frameCtx = fake();
+    // A layer for each use these tests look at, and one made when asked for any other.
     const layers: Partial<Record<LayerUse, Fake>> = { under: fake(), tone: fake(), finish: fake() };
     const passes: FinishPass[] = [];
     drawFrame(frameCtx.ctx, d, opts.frame ?? 10, {
       resolveSource: () => PICTURE,
-      makeLayer: (_w, _h, use) => (opts.noLayers ? null : layers[use]!.ctx),
+      makeLayer: (_w, _h, use) => (opts.noLayers ? null : (layers[use] ??= fake()).ctx),
       finish: (_source, _w, _h, pass) => {
         passes.push(pass);
         return { tag: "finished" } as unknown as CanvasImageSource;
