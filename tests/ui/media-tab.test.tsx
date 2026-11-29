@@ -98,7 +98,7 @@ function pretendQueue() {
 
 const never = <T,>() => new Promise<T>(() => {});
 
-function setup(options: { canEdit?: boolean; listed?: AssetView[]; setUp?: boolean; files?: MediaFiles; settings?: SettingsStore; drop?: MediaDrop; local?: LocalFolder; stock?: boolean } = {}) {
+function setup(options: { canEdit?: boolean; listed?: AssetView[]; setUp?: boolean; files?: MediaFiles; settings?: SettingsStore; drop?: MediaDrop; local?: LocalFolder; stock?: boolean; spaceId?: string } = {}) {
   const { api, answers } = pretendApi(options.listed ?? [FIELD, PHOTO], options.setUp);
   const library = createLibraryStore({ api });
   const queue = pretendQueue();
@@ -108,7 +108,7 @@ function setup(options: { canEdit?: boolean; listed?: AssetView[]; setUp?: boole
   const view = render(
     <EditorProvider store={store} settings={options.settings}>
       <ContextMenuProvider>
-        <MediaProvider services={services} drop={options.drop} stock={options.stock}>
+        <MediaProvider services={services} drop={options.drop} stock={options.stock} spaceId={options.spaceId}>
           <LeftPanel />
         </MediaProvider>
       </ContextMenuProvider>
@@ -853,13 +853,42 @@ describe("the stock library", () => {
     await openMedia();
     expect(screen.queryByRole("button", { name: "Stock library" })).toBeNull();
   });
-  it("has a button where the server has one, off for someone who can't edit", async () => {
-    const { view } = setup({ stock: true });
+  it("has a button where the server has one, off for someone who can't edit and in a space with no storage of its own", async () => {
+    const { view } = setup({ stock: true, spaceId: "s1" });
     await openMedia();
     expect((screen.getByRole("button", { name: "Stock library" }) as HTMLButtonElement).disabled).toBe(false);
     view.unmount();
-    setup({ stock: true, canEdit: false });
+    const viewer = setup({ stock: true, spaceId: "s1", canEdit: false });
     await openMedia();
     expect((screen.getByRole("button", { name: "Stock library" }) as HTMLButtonElement).disabled).toBe(true);
+    viewer.view.unmount();
+    // The server stores stock in the space's Drive: a space whose uploads aren't set up has none to put it in.
+    setup({ stock: true, spaceId: "s1", setUp: false });
+    await openMedia();
+    expect((screen.getByRole("button", { name: "Stock library" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("an added result goes straight into the library, as the server answers it", async () => {
+    const asset = { ...PHOTO, id: "stock-1", name: "robot · Ana · Pixabay" };
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.startsWith("/api/stock/add?space=s1")) return Response.json({ asset, reused: false, credit: null }, { status: 201 });
+      return Response.json({
+        sources: ["pixabay"],
+        more: false,
+        items: [{ id: "pixabay:video:7", source: "pixabay", kind: "video", title: "robot", seconds: 9, width: 1280, height: 720, by: "Ana", byUrl: null, license: "Pixabay", credit: null, page: null, thumb: "https://cdn.pixabay.com/7.jpg", preview: null, file: "https://cdn.pixabay.com/7.mp4", fileName: "robot-pixabay-7.mp4" }],
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { library } = setup({ stock: true, spaceId: "s1" });
+      await openMedia();
+      fireEvent.click(screen.getByRole("button", { name: "Stock library" }));
+      await flush();
+      fireEvent.click(screen.getByRole("button", { name: "Add the video “robot” by Ana to the library" }));
+      await flush();
+      expect(library.getState().assets["stock-1"]).toMatchObject({ name: "robot · Ana · Pixabay" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
