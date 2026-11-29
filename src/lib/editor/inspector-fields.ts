@@ -98,6 +98,14 @@ export type ClipField =
   | "split"
   | "glitch"
   | "vhs"
+  // Its glow, with how far it reaches and how bright a part must be to glow, all in percent; a blur along one line,
+  // its length in project pixels and its angle in degrees; and a blur towards the picture's middle, in percent.
+  | "glow"
+  | "glowSpread"
+  | "glowThreshold"
+  | "dirBlur"
+  | "dirBlurAngle"
+  | "zoomBlur"
   // Its grade: each colour wheel's brightness slider, −100 to 100, and how much of its look-up table is mixed in, in
   // percent.
   | "liftLevel"
@@ -207,6 +215,12 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   split: "effect change",
   glitch: "effect change",
   vhs: "effect change",
+  glow: "effect change",
+  glowSpread: "effect change",
+  glowThreshold: "effect change",
+  dirBlur: "effect change",
+  dirBlurAngle: "effect change",
+  zoomBlur: "effect change",
   lookStrength: "color look",
   liftLevel: "color grade",
   gammaLevel: "color grade",
@@ -281,6 +295,12 @@ export const ADJUST_RANGE: Record<AdjustKey, { min: number; max: number; per: nu
   split: { min: 0, max: 100, per: 100 },
   glitch: { min: 0, max: 100, per: 100 },
   vhs: { min: 0, max: 100, per: 100 },
+  glow: { min: 0, max: 100, per: 100 },
+  glowSpread: { min: 0, max: 100, per: 100 },
+  glowThreshold: { min: 0, max: 100, per: 100 },
+  dirBlur: { min: 0, max: 400, per: 1 },
+  dirBlurAngle: { min: -180, max: 180, per: 1 },
+  zoomBlur: { min: 0, max: 100, per: 100 },
 };
 
 // The frames of its file a clip may start on and still fit it, at its length, speed and way round. Without the
@@ -462,6 +482,12 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
     case "split":
     case "glitch":
     case "vhs":
+    case "glow":
+    case "glowSpread":
+    case "glowThreshold":
+    case "dirBlur":
+    case "dirBlurAngle":
+    case "zoomBlur":
       // A keyframed one shows what it is at the playhead.
       return isColorClip(saved) ? oneDecimal((ctx.playhead === undefined ? adjustOf(saved.adjust) : adjustAt(saved, clipFrame(saved, ctx.playhead)))[field] * ADJUST_RANGE[field].per) : "";
     case "liftLevel":
@@ -868,7 +894,13 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
     case "pixelate":
     case "split":
     case "glitch":
-    case "vhs": {
+    case "vhs":
+    case "glow":
+    case "glowSpread":
+    case "glowThreshold":
+    case "dirBlur":
+    case "dirBlurAngle":
+    case "zoomBlur": {
       const n = parseNumber(raw);
       if (n === null || !isColorClip(clip)) return null;
       const range = ADJUST_RANGE[field];

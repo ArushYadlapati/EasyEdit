@@ -552,18 +552,32 @@ function drawAdjusted(ctx: Ctx2D, adjust: FullAdjust, box: LocalRect, cutout: bo
 let sharedFinisher: Finisher | undefined;
 
 // What the graphics card is to do to a picture: its grade and its stylised effects. Null when it has neither, which
-// is every picture until one is set, so a plain picture never goes near the card.
-function finishOf(ctx: Ctx2D, doc: TimelineDoc, clip: { grade?: Grade }, adjust: FullAdjust, frame: number): FinishPass | null {
+// is every picture until one is set, so a plain picture never goes near the card. A number that only shapes an effect
+// (how far a glow reaches, a blur's angle) is not an effect, and alone sends nothing there. middle: the middle of what
+// the clip shows, in its own pixels, which a zoom blur closes in on; without one it is the frame's own middle.
+function finishOf(ctx: Ctx2D, doc: TimelineDoc, clip: { grade?: Grade }, adjust: FullAdjust, frame: number, middle?: { x: number; y: number }): FinishPass | null {
   const grade = bakeGrade(clip.grade, doc.luts);
   if (!grade && STYLE_KEYS.every((key) => adjust[key] === 0)) return null;
-  const { sharpen, grain, pixelate, split, glitch, vhs } = adjust;
-  return {
-    style: { sharpen, grain, pixelate, split, glitch, vhs },
+  const { sharpen, grain, pixelate, split, glitch, vhs, glow, glowSpread, glowThreshold, dirBlur, dirBlurAngle, zoomBlur } = adjust;
+  const pass: FinishPass = {
+    style: { sharpen, grain, pixelate, split, glitch, vhs, glow, glowSpread, glowThreshold, dirBlur, dirBlurAngle, zoomBlur },
     grade,
     project: { width: doc.width, height: doc.height },
     scale: ctx.canvas.width / doc.width,
     time: frame / doc.fps,
   };
+  if (zoomBlur > 0 && middle) {
+    // Where that point lands on the canvas as the frame stands now, as shares of the canvas.
+    const m = ctx.getTransform();
+    pass.middle = { x: (m.a * middle.x + m.c * middle.y + m.e) / ctx.canvas.width, y: (m.b * middle.x + m.d * middle.y + m.f) / ctx.canvas.height };
+  }
+  return pass;
+}
+
+// Whether what the card does reaches past the picture's own edge: a glow lights what is round it, and a blur along a
+// line or towards the middle smears its edge outwards.
+function spills(pass: FinishPass): boolean {
+  return pass.style.glow > 0 || pass.style.dirBlur > 0 || pass.style.zoomBlur > 0;
 }
 
 // A picture that is graded or stylised: painted on a layer of its own, the size of the frame, handed to the
@@ -697,31 +711,36 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
   const crop = clip.transform.crop;
   const k = cropRect(centred(size), crop);
   if (hasPicture(source)) {
+    const adjust = adjustAt(clip, frame);
+    const pass = finishOf(ctx, doc, clip, adjust, frame, { x: (k.left + k.right) / 2, y: (k.top + k.bottom) / 2 });
     const rounding = clip.rounding ?? 0;
-    if (rounding > 0) {
-      // Rounded corners: everything this clip draws from here on stays inside the rounded box of what is shown.
-      roundedBox(ctx, k, (rounding * Math.min(k.right - k.left, k.bottom - k.top)) / 2);
-      ctx.clip();
-    }
-    if (clip.type === "video" && clip.steady) {
-      // Steadied: the picture is moved back by this frame's share of the camera's shake, and drawn a little larger
-      // so that never shows an edge. What is shown stays where it is: the move happens inside the picture's own box.
-      const move = moveAt(clip.steady, clip.in + (frame - clip.start) * clip.speed);
-      ctx.beginPath();
-      ctx.rect(k.left, k.top, k.right - k.left, k.bottom - k.top);
-      ctx.clip();
-      ctx.translate(move.dx * size.width, move.dy * size.height);
-      ctx.scale(clip.steady.zoom, clip.steady.zoom);
-    }
-    const { flipH, flipV } = clip.transform;
-    if (flipH || flipV) {
-      // Mirrored about the middle of what is shown, so a cropped picture stays where it is.
-      const cx = (k.left + k.right) / 2;
-      const cy = (k.top + k.bottom) / 2;
-      ctx.translate(cx, cy);
-      ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
-      ctx.translate(-cx, -cy);
-    }
+    // The clip's own shape and stance, set on whatever it is about to be drawn on.
+    const shape = (on: Ctx2D) => {
+      if (rounding > 0) {
+        // Rounded corners: everything this clip draws from here on stays inside the rounded box of what is shown.
+        roundedBox(on, k, (rounding * Math.min(k.right - k.left, k.bottom - k.top)) / 2);
+        on.clip();
+      }
+      if (clip.type === "video" && clip.steady) {
+        // Steadied: the picture is moved back by this frame's share of the camera's shake, and drawn a little larger
+        // so that never shows an edge. What is shown stays where it is: the move happens inside the picture's own box.
+        const move = moveAt(clip.steady, clip.in + (frame - clip.start) * clip.speed);
+        on.beginPath();
+        on.rect(k.left, k.top, k.right - k.left, k.bottom - k.top);
+        on.clip();
+        on.translate(move.dx * size.width, move.dy * size.height);
+        on.scale(clip.steady.zoom, clip.steady.zoom);
+      }
+      const { flipH, flipV } = clip.transform;
+      if (flipH || flipV) {
+        // Mirrored about the middle of what is shown, so a cropped picture stays where it is.
+        const cx = (k.left + k.right) / 2;
+        const cy = (k.top + k.bottom) / 2;
+        on.translate(cx, cy);
+        on.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+        on.translate(-cx, -cy);
+      }
+    };
     const paint = (target: Ctx2D) => {
       if (!crop || !isCropped(crop)) {
         target.drawImage(source.image, -size.width / 2, -size.height / 2, size.width, size.height);
@@ -740,11 +759,23 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
         k.bottom - k.top,
       );
     };
-    const adjust = adjustAt(clip, frame);
     const toned = TONE_KEYS.some((key) => adjust[key] !== 0);
     // A keyed picture has see-through parts, as an image may.
     const tone = (target: Ctx2D) => (toned ? drawAdjusted(target, adjust, k, clip.type === "image" || !!clip.chroma, paint, options) : paint(target));
-    const pass = finishOf(ctx, doc, clip, adjust, frame);
+    if (pass && spills(pass)) {
+      // A glow or a smear reaches past the picture's own edge. So the picture is given its whole shape first (its
+      // rounded corners, its steadied box, its mask) on the layer the card works from, and nothing cuts the frame:
+      // what the card hands back lands on all of it. Without a layer the clip is drawn in its shape, plain.
+      const shaped = (target: Ctx2D) => {
+        target.save();
+        shape(target);
+        if (!clip.mask || !drawMasked(target, clip.mask, k, tone, options)) tone(target);
+        target.restore();
+      };
+      if (!drawFinished(ctx, pass, shaped, options)) shaped(ctx);
+      return;
+    }
+    shape(ctx);
     const finished = (target: Ctx2D) => {
       if (!pass || !drawFinished(target, pass, tone, options)) tone(target);
     };

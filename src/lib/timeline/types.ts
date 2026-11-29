@@ -64,6 +64,18 @@ export const Adjust = z.strictObject({
   split: AdjustAmount.optional(), // red and blue pulled apart
   glitch: AdjustAmount.optional(),
   vhs: AdjustAmount.optional(),
+  // A glow: the bright parts of the picture, blurred and laid back over it as light. glow is how much, and 0 is off.
+  // glowSpread is how far it reaches (0 about 1.5% of the frame's shorter side, 1 about 8%), and glowThreshold how
+  // bright a part must be to glow (0: every part, a soft haze over the whole picture; about 0.7: only the highlights).
+  glow: AdjustAmount.optional(),
+  glowSpread: AdjustAmount.optional(),
+  glowThreshold: AdjustAmount.optional(),
+  // A blur along one line: its length in project pixels (0 is off), and the line's angle in degrees, 0 sideways and
+  // 90 straight up and down.
+  dirBlur: z.number().min(0).max(400).optional(),
+  dirBlurAngle: z.number().min(-180).max(180).optional(),
+  // A blur towards the picture's middle, as a camera zooming in while it shoots: how much, and 0 is off.
+  zoomBlur: AdjustAmount.optional(),
 });
 export type Adjust = z.infer<typeof Adjust>;
 
@@ -163,7 +175,7 @@ export type Ease = z.infer<typeof Ease>;
 // The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the rest
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
-const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs"] as const;
+const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"] as const;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
 export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
@@ -208,6 +220,12 @@ export const Keyframes = z
     split: KeyframeList.optional(),
     glitch: KeyframeList.optional(),
     vhs: KeyframeList.optional(),
+    glow: KeyframeList.optional(),
+    glowSpread: KeyframeList.optional(),
+    glowThreshold: KeyframeList.optional(),
+    dirBlur: KeyframeList.optional(),
+    dirBlurAngle: KeyframeList.optional(),
+    zoomBlur: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),

@@ -227,6 +227,12 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "split":
     case "glitch":
     case "vhs":
+    case "glow":
+    case "glowSpread":
+    case "glowThreshold":
+    case "dirBlur":
+    case "dirBlurAngle":
+    case "zoomBlur":
     case "lookStrength":
     case "maskX":
     case "maskY":
