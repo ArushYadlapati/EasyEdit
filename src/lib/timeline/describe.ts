@@ -113,6 +113,8 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;
   // Steadied: said, with how much larger it is drawn; the moves themselves are of no use to read.
   if (clip.type === "video" && clip.steady) out += ` steady(zoom ${clip.steady.zoom})`;
+  // Smooth slow motion, as the patch that sets it. Said while it is on, whatever the clip's speed is now.
+  if (clip.type === "video" && clip.frameBlend) out += " frameBlend=true";
   if (clip.group) out += ` group=${escapeQuoted(clip.group)}`;
   const keyed = KEYFRAME_PROPS.filter((p) => (clip.keyframes?.[p]?.length ?? 0) > 0);
   if (detail) for (const p of keyed) out += ` kf.${p}=${keyframeList(clip, p)}`;

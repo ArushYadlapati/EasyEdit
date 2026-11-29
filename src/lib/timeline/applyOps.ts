@@ -58,6 +58,7 @@ const CLIP_FILL: Record<string, () => unknown> = {
   mask: () => null,
   rounding: () => 0,
   steady: () => null,
+  frameBlend: () => false,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -85,7 +86,8 @@ const PICTURE_EFFECTS = ["adjust", "grade", "blend", "chroma", "mask", "rounding
 const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const;
 // A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS).
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady"], // only a video has a camera's shake to take out
+  // Only a video has a camera's shake to take out, and frames to mix when it is slowed down.
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "frameBlend"],
   image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
   text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans"],

@@ -342,6 +342,10 @@ export const MediaClip = z.object({
   mask: Mask.nullable().optional(), // video and image only (checked in the ops); null or absent: all of it shows
   rounding: z.number().min(0).max(1).optional(), // how round its corners are: 0 square, 1 as round as its short side allows
   steady: Steady.nullable().optional(), // video only (checked in the ops); null or absent: drawn as recorded
+  // Video only (checked in the ops): smooth slow motion. While the clip plays forward slower than recorded, each
+  // picture drawn is the two frames of its file nearest that moment, mixed by how far the moment is from the first to
+  // the second. It mixes frames; it makes no new ones. Absent means off. See speed.ts.
+  frameBlend: z.boolean().optional(),
 });
 export type MediaClip = z.infer<typeof MediaClip>;
 

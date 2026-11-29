@@ -14,6 +14,19 @@ export function isReversed(clip: Pick<MediaClip, "speed">): boolean {
   return clip.speed < 0;
 }
 
+// Whether a clip is slow motion: it plays forward, slower than recorded, so it shows each frame of its file for more
+// than one of the project's.
+export function isSlowed(clip: Pick<MediaClip, "speed">): boolean {
+  return clip.speed > 0 && clip.speed < 1;
+}
+
+// Whether a clip's pictures are mixed from two frames of its file: a video with smooth slow motion on, while it is
+// slow motion. At any other speed the switch waits and changes nothing. The preview, Save frame, thumbnails and the
+// export all ask here, so they blend the same clips.
+export function blendsFrames(clip: Pick<MediaClip, "type" | "speed" | "frameBlend">): boolean {
+  return clip.type === "video" && clip.frameBlend === true && isSlowed(clip);
+}
+
 // The frames of its file a clip uses: `from` is the earliest, `to` the one after the latest.
 export function sourceRange(clip: Timed): { from: number; to: number } {
   if (clip.speed === 0) return { from: clip.in, to: clip.in + 1 };

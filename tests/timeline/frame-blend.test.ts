@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { findClip } from "@/lib/editor/store";
+import { applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { sampleDoc, video } from "../editor/fixtures";
+
+const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
+const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
+const patch = (clipId: string, frameBlend: unknown): OpInput[] => [{ op: "update_clip", clipId, patch: { frameBlend } as never }];
+// Undo data is stored and sent as JSON, so it must still work after the trip.
+const roundTrip = (inverse: Op[]): Op[] => JSON.parse(JSON.stringify(inverse));
+
+// These are the ops the notes file shows.
+export const SMOOTH_ON: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true } };
+export const SMOOTH_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: false } };
+export const SLOW_AND_SMOOTH: OpInput[] = [
+  { op: "update_clip", clipId: "c1", patch: { speed: 0.25, frameBlend: true } },
+];
+export const SMOOTH_IF_STILL_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true }, expect: { frameBlend: false, speed: 0.5 } };
+
+describe("a clip's smooth slow motion in the ops", () => {
+  it("is a switch on a video: set, undone back to off through JSON, and set again by the redo", () => {
+    const before = sampleDoc();
+    expect("frameBlend" in c1(before)).toBe(false);
+    const set = run(before, [SMOOTH_ON]);
+    expect(c1(set.doc).frameBlend).toBe(true);
+    expect(set.inverse).toEqual([{ op: "update_clip", clipId: "c1", patch: { frameBlend: false }, expect: { frameBlend: true } }]);
+    const undone = applyOps(set.doc, roundTrip(set.inverse));
+    expect(c1(undone.doc).frameBlend).toBe(false); // off, the same as the field being absent
+    const redone = applyOps(undone.doc, roundTrip(undone.inverse));
+    expect(c1(redone.doc).frameBlend).toBe(true);
+    expect(c1(run(set.doc, [SMOOTH_OFF]).doc).frameBlend).toBe(false);
+  });
+
+  it("goes with a speed in one change", () => {
+    const d = sampleDoc();
+    (d.tracks[0].clips[0] as MediaClip).duration = 7; // a quarter of the speed uses a quarter of the footage
+    const { doc } = run(d, SLOW_AND_SMOOTH);
+    expect(c1(doc)).toMatchObject({ speed: 0.25, frameBlend: true });
+  });
+
+  it("takes only on or off", () => {
+    for (const value of [1, "on", null, { on: true }]) expect(() => run(sampleDoc(), patch("c1", value))).toThrow(/frameBlend/);
+  });
+
+  it("is refused on anything but a video", () => {
+    expect(() => run(sampleDoc(), patch("x1", true))).toThrow('"frameBlend" is not allowed on a text clip');
+    const sound = sampleDoc();
+    sound.tracks[3].clips = [video("m1", 0, 30, { type: "audio" })];
+    expect(() => run(sound, patch("m1", true))).toThrow('"frameBlend" is not allowed on an audio clip');
+    const still = sampleDoc();
+    (still.tracks[0].clips[0] as MediaClip).type = "image";
+    expect(() => run(still, patch("c1", true))).toThrow('"frameBlend" is not allowed on an image clip');
+    // A new clip is held to the same rule.
+    const added: OpInput = { op: "add_clip", trackId: "v1", clip: video("i1", 60, 30, { type: "image", frameBlend: true }) };
+    expect(() => run(sampleDoc(), [added])).toThrow('"frameBlend" is not allowed on an image clip');
+    expect(c1(run(sampleDoc(), [{ op: "add_clip", trackId: "v1", clip: video("c9", 60, 30, { frameBlend: true }) }]).doc)).toBeDefined();
+  });
+
+  it("is compared by an expect like any other field, a missing one counting as off", () => {
+    const half = sampleDoc();
+    (half.tracks[0].clips[0] as MediaClip).speed = 0.5;
+    expect(c1(run(half, [SMOOTH_IF_STILL_OFF]).doc).frameBlend).toBe(true);
+    const already = run(half, [SMOOTH_ON]).doc;
+    expect(() => run(already, [SMOOTH_IF_STILL_OFF])).toThrow();
+    expect(() => run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch: { volume: 0.5 }, expect: { frameBlend: true } }])).toThrow();
+  });
+
+  it("goes with both halves of a split clip", () => {
+    const set = run(sampleDoc(), [SMOOTH_ON]).doc;
+    const cut = run(set, [{ op: "split_clip", clipId: "c1", at: 12, newClipId: "c9" }]).doc;
+    expect(c1(cut).frameBlend).toBe(true);
+    expect((findClip(cut, "c9")!.clip as MediaClip).frameBlend).toBe(true);
+  });
+
+  it("is listed for agents as the patch that sets it, and only while it is on", () => {
+    const on = run(sampleDoc(), [SMOOTH_ON]).doc;
+    expect(describeDoc(on, { detail: true })).toContain(" frameBlend=true");
+    expect(describeDoc(on)).toContain(" frameBlend=true");
+    expect(describeDoc(sampleDoc(), { detail: true })).not.toContain("frameBlend");
+    expect(describeDoc(run(on, [SMOOTH_OFF]).doc, { detail: true })).not.toContain("frameBlend");
+  });
+});
+
+describe("whether a clip's frames are blended", () => {
+  const clip = (extra: Record<string, unknown>) => video("c", 0, 30, extra) as MediaClip;
+  it("only a video with the switch on that plays forward, slower than recorded", () => {
+    expect(blendsFrames(clip({ frameBlend: true, speed: 0.5 }))).toBe(true);
+    expect(blendsFrames(clip({ frameBlend: true, speed: 0.99 }))).toBe(true);
+    expect(blendsFrames(clip({ frameBlend: true, speed: 1 }))).toBe(false); // as recorded: every frame is its own
+    expect(blendsFrames(clip({ frameBlend: true, speed: 2 }))).toBe(false);
+    expect(blendsFrames(clip({ frameBlend: true, speed: 0 }))).toBe(false); // a held frame has no neighbour to mix with
+    expect(blendsFrames(clip({ frameBlend: true, speed: -0.5 }))).toBe(false); // backward
+    expect(blendsFrames(clip({ frameBlend: false, speed: 0.5 }))).toBe(false);
+    expect(blendsFrames(clip({ speed: 0.5 }))).toBe(false);
+    expect(blendsFrames(clip({ type: "image", frameBlend: true, speed: 0.5 }))).toBe(false);
+  });
+});
