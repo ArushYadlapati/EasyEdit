@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PreviewSheetResult } from "@/lib/editor/preview-sheet";
-import { PREVIEW_SHEET_DELAY_MS, startPreviewSheetTrigger, type PreviewSheetTriggerDeps } from "@/lib/editor/preview-sheet-trigger";
+import { PREVIEW_SHEET_DELAY_MS, PREVIEW_SHEET_RESEND_MS, startPreviewSheetTrigger, type PreviewSheetTriggerDeps } from "@/lib/editor/preview-sheet-trigger";
 import type { EditorStore } from "@/lib/editor/store";
 import { THUMBNAIL_DELAY_MS } from "@/lib/editor/thumbnail-trigger";
 import type { EditorInit } from "@/lib/editor/types";
@@ -211,17 +211,75 @@ describe("startPreviewSheetTrigger", () => {
     expect(upload.mock.calls.map(([version]) => version)).toEqual([6]);
   });
 
-  it("a skipped sheet is not tried again until the next save, and a failed send is left alone", async () => {
+  it("a skipped sheet is not tried again until the next save", async () => {
     const { capture, upload } = setup({ results: [{ kind: "skip" }] });
     saved(6);
     await wait(60_000);
     expect(capture).toHaveBeenCalledTimes(1);
     expect(upload).not.toHaveBeenCalled();
-    upload.mockRejectedValueOnce(new Error("offline"));
     saved(7);
     await wait(60_000);
     expect(capture).toHaveBeenCalledTimes(2);
-    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls.map(([version]) => version)).toEqual([7]);
+  });
+
+  it("a send that does not get through is sent again 10 and then 30 seconds later, the same sheet, without drawing it again", async () => {
+    expect(PREVIEW_SHEET_RESEND_MS).toEqual([10_000, 30_000]);
+    for (const failure of [() => Promise.resolve({ ok: false, kind: "network" }), () => Promise.reject(new Error("offline"))]) {
+      const { capture, upload, stop } = setup();
+      upload.mockImplementation(failure);
+      saved(6);
+      await wait(6_000);
+      await flush();
+      expect(upload).toHaveBeenCalledTimes(1);
+      await wait(9_999);
+      expect(upload).toHaveBeenCalledTimes(1);
+      await wait(1);
+      expect(upload).toHaveBeenCalledTimes(2);
+      await wait(30_000);
+      expect(upload).toHaveBeenCalledTimes(3);
+      await wait(10 * 60_000);
+      expect(upload).toHaveBeenCalledTimes(3);
+      expect(upload.mock.calls.every((call) => call[0] === 6 && call[1].jpeg === JPEG && call[1].plan === PLAN)).toBe(true);
+      expect(capture).toHaveBeenCalledTimes(1);
+      stop();
+    }
+  });
+
+  it("a send that gets through, or one the website refuses, is not sent again", async () => {
+    for (const answer of [{ ok: true, saved: false }, { ok: false, kind: "forbidden" }, { ok: false, kind: "not-found" }, { ok: false, kind: "op", code: "INVALID", message: "" }]) {
+      const { upload, stop } = setup();
+      upload.mockResolvedValue(answer);
+      saved(6);
+      await wait(6_000);
+      await flush();
+      await wait(10 * 60_000);
+      expect(upload, JSON.stringify(answer)).toHaveBeenCalledTimes(1);
+      stop();
+    }
+  });
+
+  it("a sheet waiting to be sent again is dropped once a newer one is sent, and when the editor is left", async () => {
+    const newer = setup();
+    newer.upload.mockResolvedValueOnce({ ok: false, kind: "network" });
+    saved(6);
+    await wait(6_000);
+    await flush();
+    saved(7);
+    await wait(6_000);
+    await flush();
+    await wait(10 * 60_000);
+    expect(newer.upload.mock.calls.map(([version]) => version)).toEqual([6, 7]);
+    newer.stop();
+
+    const left = setup();
+    left.upload.mockResolvedValue({ ok: false, kind: "network" });
+    saved(6);
+    await wait(6_000);
+    await flush();
+    left.stop();
+    await wait(10 * 60_000);
+    expect(left.upload).toHaveBeenCalledTimes(1);
   });
 
   it("leaving stops it: nothing is drawn or sent afterwards", async () => {
