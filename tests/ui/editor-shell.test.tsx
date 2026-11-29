@@ -54,6 +54,14 @@ vi.mock("@/components/editor/thumbnail-deps", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/editor/thumbnail-deps")>();
   return { ...real, browserThumbnailDeps: vi.fn(real.browserThumbnailDeps) };
 });
+// The contact sheet is switched off here, its trigger and its page deps (which are the thumbnail's, decoding smaller),
+// so these tests count one trigger, one set of deps and one picture a save; its own tests are in
+// editor-shell-sheet.test.tsx.
+vi.mock("@/lib/editor/preview-sheet-trigger", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/editor/preview-sheet-trigger")>();
+  return { ...real, startPreviewSheetTrigger: vi.fn(() => () => {}) };
+});
+vi.mock("@/components/editor/preview-sheet-deps", () => ({ browserPreviewSheetDeps: vi.fn() }));
 // The real export deps, wrapped so a test can hand the shell its own.
 vi.mock("@/components/editor/export/browser-deps", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/components/editor/export/browser-deps")>();

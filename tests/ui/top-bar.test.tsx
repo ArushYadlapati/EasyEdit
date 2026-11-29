@@ -341,6 +341,7 @@ function showName(over: Parameters<typeof makeStore>[0] = {}) {
     getProject: async () => ({ ok: false, kind: "network" }),
     rename,
     putThumbnail: async () => ({ ok: false, kind: "network" }),
+    putPreviewSheet: async () => ({ ok: false, kind: "network" }),
   };
   render(
     <EditorProvider store={store} api={api}>
