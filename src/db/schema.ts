@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AgentKind } from "@/lib/connector/agents";
+import type { PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
 import type { ReferenceAnalysis, StyleProfile } from "@/lib/style/types";
 import type { CaptionWord, FormatId, Op, TimelineDoc } from "@/lib/timeline";
 import { organization, user } from "./auth-schema";
@@ -82,6 +83,12 @@ export const projects = pgTable(
     thumbnailVersion: integer("thumbnail_version"),
     // The version the last move to another space landed at.
     movedAtVersion: integer("moved_at_version"),
+    // The contact sheet an AI agent can look at: a JPEG of small frames; only readPreviewSheet selects it.
+    previewSheet: bytea("preview_sheet"),
+    // The project version the sheet was drawn from.
+    previewSheetVersion: integer("preview_sheet_version"),
+    // Which frames the sheet shows, and how they are laid out.
+    previewSheetFrames: jsonb("preview_sheet_frames").$type<PreviewSheetPlan>(),
   },
   (t) => [index("projects_space_id_idx").on(t.spaceId), index("projects_created_by_created_at_idx").on(t.createdBy, t.createdAt)],
 );
