@@ -756,8 +756,8 @@ function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp;
 // changed by keying it there.
 // A shape's Width and Height are its own size (an arrow's is one Length), which never thickens its outline.
 // lengthLabel: an arrow's or line's single size field, named so it is not taken for Timing's Length.
-// motionBlur: the clip is one that can have motion blur. blurred: it has some.
-function PositionSection({ clipId, lengthLabel, motionBlur, blurred }: { clipId: string; lengthLabel?: string; motionBlur: boolean; blurred: boolean }) {
+// motionBlur: the clip is one that can have motion blur. blurred: it has some. Left out: neither.
+function PositionSection({ clipId, lengthLabel, motionBlur = false, blurred = false }: { clipId: string; lengthLabel?: string; motionBlur?: boolean; blurred?: boolean }) {
   const settings = useSettingsStore();
   const units = useSettings((s) => s.units);
   const lockAspect = useSettings((s) => s.lockAspect);
