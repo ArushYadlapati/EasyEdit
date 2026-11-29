@@ -59,6 +59,13 @@ describe("a text's optional style", () => {
     const d = run(sampleDoc(), style({ italic: true, outlineColor: "#000000", outlineWidth: 5, shadowColor: null })).doc;
     expect(describeDoc(d, { detail: true })).toContain('italic=true outlineColor="#000000" outlineWidth=5');
   });
+
+  it("a value with parts of its own is listed as the JSON an update_clip takes", () => {
+    // No field of the look is a list yet, so one is put in by hand, as a field to come would hold it.
+    const d = sampleDoc();
+    (x1(d).style as Record<string, unknown>).outlineColor = [{ at: 0, color: "#ff0000" }, { at: 1, color: "#0000ff" }];
+    expect(describeDoc(d, { detail: true })).toContain('outlineColor=[{"at":0,"color":"#ff0000"},{"at":1,"color":"#0000ff"}]');
+  });
 });
 
 describe("the inspector's fields for a text's look", () => {
