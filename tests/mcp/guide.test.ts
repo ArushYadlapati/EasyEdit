@@ -306,7 +306,7 @@ describe("the Stock and Sound sections", () => {
     expect(guide).toContain(`## Stock\n${STOCK_REFERENCE}`);
     expect(guide).toContain(`## Sound\n${SOUND_REFERENCE}`);
     expect(EDIT_DESCRIPTION).not.toContain("## Sound");
-    expect(STOCK_REFERENCE).toContain('{"stock_id":"video:6754822"}');
+    expect(STOCK_REFERENCE).toContain('{"stock_id":"pixabay:video:125"}');
   });
 
   it("show ops the engine takes on an audio clip and its track as written, and the project text shows what they set", async () => {

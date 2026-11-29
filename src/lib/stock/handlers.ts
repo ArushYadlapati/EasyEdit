@@ -4,13 +4,12 @@ import type { DB } from "@/db";
 import type { CurrentUser } from "@/lib/access-rules";
 import { apiRoute } from "@/lib/api-route";
 import { checkAppBudget } from "@/lib/app-budget";
-import type { DriveClient } from "@/lib/drive/client";
 import { SPACE_NOT_FOUND_BODY, withDriveErrors } from "@/lib/media/handlers";
 import { ServiceError } from "@/lib/service-error";
 import { actorIn, spaceQuery } from "@/lib/spaces/access";
 import { findStock, stockById, type Found } from "./agent";
 import type { StockKeys } from "./config";
-import { importStock } from "./import";
+import { importStock, type StockStorage } from "./import";
 import { STOCK_KINDS, STOCK_MESSAGES, STOCK_PAGES, STOCK_QUERY_CHARS, STOCK_SOURCES, type StockKind, type StockResult, type StockSource } from "./types";
 
 export type StockHandlerDeps = {
@@ -18,7 +17,7 @@ export type StockHandlerDeps = {
   keys: () => StockKeys;
   fetch?: typeof fetch;
   db: () => DB;
-  drive: (db: DB, spaceId: string) => Promise<DriveClient | null>;
+  drive: (db: DB, spaceId: string) => Promise<StockStorage | null>;
   origin: () => string;
 };
 
