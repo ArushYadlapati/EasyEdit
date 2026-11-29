@@ -35,10 +35,22 @@ describe("crossfade tails", () => {
     expect(crossfadeFrom(d.tracks[0], d.tracks[0].clips[1])).toBeNull();
   });
 
-  it("only a crossfade has a tail", () => {
-    const d = doc([video("A", 0, 30), video("B", 30, 30, { transitionIn: { kind: "fade", frames: 10 } })]);
-    expect(drawn(d, 35)).toEqual(["B"]);
-    expect(crossfadeFrom(d.tracks[0], d.tracks[0].clips[1])).toBeNull();
+  it("only a kind that blends from the clip before has a tail: a crossfade and a blur", () => {
+    const cut = (transitionIn: Record<string, unknown>) => doc([video("A", 0, 30), video("B", 30, 30, { transitionIn: { frames: 10, ...transitionIn } })]);
+    for (const kind of ["crossfade", "blur"]) {
+      const d = cut({ kind });
+      expect(drawn(d, 35), kind).toEqual(["A tail", "B"]);
+      expect(drawn(d, 40), kind).toEqual(["B"]);
+      expect(crossfadeFrom(d.tracks[0], d.tracks[0].clips[1])?.id, kind).toBe("A");
+    }
+    // Every other kind brings its clip in over whatever is under it, the clip before having ended at the cut.
+    for (const kind of ["fade", "slide", "zoom", "whip", "dip", "spin", "flash"]) {
+      const d = cut({ kind });
+      expect(drawn(d, 35), kind).toEqual(["B"]);
+      expect(crossfadeFrom(d.tracks[0], d.tracks[0].clips[1]), kind).toBeNull();
+    }
+    const custom = cut({ kind: "custom", from: { opacity: 0, x: 1 } });
+    expect(drawn(custom, 35)).toEqual(["B"]);
   });
 
   it("a tail draws with its own transform at full alpha and ignores its own out-transition", () => {

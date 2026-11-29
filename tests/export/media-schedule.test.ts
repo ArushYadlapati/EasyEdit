@@ -95,6 +95,18 @@ describe("the media schedule", () => {
     expect(mediaSchedule(short, { A: { fileId: "f" } }).clips[0].end).toBe(30);
   });
 
+  it("keeps the outgoing clip drawing under every kind that blends from it, and under no other", () => {
+    const ends = (transitionIn: Record<string, unknown>) => {
+      const d = createEmptyDoc("short_9x16");
+      d.tracks[0].clips = [video("A", 0, 30, { in: 15 }), video("B", 30, 30, { assetId: "b", transitionIn: { frames: 10, ...transitionIn } })];
+      const { clips, lastUse } = mediaSchedule(d, { A: { fileId: "f" }, B: { fileId: "g" } });
+      return [clips[0].end, clips[0].seconds.length, lastUse.f];
+    };
+    for (const kind of ["crossfade", "blur"]) expect(ends({ kind }), kind).toEqual([40, 40, 39]);
+    for (const kind of ["fade", "slide", "zoom", "whip", "dip", "spin", "flash"]) expect(ends({ kind }), kind).toEqual([30, 30, 29]);
+    expect(ends({ kind: "custom", from: { opacity: 0 } })).toEqual([30, 30, 29]);
+  });
+
   it("schedules a clip that fades in from opacity 0 with its opacity keyframes", () => {
     const d = sampleDoc();
     const c1 = d.tracks[0].clips[0] as MediaClip;

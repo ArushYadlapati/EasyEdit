@@ -14,7 +14,7 @@ import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
 import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { clipLook, effectWindows, type Smear } from "./effects";
+import { FROM_BEFORE, clipLook, effectWindows, tailLook, type Smear } from "./effects";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { TEXT_BOX_WIDTH, alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 
@@ -81,14 +81,17 @@ export function adjustmentsAt(doc: TimelineDoc, frame: number): { track: Track; 
   return on;
 }
 
-// tail: an outgoing clip drawn on past its cut, under the clip that crossfades in over it.
-export type DrawnClip = { track: Track; clip: Clip; tail: boolean };
+// tail: an outgoing clip drawn on past its cut, under the clip that blends in over it, which is `into`.
+export type DrawnClip = { track: Track; clip: Clip; tail: boolean; into?: Clip };
+
+// A crossfade is the plainest of the ways in that blend from the clip before (FROM_BEFORE, in effects.ts), and what
+// follows is named for it; all of it holds for every one of those kinds.
 
 // The clip a crossfade blends from: the one on the same track that ends exactly where this one starts. An empty slot
 // has no picture to blend from, so a crossfade after one plays as if nothing came before it.
 export function crossfadeFrom(track: Track, clip: Clip): Clip | null {
   if (clip.type !== "video" && clip.type !== "image") return null;
-  if (clip.transitionIn?.kind !== "crossfade") return null;
+  if (!clip.transitionIn || !FROM_BEFORE.has(clip.transitionIn.kind)) return null;
   return track.clips.find((c) => c.type !== "audio" && c.type !== "placeholder" && c.start + c.duration === clip.start) ?? null;
 }
 
@@ -129,7 +132,7 @@ export function drawnClips(doc: TimelineDoc, frame: number): DrawnClip[] {
   for (const { track, clip } of activeClips(doc, frame)) {
     if (clip.type === "placeholder") continue;
     const from = tailAt(track, clip, frame);
-    if (from) drawn.push({ track, clip: from, tail: true });
+    if (from) drawn.push({ track, clip: from, tail: true, into: clip });
     drawn.push({ track, clip, tail: false });
   }
   return drawn;
@@ -1165,7 +1168,13 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       if (layer.clip.id !== options.hideClipId) drawAdjustment(ctx, doc, layer.clip, frame, options);
     }
   };
-  for (const { track, clip, tail } of drawnClips(doc, frame)) {
+  // With motion blur, a clip's shutter is open for that share of a frame, half of it before the frame and half after.
+  // at: where the clip is placed at a moment in that time.
+  const shutterOf = (clip: Clip, at: (moment: number) => Transform): Shutter | null => {
+    const open = "motionBlur" in clip ? (clip.motionBlur ?? 0) : 0;
+    return open > 0 ? { from: frame - open / 2, to: frame + open / 2, at } : null;
+  };
+  for (const { track, clip, tail, into } of drawnClips(doc, frame)) {
     if (layers.length > 0) adjustUpTo(place(track));
     if (!captionsDrawn && doc.tracks.indexOf(track) > captionAt) {
       drawCaptions(ctx, doc, frame, resolveFont, options.hideCue);
@@ -1173,17 +1182,19 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     }
     if (clip.id === options.hideClipId) continue;
     if (tail) {
-      // Under a crossfade the outgoing clip plays on as it is: its own out-transition belongs to the cut, not the blend.
-      const t = effectiveTransform(clip, frame);
-      drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity, text: PLAIN_TEXT }, options, resolveFont);
+      // Under the clip that blends from it the outgoing clip plays on, solid: its own out-transition belongs to the
+      // cut, not the blend. What the new clip's transition asks of it (a blur) is all that changes it.
+      const coming = into ? asDrawn(track, into) : clip;
+      const under = tailLook(clip, coming, frame, doc);
+      const t = under.transform;
+      const shutter = shutterOf(clip, (moment) => tailLook(clip, coming, frame, doc, moment).transform);
+      drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter }, options, resolveFont);
       continue;
     }
     const shown = asDrawn(track, clip);
     const look = clipLook(shown, frame, doc);
     const t = look.transform;
-    // With motion blur, its shutter is open for that share of a frame, half of it before the frame and half after.
-    const open = "motionBlur" in clip ? (clip.motionBlur ?? 0) : 0;
-    const shutter = open > 0 && !look.smear ? { from: frame - open / 2, to: frame + open / 2, at: (moment: number) => clipLook(shown, frame, doc, moment).transform } : null;
+    const shutter = look.smear ? null : shutterOf(clip, (moment) => clipLook(shown, frame, doc, moment).transform);
     drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear: look.smear, blur: look.blur, shutter }, options, resolveFont);
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();

@@ -377,11 +377,14 @@ describe("motion blur beside the other effects", () => {
     expect(only(onFrame, "drawImage")).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
   });
 
-  it("a crossfade's outgoing clip, which plays on under the cut, is not blurred", () => {
-    const a = video("A", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 0, value: 0 }, { at: 40, value: 1 }] }, motionBlur: 1 });
+  it("a crossfade's outgoing clip, which plays on under the cut, keeps its blur for as long as it still moves there", () => {
+    const moving = (until: number) => video("A", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 0, value: 0 }, { at: until, value: 1 }] }, motionBlur: 1 });
     const b = video("B", 30, 30, { transitionIn: { kind: "crossfade", frames: 10 } });
-    expect(drawn(project([a, b]), 20).asked).toEqual(["motion", "motion-spread"]);
-    expect(drawn(project([a, b]), 33).asked).toEqual([]);
+    expect(drawn(project([moving(40), b]), 20).asked).toEqual(["motion", "motion-spread"]);
+    // Past its cut it travels on along its keyframes, so it is smeared as it was the frame before the cut.
+    expect(drawn(project([moving(40), b]), 33).asked).toEqual(["motion", "motion-spread"]);
+    // One that has come to rest by the cut is drawn as it is, and costs nothing more.
+    expect(drawn(project([moving(25), b]), 33).asked).toEqual([]);
   });
 });
 

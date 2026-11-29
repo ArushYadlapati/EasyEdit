@@ -1,6 +1,6 @@
 import { graphemes } from "@/lib/text";
 import { bezierAt, ease, effectiveTransform } from "@/lib/timeline/keyframes";
-import type { Clip, Ease, MediaClip, ShapeClip, TextClip, Transform } from "@/lib/timeline/types";
+import type { Clip, Ease, MediaClip, ShapeClip, TextClip, Transform, TransitionKind } from "@/lib/timeline/types";
 
 export const DEFAULT_DIRECTION = "left" as const;
 export const DEFAULT_DIP_COLOR = "#000000";
@@ -27,6 +27,11 @@ export const SPIN_SCALE = 0.5;
 // A blur transition is at its most blurred by this share of the frame's shorter side, so it looks the same in a small
 // project and a large one.
 export const BLUR_TRANSITION = 0.04;
+
+// The kinds that, as a clip's way in, blend from the clip before it: where a clip ends on the same track exactly where
+// this one starts, that clip plays on underneath until this one has arrived, so the cut goes from one picture to the
+// other and never by way of what is under them. Any other kind brings its clip in over whatever is under it.
+export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "blur"]);
 
 // A shake's three wobbles, in radians a second: across, down and turning. They were once radians a frame, which ran a
 // 60 fps project's shake twice as fast as a 30 fps one; these are those numbers at 30 fps, so that one looks the same.
@@ -208,6 +213,23 @@ export function transitionScalePeak(clip: Transitioned): number {
     for (let i = 0; i <= 100; i++) peak = Math.max(peak, mediaEffect(clip, isIn, i / 100, 1, doc).scale);
   }
   return peak;
+}
+
+// How the outgoing clip is drawn while the clip that blends from it comes in over it: where it is placed, and how
+// much it is blurred, in project pixels (no blur, no key). It plays on as it is, its own way out left to the cut, but
+// for what the new clip's transition asks of it: under a blur it blurs as the new clip clears, by as much as that one
+// has yet to lose, so the two together are always one whole blur. into: the clip coming in, as drawn. moment: where
+// in time it is read, as for clipLook.
+export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment: number = frame): { transform: Transform; blur?: number } {
+  const transform = effectiveTransform(tail, moment);
+  const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
+  if (t?.kind !== "blur") return { transform };
+  const { inFrames } = effectWindows(into);
+  if (inFrames <= 0) return { transform };
+  // The new clip's own transition, played at the same moment as a way out: the far end it is coming from is the one
+  // this clip is going to.
+  const pass = mediaEffect({ transitionOut: t }, false, progress(moment, into.start, inFrames), inFrames, doc);
+  return pass.blur > 0 ? { transform, blur: pass.blur } : { transform };
 }
 
 const SLIDE_PRESETS: Record<string, Dir> = {
