@@ -14,7 +14,9 @@ import { blendsFrames } from "@/lib/timeline/speed";
 // pan: where the clip's sound sits between left (−1) and right (1), given only when it is not where it was recorded.
 // fx: the clip's sound clean-up, given only when some of it is on.
 // blend: a video whose slow motion is smoothed, given only then: its picture is the frame of its file shown at
-// `seconds` mixed with the one after it, which the pool reads for itself beside the playing element.
+// `seconds` mixed with the one after it, which the pool reads for itself beside the playing element. Not given while
+// the preview plays backward: the pool's reader walks a file forward and would start over on every frame, so the
+// clip is drawn from its element until the playhead stops or turns round.
 export type MediaWant = { clipId: string; assetId: string; type: "video" | "image" | "audio"; seconds: number; rate: number; volume: number; pan?: number; fx?: FxSettings; blend?: true };
 
 export const MIN_ELEMENT_RATE = 0.0625; // Edge throws when playbackRate is set outside these two
@@ -42,7 +44,7 @@ export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boo
       volume: rate === 0 || silent ? 0 : gainAt(track, clip, frame) * clipFadeAt(clip, frame),
       ...(panOf(clip) !== 0 && { pan: panOf(clip) }),
       ...(fxOf(clip) && { fx: fxOf(clip)! }),
-      ...(blendsFrames(clip) && { blend: true as const }),
+      ...(blendsFrames(clip) && !(play.playing && play.rate < 0) && { blend: true as const }),
     };
   };
   // A nest's clips play as clips of their own, where the nest plays them.

@@ -51,6 +51,10 @@ describe("what should be playing at a frame", () => {
     expect("blend" in mediaWants(withClip(doc, "c1", { frameBlend: true } as Partial<Clip>), 45, { playing: true, rate: 1 })[0]).toBe(false);
     // Paused, it is marked just the same: a still frame is mixed too.
     expect(mediaWants(smooth, 45, { playing: false, rate: 1 })[0]).toMatchObject({ rate: 0, blend: true });
+    // Played backward it is not: a reader of frames walks a file forward, and would start over on every frame.
+    expect("blend" in mediaWants(smooth, 45, { playing: true, rate: -1 })[0]).toBe(false);
+    expect(mediaWants(smooth, 45, { playing: false, rate: -1 })[0]).toMatchObject({ blend: true }); // stopped again
+    expect(mediaWants(smooth, 45, { playing: true, rate: 2 })[0]).toMatchObject({ rate: 1, blend: true });
   });
   it("stands still and silent when playing backward", () => {
     expect(mediaWants(doc, 45, { playing: true, rate: -1 }).map((w) => [w.rate, w.volume])).toEqual([[0, 0], [0, 0], [0, 0]]);

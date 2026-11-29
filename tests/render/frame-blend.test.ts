@@ -107,4 +107,27 @@ describe("drawing a picture handed over as two frames and a mix", () => {
     expect(drawn(calls)).toBe(FIRST);
     expect(calls).toEqual(draw(one, { layer: blendLayer(), clip: { frameBlend: false } }).calls);
   });
+
+  it("mixes on a canvas kept for each picture size, so two smoothed clips of different sizes do not make new ones every frame", () => {
+    const made: string[] = [];
+    const original = globalThis.OffscreenCanvas;
+    globalThis.OffscreenCanvas = class {
+      constructor(width: number, height: number) {
+        made.push(`${width}x${height}`);
+      }
+      getContext() {
+        return fakeCtx().ctx;
+      }
+    } as unknown as typeof OffscreenCanvas;
+    try {
+      const d = docWithCaptions("short_9x16");
+      d.tracks[0].clips = [video("c", 0, 30, { speed: 0.5, frameBlend: true }) as MediaClip];
+      const wide: ResolvedSource = { image: FIRST, width: 1280, height: 720, next: { image: SECOND, mix: 0.5 } };
+      const tall: ResolvedSource = { image: FIRST, width: 720, height: 1280, next: { image: SECOND, mix: 0.5 } };
+      for (const source of [wide, tall, wide, tall, wide]) drawFrame(fakeCtx().ctx, d, 10, { resolveSource: () => source, finish: null });
+      expect(made).toEqual(["1280x720", "720x1280"]);
+    } finally {
+      globalThis.OffscreenCanvas = original;
+    }
+  });
 });

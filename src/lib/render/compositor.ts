@@ -696,13 +696,19 @@ function keyed(source: ResolvedSource, key: ChromaKey, options: DrawOptions): Re
   return { image: layer.canvas, width, height };
 }
 
-// A third kept canvas, the size of the picture being mixed from two frames: what it is then keyed or painted from.
-let sharedBlendLayer: { width: number; height: number; ctx: Ctx2D } | null = null;
+// More kept canvases, each the size of a picture being mixed from two frames: what it is then keyed or painted from.
+// One for each size lately mixed, a few at most, so two smoothed clips of different sizes on the frame at once (one
+// crossfading into the other, say) do not each make a new canvas every frame.
+const BLEND_LAYERS_KEPT = 3;
+const sharedBlendLayers: { width: number; height: number; ctx: Ctx2D }[] = [];
 
 function defaultBlendLayer(width: number, height: number): Ctx2D | null {
-  if (sharedBlendLayer && sharedBlendLayer.width === width && sharedBlendLayer.height === height) return sharedBlendLayer.ctx;
+  const kept = sharedBlendLayers.find((layer) => layer.width === width && layer.height === height);
+  if (kept) return kept.ctx;
   const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
-  sharedBlendLayer = ctx ? { width, height, ctx } : null;
+  if (!ctx) return null;
+  sharedBlendLayers.push({ width, height, ctx });
+  if (sharedBlendLayers.length > BLEND_LAYERS_KEPT) sharedBlendLayers.shift(); // the one made longest ago
   return ctx;
 }
 
