@@ -1,3 +1,4 @@
+import { meetsRole } from "@/lib/access-rules";
 import { PREVIEW_SHEET_BYTES } from "@/lib/projects/preview-sheet-plan";
 import { readPreviewSheet } from "@/lib/projects/preview-sheets";
 import { getProject, type ProjectRecord } from "@/lib/projects/service";
@@ -23,12 +24,13 @@ async function styleHint(ctx: SpaceToolContext): Promise<string[]> {
 
 // The project's contact sheet as a picture after its text, or how to get one drawn when there is none. Only a JPEG no
 // bigger than a sheet may be is handed over, as the route that stores it checks; anything else in the database counts
-// as no picture.
+// as no picture. The texts know whether the person may edit, since only an editor's tab draws a sheet.
 async function projectPicture(ctx: SpaceToolContext, project: ProjectRecord): Promise<ToolResult> {
   const editorUrl = `${ctx.baseUrl}/editor/${project.id}`;
+  const reader = { canEdit: meetsRole(ctx.actor.role, "editor"), now: ctx.now() };
   const sheet = await readPreviewSheet(ctx.db, ctx.actor, project.id);
-  if (!sheet || !isJpeg(sheet.jpeg) || sheet.jpeg.byteLength > PREVIEW_SHEET_BYTES) return ok(noPictureText(project, editorUrl));
-  const text = pictureText({ id: project.id, name: project.name, version: project.version, fps: project.doc.fps }, sheet, editorUrl);
+  if (!sheet || !isJpeg(sheet.jpeg) || sheet.jpeg.byteLength > PREVIEW_SHEET_BYTES) return ok(noPictureText(project, editorUrl, reader));
+  const text = pictureText(project, sheet, editorUrl, reader);
   return okWithImages(text, [{ data: Buffer.from(sheet.jpeg).toString("base64"), mimeType: "image/jpeg" }]);
 }
 
