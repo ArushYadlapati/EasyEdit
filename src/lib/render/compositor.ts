@@ -977,13 +977,48 @@ function drawMoved(
 // sharp and blurred with the nest, since the two would need the same layer.
 let blurring = false;
 
-// A transition's blur as a canvas filter, or null when it is too little to see. A filter counts canvas pixels, so the
-// blur, which is in project pixels, is scaled by hand to stay the same share of the picture at any size.
-function blurFilter(ctx: Ctx2D, blur: number | undefined): string | null {
-  if (!blur) return null;
+// A transition's blur in canvas pixels, or 0 when it is too little to see. A filter counts canvas pixels, so the blur,
+// which is in project pixels, is scaled by hand to stay the same share of the picture at any size.
+function blurOnCanvas(ctx: Ctx2D, blur: number | undefined): number {
+  if (!blur) return 0;
   const m = ctx.getTransform();
-  const px = blur * Math.hypot(m.a, m.b);
-  return px > 0.01 ? `blur(${Number(px.toFixed(2))}px)` : null;
+  const px = Number((blur * Math.hypot(m.a, m.b)).toFixed(2));
+  return px > 0.01 ? px : 0;
+}
+
+// A blur takes in what lies around each pixel, as far as about three times its own length. Past the canvas's edge
+// there is nothing, so a picture that fills the frame would come out fading into see-through all round its border.
+const BLUR_REACH = 3;
+
+// A clip painted for a blur. It is drawn a little smaller about the middle of its layer, which leaves room on every
+// side, and the picture's outermost pixels are stretched across that room, as if it went on past the frame. `grow` is
+// the transform that draws the layer back at its true size, the room falling outside the canvas, where the blur can
+// still take it in: the border then blurs as the middle does. What is lost by drawing it smaller is less than the
+// blur takes away. paint draws the clip on the layer, which stands as the frame does but smaller; `shrink` is that
+// smaller alone, for a picture that is already the size of the canvas. Null where there is no layer.
+function paintForBlur(ctx: Ctx2D, options: DrawOptions, px: number, paint: (target: Ctx2D, shrink: Matrix) => void): { layer: Ctx2D; grow: Matrix } | null {
+  const { width, height } = ctx.canvas;
+  // Whole pixels, so the picture's edge falls on a pixel's edge, and never so much that the picture is under half size.
+  const room = Math.max(1, Math.min(Math.ceil(BLUR_REACH * px), Math.floor(Math.min(width, height) / 4)));
+  const fx = (width - 2 * room) / width;
+  const fy = (height - 2 * room) / height;
+  const layer = paintOnLayer(ctx, options, "blur", (target) => {
+    const m = target.getTransform();
+    target.setTransform(fx * m.a, fy * m.b, fx * m.c, fy * m.d, fx * m.e + room, fy * m.f + room);
+    paint(target, { a: fx, b: 0, c: 0, d: fy, e: room, f: room });
+  });
+  if (!layer) return null;
+  const across = width - 2 * room;
+  const down = height - 2 * room;
+  layer.save();
+  layer.setTransform(1, 0, 0, 1, 0, 0);
+  // The left and right columns first, then the top and bottom rows across the whole width, which fills the corners.
+  layer.drawImage(layer.canvas, room, room, 1, down, 0, room, room, down);
+  layer.drawImage(layer.canvas, width - room - 1, room, 1, down, width - room, room, room, down);
+  layer.drawImage(layer.canvas, 0, room, width, 1, 0, 0, width, room);
+  layer.drawImage(layer.canvas, 0, height - room - 1, width, 1, 0, height - room, width, room);
+  layer.restore();
+  return { layer, grow: { a: width / across, b: 0, c: 0, d: height / down, e: (-room * width) / across, f: (-room * height) / down } };
 }
 
 // One clip at a transform and alpha, smeared along its move when it is whipping or has motion blur (a whip's own smear
@@ -1000,12 +1035,19 @@ function drawClip(
   const composite = clip.type === "placeholder" || clip.type === "adjustment" ? null : compositeOf(clip.blend);
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
-  const filter = blurring ? null : blurFilter(ctx, draw.blur);
+  const blur = blurring ? 0 : blurOnCanvas(ctx, draw.blur);
+  const filter = blur > 0 ? `blur(${blur}px)` : null;
   // What moves is smeared first, and the smear is what a blur then blurs.
-  let layer = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : draw.shutter ? drawMoved(ctx, doc, clip, frame, draw, draw.shutter, options, resolveFont) : null;
-  if (!layer && filter) {
-    // A blur works on the clip as one picture, whatever it is made of: a shape, text with an outline, a nest.
-    layer = paintOnLayer(ctx, options, "blur", (target) => {
+  const moved = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : draw.shutter ? drawMoved(ctx, doc, clip, frame, draw, draw.shutter, options, resolveFont) : null;
+  if (filter) {
+    // A blur works on the clip as one picture, whatever it is made of: a shape, text with an outline, a nest, or the
+    // smear of any of them, which is a picture the size of the canvas already.
+    const blurred = paintForBlur(ctx, options, blur, (target, shrink) => {
+      if (moved) {
+        target.setTransform(shrink.a, shrink.b, shrink.c, shrink.d, shrink.e, shrink.f);
+        target.drawImage(moved.canvas, 0, 0);
+        return;
+      }
       blurring = true;
       try {
         own(target);
@@ -1013,9 +1055,22 @@ function drawClip(
         blurring = false;
       }
     });
+    if (blurred) {
+      // Joined as joinLayer joins a layer, but drawn back at its true size.
+      const { layer, grow } = blurred;
+      ctx.save();
+      ctx.setTransform(grow.a, grow.b, grow.c, grow.d, grow.e, grow.f);
+      ctx.globalAlpha = draw.alpha;
+      if (composite) ctx.globalCompositeOperation = composite;
+      ctx.filter = filter;
+      ctx.drawImage(layer.canvas, 0, 0);
+      ctx.restore();
+      return;
+    }
   }
-  if (layer) {
-    joinLayer(ctx, layer, { alpha: draw.alpha, composite, filter });
+  if (moved) {
+    // Without a blur, or with no layer to give one room on: the smear as it is (its border fading, if it is blurred).
+    joinLayer(ctx, moved, { alpha: draw.alpha, composite, filter });
     return;
   }
   ctx.save();

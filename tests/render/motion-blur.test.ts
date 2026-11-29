@@ -19,7 +19,7 @@ function project(videos: Clip[], texts: Clip[] = []): TimelineDoc {
 }
 
 // Draws a frame k times the project's size, with a layer for each use asked for. layers: false, with none to be had.
-function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true } = {}) {
+function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true, without = null as LayerUse | null } = {}) {
   const made = fakeCtx();
   const ctx = new Proxy(made.ctx as object, {
     get: (target, key) => (key === "getTransform" ? () => ({ a: k, b: 0, c: 0, d: k, e: 0, f: 0 }) : Reflect.get(target, key)),
@@ -34,7 +34,7 @@ function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true
     finish: null,
     makeLayer: (width, height, use) => {
       asked.push(use);
-      if (!withLayers) return null;
+      if (!withLayers || use === without) return null;
       if (!layers.has(use)) {
         const layer = fakeCtx();
         (layer.ctx as unknown as { canvas: unknown }).canvas = { width, height, use };
@@ -70,6 +70,9 @@ function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true
   }
   return { onFrame: made.calls, layers, asked, canvasOf, motion, spread, copies, paints, weights };
 }
+
+// The same, with every layer to be had but the one for that use.
+const drawnWithout = (d: TimelineDoc, frame: number, without: LayerUse) => drawn(d, frame, { without });
 
 // A small picture in the middle that crosses the frame from left to right in 10 frames: 0.04 of the width a frame,
 // 43.2 project pixels.
@@ -336,14 +339,33 @@ describe("motion blur beside the other effects", () => {
     expect(turning.copies.some(([, b]) => Math.abs(b) > 1e-6)).toBe(true); // the copies are turned
     expect(only(turning.onFrame, "set globalAlpha").at(-1)![1]).toBeCloseTo(1 - (1 - 0.3) ** 3, 9); // the frame's fade, once
     const custom = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, transitionIn: { kind: "custom", frames: 10, from: { x: 0.3, blur: 40 }, ease: "linear" }, motionBlur: 0.5 });
-    const { asked, onFrame, canvasOf } = drawn(project([custom]), 4);
-    expect(asked).toEqual(["motion", "motion-spread"]); // no third layer: the blur is on the join
+    const { asked, onFrame, canvasOf, layers } = drawn(project([custom]), 4);
+    // The smear is a picture the size of the canvas: it is put on the blur's layer, smaller, with room around it for
+    // the blur to take in, and the frame gets that.
+    expect(asked).toEqual(["motion", "motion-spread", "blur"]);
+    const blur = layers.get("blur")!.calls;
+    const room = 60; // three times 20 pixels of blur
+    const smaller = ["setTransform", (1080 - 2 * room) / 1080, 0, 0, (1920 - 2 * room) / 1920, room, room];
+    // (Set twice: once as for a clip still to be placed, once for a picture that is in canvas pixels already.)
+    expect(blur.slice(4, 8)).toEqual([smaller, smaller, ["drawImage", canvasOf("motion-spread"), 0, 0], ["restore"]]);
+    expect(only(blur, "drawImage")).toHaveLength(5); // the smear, and its border stretched across the room on four sides
     expect(onFrame.slice(-6)).toEqual([
+      ["save"],
+      ["setTransform", 1080 / (1080 - 2 * room), 0, 0, 1920 / (1920 - 2 * room), expect.any(Number), expect.any(Number)],
+      ["set globalAlpha", 1],
+      ["set filter", "blur(20px)"],
+      ["drawImage", canvasOf("blur"), 0, 0],
+      ["restore"],
+    ]);
+    // With no layer for the blur, the smear joins the frame as it is, through the blur.
+    const made = drawnWithout(project([custom]), 4, "blur");
+    expect(made.asked).toEqual(["motion", "motion-spread", "blur"]);
+    expect(made.onFrame.slice(-6)).toEqual([
       ["save"],
       ["setTransform", 1, 0, 0, 1, 0, 0],
       ["set globalAlpha", 1],
       ["set filter", "blur(20px)"],
-      ["drawImage", canvasOf("motion-spread"), 0, 0],
+      ["drawImage", made.canvasOf("motion-spread"), 0, 0],
       ["restore"],
     ]);
   });

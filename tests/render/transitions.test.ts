@@ -303,14 +303,14 @@ describe("a transition's blur on the frame", () => {
     expect(asked).toEqual(["blur"]);
     const layer = layers.get("blur")!.calls;
     expect(layer.slice(0, 4)).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["setTransform", expect.anything()]]);
-    expect(layer).toContainEqual(["drawImage", PICTURE.image, -540, -960, 1080, 1920]);
+    expect(only(layer, "drawImage").filter((call) => call[1] === PICTURE.image)).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
     expect(layer.at(-1)).toEqual(["restore"]);
     // On its layer the clip is solid and sharp: none of its opacity, blend or blur is used twice.
     expect(only(layer, "set globalAlpha", "set globalCompositeOperation", "set filter")).toEqual([]);
     // Four of ten frames in: four tenths of the clip's opacity, six tenths of the blur.
     expect(onFrame.slice(-7)).toEqual([
       ["save"],
-      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["setTransform", expect.any(Number), 0, 0, expect.any(Number), expect.any(Number), expect.any(Number)],
       ["set globalAlpha", 0.5 * 0.4],
       ["set globalCompositeOperation", "screen"],
       ["set filter", `blur(${Number((most * 0.6).toFixed(2))}px)`],
@@ -318,6 +318,44 @@ describe("a transition's blur on the frame", () => {
       ["restore"],
     ]);
     expect(only(onFrame, "translate")).toEqual([]); // the frame gets the clip only as the blurred layer
+  });
+
+  it("gives the blur room past the frame's edge: the clip is drawn smaller with its border stretched across the room, and joined back at its size", () => {
+    // 25.92 pixels of blur takes in three times that around each pixel: 78 whole pixels of room on every side.
+    const { onFrame, layers, canvasOf } = drawn(project([blurIn()]), 3);
+    const layer = layers.get("blur")!.calls;
+    const room = Math.ceil(3 * Number((most * 0.6).toFixed(2)));
+    expect(room).toBe(78);
+    const [across, down] = [1080 - 2 * room, 1920 - 2 * room];
+    // Smaller about the middle: the frame's own corners land `room` in from the layer's.
+    expect(layer[4]).toEqual(["setTransform", across / 1080, 0, 0, down / 1920, room, room]);
+    const own = canvasOf("blur");
+    const restored = layer.findIndex(([name]) => name === "restore");
+    expect(layer.slice(restored + 1)).toEqual([
+      ["save"],
+      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["drawImage", own, room, room, 1, down, 0, room, room, down], // the left column across the room on the left
+      ["drawImage", own, 1080 - room - 1, room, 1, down, 1080 - room, room, room, down],
+      ["drawImage", own, 0, room, 1080, 1, 0, 0, 1080, room], // then the top row, corners and all
+      ["drawImage", own, 0, 1920 - room - 1, 1080, 1, 0, 1920 - room, 1080, room],
+      ["restore"],
+    ]);
+    // Drawn back so that what was `room` in from the layer's corner is the frame's corner again.
+    const [, a, b, c, d, e, f] = only(onFrame, "setTransform").at(-1)!;
+    expect([b, c]).toEqual([0, 0]);
+    expect((a as number) * room + (e as number)).toBeCloseTo(0, 9);
+    expect((d as number) * room + (f as number)).toBeCloseTo(0, 9);
+    expect((a as number) * (1080 - room) + (e as number)).toBeCloseTo(1080, 9);
+    expect((d as number) * (1920 - room) + (f as number)).toBeCloseTo(1920, 9);
+    // A faint blur needs little room, a heavy one never more than a quarter of the canvas's shorter side.
+    const roomOf = (blur: number, k = 1) => {
+      const d2 = project([video("c", 0, 30, { transitionIn: { kind: "custom", frames: 10, from: { blur }, ease: "hold" } })]);
+      return (drawn(d2, 0, { k }).layers.get("blur")!.calls[4] as number[])[5];
+    };
+    expect(roomOf(1)).toBe(3);
+    expect(roomOf(0.2)).toBe(1);
+    expect(roomOf(200)).toBe(270);
+    expect(roomOf(40, 0.5)).toBe(60); // the same share of a half-size canvas
   });
 
   it("is the same share of the picture in a half-size preview as in the export", () => {
@@ -358,7 +396,7 @@ describe("a transition's blur on the frame", () => {
     expect(only(onFrame, "fill", "stroke")).toEqual([]);
   });
 
-  it("a whip is smeared first and the smear is what is blurred: the two layers of the smear, and no third", () => {
+  it("a whip on its own is smeared as ever, with no blur and no third layer, and a blur on its own asks only for its layer", () => {
     // A 10-frame clip gives each effect 5 frames: at frame 2 the whip in is mid-move; the custom way out has not begun.
     const both = video("c", 0, 10, { transitionIn: { kind: "whip", frames: 10, direction: "right" }, transitionOut: { kind: "custom", frames: 10, from: { blur: 40 } } });
     expect(drawn(project([both]), 2).asked).toEqual(["motion", "motion-spread"]);
