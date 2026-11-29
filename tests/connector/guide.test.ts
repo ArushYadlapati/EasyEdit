@@ -77,7 +77,7 @@ describe("the guide, through the endpoint", () => {
     try {
       const result = await client.callTool({ name: "get_editing_guide", arguments: { topic: "lighting" } });
       expect(result.isError).toBe(true);
-      expect(result.content).toEqual([{ type: "text", text: `No topic "lighting". Topics: ${TOPIC_IDS.join(", ")}, and style (with a space).` }]);
+      expect(result.content).toEqual([{ type: "text", text: `No topic "lighting". Topics: ${TOPIC_IDS.join(", ")}, themes, and style (with a space).` }]);
     } finally {
       await client.close();
     }

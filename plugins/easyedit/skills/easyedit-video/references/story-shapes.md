@@ -10,7 +10,7 @@ Read this when you plan a video's structure: which beats go where and for how lo
 - The payoff beat gets the longest shot. Everything before it can be quick.
 - To change the length, keep the hook and the ending and flex the middle: fewer steps or items, not faster ones.
 - Read the space's style first. Its length, pace and always/never lists beat the timings here.
-- You can't watch the footage. Find the key moment (the peak, the result, the reveal) from names, events, lengths and caption lines, or ask.
+- You can't watch the footage. Find the key moment (the peak, the result, the reveal) from each clip's shots, frame sheet and loudest moments (`fetch` "asset:<id>"), names, events and caption lines, or ask.
 - Say which shape you're using in one line, then build it. The person can fix details on the timeline.
 
 The tables below are for a 30-second short at 30 fps, which is 900 frames. Ops take whole frames, so multiply seconds by the fps on the first line of `get_project`: 2 seconds is 60 frames at 30 fps, 48 at 24 and 120 at 60.

@@ -109,7 +109,7 @@ y is where the middle of the caption lines sits, as a share of the frame's heigh
 - If get_project shows a "Safe area" line, the project has its own size. Work from that box instead.
 - When two captioned clips play at the same moment, their lines stack upward from y. Leave room above.
 - Keep titles and captions apart. A title near the top of a short (y 0.25 to 0.35) and captions at 0.558 sit well together. If both must be low, move the title up rather than stacking them, and keep about 10% of the frame's height between them. With captions upper, put the title lower or leave it out.
-- You can't see the footage. If the person says captions cover a face or the product, move y.
+- A clip's frame sheet (`fetch` "asset:<id>") shows roughly where faces sit; keep captions off them. If the person says captions cover a face or the product, move y.
 
 Moving a title clip up and out of the captions' way:
 

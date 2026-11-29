@@ -8,7 +8,7 @@ export const SKILL_NAME = "easyedit-video";
 export const SKILL_DESCRIPTION = "Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and on-screen text, b-roll, music and sound, transitions and motion, color and looks, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.";
 
 // The topics' ids, in SKILL.md's order.
-export type SkillTopicId = "hooks" | "pacing" | "captions" | "on-screen-text" | "b-roll" | "music-and-sound" | "transitions-and-motion" | "color-and-looks" | "story-shapes" | "platforms" | "your-style" | "learn-a-style" | "accessibility" | "final-check";
+export type SkillTopicId = "hooks" | "pacing" | "captions" | "on-screen-text" | "b-roll" | "music-and-sound" | "transitions-and-motion" | "color-and-looks" | "story-shapes" | "platforms" | "your-style" | "learn-a-style" | "accessibility" | "music-video" | "montage" | "trailer" | "ad" | "talking-head" | "taste" | "final-check";
 
 // One topic file: its id (the file name without .md), its title, its "Read this when …" line and the whole file.
 export type SkillTopic = { readonly id: SkillTopicId; readonly title: string; readonly summary: string; readonly body: string };
@@ -60,6 +60,12 @@ Each topic opens with "The short version", then goes into detail. Read the one t
 - \`references/your-style.md\` — Read this when you edit for a space with a saved Style, match how someone's videos usually look and feel, or a request and the Style disagree.
 - \`references/learn-a-style.md\` — Read this when someone wants you to learn their style from their videos, links or past projects, and save it to their space with save_style.
 - \`references/accessibility.md\` — Read this when you check that a video works for people who watch muted, see less, can't tell some colors apart, are sensitive to flashing, or read slowly.
+- \`references/music-video.md\` — Read this when you cut a music video, a lyric video or a performance edit to a song: planning from its measured bars and parts, picking shots, cutting on the beat, ending on the downbeat.
+- \`references/montage.md\` — Read this when you build a montage or an edit from many clips set to music: a fan edit, a sports, travel or event montage, a recap reel or a velocity edit.
+- \`references/trailer.md\` — Read this when you cut a trailer or teaser: for a film, an event, a product launch, a game or a channel, from a 15-second social teaser to a two-minute trailer.
+- \`references/ad.md\` — Read this when you cut an ad, a sponsored video or a product video: a 6-second bumper, a 15- or 30-second social ad, or a 60-second product story with a call to action.
+- \`references/talking-head.md\` — Read this when you cut someone talking to camera, a vlog or a tutorial: pauses, filler and retakes, punch-ins, keeping the picture changing, and showing steps on screen.
+- \`references/taste.md\` — Read this when you decide how much to add to an edit, pick a starting style, or check a finished timeline for anything that looks gimmicky before you hand it back.
 - \`references/final-check.md\` — Read this when the edit is done and you're about to hand it back: a last pass over the opening, gaps, text, captions, sound, ending and style, and what to tell the person.
 
 Over the connector, the same topics come from \`get_editing_guide\` with topic "<id>", where the id is the file name without \`.md\`. For example, topic "hooks" returns \`references/hooks.md\`. Topic "style" is the one extra: with a space, it returns that space's saved Style in full, with the frame sheets.
@@ -70,7 +76,8 @@ Over the connector, the same topics come from \`get_editing_guide\` with topic "
 - **Offer one or two options, not ten.** Pick the one you'd go with, say why in a line, and mention one alternative if it's a real choice. "Open on the finished cake, or on the first crack of the egg?" beats a list of twelve hooks.
 - **Follow their style.** Fields and notes in the Style come first, because people chose them on purpose. When a request disagrees with the Style, do what they asked, keep the rest of the Style, and say in one line what you set aside.
 - **Don't change the Style on your own.** When someone states a lasting rule ("we never use emojis"), offer to save it with \`save_style\`. Save only after they say yes. The notes and each list replace what's saved, so read the Style first and send back the old text with the new rule added. People can also manage their Style themselves on the space's Style settings page (Settings → Style), where they add videos from their media, paste links, pick past projects and fill in the fields.
-- **Say what you can't do.** You can't watch or hear footage. Go by file names, events, lengths and caption lines, and ask which moment is the best one. Frames from their style references are the exception: when the client can show images, the frame sheets let you see their reference videos, though still not the project's own footage. You also can't export, post or move a project to another space. The person does those in the editor.
+- **Look inside the media first.** You can't play footage, but the editor measures each video and song in the space: \`fetch\` with "asset:<id>" gives a video's shots with their times, its average colour and a sheet of its frames as a picture, and anything's sound (quiet stretches, loudest moments) and a song's tempo, bars, loud and quiet parts and hardest hits. \`list_assets\` shows which are measured. Plan cuts on those, and ask which moment is best when they don't settle it.
+- **Say what you can't do.** You see measured shots and a few frames of each clip, not the finished video, and you can't listen. Media not measured yet: go by file names, events, lengths and caption lines. Frames from their style references are the exception: when the client can show images, the frame sheets let you see their reference videos, though still not the project's own footage. You also can't export, post or move a project to another space. The person does those in the editor.
 - **Warn before you remove.** Before you remove a track or several clips, say what's about to go.
 - **Keep their work.** If someone else changed the project while you were working, build on their change. Never overwrite it.
 - **Hand it back clearly.** Say what you changed, what you left alone and why, anything you'd like them to check by eye or ear, and give the editor link.
@@ -95,7 +102,7 @@ Read this when you are shaping the first 1–3 seconds of a short video: the ope
 - Change something by second 2 or 3: a new shot, a punch-in, or a second line of text.
 - In 9:16, put hook text high in the safe area (y about 0.3), clear of the captions and the app's buttons.
 - Read the space's style first. How they say they open beats every default here.
-- You can't watch the footage. Use caption lines, file names, events and lengths, and ask which moment is the best one.
+- You can't watch the footage, but \`fetch\` with "asset:<id>" shows each clip's shots and a sheet of its frames, and a song's loudest moments and hits. Use them with caption lines, names and lengths, and ask which moment is the best one when they don't settle it.
 
 Numbers here assume 30 fps. Ops take whole frames, so multiply seconds by the project's fps from the first line of \`get_project\`: 1.5 seconds is 45 frames at 30 fps, 36 at 24 and 90 at 60.
 
@@ -111,7 +118,7 @@ Openers that work:
 - **Straight to the claim.** A study channel opens mid-thought on the promise, with no greeting.
 - **The news.** A student council opens on "Spring formal tickets: Friday", not on the school logo.
 
-You can't see or hear the media, so find the moment another way:
+You can't play the media, so find the moment from what the editor measured in it (\`fetch\` with "asset:<id>": its shots, frames, loudest moments) and these:
 
 - When a clip has captions on, \`get_project\` lists each caption line with its time. The line that says the result or the surprise is often your opener.
 - File names and events from \`list_assets\` help: "final-whistle.mp4" or "cake-reveal.mov" tell you a lot.
@@ -383,7 +390,7 @@ When a movement carries across two shots, cut partway through it. The eye follow
 - A guitarist raises an arm for the last chord. Cut on the strum.
 - Let the next shot repeat 2 or 3 frames of the movement. A cut that matches to the exact frame can look like a skip.
 
-You can't see the footage, so you can't find the exact frame yourself. Place the cut where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
+You can't play the footage, so the exact frame of an action is hard to find. Read the clip with \`fetch\` "asset:<id>": its shot list gives each shot's start and end, its frame sheet shows a few moments, and its loudest moments often mark the action. Place the cut there, or where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
 
 Cutting to music:
 
@@ -641,7 +648,7 @@ y is where the middle of the caption lines sits, as a share of the frame's heigh
 - If get_project shows a "Safe area" line, the project has its own size. Work from that box instead.
 - When two captioned clips play at the same moment, their lines stack upward from y. Leave room above.
 - Keep titles and captions apart. A title near the top of a short (y 0.25 to 0.35) and captions at 0.558 sit well together. If both must be low, move the title up rather than stacking them, and keep about 10% of the frame's height between them. With captions upper, put the title lower or leave it out.
-- You can't see the footage. If the person says captions cover a face or the product, move y.
+- A clip's frame sheet (\`fetch\` "asset:<id>") shows roughly where faces sit; keep captions off them. If the person says captions cover a face or the product, move y.
 
 Moving a title clip up and out of the captions' way:
 
@@ -912,7 +919,7 @@ Read this when you lay other footage over someone talking: to hide jump cuts, sh
 - To show what is said, read the caption lines in \`get_project\` and start the shot on the line that names the thing.
 - Hold each shot 1.5 to 3 seconds in a short (45 to 90 frames at 30 fps) and 2 to 5 seconds in long-form, or what the space's style gives. Come back to the face for the hook, the main point and the ending.
 - For picture-in-picture, set \`fit\` to "contain" and \`scale\` to 0.3 to 0.5, and keep the whole box inside the safe area.
-- You can't watch footage. Go by names, events, lengths and caption lines, and ask when the right shot isn't clear.
+- You can't watch footage, but \`fetch\` with "asset:<id>" lists a clip's shots with their times and shows a sheet of its frames. Pick b-roll by shot from those, with names, events and caption lines, and ask when the right shot isn't clear.
 
 ## How the layers work
 
@@ -1730,7 +1737,7 @@ Read this when you plan a video's structure: which beats go where and for how lo
 - The payoff beat gets the longest shot. Everything before it can be quick.
 - To change the length, keep the hook and the ending and flex the middle: fewer steps or items, not faster ones.
 - Read the space's style first. Its length, pace and always/never lists beat the timings here.
-- You can't watch the footage. Find the key moment (the peak, the result, the reveal) from names, events, lengths and caption lines, or ask.
+- You can't watch the footage. Find the key moment (the peak, the result, the reveal) from each clip's shots, frame sheet and loudest moments (\`fetch\` "asset:<id>"), names, events and caption lines, or ask.
 - Say which shape you're using in one line, then build it. The person can fix details on the timeline.
 
 The tables below are for a 30-second short at 30 fps, which is 900 frames. Ops take whole frames, so multiply seconds by the fps on the first line of \`get_project\`: 2 seconds is 60 frames at 30 fps, 48 at 24 and 120 at 60.
@@ -2052,7 +2059,7 @@ Phone footage is usually upright and fills 9:16. Camera and screen footage is wi
 {"op":"update_clip","clipId":"c4","patch":{"transform":{"x":1.04}}}
 \`\`\`
 
-Stay within 0.5 ± (width − 1) ÷ 2, which is −0.58 to 1.58 in 9:16, or an edge of the frame goes empty. A clip with x keyframes ignores its transform's x. You can't see where things are in the shot, so ask: "Is the action on the left, in the middle or on the right?"
+Stay within 0.5 ± (width − 1) ÷ 2, which is −0.58 to 1.58 in 9:16, or an edge of the frame goes empty. A clip with x keyframes ignores its transform's x. A clip's frame sheet (\`fetch\` "asset:<id>") shows where the action sits in a few frames; when it doesn't settle it, ask: "Is the action on the left, in the middle or on the right?"
 
 **Follow the action.** When the subject moves across the shot, ask the person to select the clip and press "Reframe to follow the action" in its Reframe section in the editor. It finds the movement and adds x keyframes to keep it in view. It follows movement, not faces, and takes clips up to 9,000 frames long (five minutes at 30 fps); split a longer one first. It replaces the clip's x, y and scale keyframes, so reframe before you add a punch-in.
 
@@ -2308,7 +2315,7 @@ Use them as a checklist. Before you start, pick out the items this edit touches.
 
 - "End on the shop sign for 2 seconds": find the image with \`list_assets\` and place it last with \`add_media\`, duration_seconds 2.
 - "No music while someone explains a repair": no music under those lines at all. End the song before them, or take its volume to 0 there with volume keyframes (topic "music-and-sound"). Turning it down isn't enough.
-- Some items you can't check, because you can't see or hear the footage, like "show the product in the first second". Ask which clip shows it, or tell them you couldn't check that one.
+- Some items are hard to check, like "show the product in the first second". Look for it in the clips' frame sheets (\`fetch\` "asset:<id>"), ask which clip shows it when they don't, or tell them you couldn't check that one.
 
 ## Use the references
 
@@ -2346,7 +2353,7 @@ Ask when:
 
 - they say "our usual style" and the space has no Style. Ask for a past project to copy, read it with \`get_project\`, and match its numbers. Mention that an editor or admin can save a Style under Settings → Style.
 - a never item or a notes rule would block the main thing they asked for.
-- the Style needs something you can't see or hear, like "cut on the beat" with no BPM or markers, or "open on the product" without knowing which clip shows it.
+- the Style needs something you can't find in what was measured, like "cut on the beat" for a song not measured yet, or "open on the product" without knowing which clip shows it.
 - two fields pull apart in a way that changes the edit, like pace rapid with a typical shot of 6 seconds.
 - you're about to call \`save_style\`. Always ask first.
 
@@ -2638,7 +2645,7 @@ The people who rely on captions are the ones a wrong word hurts most. A misheard
 
 ## Contrast you can count on
 
-You can't see the footage, so assume part of it is bright and part of it is dark. Plain white text with nothing behind it will get lost somewhere.
+A clip's measured colour (\`fetch\` "asset:<id>") gives its brightness on average, but not where the bright parts are, so assume part of it is bright and part of it is dark. Plain white text with nothing behind it will get lost somewhere.
 
 - **Shadow** for big, bold titles: \`shadowColor\` #000000, \`shadowBlur\` about 15% of the font size, \`shadowY\` about 6%, and \`shadowOpacity\` 0.6 or more. A shadow color alone does nothing you can see, because blur and offset start at 0.
 - **Outline** for bold display fonts: \`outlineColor\` and \`outlineWidth\`, about 8% of the font size (8 px at 96 px). Thin fonts get fuzzy with an outline, so give them a box.
@@ -2738,7 +2745,7 @@ If they want a hit on the beat, one soft brighten that settles over 9 frames, on
 
 - The glitch and VHS effects change 12 times a second. They jitter rather than flash, but on a full frame for long they bother people who are sensitive to flicker. Keep them to short accents.
 - Strong motion can make some people feel sick. Keep whips and big zooms to moments, not every cut. Leave text still: if one line has a shake or pulse emphasis, keep its amount small.
-- You can't see the footage. When names or events hint at strobes (a gig, a party, fireworks, a storm), ask. If the flashing stays in, put a warning at the start and in the post's description. Use \`add_text\` with preset "subtitle", text "Contains flashing lights", start_seconds 0 and duration_seconds 3. Then, with the id from the result, lift it to the top of the safe area and give it a box:
+- You can't play the footage. When names, events or a frame sheet hint at strobes (a gig, a party, fireworks, a storm), ask. If the flashing stays in, put a warning at the start and in the post's description. Use \`add_text\` with preset "subtitle", text "Contains flashing lights", start_seconds 0 and duration_seconds 3. Then, with the id from the result, lift it to the top of the safe area and give it a box:
 
 \`\`\`json
 {"op":"update_clip","clipId":"c8","patch":{"transform":{"y":0.2},"style":{"backgroundColor":"#000000","backgroundOpacity":0.8}}}
@@ -2803,6 +2810,1341 @@ When you read the guide with the project's space (\`get_editing_guide\` with spa
 - Right and wrong, two teams, or sold out shown by color alone.
 - Key facts that live only in the picture, with no voiceover or description line to carry them.
 - Writing sound labels or captions for sounds and words you guessed at.
+`,
+  },
+  {
+    id: "music-video",
+    title: "Music videos",
+    summary: "Read this when you cut a music video, a lyric video or a performance edit to a song: planning from its measured bars and parts, picking shots, cutting on the beat, ending on the downbeat.",
+    body: `# Music videos
+
+Read this when you cut a music video, a lyric video or a performance edit to a song: planning from its measured bars and parts, picking shots, cutting on the beat, ending on the downbeat.
+
+## The short version
+
+- Fetch the song first with \`fetch\` "asset:<id>". Plan the whole edit on its bars and its parts before you place a single shot. The parts are guesses from loudness, so confirm the chorus with the person when it matters.
+- Cut on bar lines. Make the big changes (new setting, new look, performance to story) every 8 or 16 bars, at the start of a part.
+- Let the part set the shot length: verse 1 to 2 bars, chorus 2 to 4 beats, and 1-beat bursts only on the peak, for a bar or two.
+- Don't cut on every beat. In real music videos about two thirds of cuts land on a beat. Let the rest follow movement inside the shots.
+- Put the biggest moment on the part marked "← the peak" and on the hardest hits. A move meant to land on a hit starts 1 to 4 frames early.
+- Fetch each clip and pick its shots by number and time. Use the frame sheet to choose strong frames and to keep similar shots apart.
+- Beat time to frame: round((song start on the timeline + t − the song's in_seconds) × fps). With the song starting at its own beginning, that is round((start + t) × fps). Read fps from \`get_project\`.
+- End on the last downbeat and hold the final shot at least 1 s while the song rings out or fades.
+
+## Fetch the song before anything else
+
+\`list_assets\` kind "audio" shows each song's tempo, such as "120 BPM", or "not measured yet". Read the song with \`fetch\` "asset:<id>". It gives the tempo and how steady the beat is; the first and last beat and the time every bar starts, in seconds into the file; the song's parts by loudness (quiet, medium or loud, with an energy from 0 to 1, the jump from the part before, and "← the peak" on the loudest); and the hardest hits.
+
+If it says "Not measured yet", ask the person to open the editor for a minute (it measures media while someone who can edit has it open), then fetch again. Until then, ask for the tempo and where the chorus starts, or for B markers on the beats.
+
+Read the beat line before you trust the grid:
+
+- "a steady beat": cut on the bars and beats as listed.
+- "a fairly steady beat": use the bars, and check the hits against the parts.
+- "a loose beat: check by ear": the grid may be invented. Cut on the part changes and the hits instead, and ask the person to mark the beats they care about.
+- A tempo that doesn't fit the song (a slow ballad read as 150 BPM) is often counted double. Treat every second beat as the beat, which makes each bar twice as long. Say what you assumed.
+
+Use the listed bar times, not BPM arithmetic. They were measured, and a song can drift a little from a round tempo.
+
+## Read the parts as a map
+
+The parts come from loudness alone. A quiet part might be a verse, an intro or a breakdown. Use the order and the jumps to make a guess, then say it as a guess ("the loud part at 1:04 looks like the chorus").
+
+| What fetch shows | Often | How to cut it |
+|---|---|---|
+| The first part, quiet | Intro | Slow. One or two shots across 2 to 4 bars, or one held image. |
+| Quiet or medium after the intro | Verse | Shots of 1 to 2 bars. Movement inside the shot carries it. |
+| A short medium part (4 to 8 bars) with a + jump, right before the peak | Build, pre-chorus | Tighten: 2-beat shots, then 1-beat shots in its last bar. |
+| Loud, "← the peak" | Chorus or drop | 2 to 4 beats a shot. The biggest change lands on its first downbeat. |
+| Loud again later, at a similar energy | A later chorus | The same home setting as the first chorus, pushed further. |
+| Quiet, with a big − jump, past halfway | Bridge, breakdown | The slowest shots of the video. A good place for a title or one long hold. |
+| The last part, quiet | Outro | Wind down. End on a shot that echoes the opening. |
+
+Each part is a chapter. Change the setting, the look or the approach at a part's first bar, not in the middle of one. Inside a part, change on phrases: groups of 4 or 8 bars. For short pieces, start the song at a strong bar, not 20 seconds into a quiet build.
+
+## Shot length by part
+
+A beat lasts 60 ÷ BPM seconds and a bar four of those. Convert to frames with the project's fps.
+
+| Part | A shot lasts | 90 BPM | 120 BPM | 140 BPM |
+|---|---|---|---|---|
+| Intro, bridge | 2–4 bars | 5.3–10.7 s | 4–8 s | 3.4–6.9 s |
+| Verse | 1–2 bars | 2.7–5.3 s | 2–4 s | 1.7–3.4 s |
+| Build | 2 beats, then 1 | 1.3 → 0.67 s | 1 → 0.5 s | 0.86 → 0.43 s |
+| Chorus | 2–4 beats | 1.3–2.7 s | 1–2 s | 0.86–1.7 s |
+| Peak burst | 1 beat, for 1–2 bars only | 0.67 s | 0.5 s | 0.43 s |
+
+At 120 BPM and 24 fps, a beat is 12 frames and a bar 48. At 30 fps, 15 and 60.
+
+- Mix lengths inside a part. Never run the same length three times in a row.
+- Inside the chorus, hold one shot through the hook line: a full bar or two on the singer. Everything around it can move; the hook needs one place for the eye to rest.
+- A 1-beat burst for longer than two bars stops reading as energy and starts reading as noise. Save it for the peak.
+- Don't keep one treatment (the same framing and rhythm) going for more than about 6 seconds. To fill a long part, add a hold or a new setting, not slower moves.
+
+## Cutting on the beat, but not every beat
+
+- Downbeats (the first beat of a bar) carry the big things: a part change, a title, the cut to the band at the chorus, a reveal. Other beats carry angle changes.
+- About two thirds of the cuts on the beat is a good target. Let the other third follow the picture: a head turn, a hand hitting a string, a car passing a light. Often the best sync is an action inside the shot landing on the beat, not the cut itself.
+- Put a cut on the beat's frame, or one frame earlier if it feels late.
+- A move meant to land on a hit (a snap zoom, a whip) starts about 40 to 190 ms early, which is 1 to 4 frames at 24 fps and 1 to 6 at 30, and arrives on the hit frame. The hit itself is instant: easing into it softens it.
+- In a performance shot, only its in point decides the lip sync. Never nudge it to make a cut fit the beat; move the cut instead.
+
+Turning a time into a frame:
+
+- \`get_project\` shows the song clip's start and its in=, where its footage starts.
+- frame = round((the song clip's start + t − in) × fps), with every time in seconds and t taken from fetch.
+- Say the song starts at 0 on the timeline with in_seconds 48.42, at 24 fps. The bar at 64.42 s lands at round((0 + 64.42 − 48.42) × 24) = frame 384. The beats after it, at 64.92, 65.42 and 65.92 s, land on frames 396, 408 and 420.
+- Work out each frame from its own time. Never keep adding a rounded beat.
+
+## Pick the shots from each clip
+
+Fetch every video before you place it. For a video, fetch gives its shots, numbered, with start and end times; its average colour; its sound and loudest moments; and a sheet of up to 12 frames as a picture, each labelled with its time.
+
+- Choose a shot by its number, then take a piece of it with \`add_media\` in_seconds and duration_seconds. Start at least 0.2 s after the shot's start and end at least 0.2 s before its end. Measured cuts can be a frame or two off, and a stray frame of the next shot flashes on screen.
+- A phone clip is usually one shot. Use the sheet's times and the loudest moments to find where things happen, and skip the first and last 0.5 s, where the camera wobbles.
+- Use the sheet to pick the strongest frames first: sharp, well lit, a clear subject, a face you can read. It shows only some moments, so prefer shots you've seen, or ask what's in the others.
+- Keep similar shots apart. Two frames with the same framing, the same subject in the same place and the same colour read as a jump cut back to back. Put a different size or angle between them.
+- Keep a run of shots close in brightness. Fast cuts between very dark and very bright shots flash; the "accessibility" topic has the limit.
+
+## Performance, narrative or lyric
+
+**Performance.** The band or singer plays to the song. Cut performance first, because lip sync has to be exact, then lay the story shots around it.
+
+- To sync a take, fetch it and compare its loudest moments with the song's hardest hits. If the take is loudest at 66.92 s and 82.92 s and the song's hits are 64.42 s and 80.42 s, the take runs 2.50 s ahead. A performance shot then starts at in_seconds = the song's time at that point + 2.50. Check two or three matches agree, then ask the person to check one chorus shot by eye.
+- Set the take's volume to 0, or mute its track. The song carries the sound.
+- Never change a performance shot's speed. It breaks the sync.
+
+**Narrative.** A story told in pictures. Verses lean story, choruses lean performance. Let a story shot run its action through to the end before you cut.
+
+**Lyric.** Words on screen. Put lyrics up only when the person asks for them. See "Words on screen" below.
+
+Most music videos mix the first two. Pick the balance per part, and keep it the same each time that part comes back.
+
+## Speed
+
+\`update_clip\` with speed keeps the clip's length and shows more or less footage. Use at most one speed change per part, on the peak or the single best action moment. Slow motion (0.5) looks smooth only on footage filmed in slow motion, so ask first. The file must hold duration × speed of footage from the clip's in point, or the change is refused. The "montage" topic shows a speed step built from pieces.
+
+## Words on screen
+
+- Titles and lyrics follow the "on-screen-text" rules: on screen for at least the larger of 1.5 s and words ÷ 3 seconds, about six words a line at most, split longer lines.
+- A lyric line starts on the beat where it is sung and holds at least one beat. You can't hear the words, so ask for the lyrics and when each line starts, or for B markers on each line.
+- Keep text inside the safe area. In 9:16 that's y between 0.14 and 0.65 and x between 0.06 and 0.94 by default, or the project's own "Safe area" line.
+- Use one font and one place for every lyric line, so the viewer's eye knows where to look. Give them one entrance animation, under 12 frames.
+- Don't turn captions on for the song itself. Sung words make poor captions.
+
+## Worked example: a 50-second Short for a band
+
+The Low Tides want a vertical teaser of their single "Night Drive". The project is short_9x16 and its first line says 24 fps.
+
+\`list_assets\` shows the song ("night-drive-master", 3:05, 120 BPM), a full performance take ("perf-take", 3:12, 1 shot, with sound) and a phone edit of the drive ("car-night-reel", 0:42, 9 shots). Fetch the song. Shortened, it reads:
+
+\`\`\`
+Music: 120 BPM, a steady beat (0.71). A beat every 0.50s, a bar (4 beats) every 2.00s.
+First beat 0.42s, last 182.92s; 366 beats.
+Bars start at (seconds): 0.42 2.42 4.42 … 46.42 48.42 50.42 … 64.42 66.42 …
+Parts of the song (by loudness; quiet parts are often a verse or intro, the loudest the chorus or drop):
+  0.42–16.42s quiet (energy 0.2)
+  16.42–48.42s medium (energy 0.48, +0.28 from the part before)
+  48.42–64.42s medium (energy 0.63, +0.15 from the part before)
+  64.42–96.42s loud (energy 0.93, +0.3 from the part before) ← the peak
+  96.42–128.42s medium (energy 0.5, -0.43 from the part before)
+  128.42–144.42s quiet (energy 0.27, -0.23 from the part before)
+  144.42–176.42s loud (energy 0.9, +0.63 from the part before)
+  176.42–184.50s quiet (energy 0.15, -0.75 from the part before)
+Hardest hits (land a cut, a title or an impact here): 64.42s (1), 80.42s (0.86), 144.42s (0.94).
+\`\`\`
+
+Reading it: an 8-bar intro, a 16-bar verse, an 8-bar build, a 16-bar chorus (the peak), a second verse, an 8-bar bridge, a last chorus and an outro. Ask: "The loud part at 1:04 looks like the chorus. Is that right?" They say yes.
+
+The plan takes the build and the first chorus, file time 48.42 to 96.42 s, then one held bar to end. Song start 0, in_seconds 48.42, so timeline seconds = file time − 48.42, and each bar is 48 frames.
+
+| Timeline | Frames | Song | Cutting |
+|---|---|---|---|
+| 0–16 s | 0–384 | Build, 8 bars | Story shots of 1 to 2 bars, tightening to 1 beat in the last bar |
+| 16 s | 384 | Chorus downbeat, hardest hit | Hard cut to the band, wide |
+| 16–32 s | 384–768 | Chorus, first half | Performance, 2 to 4 beats; the hook held 2 bars on the singer |
+| 32 s | 768 | Hit 80.42 | Snap zoom in a held wide shot |
+| 32–48 s | 768–1152 | Chorus, second half | Performance, closer; a 1-beat burst in its last bar only |
+| 48–50 s | 1152–1200 | Next downbeat | The empty road again, held, song fading |
+
+Fetch "car-night-reel": shot 2 is 3.80–6.10 s (streetlights overhead), 3 is 6.10–11.40 s (the road from the bonnet), 4 is 11.40–13.00 s, 5 is 13.00–17.20 s (hands on the wheel), 7 is 21.90–27.50 s (the singer at the window), 8 is 27.50–29.00 s and 9 is 29.00–42.00 s (the car pulling away). On the sheet, shots 3 and 9 are both wide and dark blue, so they are the opening and the ending, never neighbours. Fetch "perf-take": its loudest moments are 66.92 s and 82.92 s, 2.50 s after the song's hits, so a performance shot at timeline T starts at in_seconds T + 48.42 + 2.50.
+
+Lay the build with \`add_media\` (expected_version from \`get_project\`):
+
+\`\`\`
+{"project_id":"p1","expected_version":3,"items":[
+  {"asset_id":"song1","start_seconds":0,"in_seconds":48.42,"duration_seconds":50},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":0,"in_seconds":6.3,"duration_seconds":4},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":4,"in_seconds":13.6,"duration_seconds":2},
+  {"asset_id":"take1","track_id":"v1","start_seconds":6,"in_seconds":56.92,"duration_seconds":3},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":9,"in_seconds":22.2,"duration_seconds":3},
+  {"asset_id":"take1","track_id":"v1","start_seconds":12,"in_seconds":62.92,"duration_seconds":2},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":14,"in_seconds":4.2,"duration_seconds":1},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":15,"in_seconds":27.9,"duration_seconds":0.5},
+  {"asset_id":"reel1","track_id":"v1","start_seconds":15.5,"in_seconds":11.8,"duration_seconds":0.5}
+]}
+\`\`\`
+
+That's 2 bars, 1 bar, 6 beats, 6 beats, 4, 2, 1 and 1 beat: tightening into the chorus, with no length three times running. The cut at 9 s falls on beat 3 of a bar, not a bar line, which is fine for an angle change.
+
+Lay the chorus the same way in a second call: performance shots from "take1" at in_seconds T + 50.92, with three short story shots from the reel in the first half. Make the shot from 30 to 34 s one wide performance shot, so the hit at 32 s can land inside it. Then, with the ids the result gave you (c10 for that shot, c22 for the last shot, s1 for the song), finish in one \`edit_timeline\` call:
+
+\`\`\`json
+[
+  {"op":"update_track","trackId":"v1","patch":{"muted":true}},
+  {"op":"update_clip","clipId":"s1","patch":{"fadeIn":5,"fadeOut":48}},
+  {"op":"update_clip","clipId":"c10","patch":{"keyframes":{"scale":[{"at":45,"value":1,"ease":"ease_out"},{"at":48,"value":1.12}]}}},
+  {"op":"update_clip","clipId":"c22","patch":{"transitionOut":{"kind":"fade","frames":12}}}
+]
+\`\`\`
+
+- Muting v1 silences the take and the reel, so the song alone carries the sound.
+- The song starts mid-song, so a 5-frame fade in (about 0.2 s) takes off the click. It fades out over the last bar.
+- c10 starts at frame 720. Its zoom starts 3 frames (125 ms) before the hit at 768 and arrives on it: the one accent in the video. Every cut stays a hard cut.
+- The last shot, the car pulling away, echoes the opening road and holds 2 s.
+
+Tell the person: the song runs from the build through the first chorus, cuts land on the bars, the band comes in on the chorus downbeat, and one zoom marks the hit at 32 s. Ask them to check the lip sync on one chorus shot.
+
+## Common mistakes
+
+- Cutting on every beat. It reads as a metronome, not an edit. Most cuts land on bars or on the beats that carry a change in the song; the drop gets its burst for a bar or two, then the cutting opens up again.
+- Planning before fetching the song. Without its bars and parts, cuts land between beats and the biggest shot misses the peak. Fetch the song first, every time.
+- Forgetting the song clip's in point. Times from \`fetch\` are seconds into the file. If the song starts partway in, take that off before turning a beat into a timeline frame.
+- Treating the measured parts as the song's real sections. They are runs of bars by loudness. A quiet bridge and a quiet verse look alike; when the structure matters, ask.
+- The same kind of shot back to back. Use the frame sheets to alternate wide and close, still and moving, performer and story.
+- A transition on every change. Hard cuts carry a music video. Save a transition for one or two moments the song itself marks.
+- Lyric text that can't be read. A line on screen needs 0.5 s plus 0.3 s a word, inside the safe area; a line that flashes by is noise.
+- Ending on a cut-off note. End on the last downbeat and let the song's tail ring out, or fade it over a bar.
+
+## Before you hand it back
+
+- Every big change sits on a part's first bar, and the peak's first downbeat has the biggest one.
+- No run of 1-beat cuts longer than two bars, and no length three times running.
+- Performance shots are in sync and at speed 1. Their sound and the b-roll's are off.
+- Text holds long enough to read and sits in the safe area. No captions on the song.
+- No more than 3 flashes in any second.
+- The last shot starts on a downbeat, holds at least 1 s, and the song ends on the video's last frame.
+- Then go through \`references/final-check.md\`, and tell the person which parts you guessed and which cuts to check by eye.
+`,
+  },
+  {
+    id: "montage",
+    title: "Montages and edits",
+    summary: "Read this when you build a montage or an edit from many clips set to music: a fan edit, a sports, travel or event montage, a recap reel or a velocity edit.",
+    body: `# Montages and edits
+
+Read this when you build a montage or an edit from many clips set to music: a fan edit, a sports, travel or event montage, a recap reel or a velocity edit.
+
+## The short version
+
+- Build to one peak. Opening about 8 to 12% of the length, a slow hero moment 12 to 15%, the main climb 55 to 65%, the close 13 to 16%. End on a settled frame held at least 0.8 s.
+- Fetch the song and every clip first. The payoff goes on the part marked "← the peak" and on its hardest hit. Pick shots by their number and times.
+- Alternate energy. Never put two high-energy shots back to back, and never use the same shot length three times running.
+- Hold 0.3 to 0.75 s longer just before the payoff, and play the payoff at normal speed.
+- Join shots by movement and framing. Use the frame sheets to keep direction and screen position flowing across cuts.
+- Hard cuts are the spine. One accent family for the whole video, on at most one cut in three or four. A flash frame only on the peak.
+- Sound effects are few and exact: one riser into one impact per video. About 8 in 18 s sounds designed; about 20 sounds generic.
+- Ops take whole frames at the project's fps, from \`get_project\`. A beat at t seconds in the song is frame round((song start + t − its in_seconds) × fps).
+
+## Build to one peak
+
+A montage works when it climbs to one moment and then lets go. Plan the sections before you pick a shot.
+
+| Section | Share | In 30 s | What happens |
+|---|---|---|---|
+| Opening | 8–12% | 2.4–3.6 s | Low energy. Set the place or the subject. A title holds at least 1 s after it lands. |
+| Hero moment | 12–15% | 3.6–4.5 s | The slowest part. One full action from start to finish, 3 s or more, in one shot. |
+| Climb | 55–65% | 16.5–19.5 s | High and low shots in turn, getting tighter. The payoff lands near its end. |
+| Close | 13–16% | 3.9–4.8 s | After the peak: a wide, settled frame, held at least 0.8 s. Never end mid-zoom. |
+
+- The payoff (the goal, the summit, the first dance) sits about 70 to 85% of the way in, on the song's peak part and its hardest hit.
+- First drafts are always too fast. Decide where the stillness goes first, then fill the rest.
+- A common variant for recaps: a fast teaser open, a slower middle, a fast recap at the end.
+- Change sections on bar lines. Fetch the song and use its listed bar times (see the "music-video" topic for reading the parts and the beat).
+
+## Pick the shots
+
+Fetch each clip with \`fetch\` "asset:<id>". A video gives its shots with start and end times, its average colour, its loudest moments and a sheet of up to 12 frames, each labelled with its time.
+
+- Make a short list before you cut: shot number, time, high or low energy, which way things move, and how close the framing is. The sheet shows framing and direction. Loud moments in the clip's sound usually mark the action: a kick, a cheer, a board landing.
+- From a 10 s clip, keep the best 3 to 4 s. Never use a raw clip whole.
+- Start a piece at least 0.2 s after its shot starts and end it 0.2 s before the shot ends, so no stray frame of the next shot flashes in. On a one-shot phone clip, skip the first and last 0.5 s.
+- Shot lengths: 0.5 to 2 s on the beat when you have lots of clips and no single strong one. 1.8 to 3 s for ordinary shots with movement inside. 3 to 8 s for emotional ones. Short bursts of 0.13 to 0.8 s only in a run of a bar or two.
+- Make the slowest section about three times slower than the fastest.
+- Go by what you've seen. The sheet shows only some moments; ask about a shot you haven't seen before you build on it.
+
+## Keep the energy moving
+
+- Never two high-energy shots back to back. Put a breathing shot (a face, a crowd, a wide) after every one or two big ones. The contrast is what makes the big ones hit.
+- Never the same length three times running. 4, 2, 3 beats reads as rhythm. 2, 2, 2 reads as a metronome.
+- Cut on the beat for most cuts, not all. About two thirds on a beat is a good target; let the rest follow movement inside the shots.
+- Just before the payoff, hold the shot 0.3 to 0.75 s longer than the rhythm so far. The ball in the air, the step before the jump. Then cut to the payoff, at speed 1.
+
+## Match cuts and motion
+
+Cuts disappear when the eye doesn't have to search. Use the sheets to line shots up.
+
+- **Direction.** Keep movement going the same way across a run: if the team attacks left to right in one shot, keep it left to right in the next. Change direction only at a section change, or when the change means something.
+- **Position.** Put the next shot's subject where the eye already is. A runner on the right third cuts to a face on the right third.
+- **Shape and colour.** A graphic match joins two shots by a shared shape or colour: a basketball hoop to the sun, a spinning wheel to a turning record. One or two in a video are plenty.
+- **Action.** Cut in the middle of a movement and let the next shot carry it on.
+- **Size.** Step between wide, medium and close. Two frames on the sheets with the same size, place and colour, back to back, read as a jump cut.
+- **Zooms.** No more than about 6 zooms or pushes a minute, about 3 s apart at least. The "transitions-and-motion" topic has the scale numbers.
+
+## Accents and flash frames
+
+- Hard cuts are the default. Pick one accent family for the video, say a whip pair or a dip, and use it on at most one cut in three or four, on downbeats or section changes. Every other cut stays clean.
+- Don't fade a clip in where it hard-cuts in. It looks like a mistake.
+- A flash frame is a dip pair of 2 frames on each side: \`transitionOut\` on the outgoing clip and \`transitionIn\` on the incoming one, kind "dip". Use one only on the peak or a big impact, at most once per section, and never two within 4 bars. A black dip is calmer than white.
+- Count flashes. No more than 3 in any one second, aiming for one or fewer. See the "accessibility" topic.
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c11","patch":{"transitionOut":{"kind":"dip","frames":2,"color":"#ffffff"}}},
+  {"op":"update_clip","clipId":"c12","patch":{"transitionIn":{"kind":"dip","frames":2,"color":"#ffffff"}}}
+]
+\`\`\`
+
+## Sound effects
+
+Find them with \`search_stock\` kind "sound" and add one with \`add_media\` and its stock_id, at most 3 stock items a call.
+
+- Every effect needs a visible cause: a whoosh on a whip or a fast pan, an impact on the payoff. About 8 in 18 s sounds designed. About 20 sounds like a template.
+- One riser into one impact per video, on the payoff. Not at every section.
+- A riser ends on the hit: start it at the hit time minus its length. An impact starts on the hit frame, so its peak lands about a frame after the picture, which feels right. Sound slightly late beats sound early.
+- When the effect is in the library and measured, \`fetch\` shows its loudest moment. Start it at the event time minus that moment.
+- Use 2 or 3 different whooshes if you need several, never the same one each time.
+- When the song's own drums are busy, use fewer effects.
+- An effect should sit 3 to 6 dB above the music at that moment, which is 1.4 to 2 times the music's level. Start an impact at volume 1 with the song at 0.8, and ask the person to listen.
+- The footage's own sound is often the best effect. A crowd roar or a splash at the payoff, brought up for 2 to 4 s, beats any stock boom.
+
+## Kinds of montage
+
+| Kind | Length | Shots | Watch for |
+|---|---|---|---|
+| Fan edit | 15–30 s | 0.5–2 s, a burst on the drop | One subject. Their best moment on the peak. Only footage they may use. |
+| Sports | 30–60 s | 1–3 s, payoff held 2–3 s | The hero shot shows a whole play. Keep the direction of attack the same. |
+| Travel | 30–60 s | 2–4 s, hero shots 3–5 s | Match cuts on shape and motion. Gentle. Natural sound in the gaps. |
+| Event recap | 45–90 s | 1.5–3 s | Order by time. Faces. One moment of real sound. |
+| Velocity edit | 10–20 s | Speed steps on the hits | One speed step per section, on the best moves. |
+
+## Recap reels for events
+
+A recap is the day in order, cut to music, with people in it.
+
+1. **Atmosphere.** A wide of the place and one sound of it, with the event name and date on screen in the first 2 s.
+2. **Arrival and setup.** People coming in, things being made ready. Quick.
+3. **The day, in order.** Group shots by time or place: morning, afternoon, night, or room by room. Change group on a part change in the song.
+4. **People.** Faces, laughs, hugs. These are what people share. Never a roll-call of everyone.
+5. **The peak.** The speech, the final, the first dance, on the song's peak part. Let one line of real sound play: duck the music under it (the "music-and-sound" topic has ducking).
+6. **The close.** People leaving, the crowd from above, then a held card with the event, date or logo for 2 to 3 s.
+
+Keep text short and in the safe area, and give it time to read (the "on-screen-text" topic).
+
+## Velocity edits
+
+A velocity edit speeds a move up into a hit and slows it on the best part. There are no speed keyframes, so build the step from pieces of one shot, each with its own speed. \`update_clip\` with speed keeps a clip's length and shows duration × speed of footage from its in point.
+
+A skater's clip at 30 fps, one shot. \`fetch\` puts its loudest moment at 3.42 s: the board landing. The song's bar at 12.00 s on the timeline should get the landing. Plan:
+
+| Piece | Timeline | Footage | Speed |
+|---|---|---|---|
+| Run-up | 10.0–11.0 s | 0.9–2.9 s | 2 |
+| The flip | 11.0–12.0 s | 2.9–3.4 s | 0.5 |
+| Landing | 12.0–13.0 s | 3.4–4.4 s | 1 |
+
+\`\`\`
+{"project_id":"p2","expected_version":7,"items":[
+  {"asset_id":"skate1","track_id":"v1","start_seconds":10,"in_seconds":0.9,"duration_seconds":1},
+  {"asset_id":"skate1","track_id":"v1","start_seconds":11,"in_seconds":2.9,"duration_seconds":1},
+  {"asset_id":"skate1","track_id":"v1","start_seconds":12,"in_seconds":3.4,"duration_seconds":1}
+]}
+\`\`\`
+
+Then, with the ids from the result:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c4","patch":{"speed":2,"volume":0}},
+  {"op":"update_clip","clipId":"c5","patch":{"speed":0.5,"volume":0}},
+  {"op":"update_clip","clipId":"c6","patch":{"volume":0}}
+]
+\`\`\`
+
+Slow motion at 0.5 is smooth only on footage filmed in slow motion, so ask first. Sped-up sound is noise, so it's off. One step like this per section is plenty.
+
+## Worked example: a 31-second season recap
+
+The Northfield Comets basketball club wants a vertical recap. \`get_project\` says 30 fps. \`list_assets\` shows "comets-anthem" (2:10, 128 BPM) and a dozen game clips. Fetch the song. Shortened:
+
+\`\`\`
+Music: 128 BPM, a steady beat (0.66). A beat every 0.47s, a bar (4 beats) every 1.88s.
+Bars start at (seconds): 0.31 2.19 4.06 … 20.94 22.81 24.69 26.56 … 45.31 47.19 49.06 50.94 52.81 …
+Parts of the song (by loudness; quiet parts are often a verse or intro, the loudest the chorus or drop):
+  0.31–15.31s quiet (energy 0.24)
+  15.31–30.31s medium (energy 0.55, +0.31 from the part before)
+  30.31–45.31s medium (energy 0.68, +0.13 from the part before)
+  45.31–52.81s loud (energy 0.96, +0.28 from the part before) ← the peak
+  52.81–60.31s quiet (energy 0.3, -0.66 from the part before)
+Hardest hits (land a cut, a title or an impact here): 30.31s (0.74), 45.31s (1), 49.06s (0.81).
+\`\`\`
+
+Start the song at the bar at 22.81 s, so the peak's hit (45.31 s) lands 22.5 s in, 73% of the way. Timeline seconds = file time − 22.81. A beat is 30 × 60 ÷ 128 = 14.0625 frames, so beat b is frame round(b × 14.0625). Work out each one; never keep adding 14.
+
+| Section | Timeline | Frames | Beats | What |
+|---|---|---|---|---|
+| Opening | 0–3.75 s | 0–113 | 0–8 | Gym lights coming on; the title "COMETS 2025–26" |
+| Hero | 3.75–7.5 s | 113–225 | 8–16 | The captain's drive end to end, one shot |
+| Climb | 7.5–26.25 s | 225–788 | 16–56 | High and low in turn: 6, 3, 5, 2, 4, 3, 2, 3 beats, then the rise held 4, the payoff 5, then 2 and 1 |
+| Payoff | 22.5 s | 675 | 48 | The buzzer-beater drops, on the hardest hit |
+| Close | 26.25–31 s | 788–930 | 56– | Team hug, then the team photo held 2.9 s as the song drops quiet |
+
+The climb starts on the hit at 30.31 s (frame 225), and the close on the hit at 49.06 s (frame 788). The shot before the payoff runs 4 beats where the climb's low shots ran 2 or 3: its last half second is the ball in the air, the hold.
+
+Fetch the two angles of the final play. "final-sideline" has its loudest moment at 512.40 s, and its sheet shows the shooter rising at 510.90 s. "final-baseline" peaks at 243.10 s. Ask when the ball goes through the net; they say 242.6 s in the baseline clip. The song went on first, with \`add_media\` start_seconds 0, in_seconds 22.81 and duration_seconds 31. Lay the end of the climb the same way:
+
+\`\`\`
+{"project_id":"p3","expected_version":5,"items":[
+  {"asset_id":"side1","track_id":"v1","start_seconds":20.625,"in_seconds":509.4,"duration_seconds":1.875},
+  {"asset_id":"base1","track_id":"v1","start_seconds":22.5,"in_seconds":242.6,"duration_seconds":2.34},
+  {"asset_id":"bench1","track_id":"v1","start_seconds":24.84,"in_seconds":3.2,"duration_seconds":0.94},
+  {"asset_id":"jump1","track_id":"v1","start_seconds":25.78,"in_seconds":1.6,"duration_seconds":0.47}
+]}
+\`\`\`
+
+The sideline shot shows the rise and the ball leaving the hand, and ends as it falls. The baseline shot is a different angle, wide from behind the hoop. Both angles face the same way, so the cut doesn't flip the court.
+
+Then add the riser and the impact from \`search_stock\` kind "sound". The riser is 2.1 s long and ends on the hit:
+
+\`\`\`
+{"project_id":"p3","expected_version":6,"items":[
+  {"stock_id":"audio:5e1c90a2","start_seconds":20.4},
+  {"stock_id":"audio:b77f0d13","start_seconds":22.5}
+]}
+\`\`\`
+
+Next, the crowd. Mute v1 so the game clips are silent under the song, add an audio track named "Crowd" with \`add_track\`, and in the next call put the baseline clip's own roar on it at frame 675. Its in is 242.6 × 30 = 7278 frames. Here a3 stands for the new track's id, s1 for the song and r1 for the riser:
+
+\`\`\`json
+[
+  {"op":"update_track","trackId":"v1","patch":{"muted":true}},
+  {"op":"add_clip","trackId":"a3","clip":{"type":"audio","assetId":"base1","start":675,"duration":113,"in":7278,"speed":1,"volume":0.6,"fadeOut":20,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"update_clip","clipId":"s1","patch":{"fadeOut":30}},
+  {"op":"update_clip","clipId":"r1","patch":{"volume":0.6}}
+]
+\`\`\`
+
+- The real roar comes in on the cut and fades out over the celebration.
+- The song fades over the last second as it falls into its quiet part. The riser sits under the music; the impact stays at 1.
+- That's three effects in 31 s, and no flash: the impact and the crowd already carry the peak. Two whooshes on the fast pans in the climb would still be within budget.
+
+Tell the person what's where, and ask them to check the payoff frame and the sound levels by ear.
+
+## Common mistakes
+
+- No peak. A montage that is busy all the way through has nowhere to go. Build: hold back in the opening, slow down for the hero moment, then climb to one peak.
+- Two high-energy shots back to back, or three shots of the same length in a row. Both flatten the rhythm. Vary length and energy.
+- Shots that fight each other. A runner going left cut to a runner going right reads as a jump. Use the frame sheets to match direction, framing and where the eye is.
+- Too many sound effects. One riser into one impact is a design; a whoosh on every cut is a template. About eight effects in eighteen seconds is plenty.
+- Flash frames and shakes as decoration. Use them only on the song's hardest hits, a few times a video at most.
+- Ignoring the music's parts. Cut faster in the loud parts and let shots breathe in the quiet ones; the song tells you where the peak is.
+- Ending mid-motion. End on a held frame of at least 0.8 s, on the last downbeat, so the montage lands.
+
+## Before you hand it back
+
+- One peak, about 70 to 85% in, on the song's peak part and hardest hit. Sections change on bar lines.
+- No two high-energy shots back to back, no length three times running, and a hold before the payoff.
+- Cuts keep direction and framing flowing. No near-identical shots side by side.
+- One accent family, on few cuts. At most one flash per section, and never more than 3 flashes in a second.
+- Effects are few, each with a cause on screen, and one riser into one impact.
+- The last frame is settled and held at least 0.8 s, and the music ends with the picture.
+- Then go through \`references/final-check.md\`, and say which moments you guessed and which to check by eye.
+`,
+  },
+  {
+    id: "trailer",
+    title: "Trailers and teasers",
+    summary: "Read this when you cut a trailer or teaser: for a film, an event, a product launch, a game or a channel, from a 15-second social teaser to a two-minute trailer.",
+    body: `# Trailers and teasers
+
+Read this when you cut a trailer or teaser: for a film, an event, a product launch, a game or a channel, from a 15-second social teaser to a two-minute trailer.
+
+## The short version
+
+- A trailer is a promise, not a summary. Build it in acts: a cold open, the world with a deliberate lull, the escalation, a climax montage, a beat of silence, black, the title card, and an optional last shot (the "button").
+- Never resolve anything. No twist, no winner, no ending, no final score.
+- Plan the music first: about three cues, one per act, or one song whose quiet, medium and loud parts become the acts. \`fetch\` "asset:<id>" gives a song's parts, bars and hardest hits.
+- Put title cards on black, on a hit or in a quiet stretch. Hold each for 0.5 s plus 0.3 s a word, never under 1.5 s. The main title holds at least 2 s.
+- Put one second of silence just before the part \`fetch\` marks "← the peak". That gap makes the drop land.
+- Pick the cold open and the button from the frame sheet: the most striking frames, not the first shot in the file.
+- Hard cuts carry it. One font for every card, wide tracking, titles that stay still.
+- Teasers run 15 to 30 seconds, full trailers 60 to 150. A social cut works muted: captions on the lines, the story in the cards.
+- Frames are seconds × the project's fps from the first line of \`get_project\`. The example below is a 24 fps film: 2 s is 48 frames there, 60 at 30 fps.
+
+## The shape
+
+The shares below are for a full trailer of 60 to 90 seconds. Scale them for other lengths.
+
+| Part | Share | What it does |
+| --- | --- | --- |
+| Cold open | 5–10% | One arresting image or line before anything is explained. 2 to 5 s in a teaser |
+| Act 1: the world | 15–20% | Who, where, what normal looks like. It ends on a lull: a held, quiet shot where nothing happens |
+| Act 2: escalation | 30–35% | The conflict arrives. Mini-scenes of 2 or 3 shots: a line, then a picture beat |
+| Silence | 1–2% | 0.5 to 1.5 s of near-silence: a held face, a breath |
+| Act 3: climax montage | 15–20% | The strongest shots, getting shorter, on the loudest music |
+| Black and title | 5% | Music stops, cut to black, the title |
+| Button | 0–5% | One more shot after the title: a joke, a shock, a hint. Optional |
+| Date card | 3–5% | When and where, or "Wishlist now", "Subscribe" |
+
+The lull matters. A trailer that is exciting the whole way through isn't exciting; Act 1's quiet last shot gives Act 2 something to rise from.
+
+The climax shows the stakes at their highest, then cuts away: not who wins, what's in the box or how it ends. If a shot might give something away, ask.
+
+## Kinds of trailer
+
+The same acts work for anything with a reveal coming.
+
+| Kind | Length | The promise | How the acts map |
+| --- | --- | --- | --- |
+| Short film | 60–120 s | A story's question | World, conflict, climax, title, screening date |
+| Event (tournament, show, festival) | 30–60 s | What being there feels like | Last year's quiet start, the build, the biggest moment, date and place |
+| Product launch | 30–90 s | The problem it ends | The old way, a glimpse, proof in a fast montage, name and launch date. Save the full reveal for launch day |
+| Game | 60–90 s | How it plays | The world, mechanics in real gameplay (not only menus and art), the hardest fight, title, platforms, date |
+| Channel trailer | 30–60 s | What a subscriber gets | A face and the channel's name in the first 5 s, three to five best moments, when videos come out, the ask |
+
+## Plan on the music
+
+**Find candidates.** The person's own songs from \`list_assets\` kind "audio", or \`search_stock\` with kind "music" and two or three words: "cinematic tension build", "dark ambient pulse". Ask when there's a real choice.
+
+**Read each one** with \`fetch\` "asset:<id>". A song that suits a trailer climbs: quiet, then medium, then loud, with a clear jump into the loud part:
+
+\`\`\`text
+Music: 120 BPM, a steady beat (0.58). A beat every 0.50s, a bar (4 beats) every 2.00s.
+Bars start at (seconds): 0.50 2.50 4.50 6.50 8.50 …
+Parts of the song (by loudness; quiet parts are often a verse or intro, the loudest the chorus or drop):
+  0.50–24.50s quiet (energy 0.16)
+  24.50–48.50s medium (energy 0.48, +0.32 from the part before)
+  48.50–72.50s loud (energy 0.9, +0.42 from the part before) ← the peak
+  72.50–88.00s quiet (energy 0.2, -0.7 from the part before)
+Hardest hits (land a cut, a title or an impact here): 24.50s (0.8), 44.50s (0.7), 48.50s (1).
+\`\`\`
+
+That is a plan: the quiet part is Act 1, the medium part Act 2, the peak Act 3, and the hits are where cards land. If it says "a loose beat: check by ear", cut on parts and hits, not single beats. A stock song you just added says "Not measured yet" until someone who can edit has the editor open for a minute; ask them to, then read it again.
+
+**Three cues or one.** If you cut between pieces of music, change at an act break, under a card on black or on a hit, never inside a mini-scene. One song used part by part is simpler and usually sounds better.
+
+**File time is not timeline time.** A song placed at start_seconds S with in_seconds I plays its moment t at S + t − I on the timeline; the frame is round((S + t − I) × fps). Start the song on a bar so the bar lines stay where \`fetch\` says.
+
+**The silence before the drop.** End the music about 1 second before the peak's start (two beats at 120 BPM) and start it again exactly on the peak: two music clips with nothing between them. Hold a face or a still frame over the gap. One silence per trailer.
+
+**The hard out.** End the climax on a bar line and cut to black on the same frame. A 2-frame fadeOut takes the click off without softening it.
+
+## Pick the shots
+
+\`fetch\` on a video gives its shots, numbered, with start and end seconds, and a sheet of up to 12 frames, each labelled with its time.
+
+- **The cold open** is the most arresting frame on the sheet: a silhouette, a face mid-reaction, the strangest image. Find which shot holds that time.
+- **The button** is the next most surprising frame, saved for after the title. It can be funny or unsettling, but it can't answer the question.
+- **The climax** takes the frames with the most movement and the biggest stakes, 1 to 2 seconds of each shot.
+- Never use a raw shot whole. Set in_seconds 0.1 to 0.2 s after the shot's start, so you don't catch the frame before the cut.
+- For shots between the sheet's 12 frames, go by the shot list, names and caption lines, and ask.
+- \`fetch\` counts frames at 30 fps. Work from its seconds and the project's fps.
+
+**Shot lengths.** Act 1: 2.5 to 4 s. Act 2: from about 3 s down to 1.5 s. Climax: 1.5 s down to 0.5 s, on the beat grid, where a beat is fps × 60 ÷ BPM frames. Count each beat from the first rather than adding a rounded beat over and over. Never run the same length three times in a row.
+
+## Dialogue as the hook
+
+- Turn captions on for clips with dialogue (\`update_clip\` with captions true) and read the lines in \`get_project\`. With no saved captions, ask the person to press Auto captions, or to tell you the lines.
+- The best cold open is often one line over one image.
+- In Act 2, give each mini-scene one line, then let a picture answer it.
+- Cut in the quiet stretches \`fetch\` lists. Never inside a word.
+- Duck the music to about 0.25 under each line and back to 0.7 after (see references/music-and-sound.md).
+- Lines in a film or game trailer can come from different scenes. For a documentary, an event or real people, don't stitch words into something nobody said.
+
+## Title cards
+
+- Put them on black: leave the main video track empty under the card. Behind every track the frame is black.
+- Bring them in on a hit or in a quiet stretch. On a hit, cut the card in on the hit's frame with no animation in, and fade it out over about 6 frames.
+- Hold each for 0.5 s plus 0.3 s a word, at least 1.5 s, plus the frames of any fade. The main title holds 2 to 3 s.
+- One card per act break: two or three in a one-minute trailer, three to five in two minutes. Two to four words each, with at least two shots between cards.
+- One font for every card: the brand kit's title font, or one display face such as Oswald, Bebas Neue or Playfair Display. All caps is optional; if you use it, type the capitals and set \`letterSpacing\` 0.1 to 0.2.
+- Small and centered. On a 1080-high frame, about 56 px for a card and 96 px for the title: 5% and 9% of the height.
+- Once a card lands, it stays still. No shake, pulse or slow scale.
+
+| Words | Hold | Frames at 24 fps | Frames at 30 fps |
+| --- | --- | --- | --- |
+| 1 to 3 | 1.5 s | 36 | 45 |
+| 4 | 1.7 s | 41 | 51 |
+| 5 | 2.0 s | 48 | 60 |
+| 7 | 2.6 s | 63 | 78 |
+
+## Sound effects
+
+Find them with \`search_stock\` kind "sound": "deep boom impact", "low riser".
+
+- One impact on the title, perhaps one on the drop. At most one riser into one impact per trailer.
+- Every effect has a cause on screen. No whoosh on every cut.
+- Start an impact on the cut's frame or one frame after. A frame late feels right; a frame early feels wrong.
+- Keep each hit only a little above the music, and ask the person to listen once.
+
+Richer light effects may come later. For now, hard cuts, black and silence do the work.
+
+## The social cut
+
+A trailer for Reels, Shorts or TikTok is its own edit in short_9x16. Make it in its own project with \`create_project\`.
+
+- The title comes before the 5-second mark.
+- It works muted: captions on every line, cards telling the story.
+- Cards and captions stay inside the safe area (see references/platforms.md).
+- Frame 0 is a real picture with the hook on it, never black (see references/hooks.md).
+
+| Time | Frames (30 fps) | Beat |
+| --- | --- | --- |
+| 0–3 s | 0–90 | Cold open: the line, captioned, over the strongest frame |
+| 3–5 s | 90–150 | The title on black, on a hit |
+| 5–14 s | 150–420 | Escalation: 4 to 6 shots, 2.5 s down to 1.5 s, one more line |
+| 14–15 s | 420–450 | Silence: a held face |
+| 15–21 s | 450–630 | The peak: 6 to 8 shots on the beat |
+| 21–24 s | 630–720 | Black, then the date or "Full trailer on YouTube" |
+
+## A worked example
+
+A school film club's short, "The Keeper", 16:9 at 24 fps, wants a 60-second trailer: 1440 frames. \`list_assets\` shows "keeper-selects" (a7, 3:10, 58 shots) and "northlight-score" (a3, 120 BPM, the song above). \`fetch\` on a7 gives, in part:
+
+\`\`\`text
+Picture: 58 shots, 18.3 a minute; the first runs 4.20s, the middle length is 2.90s.
+  14. 38.60–43.30s (4.70s)
+  57. 181.30–186.10s (4.80s)
+Colour on average: dark, muted, cool (brightness 0.24, saturation 0.18, warmth -0.21).
+A sheet of 12 frames follows as a picture, each labelled with its time: 8.00s, 24.00s, 40.00s, … 184.00s.
+\`\`\`
+
+On the sheet, 40.00 s is a silhouette in the dark lamp room (shot 14) and 184.00 s is the lamp flaring on by itself (shot 57): the cold open and the button. The song goes in at 6.0 s with in_seconds 12.5, a bar start, so file time t lands at t − 6.5 s: the hits at 18.0 and 38.0 s, the peak at 42.0 s.
+
+| Time | Frames | Beat |
+| --- | --- | --- |
+| 0–6 s | 0–144 | Cold open: shot 14 with "Nobody's kept that light in forty years.", then her face. No music |
+| 6–18 s | 144–432 | Act 1 on the quiet part: shots of 3.5, 2.5, 3 and 3 s, the last one the lull |
+| 18–20 s | 432–480 | On the hit, on black: "SOME LIGHTS" |
+| 20–38 s | 480–912 | Act 2 on the medium part: three mini-scenes, 3 s down to 1.5 s |
+| 38–40.5 s | 912–972 | On the hit, on black: "ARE KEPT FOR A REASON" |
+| 40.5–42 s | 972–1008 | Her face: "Then who's been lighting it?" Music out at 41.0 s |
+| 42–52 s | 1008–1248 | Climax on the peak: 11 shots of 36, 24, 36, 24, 12, 24, 12, 24, 12, 12 and 24 frames |
+| 52–55 s | 1248–1320 | Music out, black, "THE KEEPER", one low boom |
+| 55–57.5 s | 1320–1380 | Button: shot 57 |
+| 57.5–60 s | 1380–1440 | On black: "JUNE 12\\nWESTFIELD ARTS CENTER" |
+
+Lay the picture with two \`add_media\` calls (20 items at most each). Give start_seconds to each item after a card, so the black stays under it:
+
+\`\`\`text
+add_media: {asset_id "a7", in_seconds 38.8, duration_seconds 4.0}, {asset_id "a7", in_seconds 52.3, duration_seconds 2.0}, … {asset_id "a7", start_seconds 20.0, in_seconds 61.2, duration_seconds 3.0}, …
+add_media: {asset_id "a7", start_seconds 42.0, in_seconds 101.4, duration_seconds 1.5}, … {asset_id "a7", start_seconds 55.0, in_seconds 181.5, duration_seconds 2.5}
+add_media: {asset_id "a3", start_seconds 6.0, in_seconds 12.5, duration_seconds 35.0}, {asset_id "a3", start_seconds 42.0, in_seconds 48.5, duration_seconds 10.0}
+\`\`\`
+
+The first music clip ends at file time 47.5, where the song already thins out. Then one \`add_text\` call for the two cards, the title and the date card, preset "title", with start_seconds and duration_seconds from the table. With the ids from the results (c40 to c43 for the text, c30 and c31 for the music), one \`edit_timeline\` batch sets the type:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c40","patch":{"style":{"fontFamily":"Oswald","fontWeight":400,"fontSize":56,"letterSpacing":0.15},"animationOut":{"preset":"fade","frames":6}}},
+  {"op":"update_clip","clipId":"c41","patch":{"style":{"fontFamily":"Oswald","fontWeight":400,"fontSize":56,"letterSpacing":0.15},"animationOut":{"preset":"fade","frames":6}}},
+  {"op":"update_clip","clipId":"c42","patch":{"style":{"fontFamily":"Oswald","fontWeight":500,"fontSize":96,"letterSpacing":0.2}}},
+  {"op":"update_clip","clipId":"c43","patch":{"style":{"fontFamily":"Oswald","fontWeight":400,"fontSize":48,"letterSpacing":0.15},"animationOut":{"preset":"fade","frames":6}}}
+]
+\`\`\`
+
+The next shapes the music: a soft start, a quick cut into the silence, a hard out on the bar at 52 s, and a duck under an Act 2 line spoken from 26.0 to 27.5 s. c30 starts at frame 144, so the line sits at 480 to 516 inside it:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c30","patch":{"fadeIn":12,"fadeOut":4,"keyframes":{"volume":[{"at":0,"value":0.7},{"at":471,"value":0.7},{"at":480,"value":0.25},{"at":516,"value":0.25},{"at":525,"value":0.7}]}}},
+  {"op":"update_clip","clipId":"c31","patch":{"volume":0.8,"fadeIn":0,"fadeOut":2}}
+]
+\`\`\`
+
+Turn each montage shot's own sound down, like \`{"op":"update_clip","clipId":"c18","patch":{"volume":0.2}}\`. Last, \`search_stock\` kind "sound" for "deep boom impact", and \`add_media\` with its stock_id at start_seconds 52.0. Then tell the person the black under the cards is on purpose, which sheet frames you chose and why, and ask them to listen to the silence and the boom once.
+
+## Common mistakes
+
+- Telling the whole story in order, ending included. A trailer asks; it never answers.
+- Excitement from the first second to the last, with no lull for Act 2 to rise from.
+- Cards held too briefly, or three in a row with no footage between them.
+- A different font, size or animation on every card, or a pulse or slow zoom on the title.
+- Music that fades out under the title instead of stopping on a bar line.
+- Closing the black under the cards as if they were gaps.
+- Cutting a line mid-word, or stitching real people's words into something they never said.
+- A social cut that only works with sound, or whose title arrives after 5 seconds.
+
+## Before you hand it back
+
+- Read the project with \`get_project\`. The length is right, and nothing is resolved.
+- Each card holds its reading time, sits on black, and lands on a hit or a quiet stretch.
+- The silence sits just before the peak, and the music stops on a bar under the cut to black.
+- The only black is the black you meant.
+- Then run the last pass in references/final-check.md, and say which checks need the person's eyes and ears.
+`,
+  },
+  {
+    id: "ad",
+    title: "Ads and product videos",
+    summary: "Read this when you cut an ad, a sponsored video or a product video: a 6-second bumper, a 15- or 30-second social ad, or a 60-second product story with a call to action.",
+    body: `# Ads and product videos
+
+Read this when you cut an ad, a sponsored video or a product video: a 6-second bumper, a 15- or 30-second social ad, or a 60-second product story with a call to action.
+
+## The short version
+
+- Show the product or the offer within the first 3 seconds, and land the hook within 6. Frame 0 is a real picture, never black and never a logo alone.
+- Build it as problem → product → proof → call to action. Even when the problem comes first, the product shows by second 3.
+- Say and show the brand early and often: on the label in the first shots, in the voice by second 5, big only on the end card.
+- Show people using it: hands, faces, a real moment. A product spinning alone proves nothing.
+- One message per ad. One offer, one call to action, said by the voice and shown on the end card at the same time.
+- Hold the end card 2 to 3 seconds, still, inside the safe area. End the music on a bar under it.
+- Captions on. Most people watch ads muted, so the words on screen have to carry the message.
+- Be honest: no made-up reviews, no fake urgency, no claim the person can't back up.
+- Use \`fetch\` "asset:<id>" to find the product shot among a video's shots and frames, and to place cuts in the voice-over's quiet stretches. Frames are seconds × the project's fps.
+
+## The first 3 seconds
+
+People decide in a second or two whether an ad is worth their time. On TikTok, most of the best-performing ads show the product or the key message within 3 seconds. On YouTube, a skippable ad can be skipped after 5, so the brand and the point come before then.
+
+- Open on the product doing its job, the result, or the offer: the cold brew pouring over ice, the fixed bike rolling, "50% off this weekend".
+- Have a face or hands in the first 5 seconds when you can. People look at people.
+- Put the hook text on frame 0 and keep it to about six words (see references/hooks.md).
+- No intro, no logo sting, no fade from black. A logo alone on frame 0 is the fastest way to lose people.
+
+**Find the product shot.** \`fetch\` on each video gives its shots, numbered with start and end seconds, and a sheet of up to 12 frames labelled with their times. Look at the sheet for the frame where the product is clearest: label to camera, in focus, well lit. Then find the shot that holds that time and use it, starting 0.1 to 0.2 s after the shot begins. If no frame on the sheet shows the product clearly, ask which clip does, or ask for one more shot. Don't guess from file names when the frames are there.
+
+## The shape: problem, product, proof, call to action
+
+| Beat | What it does |
+| --- | --- |
+| Hook | The product, the result or the offer, in the first 3 s |
+| Problem | The moment before: the tired morning, the flat tire, the messy desk. Short |
+| Product | It arrives and is named. Said and shown |
+| Proof | It working, in 3 to 6 concrete actions or benefits, 2 to 3 s each. Real people using it |
+| Payoff | The best result once: the smile, the finished thing, a real customer's words |
+| Call to action | One thing to do, said and shown, then the end card |
+
+The proof is where most of an ad's time goes. Show, don't list: "steeped twelve hours" is a pour shot with the voice saying it, not a bullet list on screen.
+
+## Lengths, second by second
+
+Frames are at 30 fps. Multiply seconds by the project's fps for others.
+
+**6 seconds: a bumper.** One message, no problem beat. YouTube bumpers run 6 seconds at most.
+
+| Time | Frames | Beat |
+| --- | --- | --- |
+| 0–1.5 s | 0–45 | The product in action, brand visible |
+| 1.5–4 s | 45–120 | One benefit or proof, one short line |
+| 4–6 s | 120–180 | End card: name and call to action, 2 s |
+
+**15 seconds.** The most common social ad.
+
+| Time | Frames | Beat |
+| --- | --- | --- |
+| 0–3 s | 0–90 | Hook with the product or the problem in view; the product shows by 3 s |
+| 3–6 s | 90–180 | The problem, or the moment it's needed |
+| 6–11 s | 180–330 | Product and proof: 2 or 3 shots |
+| 11–12 s | 330–360 | Payoff: the smile, the result |
+| 12–15 s | 360–450 | Call to action and end card, 3 s |
+
+**30 seconds.**
+
+| Time | Frames | Beat |
+| --- | --- | --- |
+| 0–3 s | 0–90 | Hook |
+| 3–8 s | 90–240 | The problem |
+| 8–10 s | 240–300 | The reveal: product named |
+| 10–22 s | 300–660 | Proof: 4 to 6 actions or benefits, 2 to 3 s each |
+| 22–26 s | 660–780 | Payoff or a real customer |
+| 26–30 s | 780–900 | Call to action and end card |
+
+**60 seconds: a product story.**
+
+| Time | Frames | Beat |
+| --- | --- | --- |
+| 0–5 s | 0–150 | Hook |
+| 5–15 s | 150–450 | The problem or the story behind it |
+| 15–20 s | 450–600 | The reveal |
+| 20–45 s | 600–1350 | Proof or demo: the real task, step by step |
+| 45–53 s | 1350–1590 | Payoff and a customer's words |
+| 53–60 s | 1590–1800 | The claim in one line, the call to action, the end card (3 to 4 s) |
+
+Cut-downs keep the hook and the end card and lose middle beats. A 15 cut from a 30 drops the problem to one shot and keeps two proofs, not six rushed ones.
+
+## Brand early and often
+
+- The product's label or logo faces the camera in the hook shot.
+- The voice says the brand name by second 5, and again with the call to action.
+- Supers and the end card use the space's brand kit fonts (\`add_text\` gives them) and the brand's colors.
+- The logo is big once, on the end card. Leave out a logo parked in a corner the whole time; the platform already shows the account's name.
+- Use the product's real name, the same way every time.
+
+## Show people using it
+
+- Hands opening, pouring, plugging in, riding. A face reacting.
+- Real people: the owner, staff, customers who agreed to be filmed. Stock people aren't their customers, so don't present them as such.
+- Shoot or pick the moment of use, not the moment after. The can cracking open beats the can sitting on a table.
+- Keep the person's face in the safe area, clear of the app's buttons.
+
+## The voice and the call to action
+
+- One voice-over line per beat. Speech runs about 2.5 words a second, so a 15-second ad holds about 30 words, with the last 2 to 3 seconds for the call to action.
+- You can't record a voice. Ask the person to record or upload one, or to give you the script so they can.
+- Lay the voice first and cut the picture to it. \`fetch\` on the voice-over gives its quiet stretches, which are the gaps between lines. Cut pictures in those gaps or on a line's first word. Never move a speech cut to a music beat.
+- The call to action is one thing: "Order at harborroasters.com", "Book your tune-up", "Download free". Said and shown at the same moment, in the same words.
+- No voice? Then the end card and the supers carry it, and the music matters more.
+
+## The end card
+
+- Hold it 2 to 3 seconds; 3 to 4 in a 60-second ad. It's still: no pulse, no slow zoom.
+- The brand name or logo, one call to action, and where: a site, a handle, a shop. Three lines at most.
+- Inside the safe area, above the captions and clear of the platform's ad button at the bottom (see references/platforms.md). On YouTube, the skip button and ad label sit in the bottom corners.
+- Start it on a bar of the music. \`fetch\` on the song gives the second each bar starts. Then fade the music over its last beat, so the song ends with the video.
+
+## Captions and silent viewing
+
+- Turn captions on for the voice-over and anyone speaking (\`update_clip\` with captions true). If the file has no saved captions, ask the person to press Auto captions.
+- Watch it muted in your head: hook text, captions and the end card should tell the whole ad.
+- Keep supers to a few words. Don't put the same words on screen as a super when the captions already show them.
+- Music under a voice sits at about 0.2. See references/music-and-sound.md for fades and ducking.
+
+## Honest ads
+
+People trust a small brand's ad because it feels real. Keep it real.
+
+- **No made-up reviews.** Only real customers' words, with their permission, quoted as they said them. Never write a testimonial into a text clip as if a customer said it.
+- **No fake urgency.** "Only 3 left" and "Ends tonight" only when true, and with the real date. Ask before you add any deadline.
+- **No claims you can't back.** "#1", "clinically proven", "best in town": ask for the source, or leave it out.
+- **Show the real product.** Before and after from the same angle and with the same look. No look or filter that changes what the product is like.
+- **Say when it's paid.** A sponsored video is disclosed when it's posted: the platform's paid-partnership label, or "#ad". That's the person's step; remind them.
+- **Music they can use.** Stock music from \`search_stock\` comes under licences that allow use in a video that's sold; \`add_media\`'s answer gives any credit line, which goes in the description. A song they uploaded needs the right to use it in an ad.
+
+## A worked example
+
+Harbor Roasters wants a 15-second 9:16 ad for its new canned cold brew, at 30 fps: 450 frames. \`list_assets\` shows "cold-brew-pour" (a1, 24 s, 6 shots), "morning-commute" (a2, 18 s, 4 shots) and "vo-maya" (a3, 13.8 s), the owner reading the script she pasted:
+
+> "Mornings are hard. Harbor Cold Brew. Twelve hours steeped, never bitter. Smooth enough to drink black, strong enough for Monday. Order at harborroasters.com."
+
+\`fetch\` on a1 and a3 gives, in part:
+
+\`\`\`text
+Picture: 6 shots, 15 a minute; the first runs 3.10s, the middle length is 3.85s.
+  3. 8.60–12.10s (3.50s)
+  5. 15.40–19.80s (4.40s)
+  6. 19.80–24.00s (4.20s)
+A sheet of 12 frames follows as a picture, each labelled with its time: 1.00s, 3.00s, 5.00s, … 23.00s.
+
+Quiet stretches (pauses, dead air): 1.60–2.30s, 5.90–6.50s, 10.40–11.00s.
+\`\`\`
+
+On a1's sheet, 9.00 s shows the can on the counter, label to camera (shot 3), 17.00 s the pour over ice (shot 5), and 21.00 s the can beside a full glass (shot 6). On a2's, the shots are a yawn at the bus stop, the can cracking open, a sip and a smile, and walking off.
+
+The voice goes in at 1.4 s with in_seconds 0.2, so its quiet stretches put its lines at 1.5–2.8 s, 3.5–7.1 s, 7.7–11.6 s and 12.2–14.7 s on the timeline. The brand is said at 3.5 s.
+
+| Time | Frames | Picture | Words |
+| --- | --- | --- | --- |
+| 0–2 s | 0–60 | a1 shot 3: the can, label to camera | Hook text "Cold brew, never bitter" |
+| 2–3.5 s | 60–105 | a2 shot 1: the yawn | "Mornings are hard." |
+| 3.5–5.5 s | 105–165 | a2 shot 2: the can cracks open | "Harbor Cold Brew." |
+| 5.5–8 s | 165–240 | a1 shot 5: the pour over ice | "Twelve hours steeped, never bitter." |
+| 8–12 s | 240–360 | a2 shot 3: a sip and a smile | "Smooth enough to drink black…" |
+| 12–15 s | 360–450 | a1 shot 6: can and glass | End card; "Order at harborroasters.com." |
+
+The calls, each with the version from the last result:
+
+\`\`\`text
+add_media: {asset_id "a1", in_seconds 8.8, duration_seconds 2.0}, {asset_id "a2", in_seconds 1.0, duration_seconds 1.5}, {asset_id "a2", in_seconds 6.0, duration_seconds 2.0}, {asset_id "a1", in_seconds 15.6, duration_seconds 2.5}, {asset_id "a2", in_seconds 9.4, duration_seconds 4.0}, {asset_id "a1", in_seconds 20.0, duration_seconds 3.0}
+add_media: {asset_id "a3", start_seconds 1.4, in_seconds 0.2, duration_seconds 13.4}
+add_text: {text "Cold brew, never bitter", preset "title", start_seconds 0, duration_seconds 2}, {text "HARBOR COLD BREW", preset "title", start_seconds 12, duration_seconds 3}, {text "Order at harborroasters.com", preset "subtitle", start_seconds 12, duration_seconds 3}
+search_stock: kind "music", query "warm acoustic morning"; then add_media with its stock_id, start_seconds 0, duration_seconds 15
+\`\`\`
+
+A stock song just added isn't measured yet. Ask Maya to open the editor for a minute, then \`fetch\` it. Suppose it reads 100 BPM with bars at 0.20, 2.60, 5.00 s and on every 2.4 s. With in_seconds 0.2, bars land at 0, 2.4, 4.8, 7.2, 9.6 and 12.0 s on the timeline, so the end card starts on a bar. If they don't line up, remove the song and add it again with in_seconds set to a bar's time minus 12.0.
+
+With the ids from the results (c1 to c6 the shots, c7 the voice, c8 to c10 the text, c11 the song), one \`edit_timeline\` batch places the text, turns on captions and sets the music:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c8","patch":{"transform":{"y":0.3},"style":{"color":"#ffffff","backgroundColor":"#0f2a3d","backgroundOpacity":0.9,"backgroundPadding":0.3,"backgroundRadius":0.2}}},
+  {"op":"update_clip","clipId":"c9","patch":{"transform":{"y":0.3},"style":{"letterSpacing":0.05}}},
+  {"op":"update_clip","clipId":"c10","patch":{"transform":{"y":0.4}}},
+  {"op":"update_clip","clipId":"c7","patch":{"captions":true}},
+  {"op":"update_clip","clipId":"c11","patch":{"volume":0.2,"fadeOut":18}}
+]
+\`\`\`
+
+The hook and end card sit at y 0.3 and 0.4, clear of the captions near y 0.56 and inside the 9:16 box. The last line's caption would repeat the end card, so once the editor has made the voice's caption clip, trim it to end at frame 360 (see references/captions.md). The music's fadeOut is one beat at 100 BPM (18 frames), so it ends with the last frame. Every join is a hard cut.
+
+For a 6-second bumper, make a new project with \`create_project\` and keep three beats: the pour with the can in frame (1.5 s), the sip and smile with "Never bitter" (2.5 s), and the end card (2 s).
+
+Then tell Maya what you built, that the brand is shown at frame 0 and said at 3.5 s, and ask her to watch it once muted and once with sound.
+
+## Common mistakes
+
+- A logo, a slow intro or a fade from black before the product.
+- Problem first with no product until second 8. Show a glimpse by second 3.
+- Three messages in one ad. Pick one; make another ad for the rest.
+- The product on a table the whole time, never in someone's hands.
+- A call to action that's only spoken, or only shown, or different words in each.
+- An end card that flashes for a second, or music that runs on past it.
+- Cuts moved onto music beats in the middle of a spoken line.
+- Supers that repeat what the captions already say.
+- A testimonial, a deadline or a "#1" nobody can back up.
+- Text in the bottom of a 9:16 frame, under the platform's ad button.
+
+## Before you hand it back
+
+- Read the project with \`get_project\`. The product is on screen by 3 s, the brand by 5 s, and the length is right.
+- The call to action is said and shown at once, and the end card holds 2 to 3 s inside the safe area.
+- Captions are on for every spoken line, and the ad makes sense muted.
+- Nothing claims more than the person told you is true.
+- Then run the last pass in references/final-check.md, and say what they should check by eye and ear.
+`,
+  },
+  {
+    id: "talking-head",
+    title: "Talking videos, vlogs and tutorials",
+    summary: "Read this when you cut someone talking to camera, a vlog or a tutorial: pauses, filler and retakes, punch-ins, keeping the picture changing, and showing steps on screen.",
+    body: `# Talking videos, vlogs and tutorials
+
+Read this when you cut someone talking to camera, a vlog or a tutorial: pauses, filler and retakes, punch-ins, keeping the picture changing, and showing steps on screen.
+
+## The short version
+
+- Look inside the footage before you cut. \`fetch\` with "asset:<id>" gives each talking file's quiet stretches, loudest moments and a sheet of its frames. \`get_project\` gives the caption lines with their times.
+- Cut in silences. A silence of 400 ms or more is a safe cut. 150 to 400 ms needs someone to check it by ear first. Under 150 ms, never cut. Leave 30 to 200 ms of air on each side of a cut.
+- Cut false starts, retakes and filler. Keep laughs and reactions whole, keep words someone repeats for emphasis, and leave a beat after a key point.
+- Punch in to about 1.1 to 1.25 on a line that matters, never on a timer. Two cuts in a row at the same scale read as a twitch.
+- Keep the picture changing. In a Short, change something every 4 to 6 s. In a long YouTube video, cut every 5 to 15 s and add a bigger visual beat every 20 to 45 s.
+- B-roll runs at most 6 s at a stretch. Then come back to the face.
+- Use J and L cuts where the speaker or the scene changes, about 0.2 to 0.5 s long.
+- In a tutorial, show the result first, give each step one card, hold the screen 7 to 10 s while it works, and zoom on the detail being named.
+
+Numbers in frames assume 30 fps. Read the fps from the Format line of \`get_project\` and multiply: 0.4 s is 12 frames at 30 fps, 10 at 24 and 24 at 60.
+
+## Read the footage first
+
+You can't play the footage, but the editor has measured most of it. Call \`fetch\` with "asset:<id>" for each talking file. A 43-second piece to camera reads like this (shortened):
+
+\`\`\`text
+What's in it (measured 2 hours ago by the editor; times are seconds into the file):
+Picture: 1 shot, 1.4 a minute; the first runs 42.60s, the middle length is 42.60s.
+  1. 0.00–42.60s (42.60s)
+Colour on average: mid-bright, moderately saturated, warm (brightness 0.48, saturation 0.31, warmth 0.18).
+A sheet of 12 frames follows as a picture, each labelled with its time: 1.80s, 5.30s, … 40.20s.
+Sound: loudness -24.1 dB, peak -4.2 dB. The sound runs 0.75–41.90s.
+Quiet stretches (pauses, dead air): 12.40–14.20s, 27.75–29.50s.
+Loudest moments: 18.25s (-11.3 dB), 33.50s (-12.0 dB).
+Loudness each second, in dB: -60 -31 -24 -23 -25 …
+\`\`\`
+
+What each part tells you:
+
+| Measurement | Where | What it finds | What it misses |
+| --- | --- | --- | --- |
+| "The sound runs" | \`fetch\` | Dead air before the first word and after the last | Nothing in the middle |
+| Quiet stretches | \`fetch\` | Pauses of 1.5 s or more: thinking, looking at notes, a long breath | Every shorter pause |
+| Caption lines | \`get_project\` | Gaps between lines show pauses over 0.6 s. The text shows false starts, retakes and filler | Times of single words |
+| Loudest moments | \`fetch\` | A laugh, a clap, a raised voice, something dropped | Quiet moments that matter |
+| Loudness each second | \`fetch\` | Where talking stops and starts, one number a second | Anything shorter than a second |
+| Shots and frame sheet | \`fetch\` | One long take or many. How tight the framing is, where the face sits, which way the person looks | What happens between the frames shown |
+
+Times in \`fetch\` are seconds into the file, not the timeline. To turn a file time t into a timeline frame for one clip, take the clip's start frame, its in= (seconds) and its speed= from \`get_project\`:
+
+frame = start + round((t − in) × fps ÷ speed)
+
+A talking clip c4 starts at frame 600 with in=10.00s and speed=1, at 30 fps. File time 12.40 s is frame 600 + 2.4 × 30 = 672. If the time is before the clip's in, or past where it ends, that moment isn't in the clip.
+
+If \`fetch\` says "Not measured yet", the editor hasn't seen the file. Ask the person to open any project of that space in the editor for a minute, then fetch again. Until then, go by caption lines, names and lengths.
+
+## Cut in the silences
+
+A cut in speech is safe only where nobody is making a sound. How long the silence is decides it:
+
+| Silence | Frames at 30 fps | What to do | Can you find it? |
+| --- | --- | --- | --- |
+| 400 ms or more | 12 or more | A clean cut. Take it out if the pace wants it | Over 1.5 s from quiet stretches, over 0.6 s from caption gaps. 0.4 to 0.6 s only with the editor's Cut pauses |
+| 150 to 400 ms | 5 to 12 | Often a breath inside a sentence. Cut only after someone listens | No. Leave these alone |
+| Under 150 ms | under 5 | Never. The cut lands inside a word | No |
+
+How much to take out depends on the pace: quick cuts every pause of 0.6 s or more, calm leaves most of them. The pacing topic has the detail (\`get_editing_guide\` with topic "pacing"). For many pauses at once, the editor's Cut pauses in the Captions tab is quicker and exact. Suggest it.
+
+Leave air on both sides:
+
+- Keep 30 to 200 ms of the silence on each side of the cut: 1 to 6 frames at 30 fps. Tight (1 to 2 frames) feels energetic. Loose (4 to 6) feels calm, for a documentary or a study channel.
+- Quiet stretches are measured in quarter-second steps, and a soft last word or a breath can sit just inside one. Keep at least 3 frames on the speech side of each edge.
+- Between two speakers, leave 400 to 600 ms of air (12 to 18 frames), so the answer doesn't trample the question.
+- Give each cut a 1-frame sound fade on both sides (\`fadeOut\` on the piece before, \`fadeIn\` on the piece after). It stops the click.
+
+Here is the 1.8 s pause from the example above, in clip c1 (start 0, in=0.00s, speed=1). Speech stops at 12.40 s, frame 372, and starts again at 14.20 s, frame 426. Keep 4 frames after the last word and 3 before the next, so frames 376 to 423 go. Split at the later frame first, so c1 keeps its start:
+
+\`\`\`json
+[
+  {"op":"split_clip","clipId":"c1","at":423},
+  {"op":"split_clip","clipId":"c1","at":376}
+]
+\`\`\`
+
+The result names the new pieces. Say c8 runs from 423 and c9 is the pause, 376 to 423. Remove the pause with ripple and fade both sides:
+
+\`\`\`json
+[
+  {"op":"remove_clip","clipId":"c9","ripple":true},
+  {"op":"update_clip","clipId":"c1","patch":{"fadeOut":1}},
+  {"op":"update_clip","clipId":"c8","patch":{"fadeIn":1}}
+]
+\`\`\`
+
+A ripple only closes the gap on its own track. Move the text and b-roll after the cut left by the frames removed, and make the same cut on a linked audio clip in the same calls. The pacing topic shows both.
+
+## Filler, false starts and retakes
+
+Caption lines give each line's times and words, not each word's time. So you can cut whole lines, but not a single "um".
+
+- **Single filler words** ("um", "uh", "like", "you know"): ask the person to use Cut filler words in the Captions tab, with Lines set to Cut video. It cuts each word at its own time.
+- **A false start**: a line that stops partway and starts again ("So the first— so the first thing is"). Cut the broken line: split at the gap before it and the gap after it, and remove it.
+- **A retake**: two lines that say nearly the same thing. People usually restart because the first take went wrong, so keep the last one. If the first is clearly cleaner, or you can't tell, ask.
+- **Dead air at the ends**: start the clip 2 or 3 frames before the first word and end it 4 to 6 frames after the last. "The sound runs" gives both.
+
+What to keep:
+
+- **Repeats said for emphasis.** "It's really, really cheap" and "Every. Single. Time." are on purpose. Cutting them flattens the delivery. Only cut a repeat that is a stumble.
+- **Laughs and reactions, whole.** A loudest moment just after a funny line is often the laugh. Let the clip run past the line until the laugh ends.
+- **A beat after a key point.** In a steady or calm video, leave 0.5 to 1 s after the main claim so it lands.
+- **A held pause before a reveal.** 0.3 to 0.75 s of quiet before the payoff builds it.
+
+Never move a speech cut to land on a music beat. Put the b-roll changes and text on the beats instead (\`get_editing_guide\` with topic "music-and-sound").
+
+## Punch-ins
+
+A punch-in crops into the same shot to make a new framing. It hides a jump cut and marks the line that matters. The mechanics are in the transitions topic (\`get_editing_guide\` with topic "transitions-and-motion"). The taste of it:
+
+- **Scale 1.1 to 1.25.** Check the file's size in \`list_assets\`. A 1080-wide file in a 1080-wide frame goes soft past about 1.25. A 4K file has room to spare.
+- **Motivated, not on a timer.** Punch in on the claim, a number, the turn in the story, the last word of the funny line. Come back to 1 at the next sentence.
+- **Never two cuts in a row at the same scale.** A jump cut from 1.15 to 1.15 reads as a twitch. Alternate: 1, 1.15, 1, 1.22. A change of scale reads as a new shot.
+- **No more than two cuts in a row in the same framing.** After two jump cuts at scale 1, the third piece gets a punch-in or b-roll.
+- **Keep the eyes where they were.** Find the face in the frame sheet. To keep a face at height f on screen at scale s, set y = f + (0.5 − f) × s.
+
+After cutting pauses, a study channel's take is in pieces c1, c8, c10 and c12. The face sits at about y 0.38 in the frame sheet. c8 starts on "this is the part nobody tells you", and c12 on the key number. At 1.15, y is 0.38 + 0.12 × 1.15, about 0.52. At 1.22 it's about 0.53:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c8","patch":{"transform":{"scale":1.15,"y":0.52}}},
+  {"op":"update_clip","clipId":"c12","patch":{"transform":{"scale":1.22,"y":0.53}}}
+]
+\`\`\`
+
+c10 stays at scale 1. A piece you split off a punched-in clip later copies its scale, so set it back if it shouldn't have it.
+
+## Keep the picture changing
+
+People scroll when the picture holds still too long. A change can be a cut, a punch-in, a b-roll shot, a text card or a new place.
+
+| Video | A change every | A bigger beat |
+| --- | --- | --- |
+| Short or Reel (9:16) | 4 to 6 s after the opening, no single framing over about 7 s | The hook, each point, the ending |
+| Long YouTube (16:9) | 5 to 15 s: a jump cut or punch-in | At least every 20 to 30 s in the first minutes, every 30 to 45 s in the body: b-roll, a card, a graphic, a new location |
+
+- Spend the bigger beats where a new topic starts, not on a timer. One card that stays up for a whole topic beats many quick flashes.
+- To check, list the main track's pieces and the overlay clips from \`get_project\` with their times. Find any stretch longer than the limit with nothing new.
+- **B-roll runs at most 6 s at a stretch.** Cut it in and out on sentences, never over the funny line or the main claim, and keep the face for the hook, the main point and the ending. The b-roll topic covers placing it (\`get_editing_guide\` with topic "b-roll").
+- **Overlays stay off the face.** Check where the face is in the frame sheet. Lower thirds stay low. Start a card 0.2 to 0.6 s before the words it belongs to, and keep it until that topic ends.
+
+## J and L cuts
+
+Letting the sound lead or trail the picture is the cheapest way to make a talking edit feel finished.
+
+- **L cut at a speaker change:** the picture cuts to the listener while the speaker finishes, so we see the reaction.
+- **J cut into a new scene:** the street noise or the next speaker comes in before the picture.
+- **Out of b-roll:** let the face's sound lead the face back by a few frames.
+
+Use about 0.2 to 0.5 s at a speaker change (6 to 15 frames at 30 fps), and up to 1 to 2 s leading into a new scene. Separate the sound first. The pacing topic shows the ops.
+
+## Vlogs
+
+A vlog follows the day, but it still opens on the best moment (\`get_editing_guide\` with topic "story-shapes").
+
+- **Pick moments from the shots list.** A long phone clip often holds several shots. Take one with add_media's \`in_seconds\` and \`duration_seconds\`, from its start and end in \`fetch\`. Skip the first and last half second of a phone shot, where the camera settles.
+- **Jump cuts are part of the look.** Vary them with punch-ins at 1.1 to 1.2, so they read as rhythm and not as mistakes.
+- **Keep the place's sound.** Room tone, traffic and wind make a vlog feel real. Set b-roll's own sound to 0.1 to 0.25 rather than muting it.
+- **Mark each new place.** Hold an establishing shot of 2 to 3 s when the location changes. It's a natural visual beat.
+- **Let a walk-and-talk run** while the person is saying something worth hearing, up to the change limit above.
+- Music sits well under the voice. The taste topic has the numbers (references/taste.md).
+
+## Tutorials and screen recordings
+
+**Show the result first.** Open on the finished dish, the working app or the fixed bike for 2 to 3 s, then go back to the start. The how-to shape in the story-shapes topic gives the timings.
+
+**One card per step.** A numbered card ("1. Brown the gnocchi") tells people where they are. Put it up 0.2 to 0.6 s before the voice names the step, keep it until the step ends, and never for less than 3 s. Use the same preset, place and entrance for every card. Find the step's start from the caption lines, then call \`add_text\`:
+
+\`\`\`text
+{"items":[{"text":"1. Brown the gnocchi","preset":"subtitle","start_seconds":4.6,"duration_seconds":6.5},
+          {"text":"2. Add the sauce","preset":"subtitle","start_seconds":11.2,"duration_seconds":7.0}]}
+\`\`\`
+
+Then give each card the same quiet entrance, and an exit about half as long:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c20","patch":{"animationIn":{"preset":"slide_up","frames":9},"animationOut":{"preset":"fade","frames":5}}},
+  {"op":"update_clip","clipId":"c21","patch":{"animationIn":{"preset":"slide_up","frames":9},"animationOut":{"preset":"fade","frames":5}}}
+]
+\`\`\`
+
+**Screen recordings.**
+
+- Hold one framing for 7 to 10 s while the screen does its work. No transitions between steps.
+- Zoom on the thing the voice names, as it names it. Move in over 12 to 18 frames with "ease_in_out", hold while it matters, and move back out the same way.
+- Scale 1.3 to 1.8 on a screen recording. Past about 2, small text goes soft.
+- To bring a detail at frame position p toward the middle at scale s, set x = p + (0.5 − p) × s, and the same for y. Keep each within 0.5 ± (s − 1) ÷ 2, or the edge of the frame shows.
+- An explanation card or diagram stays up 5 to 7 s if simple and 8 to 14 s if complex, never under 3 s.
+- To point at something, draw one arrow or box (the guide's Shapes section) when it's named, and remove it when the step ends.
+
+A 16:9 screen recording c3 runs 300 frames. At frame 90 of the clip the voice says "now hit Export", and the frame sheet shows the button at x 0.82, y 0.12. At scale 1.6, x is 0.82 − 0.32 × 1.6, about 0.31, and y is 0.12 + 0.38 × 1.6, about 0.73. Both are inside 0.2 to 0.8. The zoom starts 9 frames before the word and goes back out at frame 210:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c3","patch":{"keyframes":{"scale":[{"at":81,"value":1,"ease":"ease_in_out"},{"at":99,"value":1.6},{"at":210,"value":1.6,"ease":"ease_in_out"},{"at":228,"value":1}],"x":[{"at":81,"value":0.5,"ease":"ease_in_out"},{"at":99,"value":0.31},{"at":210,"value":0.31,"ease":"ease_in_out"},{"at":228,"value":0.5}],"y":[{"at":81,"value":0.5,"ease":"ease_in_out"},{"at":99,"value":0.73},{"at":210,"value":0.73,"ease":"ease_in_out"},{"at":228,"value":0.5}]}}}
+\`\`\`
+
+A host's face in a corner over the recording is picture-in-picture, in the b-roll topic.
+
+## Common mistakes
+
+- Cutting from caption lines alone and missing the long pauses that \`fetch\` lists as quiet stretches, or the reverse.
+- Cutting a silence of under 150 ms, which clips the end of one word or the start of the next.
+- Using file times from \`fetch\` as timeline times. Convert with the clip's start, in and speed first.
+- Taking out every repeat, including the ones said for emphasis.
+- Cutting the laugh after the funny line, or trimming the line so tight the reaction never comes.
+- Two jump cuts in a row at the same punch-in scale, or a punch-in on every cut.
+- A punch-in that moves the face toward the top edge, because y wasn't moved with the scale.
+- B-roll that covers the speaker for 10 s, or covers the main claim.
+- A ripple cut on the talking clip with text, b-roll and linked audio left where they were.
+- Step cards that change style or position from step to step, or vanish before the step ends.
+- Zooming a screen recording so far that its text goes soft, or so far to one side that the frame's edge shows.
+
+## Before you hand it back
+
+Run the full pass in references/final-check.md. For a talking video, also check:
+
+- Every pause you cut was 400 ms or more, with air on both sides, and the same cut is on any linked audio clip.
+- No two pieces of one take in a row at the same scale, and no punch-in past 1.25 on a 1080-wide file.
+- No stretch longer than the table above allows without a change, and no b-roll run over 6 s.
+- Captions are on for every talking clip and still line up after the cuts.
+- Run the checklist at the end of references/taste.md.
+- Tell the person which cuts you placed from measurements alone, and ask them to listen to those once.
+`,
+  },
+  {
+    id: "taste",
+    title: "Taste: what makes an edit look professional",
+    summary: "Read this when you decide how much to add to an edit, pick a starting style, or check a finished timeline for anything that looks gimmicky before you hand it back.",
+    body: `# Taste: what makes an edit look professional
+
+Read this when you decide how much to add to an edit, pick a starting style, or check a finished timeline for anything that looks gimmicky before you hand it back.
+
+## The short version
+
+- Restraint is the default. Every effect needs a reason you could say out loud. "It looks cool" isn't one.
+- Hard cuts are the spine. Use one transition kind per video, and only at real changes: at most 1 cut in 5 for most styles, almost none for a documentary.
+- Pick one signature effect and use it once or twice. Never stack two effects on one clip at the same moment.
+- Text lands and then holds still. Exits are shorter than entrances. Use two fonts at most.
+- Match the shots to each other first, using each file's measured colour. Then put one look over the whole video at 60 to 85% strength, with skin kept natural.
+- Leave text up long enough to read: 0.5 s plus 0.3 s a word. Captions shouldn't run faster than about 20 characters a second.
+- Music sits 15 to 20 dB under the voice. Sound effects sit 3 to 6 dB over the music. Aim the finished voice near -14 dB for posting, without pushing past the peak limit.
+- Let shots breathe, cut on action, keep the eye where it was, and keep people on their side of the 180° line.
+- Before you hand it back, run the checklist at the end of this topic on a fresh \`get_project\`.
+
+## Why edits look generated
+
+An edit looks cheap when the editing shows more than the video: effects as decoration, every cut treated alike, everything always moving. A professional edit spends effects like money. Most cuts are plain, and the few effects left mean something.
+
+When two goals fight at a cut, rank them: the feeling first, then the story, then the rhythm, then where the eye is, then screen direction and space. A cut that lands on the beat but loses the laugh is the wrong cut.
+
+## Gimmicky vs professional
+
+| The tell | Why it looks amateur | Do this instead |
+| --- | --- | --- |
+| A transition on every cut | The viewer watches the edit, not the video | Hard cuts. A transition only where time, place or mood changes |
+| Three kinds of transition in one video | Reads like a template's demo reel | One kind per video, plus a final fade in long-form |
+| A whip or zoom with nothing on screen to cause it | Motion with no reason feels random | Every non-cut join has a cause: a movement, a turn, a beat |
+| Titles that keep pulsing, shaking or creeping in scale | Nothing settles, so nothing reads as finished | Text animates in, then holds still |
+| Every text a different entrance, exits as slow as entrances | Random, and each line drags | One entrance per role; exits about half as long |
+| Three or more fonts | No hierarchy | One display face and one text face |
+| A look at full strength, or two looks stacked | Overcooked. Skin goes orange or grey | One look at 60 to 85%, on one layer |
+| Shots that don't match | One bluer or darker shot reads as a mistake | Correct the odd one out before any look |
+| A punch-in on every cut, or two in a row at one scale | Twitchy. The zoom stops meaning anything | Punch in on the lines that matter; alternate scales |
+| A push, a zoom transition and a glitch on one clip | The motions fight and the frame jitters | One effect per clip at any moment |
+| Cutting on every beat of the song | Predictable within ten seconds | Let some shots run across a bar |
+| Music as loud as the voice, wall to wall | Hard to follow; it covers weak moments | 15 to 20 dB under the voice, sometimes gone |
+| A whoosh on every cut | Generic and tiring | A few sounds, each with a cause on screen |
+| Flash text gone before it's read | People feel they missed something | 0.5 s plus 0.3 s a word, never under 1.5 s |
+| Every shot the same length | Mechanical, like a slideshow | Never the same length three times in a row |
+| Ending in the middle of a move | Feels cut off | End on a settled frame held 1 s or more |
+
+## Cuts and transitions
+
+- **Hard cuts carry the video.** A crossfade says "time passed". A dip says "new chapter". A fade opens or closes a long video. Whip, slide and zoom say "energy", so they are the rarest. Kinds and lengths are in the transitions topic (\`get_editing_guide\` with topic "transitions-and-motion").
+- **One kind per video**, the one that fits the style. A long video can add one fade at the very end.
+- **Budget it.** Most styles keep transitions to 10 to 20% of the cuts on the main track, a documentary or minimal style to 5% or fewer. If the space's style says "lots", follow it.
+- **Accents are rare too.** A punch-in, a text pop or a snap zoom on a cut is an accent. At most 1 cut in 3 or 4 gets one.
+- **Let shots breathe.** Hold 0.3 to 0.75 s before a payoff, give the payoff about twice the length of the shots around it, and end on a settled frame of 1 s or more.
+- **Vary lengths.** Never three shots in a row of the same length, within 2 frames. The slowest part should run about three times slower than the fastest. Shot lengths per pace are in the pacing topic.
+
+To take a stray transition off, and an accidental fade-through-black between two clips:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c6","patch":{"transitionIn":null}},
+  {"op":"update_clip","clipId":"c5","patch":{"transitionOut":null}}
+]
+\`\`\`
+
+## One signature effect
+
+A video can have one thing people remember it by: a snap zoom on the drop, a whip into the reveal, a flashback in B&W, a short glitch on a retro title. Pick it before you start, use it once or twice, and tell the person.
+
+- The stylised parts of \`adjust\` (vhs, glitch, split, pixelate, blur) are signature effects, not decoration: only when the style asks, at a low amount, for a few seconds. A fine grain over the whole video is part of a look, not an effect.
+- **No stacking.** One motion per clip at any moment (a push, a punch-in or a transition) and one stylised effect per clip. If a clip has a scale keyframe and a zoom transition, remove one:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c9","patch":{"keyframes":{"scale":[]},"transitionIn":null}}
+\`\`\`
+
+## Text that lands and holds
+
+- **Text stops moving once it lands.** Emphasis on one line in a video at most, at a small amount. No scale keyframes running the whole length of a title.
+- **Exits shorter than entrances.** In over 8 to 12 frames at 30 fps, out over 4 to 6, or no exit at all.
+- **One entrance per role.** Every title the same way, every label the same way (\`get_editing_guide\` with topic "on-screen-text").
+- **Two fonts at most**: one for display and one for reading, or one family in two weights. Count the font= values in \`get_project\`, plus the font on the "Captions:" line. Fonts not in the guide's list are drawn in a fallback.
+- **One accent colour** for a highlighted word, only when that word carries the meaning.
+
+To calm a title that pulses and exits slowly:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c14","patch":{"emphasis":null,"animationOut":{"preset":"fade","frames":5}}}
+\`\`\`
+
+**Long enough to read.** Text that carries meaning stays up 0.5 s plus 0.3 s a word, and never under 1.5 s:
+
+| Words | Seconds | Frames at 30 fps |
+| --- | --- | --- |
+| 1 to 3 | 1.5 | 45 |
+| 6 | 2.3 | 69 |
+| 9 | 3.2 | 96 |
+| 12 | 4.1 | 123 |
+
+Captions follow speech, so you can't hold them longer. Divide each caption line's characters by its seconds. Over about 20 a second is hard to follow. The usual cause is a sped-up talking clip, so keep those at speed 1. If someone just talks fast, say so.
+
+## Colour: matched shots, one look
+
+The colour topic has the fields and looks (\`get_editing_guide\` with topic "color-and-looks"). The taste rules:
+
+**Match first, with measurements.** \`fetch\` with "asset:<id>" gives each video's average colour: brightness and saturation from 0 to 1, warmth from -1 (blue) to 1 (orange). Pick an anchor, usually the face talking to camera, and compare the other files to it:
+
+| Differs from the anchor by more than | It will look like |
+| --- | --- |
+| 0.1 brightness | A darker or brighter shot |
+| 0.15 warmth | A bluer or more orange shot |
+| 0.15 saturation | A washed-out or loud shot |
+
+Nudge the odd one out with small \`adjust\` numbers, 0.05 to 0.15. A recap's anchor reads brightness 0.52, warmth 0.10. One gym clip reads 0.38 and -0.12, darker and bluer:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c3","patch":{"adjust":{"brightness":0.1,"temperature":0.12}}}
+\`\`\`
+
+The numbers average the whole file, so a long file with a sunset at the end reads warmer than the part you used: check its frame sheet. They're measured on the file as recorded, so grading doesn't change them. Use them to find the odd one out, not to prove a fix worked, and ask the person to look.
+
+**One look per video**, on one adjustment layer at 60 to 85% (amount 0.6 to 0.85), never on the layer and the clips both. B&W and Sepia go on at full strength. To bring a look on layer c30 down to 75%:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c30","patch":{"transform":{"opacity":0.75}}}
+\`\`\`
+
+**Skin wins.** With faces on screen, keep total saturation at +0.3 or less and temperature between -0.15 and +0.35. If skin fights the look, the look loses. Soft shadows read as polish. Crushed blacks and blown-out whites read as broken.
+
+## Sound you can check
+
+You can't listen, but you can do the arithmetic.
+
+**Volume in dB.** A clip's volume v changes its level by 20 × log10(v) dB. A track's volume multiplies on top, and so do ducking keyframes.
+
+| volume | 2 | 1 | 0.5 | 0.25 | 0.18 | 0.1 | 0.05 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| dB | +6 | 0 | -6 | -12 | -15 | -20 | -26 |
+
+**Each file's loudness.** \`fetch\` gives "Sound: loudness … dB, peak … dB" for every file with sound, measured close to the loudness figure platforms use, though not identical. A clip's level in the mix is about its file's loudness plus the dB of its volume.
+
+**Music 15 to 20 dB under the voice.** The usual starting volumes (0.15 to 0.25) assume song and voice files are about as loud. Songs are usually mastered far louder than phone speech, so check. A voice file at -22 dB at volume 1 sits at -22. A song file at -10 at volume 0.2 sits at -24, only 2 dB under. For 18 dB under it needs -40: 30 dB down, volume 0.03. Duck it there while people talk (the music-and-sound topic), and let it come back up 6 to 10 dB in quiet stretches of 1.5 s or more.
+
+**Sound effects 3 to 6 dB over the music** at that moment, still under the voice, few, and each with a cause on screen.
+
+**Loud enough to post.** YouTube and most apps turn videos louder than about -14 down to it, and leave quieter ones quiet. EasyEdit's export doesn't set loudness; it only stops peaks past -1 dB. Level volume puts each voice near -20, about 6 dB quieter than most videos. To bring it up:
+
+- The voice sits at its file's loudness plus the dB of its clip and track volume. Aim for about -16 to -14 for YouTube or the apps.
+- The file's peak plus the same dB must stay under -1. Past that, the mix limiter flattens the loudest words.
+- Compress the voice first (its \`sound\` field; the editor's Clean up voice sets compress 0.5), then raise the voice track's volume, about 1.6 for +4 dB, up to the peak limit. A clean -16 beats a squashed -14.
+- You can't measure the finished mix. Say what you set, and ask the person to play it with the audio meter open (Shift+M).
+
+## Shots and continuity
+
+- **Cut on action.** End a shot partway through a movement and pick it up in the next. Loudest moments (a clap, a kick, a door) mark the action, and the frame sheet shows the movement around it.
+- **Eye-trace.** Note where the subject sits in each frame sheet (left third, middle or right third) and put the next shot's subject near the same spot. On a punched-in clip, nudge x to help.
+- **The 180° line.** When two people talk, one stays on the left looking right and the other on the right looking left, in every shot. Skip a shot from the far side, where they swap, or put a straight-on or wide shot between. Things moving across the frame keep one direction across a run of shots, changing only at a chapter or with a turn on screen. \`flipH\` mirrors any writing in the shot too, so it's a last resort.
+- **Change size or angle.** Two shots of one subject at the same size from nearly the same angle read as a jump. Punch in, or pick another angle.
+
+## Starting styles
+
+People may pick a starting style or describe one. Each is a bundle of choices across every layer. The space's saved style still comes first (\`get_editing_guide\` with topic "your-style"). Numbers are at 30 fps.
+
+| Style | Pace (shot length) | Transitions | Type | Look | Sound | Text motion |
+| --- | --- | --- | --- | --- | --- | --- |
+| Clean documentary | 4 to 8 s; interviews up to 10 to 15 s with b-roll of 6 s or less | Cuts, J and L cuts; one crossfade for time passing at most | One serif or sans in two weights (Source Serif 4 or Inter); small lower thirds, left aligned | Matched, natural; no look, or Warm at 0.5 | Music 20 dB or more under the voice, room sound kept, no effect sounds | fade in 12 to 20 frames, no emphasis |
+| High-energy hype | 0.5 to 1.5 s, short bursts, a held beat before the drop | Cuts on beats; one accent kind (whip or zoom) on at most 1 cut in 3 or 4; one snap zoom on the drop | One bold condensed face in caps (Anton, Bebas Neue or Oswald) | Vivid or Drama at 0.7 to 0.8, skin capped | A strong beat; 1 or 2 beats of near-silence before the drop; few effect sounds | scale_punch or pop 6 to 8 frames, then still; out 4 frames |
+| Cinematic | 3 to 6 s, long holds on key moments | Cuts, motivated match cuts, slow crossfades of 20 to 30 frames; a dip to black between chapters | A classic serif (Playfair Display or DM Serif Display), small, centred, letter-spaced; titles on black | Dusk or Moody at 0.6 to 0.8, fine grain | An ambient bed that builds; silence used on purpose | fade 24 to 45 frames, no bounce |
+| Minimal | 3 to 5 s | Cuts; one crossfade or slide kind | One geometric sans in two weights (Inter, DM Sans or Space Grotesk); lots of empty space | Clean, slightly bright, the brand colour as the one accent | A light bed 18 to 20 dB under the voice; sounds only for real clicks | fade or slide_up 6 to 12 frames, one element at a time |
+| Retro | 2 to 4 s, a handheld feel | Cuts; a short glitch only at section breaks, once every 20 to 30 s at most | A monospace date stamp (JetBrains Mono) and one bold sans | Vintage or Fade at about 0.7; vhs at 0.2 to 0.4 on the layer | Synth or lo-fi music | typewriter, or none |
+| Lo-fi vlog | 2 to 5 s, jump cuts every 3 to 8 s | Cuts and jump cuts; punch-ins at 1.1 to 1.2 | A friendly sans (Nunito or Poppins), with one handwritten accent (Caveat) at most | Warm or Fade at 0.6 or less | A lo-fi bed 18 to 24 dB under the voice; room sound kept | pop 8 to 10 frames, or typewriter |
+| Editorial | 3 to 5 s | Cuts; slides as the one kind; picture-in-picture for side by side | A display serif with a clean sans (Playfair Display with Inter); big hero words, small labels, lined up on guides | Clean, slightly muted (saturation -0.1), one strong accent colour | Modern, minimal music; a few precise sounds | slide_up 15 to 21 frames, lines 3 frames apart |
+| Kinetic type | Scenes of 3 to 7 words, 1.5 to 3 s; words change on beats, layouts on bars | Cuts on beats; no footage transitions | One bold family in two or three weights (Montserrat or Archivo Black) | Flat backgrounds in 2 or 3 colours | A voice or a strong beat; words land on beats and syllables | Each word its own clip, 2 to 4 frames after the last; one move per word, then hold |
+
+- Say in one line which style you're starting from, so it's easy to change.
+- For a style that should stick, offer to save its pace, transitions, transitionKinds and look with \`save_style\`, after the person agrees.
+- Beats and bars for the hype, retro and kinetic styles come from \`fetch\` on the song: its BPM, bar starts and hardest hits.
+
+## Common mistakes
+
+- Adding effects because they exist.
+- A different signature effect in every section, so none is a signature.
+- A third font slipped in by the caption style or a single label.
+- A look on both the adjustment layer and the clips, so it comes out twice as strong.
+- Trusting a 0.2 music volume without checking the song's loudness against the voice's.
+- Raising the voice past the peak limit, so the limiter squashes it.
+- Using measured colour to claim a grade worked. It measures the file, not the graded clip.
+- Picking a shot from across the 180° line because its frame looked nice.
+
+## The checklist
+
+Run this on a fresh \`get_project\`, every page, before you hand the video back. Fix what fails in small batches (references/final-check.md), and tell the person what you took out and why.
+
+1. **Transitions.** Count in= and out= transitions on the main track (not the in= seconds after asset=, which is where the footage starts). At most 20% of cuts, 5% for documentary or minimal, unless the style says "lots". One kind, plus an end fade.
+2. **First frame.** The first clip has no transition in, and the first text no fade, pop, slide or typewriter.
+3. **Signature.** One effect, used at most twice. Stylised adjust fields other than grain appear on two clips at most.
+4. **No stacking.** No clip has a transition and a kf.scale, kf.x or kf.y in the same frames, or two stylised effects.
+5. **Punch-ins.** No scale over 1.25 on a 1080-wide file. No two pieces of one take in a row at the same scale. At most 1 cut in 3 or 4 has an accent.
+6. **Text motion.** emphasis= on one text clip at most. No text keyframes running its whole length. Each anim-out shorter than its anim-in. One entrance per role.
+7. **Fonts.** Distinct font= values, plus the Captions font: two at most, all from the guide's list.
+8. **Reading time.** Each text clip lasts at least 0.5 s plus 0.3 s a word, and 1.5 s.
+9. **Captions.** No caption line over about 20 characters a second. Talking clips at speed=1.
+10. **Look.** One look, on one layer at amount 0.6 to 0.85 (1 for B&W or Sepia), or on the clips, not both. Total saturation +0.3 or less where faces show.
+11. **Matching.** Every file's measured colour within 0.1 brightness and 0.15 warmth and saturation of the anchor, or corrected with adjust.
+12. **Shot lengths.** No three shots in a row within 2 frames of each other. The payoff is among the longest. The last shot holds 1 s or more.
+13. **Sound.** Music 15 to 20 dB under the voice while people talk. Effects 3 to 6 dB over the music. Voice near -16 to -14 for posting, with peak plus gain under -1.
+14. **Continuity.** In the frame sheets of shots you used, people stay on their side and moving things keep their direction.
+15. **Change.** In a Short, nothing holds over about 6 s without a change. No b-roll run over 6 s.
 `,
   },
   {
@@ -2883,6 +4225,8 @@ A study channel's last shot ends at frame 1350 (45 s). The music c12 runs to 150
 
 Behind every track the frame is black. Wherever nothing is drawn, people see black.
 
+A gap you put there on purpose is fine: a title card on black in a trailer, a beat of black before the drop. Keep those, and say in the hand-back that they are meant. Every other gap is a mistake.
+
 Walk the main video track: the first track of kind video, usually v1. \`get_project\` gives each clip's frames, like \`frames 0–84\`. The first starts at 0, and each one starts on the frame the one before it ends: 0–84, 84–150, 150–212. A clip that starts at 152 instead leaves a 2-frame black flash. Slivers of one or two frames are common when clips were placed in seconds and the times rounded.
 
 Other ways black gets in:
@@ -2903,7 +4247,7 @@ Close a small gap by stretching a clip over it, so nothing else moves. A soccer 
 
 That shows 2 more frames of c4's footage, from just before its in, so it works when its in is 2 frames or more. If the trim is refused because the footage runs out, trim c3's end out to 270 instead. Only when a gap is longer than a few frames should you move the clips after it, and then move the text, b-roll and music that go with them by the same amount. Captions follow their clips on their own.
 
-You can't see the frames. Tell the person where you closed gaps, and ask them to play it through once.
+You can't see the finished frames. Tell the person where you closed gaps, and ask them to play it through once.
 
 ## Text and captions
 
@@ -2961,7 +4305,7 @@ You can't hear the mix. Check the numbers, then ask the person to listen once.
 - A video whose sound was split off has vol=0, or the sound plays twice and sounds hollow.
 - A clip with kf.volume ignores its vol. To change its level, edit the keyframes.
 - Music fades in over about 15 frames, unless it starts right on the hook, and out over 30 to 60 at the end. Voice clips cut from a longer take get a 2- or 3-frame fade at each end, so the cuts don't click.
-- \`get_project\` doesn't list a track's volume. If you set one, say what you set.
+- \`get_project\` shows a track's volume as \`vol=\` on its line. If you set one, say what you set.
 
 A cooking creator's music c8 sits at vol=0.6 under a voice the whole way, with no fades:
 
@@ -3000,7 +4344,7 @@ After the last fix, read the project once more. Check the version is the one you
 - Start with the editor link and one line on what it is. \`create_project\`'s answer has the link, \`search\` results carry it as url, and \`list_projects\` names the pattern: the site's /editor/ followed by the project id.
 - Say what changed in plain words, with times in seconds. "Closed two tiny black flashes at 0:09 and 0:17", not "trimmed c4".
 - Name what you chose that they might want different, one line each.
-- Say what you couldn't check. You can't watch or listen. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
+- Say what you couldn't check. You saw measured shots and a few frames of each clip, not the finished video, and you can't listen. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
 - Say what's left for them: Auto captions for a clip with no words yet, Level volume, picking the song, exporting. You can't export or post yet.
 - Tell them every change is a line in the Activity list, so any one of them can be undone.
 
@@ -3013,7 +4357,7 @@ A bike shop's Reel, handed back:
 > - Captions are on for all four talking clips. I fixed "through" to "true" in two places.
 > - The music sits low (20%) under your voice and comes up to 70% over the last shot.
 > - It follows your style: karaoke captions in caps, straight cuts, under 35 seconds.
-> - I can't watch or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
+> - I can't watch the finished video or listen to it. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
 >
 > Each change is a line in the Activity list if you want one back.
 

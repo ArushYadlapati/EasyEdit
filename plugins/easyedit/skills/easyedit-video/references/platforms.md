@@ -112,7 +112,7 @@ Phone footage is usually upright and fills 9:16. Camera and screen footage is wi
 {"op":"update_clip","clipId":"c4","patch":{"transform":{"x":1.04}}}
 ```
 
-Stay within 0.5 ± (width − 1) ÷ 2, which is −0.58 to 1.58 in 9:16, or an edge of the frame goes empty. A clip with x keyframes ignores its transform's x. You can't see where things are in the shot, so ask: "Is the action on the left, in the middle or on the right?"
+Stay within 0.5 ± (width − 1) ÷ 2, which is −0.58 to 1.58 in 9:16, or an edge of the frame goes empty. A clip with x keyframes ignores its transform's x. A clip's frame sheet (`fetch` "asset:<id>") shows where the action sits in a few frames; when it doesn't settle it, ask: "Is the action on the left, in the middle or on the right?"
 
 **Follow the action.** When the subject moves across the shot, ask the person to select the clip and press "Reframe to follow the action" in its Reframe section in the editor. It finds the movement and adds x keyframes to keep it in view. It follows movement, not faces, and takes clips up to 9,000 frames long (five minutes at 30 fps); split a longer one first. It replaces the clip's x, y and scale keyframes, so reframe before you add a punch-in.
 

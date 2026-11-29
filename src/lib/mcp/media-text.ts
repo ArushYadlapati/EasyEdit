@@ -6,7 +6,7 @@ import { timeAgo } from "@/lib/time-ago";
 // (src/lib/analysis): its shots and their times, a sheet of its frames, how its sound runs, and a song's beat, bars,
 // parts and hardest hits. Plain text that stands alone: the sheet comes after it as a picture, which some clients drop.
 
-const LIST_MAX = { shots: 80, bars: 160, quiet: 20, perSecond: 180 } as const;
+const LIST_MAX = { shots: 80, bars: 160, quiet: 150, perSecond: 180 } as const;
 
 const s2 = (n: number) => `${n.toFixed(2)}s`;
 const span = (a: number, b: number) => `${a.toFixed(2)}–${b.toFixed(2)}s`;
@@ -54,7 +54,7 @@ function soundLines(sound: NonNullable<MediaAnalysis["sound"]>): string[] {
   const lines = [`Sound: loudness ${sound.loudnessDb} dB, peak ${sound.peakDb} dB. The sound runs ${span(sound.startsAt, sound.endsAt)}.`];
   if (sound.quiet.length > 0) {
     const shown = sound.quiet.slice(0, LIST_MAX.quiet).map((q) => span(q.start, q.end));
-    lines.push(`Quiet stretches (pauses, dead air): ${shown.join(", ")}${sound.quiet.length > shown.length ? ", …" : ""}.`);
+    lines.push(`Quiet stretches of 0.4 s or more (pauses, dead air; cut inside them, keeping a little breath): ${shown.join(", ")}${sound.quiet.length > shown.length ? `, …and ${sound.quiet.length - shown.length} more` : ""}.`);
   }
   if (sound.loud.length > 0) lines.push(`Loudest moments: ${sound.loud.map((m) => `${s2(m.t)} (${m.db} dB)`).join(", ")}.`);
   const loudness = loudnessLine(sound.perSecond);
@@ -81,7 +81,7 @@ function musicLines(music: NonNullable<MediaAnalysis["music"]>): string[] {
     }
   }
   if (music.hits.length > 0) lines.push(`Hardest hits (land a cut, a title or an impact here): ${music.hits.map((h) => `${s2(h.t)} (${h.strength})`).join(", ")}.`);
-  lines.push("To cut on a beat at t seconds, use frame round(t × fps) of the project, counting from where the song starts on the timeline.");
+  lines.push("Times are seconds into the song's file. On the timeline, a moment t seconds into the file falls at frame start + round(t × fps) − in, with the song clip's start and in (both in frames, as get_project shows them) at speed 1.");
   return lines;
 }
 

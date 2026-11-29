@@ -127,6 +127,13 @@ export default function PrivacyPage() {
             words and the space&apos;s style, and it can change your projects. Every change it makes is listed in Activity with its name on it.
           </p>
           <p>
+            So that agents can pick shots and cut to music, while you have the editor open your browser looks over the space&apos;s videos and
+            audio in the background, one at a time. It keeps the numbers it measures (where each shot starts, the overall colors, how loud the
+            sound is over time, and a song&apos;s tempo, beats and loud and quiet parts) and, for a video, a small sheet of frames from it. The
+            files themselves stay in your storage. Everyone in the space, and the AI agents they connect, can read these. Removing the file from the
+            media library deletes them.
+          </p>
+          <p>
             What an agent reads goes to the company that makes it, such as Anthropic for Claude or OpenAI for ChatGPT, and that company&apos;s own
             terms and privacy policy cover it. For each agent you connect, EasyEdit keeps which agent it is, the access you gave it and when it
             was last used. You can disconnect an agent at any time on the AI agents page.

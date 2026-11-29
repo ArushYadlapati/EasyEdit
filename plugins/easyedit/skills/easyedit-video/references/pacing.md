@@ -83,7 +83,7 @@ When a movement carries across two shots, cut partway through it. The eye follow
 - A guitarist raises an arm for the last chord. Cut on the strum.
 - Let the next shot repeat 2 or 3 frames of the movement. A cut that matches to the exact frame can look like a skip.
 
-You can't see the footage, so you can't find the exact frame yourself. Place the cut where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
+You can't play the footage, so the exact frame of an action is hard to find. Read the clip with `fetch` "asset:<id>": its shot list gives each shot's start and end, its frame sheet shows a few moments, and its loudest moments often mark the action. Place the cut there, or where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
 
 Cutting to music:
 

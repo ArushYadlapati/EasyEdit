@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analysisBriefs, loadAnalysis, measuredAssetIds, saveAnalysis } from "@/lib/analysis/service";
 import { ANALYZER_VERSION } from "@/lib/analysis/types";
 import { LIMITS } from "@/lib/limits";
+import { removeAsset } from "@/lib/media/service";
 import { personalSpaceId } from "@/lib/spaces/types";
 import { AUDIO, IMAGE, mediaContext, readyAsset } from "../media/context";
 import { SONG_ANALYSIS, TINY_JPEG, VIDEO_ANALYSIS } from "./fixtures";
@@ -72,5 +73,13 @@ describe("kept measurements of media", () => {
     await refused(video.id, VIDEO_ANALYSIS, new Uint8Array(LIMITS.styleSheetBytes + 1).fill(0xff));
     await refused(song.id, SONG_ANALYSIS, TINY_JPEG); // no plan for a sheet
     expect(await measuredAssetIds(ctx.db, ctx.ada)).toEqual([]);
+  });
+
+  it("goes when the file is removed from the library", async () => {
+    const ctx = await mediaContext();
+    const video = await readyAsset(ctx);
+    await saveAnalysis(ctx.db, ctx.ada, video.id, { analysis: VIDEO_ANALYSIS, sheet: TINY_JPEG });
+    await removeAsset(ctx.deps, ctx.ada, video.id);
+    expect(await loadAnalysis(ctx.db, ctx.ada.spaceId, video.id, { sheet: false })).toBeNull();
   });
 });

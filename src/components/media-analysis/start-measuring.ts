@@ -18,7 +18,7 @@ export function startMeasuring(spaceId: string, media: MediaServices, store: Edi
     library: media.library,
     measured: async () => {
       try {
-        const response = await fetch(`/api/media/analysis?space=${space}`, { cache: "no-store" });
+        const response = await fetch(`/api/analysis?space=${space}`, { cache: "no-store" });
         if (!response.ok) return null;
         const body = (await response.json()) as { assetIds?: unknown };
         return Array.isArray(body.assetIds) ? body.assetIds.filter((id): id is string => typeof id === "string") : null;
@@ -33,7 +33,7 @@ export function startMeasuring(spaceId: string, media: MediaServices, store: Edi
           "failed" in result
             ? { failed: result.failed }
             : { analysis: result.analysis, ...(result.sheet && { sheet: packBytes(new Uint8Array(await result.sheet.arrayBuffer())) }) };
-        const response = await fetch(`/api/media/${encodeURIComponent(assetId)}/analysis`, {
+        const response = await fetch(`/api/analysis/${encodeURIComponent(assetId)}`, {
           method: "PUT",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),

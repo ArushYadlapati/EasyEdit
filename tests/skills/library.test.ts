@@ -158,7 +158,7 @@ describe("the generated module", () => {
   it("holds SKILL.md and every topic file word for word, in SKILL.md's order", () => {
     expect(SKILL_MD).toBe(disk.skill);
     expect(SKILL_TOPICS.map((t) => t.body)).toEqual(TOPIC_IDS.map((id) => disk.topics[id]));
-    expect(TOPIC_IDS).toHaveLength(14);
+    expect(TOPIC_IDS).toHaveLength(20);
     expect(TOPIC_IDS[0]).toBe("hooks");
     expect(TOPIC_IDS.at(-1)).toBe("final-check");
     for (const topic of SKILL_TOPICS) {

@@ -39,7 +39,7 @@ describe("what agents read about the inside of media", () => {
     expect(text).toContain("  4. 9.10–12.50s (3.40s)");
     expect(text).toContain("Colour on average: mid-bright, moderately saturated, warm");
     expect(text).toContain("A sheet of 4 frames follows as a picture, each labelled with its time: 1.20s, 4.00s, 7.35s, 10.80s.");
-    expect(text).toContain("Quiet stretches (pauses, dead air): 5.10–6.90s.");
+    expect(text).toContain("Quiet stretches of 0.4 s or more (pauses, dead air; cut inside them, keeping a little breath): 5.10–6.90s.");
     expect(text).toContain("Loudest moments: 9.25s (-9.8 dB).");
     expect(text).toContain("Loudness each second, in dB: -30 -20 -19");
     expect(text).toContain("No steady beat was found");

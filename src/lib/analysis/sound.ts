@@ -5,14 +5,15 @@ import { peakOf, toDb } from "@/lib/audio/meter";
 // where the sound starts and ends, its quiet stretches (pauses, dead air to trim) and its loudest moments (a laugh, a
 // cheer, a hit). Pure: the sound comes in as samples.
 
-const BLOCK_SECONDS = 0.25;
+const BLOCK_SECONDS = 0.25; // for where the sound starts and ends, and its loud moments
+const FINE_SECONDS = 0.05; // for its pauses, which are cut to a few frames
 const FLOOR_DB = -90; // quieter than this is written as this
-const QUIET_MIN_SECONDS = 1.5; // a pause shorter than this is part of speaking
-const QUIET_BELOW_DB = 25; // a block this far under the file's loudness is quiet (and never louder than QUIET_MAX_DB)
-const QUIET_MAX_DB = -45;
+const QUIET_MIN_SECONDS = 0.4; // a pause shorter than this is part of speaking: cutting it would clip words
+const QUIET_BELOW_DB = 20; // a stretch this far under the file's loudness is quiet (and never louder than QUIET_MAX_DB)
+const QUIET_MAX_DB = -30;
 const LOUD_ABOVE_DB = 6; // a loud moment is this far over the file's typical level at least
 const LOUD_APART_SECONDS = 5;
-export const SOUND_LIMITS = { seconds: 3600, quiet: 60, loud: 8 } as const;
+export const SOUND_LIMITS = { seconds: 3600, quiet: 400, loud: 8 } as const;
 
 export type Stretch = { start: number; end: number };
 export type LoudMoment = { t: number; db: number };
@@ -60,15 +61,22 @@ export function soundProfile(sides: readonly Float32Array[], sampleRate: number)
   while (last > first && blocks[last] <= silence) last--;
   const seconds = Math.min(...sides.map((s) => s.length)) / sampleRate;
 
-  // Quiet stretches inside the sound (silence before and after it is in startsAt and endsAt).
+  // Quiet stretches inside the sound (silence before and after it is in startsAt and endsAt), found on short blocks
+  // so a pause's edges are within a frame or two.
   const quietDb = Math.min(QUIET_MAX_DB, loudness - QUIET_BELOW_DB);
+  const fineSize = Math.max(1, Math.round(FINE_SECONDS * sampleRate));
+  const fine = powers(sides, fineSize).map(db);
+  const fineAt = (i: number) => round((i * fineSize) / sampleRate, 2);
+  const fromFine = first < 0 ? 0 : Math.floor((first * blockSize) / fineSize);
+  const toFine = first < 0 ? -1 : Math.min(fine.length - 1, Math.ceil(((last + 1) * blockSize) / fineSize) - 1);
   const quiet: Stretch[] = [];
   let runFrom = -1;
-  for (let i = Math.max(0, first); i <= last + 1; i++) {
-    const isQuiet = i <= last && blocks[i] < quietDb;
+  for (let i = fromFine; i <= toFine + 1; i++) {
+    const isQuiet = i <= toFine && fine[i] < quietDb;
     if (isQuiet && runFrom < 0) runFrom = i;
     if (!isQuiet && runFrom >= 0) {
-      if ((i - runFrom) * BLOCK_SECONDS >= QUIET_MIN_SECONDS) quiet.push({ start: at(runFrom), end: at(i) });
+      // A quiet run that reaches the end of the sound is its tail, not a pause.
+      if ((i - runFrom) * FINE_SECONDS >= QUIET_MIN_SECONDS - 1e-9 && runFrom > fromFine && i <= toFine) quiet.push({ start: fineAt(runFrom), end: fineAt(i) });
       runFrom = -1;
     }
   }

@@ -26,11 +26,13 @@ describe("a sound's profile", () => {
     expect(p.perSecond[3]).toBeGreaterThan(-20);
   });
 
-  it("finds a pause inside the sound, but not a short breath", () => {
-    const p = soundProfile([pieces([3, 0.3], [0.5, 0], [3, 0.3], [2, 0.001], [3, 0.3])], RATE)!;
-    expect(p.quiet).toHaveLength(1);
-    expect(p.quiet[0].start).toBeCloseTo(6.5, 1);
-    expect(p.quiet[0].end).toBeCloseTo(8.5, 1);
+  it("finds pauses inside the sound to a block's precision, but not a short breath", () => {
+    const p = soundProfile([pieces([3, 0.3], [0.25, 0], [3, 0.3], [0.6, 0.001], [3, 0.3], [2, 0.002], [3, 0.3])], RATE)!;
+    expect(p.quiet).toHaveLength(2);
+    expect(p.quiet[0].start).toBeCloseTo(6.25, 1);
+    expect(p.quiet[0].end).toBeCloseTo(6.85, 1);
+    expect(p.quiet[1].start).toBeCloseTo(9.85, 1);
+    expect(p.quiet[1].end).toBeCloseTo(11.85, 1);
   });
 
   it("finds the loud moments, a few seconds apart", () => {

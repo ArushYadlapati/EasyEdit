@@ -8,8 +8,8 @@ import { LIMITS } from "@/lib/limits";
 import { actorIn, assetActor, spaceQuery } from "@/lib/spaces/access";
 import { measuredAssetIds, saveAnalysis } from "./service";
 
-// PUT /api/media/<id>/analysis: an editor's browser saves what it measured in a file of the library (with a video's
-// sheet of frames as base64 JPEG), or why it couldn't. GET /api/media/analysis?space=<id>: the files of the space
+// PUT /api/analysis/<asset id>: an editor's browser saves what it measured in a file of the library (with a video's
+// sheet of frames as base64 JPEG), or why it couldn't. GET /api/analysis?space=<id>: the files of the space
 // already measured by this version of the app, so a browser measures only the rest.
 
 export type AnalysisHandlerDeps = { db: () => DB; auth: (req: Request) => Promise<CurrentUser | Response> };
