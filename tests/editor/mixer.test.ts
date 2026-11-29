@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspector-fields";
-import { mediaWants } from "@/lib/editor/media-plan";
+import { mediaWants, ringingAt } from "@/lib/editor/media-plan";
 import { findClip } from "@/lib/editor/store";
 import { applyGain } from "@/lib/export/mix";
 import { mixVolumeOps } from "@/lib/editor/sound";
 import { soundSchedule } from "@/lib/export/sound-schedule";
-import { clipSound, gainAt, panGains, panOf, soundGain, trackGain } from "@/lib/render/clip-sound";
+import { clipSound, fxOf, gainAt, panGains, panOf, ringOf, soundGain, trackGain } from "@/lib/render/clip-sound";
 import { applyOps, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "./fixtures";
 
@@ -131,5 +131,52 @@ describe("a clip's pan", () => {
     expect(clipFieldOps(m1(d), "pan", "250", fieldContext(d, m1(d)))).toEqual([{ op: "update_clip", clipId: "m1", patch: { pan: 1 } }]);
     expect(clipFieldOps(m1(d), "pan", "-30", fieldContext(d, m1(d)))).toEqual([]);
     expect(clipFieldOps(d.tracks[1].clips[0], "pan", "10", fieldContext(d, d.tracks[1].clips[0]))).toBeNull();
+  });
+});
+
+describe("a clip's echo and reverb ringing on, in the preview as in the export", () => {
+  // A song from 0 to 300 with an echo: eight repeats a quarter of a second apart ring for two seconds, 60 frames.
+  const echoing = (extra: Record<string, unknown> = {}) => songDoc({ sound: { echo: 0.5, echoTime: 0.25 }, ...extra });
+  const playing = { playing: true, rate: 1 };
+
+  it("lasts from the clip's end for as long as the export rings it, while playing forward", () => {
+    const d = echoing();
+    expect(ringOf(m1(d))).toBe(2);
+    expect(soundSchedule(d, { m1: "song" }, 30, 48_000).voices[0].ring).toBe(2 * 48_000);
+    expect(ringingAt(d, 299, playing)).toEqual([]); // still playing itself
+    expect(ringingAt(d, 300, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(d)) }]);
+    expect(ringingAt(d, 359, playing).map((r) => r.clipId)).toEqual(["m1"]);
+    expect(ringingAt(d, 360, playing)).toEqual([]);
+    // Played twice as fast, the playhead covers twice the frames in the time it rings.
+    expect(ringingAt(d, 419, { playing: true, rate: 2 }).map((r) => r.clipId)).toEqual(["m1"]);
+    expect(ringingAt(d, 420, { playing: true, rate: 2 })).toEqual([]);
+    // Paused, or played backward, nothing rings on.
+    expect(ringingAt(d, 300, { playing: false, rate: 1 })).toEqual([]);
+    expect(ringingAt(d, 300, { playing: true, rate: -1 })).toEqual([]);
+  });
+
+  it("is at the gain the clip ends at, its keyframes and track counted in, and with its pan", () => {
+    const d = echoing({ pan: 0.5, keyframes: { volume: [{ at: 0, value: 1 }, { at: 300, value: 0.4 }] } });
+    d.tracks[3].volume = 0.5;
+    const [ring] = ringingAt(d, 310, playing);
+    expect(ring.volume).toBeCloseTo(0.2, 12);
+    expect(ring.volume).toBe(gainAt(d.tracks[3], m1(d), 300));
+    expect(ring.pan).toBe(0.5);
+    // The export's ring is under the same gain: the voice's keyframes held at their last, times its track.
+    const [voice] = soundSchedule(d, { m1: "song" }, 30, 48_000).voices;
+    const part = { at: 0, left: new Float32Array(10).fill(1), right: new Float32Array(10).fill(1) };
+    applyGain(part, voice.gain, voice.end - voice.start + 48_000, voice.end - voice.start, undefined, voice.envelope, 0, voice.ring);
+    expect(part.left[0]).toBeCloseTo(0.2, 6);
+  });
+
+  it("is none for a clip that fades out, a clip without an echo or reverb, a muted track or one turned down to nothing", () => {
+    expect(ringingAt(echoing({ fadeOut: 15 }), 300, playing)).toEqual([]);
+    expect(ringingAt(songDoc({ sound: { echoTime: 1, reverbSize: 1, compress: 0.5 } }), 300, playing)).toEqual([]);
+    const muted = echoing();
+    muted.tracks[3].muted = true;
+    expect(ringingAt(muted, 300, playing)).toEqual([]);
+    expect(ringingAt(echoing({ volume: 0 }), 300, playing)).toEqual([]);
+    // Nor a clip played faster than an element can play it, which was never heard.
+    expect(ringingAt(echoing({ speed: 16, duration: 300 }), 300, { playing: true, rate: 2 })).toEqual([]);
   });
 });

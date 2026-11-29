@@ -1,5 +1,5 @@
 import type { FxSettings } from "@/lib/audio/clean-dsp";
-import { clipFadeAt, fxOf, gainAt, panOf, playsInPreview } from "@/lib/render/clip-sound";
+import { clipFadeAt, fxOf, gainAt, panOf, playsInPreview, ringOf } from "@/lib/render/clip-sound";
 import { tailAt } from "@/lib/render/compositor";
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc, Track } from "@/lib/timeline";
@@ -51,6 +51,33 @@ export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boo
     }
   }
   return wants;
+}
+
+// A clip that has ended while its echo or reverb still rings: its element stands still, silent, and its line into the
+// mix is kept at the gain the clip ended at, so what rings on is heard. volume, pan and fx as in a MediaWant.
+export type Ringing = { clipId: string; volume: number; pan?: number; fx: FxSettings };
+
+// The clips that ring on at this frame: while playing forward, for as long after a clip's end as its echo and reverb
+// ring (ringOf, the export's rule), counted at the speed the playhead moves, under the gain the export gives the ring.
+// Only a clip that was heard as it ended rings: on a muted track, at a speed the browser cannot play, or turned down
+// to nothing, none does.
+export function ringingAt(doc: TimelineDoc, frame: number, play: { playing: boolean; rate: number }): Ringing[] {
+  if (!play.playing || !(play.rate > 0)) return [];
+  const rings: Ringing[] = [];
+  for (const track of expandNests(doc).tracks) {
+    for (const clip of track.clips) {
+      if (!playsInPreview(track, clip)) continue;
+      const end = clip.start + clip.duration;
+      const seconds = ringOf(clip);
+      if (frame < end || seconds === 0 || frame >= end + seconds * doc.fps * play.rate) continue;
+      const product = play.rate * clip.speed;
+      if (product < MIN_ELEMENT_RATE || product > MAX_ELEMENT_RATE) continue;
+      const volume = gainAt(track, clip, end);
+      if (volume === 0) continue;
+      rings.push({ clipId: clip.id, volume, ...(panOf(clip) !== 0 && { pan: panOf(clip) }), fx: fxOf(clip)! });
+    }
+  }
+  return rings;
 }
 
 // The assets of the clips under the frame or starting within PRELOAD_SECONDS of it, each once, in document order.

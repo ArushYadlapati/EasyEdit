@@ -6,7 +6,7 @@ import { boardLayout, boardScale, centreOf, pinchZoom, pointAt, scrollFor, scrol
 import { canvasItems, createPreviewSurface, viewOf, visibleBox } from "@/lib/editor/canvas-geometry";
 import { frameTapOf } from "@/lib/editor/frame-tap";
 import type { Sizer } from "@/lib/editor/clip-box";
-import { mediaWants, upcomingAssetIds } from "@/lib/editor/media-plan";
+import { mediaWants, ringingAt, upcomingAssetIds } from "@/lib/editor/media-plan";
 import { previewSize } from "@/lib/editor/preview-size";
 import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, clampPercent, type BoardZoom } from "@/lib/editor/settings";
 import { viewDoc } from "@/lib/editor/store";
@@ -226,7 +226,9 @@ export function Preview() {
       const s = store.getState();
       const doc = viewDoc(s);
       pool.preload(upcomingAssetIds(doc, s.playhead));
-      pool.sync(mediaWants(doc, s.playhead, { playing: s.playing, rate: s.rate }), upcomingWants(doc, s.playhead));
+      const play = { playing: s.playing, rate: s.rate };
+      // A clip that has just ended goes on sounding while its echo or reverb rings, as it does in the export.
+      pool.sync(mediaWants(doc, s.playhead, play), upcomingWants(doc, s.playhead), ringingAt(doc, s.playhead, play));
       // The whole mix as loud as the project sets it, one being tried out included.
       bus?.setMaster(mixVolume(doc));
       const ctx = canvas.getContext("2d");
