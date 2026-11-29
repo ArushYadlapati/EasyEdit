@@ -181,7 +181,8 @@ function streak(pen: Pen, x: number, y: number, turn: number, long: number, thin
 }
 
 // --- The fields of motes. Each mote keeps to a box a little larger than the frame and comes back in at the far side
-// when it leaves, so the field never runs out. ---
+// when it leaves, so the field never runs out. The box's margin is at least as wide as the largest mote reaches, so
+// one goes round only where none of it shows. ---
 
 type Field = { spanX: number; spanY: number };
 
@@ -189,11 +190,13 @@ function fieldOf(pen: Pen, margin: number): Field {
   return { spanX: pen.w + margin * 2, spanY: pen.h + margin * 2 };
 }
 
-// Where a mote is: from its own start, along its own heading for the time gone, kept inside the field.
-function driftTo(field: Field, startX: number, startY: number, heading: number, far: number): { x: number; y: number } {
+// Where a mote is: from its own start, along its own heading for the time gone, moved by `off` (its sway or its
+// wander), kept inside the field. The sway is worked in before the field is gone round, so a mote only ever goes
+// round at the field's edge, where the margin keeps it wholly off the frame: none pops in or out where it is seen.
+function driftTo(field: Field, startX: number, startY: number, heading: number, far: number, off = { x: 0, y: 0 }): { x: number; y: number } {
   return {
-    x: wrap(startX * field.spanX + Math.cos(heading) * far, field.spanX) - field.spanX / 2,
-    y: wrap(startY * field.spanY + Math.sin(heading) * far, field.spanY) - field.spanY / 2,
+    x: wrap(startX * field.spanX + Math.cos(heading) * far + off.x, field.spanX) - field.spanX / 2,
+    y: wrap(startY * field.spanY + Math.sin(heading) * far + off.y, field.spanY) - field.spanY / 2,
   };
 }
 
@@ -208,11 +211,10 @@ function drawDust(pen: Pen): void {
     const near = s(11) < 0.15;
     const r = unit * (0.003 + 0.01 * depth) * pen.size * (near ? 2.4 : 1);
     const heading = pen.turn + (s(1) - 0.5) * 2.2;
-    const at = driftTo(field, s(2), s(3), heading, unit * (0.012 + 0.05 * depth) * time);
-    const x = at.x + unit * 0.012 * Math.sin(time * (0.3 + 0.5 * s(4)) + TAU * s(5));
-    const y = at.y + unit * 0.012 * Math.sin(time * (0.25 + 0.45 * s(6)) + TAU * s(7));
+    const wander = { x: unit * 0.012 * Math.sin(time * (0.3 + 0.5 * s(4)) + TAU * s(5)), y: unit * 0.012 * Math.sin(time * (0.25 + 0.45 * s(6)) + TAU * s(7)) };
+    const at = driftTo(field, s(2), s(3), heading, unit * (0.012 + 0.05 * depth) * time, wander);
     const twinkle = 0.5 + 0.5 * Math.sin(time * (0.6 + 1.6 * s(8)) + TAU * s(9));
-    mote(pen, "soft", s(10) < 0.33 ? pen.color2 : pen.color, x, y, r, (0.16 + 0.5 * depth) * (0.35 + 0.65 * twinkle) * (near ? 0.4 : 1));
+    mote(pen, "soft", s(10) < 0.33 ? pen.color2 : pen.color, at.x, at.y, r, (0.16 + 0.5 * depth) * (0.35 + 0.65 * twinkle) * (near ? 0.4 : 1));
   }
 }
 
@@ -227,12 +229,10 @@ function drawSnow(pen: Pen): void {
     const depth = s(0);
     const close = depth ** 8;
     const r = unit * (0.0022 + 0.0065 * depth + 0.024 * close) * pen.size;
-    const at = driftTo(field, s(1), s(2), heading, pen.h * (0.1 + 0.3 * depth + 0.25 * close) * time);
     const sway = unit * (0.006 + 0.022 * depth) * Math.sin(time * (0.6 + 0.8 * s(3)) + TAU * s(4));
     // The sway is across the way it falls.
-    const x = at.x - Math.sin(heading) * sway;
-    const y = at.y + Math.cos(heading) * sway;
-    mote(pen, "soft", s(5) < 0.25 ? pen.color2 : pen.color, x, y, r, 0.3 + 0.6 * depth - 0.62 * close);
+    const at = driftTo(field, s(1), s(2), heading, pen.h * (0.1 + 0.3 * depth + 0.25 * close) * time, { x: -Math.sin(heading) * sway, y: Math.cos(heading) * sway });
+    mote(pen, "soft", s(5) < 0.25 ? pen.color2 : pen.color, at.x, at.y, r, 0.3 + 0.6 * depth - 0.62 * close);
   }
 }
 

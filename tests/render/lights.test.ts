@@ -158,6 +158,41 @@ describe("a field of motes", () => {
     expect(before.filter(([, , y]) => y < 0).length).toBeLessThan(before.filter(([, , y]) => y > 0).length);
   });
 
+  it("never pops a mote in or out where it can be seen: one goes round its field only wholly off the frame", () => {
+    // How far each look's sprite reaches, as a share of the plain dot drawn in its place here.
+    const REACH = { soft: 1 / 0.5, disc: 1 / 0.9 };
+    const cases: [(typeof FIELDS)[number], Partial<LightClip>, number][] = [
+      ["snow", { density: 0.8, angle: 15 }, REACH.soft],
+      ["snow", { density: 0.8, angle: 45 }, REACH.soft],
+      ["snow", { density: 0.8, angle: -30, size: 0.3 }, REACH.soft],
+      ["dust", { density: 1, size: 0.1 }, REACH.soft],
+      ["dust", { density: 1, angle: 70, size: 0.4 }, REACH.soft],
+      ["bokeh", { density: 1, angle: 30, size: 0.1 }, REACH.disc],
+    ];
+    const W = FRAME.width / 2;
+    const H = FRAME.height / 2;
+    // Some of it on the frame, by more than a hair.
+    const seen = (x: number, y: number, r: number) => Math.abs(x) - r < W - 0.5 && Math.abs(y) - r < H - 0.5;
+    for (const [kind, extra, reach] of cases) {
+      const frames = Array.from({ length: 300 }, (_, at) => (dots(kind, extra, at) as [string, number, number, number][]).map(([, x, y, r]) => ({ x, y, r: r * reach })));
+      const pops: string[] = [];
+      let rounds = 0;
+      for (let at = 2; at < frames.length - 1; at++) {
+        frames[at].forEach((now, i) => {
+          const [before, earlier, next] = [frames[at - 1][i], frames[at - 2][i], frames[at + 1][i]];
+          if (Math.abs(now.x - before.x) < W && Math.abs(now.y - before.y) < H) return;
+          rounds++;
+          // It went round between the two frames. Where it was going, one step on from before, and where it came in
+          // from, one step back from now, must both be off the frame.
+          if (seen(2 * before.x - earlier.x, 2 * before.y - earlier.y, before.r)) pops.push(`out at ${at}, mote ${i}`);
+          if (seen(2 * now.x - next.x, 2 * now.y - next.y, now.r)) pops.push(`in at ${at}, mote ${i}`);
+        });
+      }
+      expect(pops, `${kind} ${JSON.stringify(extra)}`).toEqual([]);
+      expect(rounds, `${kind} ${JSON.stringify(extra)} goes round`).toBeGreaterThan(5);
+    }
+  });
+
   it("sparks are thrown from the lower part of the frame and die: each is drawn only while it lasts", () => {
     const streaks = named(drawn(light("sparks", { density: 1 }), 45), "translate") as [string, number, number][];
     expect(streaks.length).toBeGreaterThan(40);
