@@ -304,10 +304,13 @@ const TransitionOut = Transition.superRefine((t, ctx) => {
   if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `${t.kind} is only an in-transition` });
 });
 
-// And not at the start of a shape, which never has a clip before it to blend from.
-const ShapeTransitionIn = Transition.superRefine((t, ctx) => {
-  if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `a shape takes no ${t.kind}: it has no clip before it to blend from` });
-});
+// And not at the start of a kind of clip that never has a clip before it to blend from. what: that kind of clip, as
+// the refusal names it ("a shape").
+const transitionInAlone = (what: string) =>
+  Transition.superRefine((t, ctx) => {
+    if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `${what} takes no ${t.kind}: it has no clip before it to blend from` });
+  });
+const ShapeTransitionIn = transitionInAlone("a shape");
 
 export const TextAnimationIn = z.strictObject({
   preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch"]),

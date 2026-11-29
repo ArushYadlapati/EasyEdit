@@ -100,6 +100,21 @@ describe("the kinds that blend from the clip before", () => {
     }
   });
 
+  it("after an empty slot each plays as if nothing came before it, and the slot never draws", () => {
+    const slot = { id: "S", type: "placeholder", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM }, accepts: "visual", slot: { name: "hero_clip" }, transitionOut: { kind: "dip", frames: 10 } } as Clip;
+    for (const kind of FROM_BEFORE) {
+      const b = video("B", 30, 30, { transitionIn: { kind, frames: 10 } });
+      const withSlot = project([slot, b]);
+      expect(crossfadeFrom(withSlot.tracks[0], b), kind).toBeNull();
+      for (const frame of [29, 30, 35, 39, 40]) {
+        const after = drawn(withSlot, frame);
+        const alone = drawn(project([b]), frame);
+        expect(after.onFrame, `${kind} ${frame}`).toEqual(alone.onFrame);
+        expect(after.asked, `${kind} ${frame}`).toEqual(alone.asked);
+      }
+    }
+  });
+
   it("one that is too short to hold a frame leaves the cut, and the outgoing clip's own way out, as they are", () => {
     for (const kind of FROM_BEFORE) {
       // A one-frame clip with an effect at each end has room for neither.
