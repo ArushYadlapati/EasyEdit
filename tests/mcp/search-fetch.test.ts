@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { describe, expect, it } from "vitest";
 import type { DB } from "@/db";
 import { LIMITS } from "@/lib/limits";
+import { NOT_MEASURED } from "@/lib/mcp/media-text";
 import { registerTools } from "@/lib/mcp/server";
 import { fetchTool } from "@/lib/mcp/tools/fetch";
 import { getProjectTool } from "@/lib/mcp/tools/get-project";
@@ -160,7 +161,8 @@ describe("fetch", () => {
         'File "IMG_4821.MOV" · 20.0 MB',
         'Space: "Seattle Solvers"',
         "Uploaded 2 days ago by Ada Lovelace",
-        `Put it on a timeline with add_media, asset_id "${video}". You cannot see inside footage yet: go by its name, event and length.`,
+        NOT_MEASURED,
+        `Put it on a timeline with add_media, asset_id "${video}", and in_seconds and duration_seconds to take one shot or one part of a song.`,
       ].join("\n"),
       url: `https://studio.test/dashboard#asset-${video}`,
       metadata: { kind: "asset", space: "Seattle Solvers", mediaKind: "video", durationMs: 12_500, width: 1080, height: 1920, event: "Qualifier 2026-11-08", uploadedAt: ago(48 * HOUR).toISOString() },
