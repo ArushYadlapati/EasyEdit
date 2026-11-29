@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { slipRange } from "@/lib/editor/inspector-fields";
 import { trimBounds, trimReach } from "@/lib/editor/media-clips";
-import { fitsMedia, sourceRange } from "@/lib/timeline";
+import { mediaWants } from "@/lib/editor/media-plan";
+import { clipSound } from "@/lib/render/clip-sound";
+import { fitsMedia, sourceRange, type Clip, type Track } from "@/lib/timeline";
+import { docWithCaptions } from "../helpers/docs";
 import { UP, media, ramped } from "../helpers/ramp";
 
 // A start trim keeps the keyframes on their footage: they move against the trim, as the engine moves them.
@@ -43,5 +46,43 @@ describe("how far the edges of a clip with a keyed speed can go", () => {
   it("lets its in point slip only while the footage under its curve still fits", () => {
     expect(slipRange(ramped(UP), 200)).toEqual({ min: 0, max: 80 });
     expect(slipRange(media(), 200)).toEqual({ min: 0, max: 140 });
+  });
+});
+
+describe("what the preview plays of a clip with a keyed speed", () => {
+  const doc = (clip: Clip) => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[0].clips = [clip];
+    return d;
+  };
+  it("is at the moment the curve has reached, at the rate the curve has on that frame", () => {
+    const d = doc(ramped(UP, { start: 30, in: 15 }) as Clip);
+    const [first] = mediaWants(d, 30, { playing: true, rate: 1 });
+    expect(first).toMatchObject({ seconds: 0.5, volume: 1 });
+    expect(first.rate).toBeCloseTo(1 + 1 / 60, 9); // the mean of the curve across the frame: from 1 to 1 + 2/60
+    const [middle] = mediaWants(d, 60, { playing: true, rate: 1 });
+    expect(middle.seconds).toBeCloseTo((15 + 45) / 30, 9);
+    expect(middle.rate).toBeCloseTo(2 + 1 / 60, 9);
+    expect(mediaWants(d, 60, { playing: false, rate: 1 })[0]).toMatchObject({ rate: 0, volume: 0 });
+  });
+  it("ends each frame where the next one starts: the rates add up to the moments", () => {
+    const keys = [{ at: 0, value: 0.3, ease: "ease_in_out" as const }, { at: 25, value: 2.2, curve: [0.4, 0, 0.2, 1] as [number, number, number, number] }, { at: 50, value: 0.6 }];
+    const d = doc(ramped(keys, { start: 30, in: 15 }) as Clip);
+    let seconds = mediaWants(d, 30, { playing: true, rate: 1 })[0].seconds;
+    for (let frame = 30; frame < 89; frame++) {
+      const [want] = mediaWants(d, frame, { playing: true, rate: 1 });
+      expect(want.seconds).toBeCloseTo(seconds, 9);
+      seconds += want.rate / 30;
+    }
+  });
+  it("stands still when the curve times the playback rate is past what an element plays", () => {
+    const d = doc(ramped([{ at: 0, value: 12 }], { start: 0 }) as Clip);
+    expect(mediaWants(d, 10, { playing: true, rate: 1 })[0].rate).toBe(12);
+    expect(mediaWants(d, 10, { playing: true, rate: 2 })[0]).toMatchObject({ rate: 0, volume: 0 });
+  });
+  it("sounds in the export whatever its own speed is while the keyframes take its place", () => {
+    const track = { id: "v1", kind: "video", name: "V", clips: [] } as unknown as Track;
+    expect(clipSound(track, media({ speed: 0.01 }) as Clip)).toBeNull();
+    expect(clipSound(track, ramped(UP, { speed: 0.01 }) as Clip)).toEqual({ gain: 1 });
   });
 });

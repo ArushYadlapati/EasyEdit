@@ -165,6 +165,14 @@ export function speedAt(clip: Clocked, at: number): number {
   return keys ? inRange(valueAt(keys, at)) : clip.speed;
 }
 
+// How fast the clip's file should run while the playhead is on one of its frames (counted from its start): the
+// footage that frame plays. Its one speed, or the mean of its speed curve across the frame, so a player set to this
+// rate on every frame ends each frame where the curve does.
+export function rateAt(clip: Clocked, at: number): number {
+  const keys = speedKeys(clip);
+  return keys ? footageOf(keys, at, at + 1) : clip.speed;
+}
+
 // The frames of its file a clip plays between two of its own frames (counted from its start; either may lie outside
 // it). Below 0 for a clip that plays backward, as its speed times the frames is.
 export function footage(clip: Clocked, from: number, to: number): number {

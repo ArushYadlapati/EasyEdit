@@ -21,10 +21,14 @@ const FINE = 3;
 // never for a negative index. `length` is the number of outputs the stretcher will give.
 // At tempo 1 the stretcher copies: out[o] = source(channel, o), each index read once per channel; needs(count) is o + count
 // and keeps() is o, with o the outputs already given.
-export function createStretcher(tempo: number, source: (channel: 0 | 1, index: number) => number, length: number): Stretcher {
+// A tempo that changes as the voice plays is given as its place instead: place(o) is the stream index output o should
+// be hearing, which starts at 0 and only grows (o × tempo, for one tempo). Each frame is then taken from where the
+// place says, so the sound follows a speed curve with its pitch kept all the way.
+export function createStretcher(tempo: number | ((output: number) => number), source: (channel: 0 | 1, index: number) => number, length: number): Stretcher {
+  const place = typeof tempo === "number" ? (output: number) => output * tempo : tempo;
   // Only the voice's own source sounds: [0, span), its in point to its out point at speed 1, for `length` outputs. What
   // lies either side reads as silence, and the search keeps the part of each frame that reaches the output inside it.
-  const span = Math.ceil(length * tempo);
+  const span = Math.ceil(place(length));
   const read = (channel: 0 | 1, index: number) => (index >= 0 && index < span ? source(channel, index) : 0);
   if (tempo === 1) return copier(read);
   const N = WSOLA.frame;
@@ -35,9 +39,9 @@ export function createStretcher(tempo: number, source: (channel: 0 | 1, index: n
   const hann = new Float64Array(N);
   for (let i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
 
-  // Frame k's nominal input, centred on its output: its middle, output k·H + H, reads input (k + 1)·H·tempo.
-  // From k each time, never added up.
-  const tau = (k: number) => Math.round((k + 1) * H * tempo) - H;
+  // Frame k's nominal input, centred on its output: its middle, output k·H + H, reads input (k + 1)·H·tempo, or where
+  // the place puts that output. From k each time, never added up.
+  const tau = (k: number) => Math.round(place((k + 1) * H)) - H;
 
   const template = new Float32Array(H); // the mid that would follow the last frame added, where the next one overlaps it
   const scratch = new Float32Array(2 * S + H); // the mid over [τ − S, τ + S + H)

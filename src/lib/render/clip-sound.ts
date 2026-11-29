@@ -2,6 +2,7 @@ import { NO_FX, isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
 import type { Clip, MediaClip, TimelineDoc, Track } from "@/lib/timeline";
 import { isKeyframed, volumeAt } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 
 // Which clips the preview plays, which of them sound and how loud. The preview's media plan and the export both
 // decide from here, so a file sounds like the editor. Worker-safe.
@@ -94,8 +95,9 @@ export function clipFadeAt(clip: MediaClip, frame: number): number {
 export function clipSound(track: Track, clip: Clip): { gain: number } | null {
   const gain = soundGain(track, clip);
   if (gain === 0) return null;
-  const { speed } = clip as MediaClip; // a clip with a gain is a media clip
-  if (speed < MIN_SOUND_SPEED || speed > MAX_SOUND_SPEED) return null;
+  const media = clip as MediaClip; // a clip with a gain is a media clip
+  // A keyed speed stays inside the speeds that sound (time-map.ts), whatever the clip's own speed is while it waits.
+  if (!isSpeedKeyed(media) && (media.speed < MIN_SOUND_SPEED || media.speed > MAX_SOUND_SPEED)) return null;
   return { gain: isKeyframed(clip, "volume") ? trackGain(track) : gain };
 }
 

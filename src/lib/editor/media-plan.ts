@@ -5,6 +5,7 @@ import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc, Track } from "@/lib/timeline";
 import { expandNests } from "@/lib/timeline/nest";
 import { blendsFrames } from "@/lib/timeline/speed";
+import { rateAt } from "@/lib/timeline/time-map";
 
 // What the preview's media should be doing at a frame: which clips show and sound, at what moment of their media,
 // how fast and how loud. Pure, so the pool that drives the browser's elements only has to follow it.
@@ -28,12 +29,13 @@ export const STILL_SECONDS = 0.02; // while paused
 const under = (clip: MediaClip, frame: number) => clip.start <= frame && frame < clip.start + clip.duration;
 
 // What should be showing and sounding at this frame. A clip that cannot play at the browser's rate stands still and
-// is moved to each frame instead, silent: backward, paused, or too slow or too fast for the element. Under a
+// is moved to each frame instead, silent: backward, paused, or too slow or too fast for the element. A clip whose
+// speed is keyed plays at the rate its curve has on this frame, so its rate changes from frame to frame. Under a
 // crossfade the outgoing clip plays on past its out point, silent, listed right before the clip fading in over it.
 export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boolean; rate: number }): MediaWant[] {
   const wants: MediaWant[] = [];
   const want = (track: Track, clip: MediaClip, silent: boolean): MediaWant => {
-    const product = play.rate * clip.speed;
+    const product = play.rate * rateAt(clip, frame - clip.start);
     const rate = play.playing && product >= MIN_ELEMENT_RATE && product <= MAX_ELEMENT_RATE ? product : 0;
     return {
       clipId: clip.id,
