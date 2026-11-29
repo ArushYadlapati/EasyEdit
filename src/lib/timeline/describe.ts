@@ -172,11 +172,18 @@ function describeTransformChanges(t: Transform, type: Clip["type"]): string {
   return out;
 }
 
+// One value of a text's style as it is printed: text in quotes, a number or a switch as it is, and anything with
+// parts of its own (a list, say) as the JSON an update_clip takes.
+function lookValue(value: unknown): string {
+  if (typeof value === "string") return `"${value}"`;
+  return typeof value === "number" || typeof value === "boolean" ? String(value) : JSON.stringify(value);
+}
+
 // The optional style fields a text sets to something other than their default, as style keys an update_clip takes.
 function describeTextLook(style: TextStyle): string {
   const parts = TEXT_EXTRA_KEYS.flatMap((key) => {
     const value = style[key];
-    return value === undefined || value === TEXT_STYLE_DEFAULTS[key] ? [] : [`${key}=${typeof value === "string" ? `"${value}"` : String(value)}`];
+    return value === undefined || value === TEXT_STYLE_DEFAULTS[key] ? [] : [`${key}=${lookValue(value)}`];
   });
   return parts.length ? `  ${parts.join(" ")}` : "";
 }
