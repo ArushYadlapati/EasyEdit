@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, customType, index, integer, jsonb, pgTable, primaryKey, real, serial, text, timestamp, unique, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { MediaAnalysis } from "@/lib/analysis/types";
 import type { AgentKind } from "@/lib/connector/agents";
 import type { ReferenceAnalysis, StyleProfile } from "@/lib/style/types";
 import type { CaptionWord, FormatId, Op, TimelineDoc } from "@/lib/timeline";
@@ -544,4 +545,28 @@ export const styleReference = pgTable(
     uniqueIndex("style_reference_space_project_unique").on(t.spaceId, t.projectId),
     uniqueIndex("style_reference_space_url_unique").on(t.spaceId, t.url),
   ],
+);
+
+// What a browser measured in a file of the media library, for agents: its shots and a sheet of its frames, how its
+// sound runs, and a song's beat (src/lib/analysis). One row a file. A file that couldn't be measured keeps why in
+// `failure`, with no analysis, so browsers don't try it again and again; `version` is the measuring's version, and a
+// file measured by an older one is measured again.
+export const assetAnalysis = pgTable(
+  "asset_analysis",
+  {
+    assetId: text("asset_id")
+      .primaryKey()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    spaceId: text("space_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    analysis: jsonb("analysis").$type<MediaAnalysis>(),
+    sheet: bytea("sheet"), // a video's sheet of frames, a JPEG; only the agents' read selects it
+    failure: text("failure"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("asset_analysis_space_id_idx").on(t.spaceId), check("asset_analysis_outcome_check", sql`(${t.analysis} is null) <> (${t.failure} is null)`)],
 );

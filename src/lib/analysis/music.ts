@@ -114,8 +114,14 @@ export function sharpen(raw: Float32Array): Float32Array {
   let lo = 0;
   let hi = -1;
   for (let i = 0; i < n; i++) {
-    while (hi < Math.min(n - 1, i + half)) sum += raw[++hi], count++;
-    while (lo < i - half) sum -= raw[lo++], count--;
+    while (hi < Math.min(n - 1, i + half)) {
+      sum += raw[++hi];
+      count++;
+    }
+    while (lo < i - half) {
+      sum -= raw[lo++];
+      count--;
+    }
     out[i] = Math.max(0, raw[i] - sum / count);
   }
   let mean = 0;

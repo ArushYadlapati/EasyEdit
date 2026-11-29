@@ -183,6 +183,13 @@
       "when": 1795674985789,
       "tag": "0028_style",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1795989661900,
+      "tag": "0030_asset_analysis",
+      "breakpoints": true
     }
   ]
 }
