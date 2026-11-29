@@ -1,5 +1,6 @@
 import { LIMITS } from "@/lib/limits";
-import { BOX_SHAPES, SHAPE_TOOL_NAME, type BoxShape, type TrackKind } from "@/lib/timeline";
+import { BOX_SHAPES, LIGHT_KINDS, SHAPE_TOOL_NAME, lightName, type BoxShape, type LightKind, type TrackKind } from "@/lib/timeline";
+import { FOLDED_LIGHTS } from "./lights";
 import { AGENTS_LINK, type GuideLink, type TopMenuInput } from "./menus";
 import { SHORTCUTS, type CommandId } from "./shortcuts";
 import { TEXT_PRESETS } from "./text-presets";
@@ -20,6 +21,7 @@ export type SearchAction =
   | { kind: "text"; preset: string }
   | { kind: "track"; track: TrackKind }
   | { kind: "adjustment" }
+  | { kind: "light"; light: LightKind }
   | { kind: "panel"; side: PanelSide; tab: string }
   | { kind: "settings"; page: SettingsPage }
   | { kind: "safe-zones" }
@@ -172,11 +174,23 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
   { kind: "caption", label: "Add captions track" },
 ];
 
+// The words people use for each kind of light.
+const LIGHT_WORDS: Record<LightKind, string[]> = {
+  flare: ["sun", "glare", "anamorphic", "streak", "shine"],
+  leak: ["film burn", "glow", "warm", "vintage", "wash"],
+  rays: ["beams", "sunbeams", "god rays", "shafts", "sun", "volumetric"],
+  dust: ["particles", "motes", "specks", "floating"],
+  sparks: ["particles", "fire", "welding", "fireworks"],
+  embers: ["particles", "fire", "ash", "campfire", "glow"],
+  snow: ["particles", "snowfall", "flakes", "winter", "falling"],
+  bokeh: ["particles", "discs", "circles", "out of focus", "blurred"],
+};
+
 // The panels' tabs by id. A tab not named here (a new one) is still found by its label.
 const PANEL_WORDS: Record<string, string[]> = {
   text: ["titles", "presets", "heading"],
   media: ["upload", "import", "files", "library", "video", "image", "photo", "audio", "music", "assets"],
-  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers"],
+  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays"],
   brand: ["brand", "colors", "colours", "fonts", "logo", "kit"],
   inspect: ["properties", "position", "size", "opacity", "volume", "details", "transform"],
   activity: ["history", "changes", "log", "who", "edits"],
@@ -218,6 +232,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
+  inspect("light", "Light", ["lens flare", "leak", "rays", "particles", "dust", "sparks", "embers", "snow", "bokeh", "kind", "amount", "direction", "shuffle"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
@@ -371,6 +386,18 @@ export function searchItems(input: SearchInput): SearchItem[] {
         action: { kind: "adjustment" },
         disabled: editBlocked,
       });
+      // The lights, each added at the playhead. The two kept in a fold where they are listed are found once typed.
+      for (const kind of LIGHT_KINDS) {
+        items.push({
+          id: `light:${kind}`,
+          label: `Add ${lightName(kind).toLowerCase()}`,
+          group: "Add",
+          keywords: ["light", "overlay", "effect", ...LIGHT_WORDS[kind]],
+          action: { kind: "light", light: kind },
+          disabled: editBlocked,
+          ...(FOLDED_LIGHTS.includes(kind) && { findOnly: true }),
+        });
+      }
       const full = input.trackCount >= LIMITS.tracksPerProject;
       for (const { kind, label } of TRACKS) {
         items.push({

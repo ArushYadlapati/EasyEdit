@@ -15,8 +15,10 @@ import {
   trackTakes,
   type Clip,
   type KeyframeProp,
+  type LightKind,
   type OpInput,
   type TrackKind,
+  LIGHT_RANGE,
   isColorClip,
 } from "@/lib/timeline";
 import { fillSlots } from "@/lib/templates/fill";
@@ -50,6 +52,7 @@ import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, rampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
+import { addLightOps } from "./lights";
 import { findClip, type EditorStore } from "./store";
 import type { BrandFonts } from "@/lib/brand/types";
 import { presetClip, type TextPreset } from "./text-presets";
@@ -92,6 +95,24 @@ export function addAdjustmentLayer(store: EditorStore): string | null {
     return null;
   }
   if (!state.edit(plan.ops, "add adjustment layer").ok) return null;
+  state.select([plan.clipId]);
+  return plan.clipId;
+}
+
+// A seed for a new light, or for another scatter of one: any whole number the document takes.
+export const lightSeed = () => Math.floor(Math.random() * (LIGHT_RANGE.seed.max + 1));
+
+// Puts a light of this kind at the playhead, in front of every picture, and selects it, so its kind, colours and
+// amount can be set right away. seed: what scatters it; left out, one of its own. Returns its id.
+export function addLight(store: EditorStore, kind: LightKind, seed: number = lightSeed()): string | null {
+  const state = store.getState();
+  if (!state.canEdit) return null;
+  const plan = addLightOps(state.doc, state.playhead, kind, { clip: nanoid(10), track: nanoid(10) }, seed);
+  if (!plan.ok) {
+    state.notify("error", MESSAGES.noRoomForLight);
+    return null;
+  }
+  if (!state.edit(plan.ops, "add light").ok) return null;
   state.select([plan.clipId]);
   return plan.clipId;
 }

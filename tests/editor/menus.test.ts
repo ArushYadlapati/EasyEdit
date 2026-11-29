@@ -398,9 +398,9 @@ it("laneMenu on a track's row offers Duplicate track and Remove track; below the
   const store = makeStore();
   const st = () => store.getState();
   const row = laneMenu(st(), true, "v1");
-  expect(ids(row)).toEqual(["paste", "track-duplicate", "track-remove", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer"]);
+  expect(ids(row)).toEqual(["paste", "track-duplicate", "track-remove", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer", "light"]);
   expect(row.map((e) => e.label)).toEqual([
-    "Paste", "Duplicate track", "Remove track", "Add video track", "Add overlay track", "Add text track", "Add shapes track", "Add audio track", "Add adjustment layer",
+    "Paste", "Duplicate track", "Remove track", "Add video track", "Add overlay track", "Add text track", "Add shapes track", "Add audio track", "Add adjustment layer", "Add light",
   ]);
   expect(row.filter((e) => e.separatorBefore).map((e) => e.id)).toEqual(["track-duplicate", "add-video", "adjustment-layer"]);
   expect(row.filter((e) => e.danger).map((e) => e.id)).toEqual(["track-remove"]);
@@ -408,7 +408,7 @@ it("laneMenu on a track's row offers Duplicate track and Remove track; below the
   expect(enabled(row)).toEqual(ids(row));
 
   const below = laneMenu(st(), true, null);
-  expect(ids(below)).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer"]);
+  expect(ids(below)).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer", "light"]);
   expect(below.filter((e) => e.separatorBefore).map((e) => e.id)).toEqual(["add-video", "adjustment-layer"]);
   // A track that is not there is the same as none.
   expect(ids(laneMenu(st(), true, "gone"))).toEqual(ids(below));
@@ -425,7 +425,7 @@ it("laneMenu leaves out Captions when the project has one, and disables adding i
   const doc = sampleDoc();
   doc.tracks = doc.tracks.filter((t) => t.kind !== "caption");
   const noCaptions = laneMenu(makeStore({ doc }).getState(), true, null);
-  expect(ids(noCaptions)).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "add-caption", "adjustment-layer"]);
+  expect(ids(noCaptions)).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "add-caption", "adjustment-layer", "light"]);
   expect(byId(noCaptions, "add-caption").label).toBe("Add captions track");
   expect(enabled(noCaptions)).toEqual(ids(noCaptions));
 
@@ -437,7 +437,7 @@ it("laneMenu leaves out Captions when the project has one, and disables adding i
   expect(enabled(entries)).toEqual(["paste", "track-remove"]);
   // One short of full, they come back.
   full.tracks.pop();
-  expect(enabled(laneMenu(makeStore({ doc: full }).getState(), true, null))).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer"]);
+  expect(enabled(laneMenu(makeStore({ doc: full }).getState(), true, null))).toEqual(["paste", "add-video", "add-overlay", "add-text", "add-shape", "add-audio", "adjustment-layer", "light"]);
 });
 
 it("clipMenu and laneMenu grey every editing entry once the project is deleted", () => {
