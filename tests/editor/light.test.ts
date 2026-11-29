@@ -232,6 +232,16 @@ describe("adding a light", () => {
     expect((addLightOps(locked, 70, "dust", ids, 3) as { ops: OpInput[] }).ops[0]).toMatchObject({ op: "add_track" });
   });
 
+  it("never goes on a hidden track, where it would not be seen: it gets a track of its own in front of that one", () => {
+    const over = applyOps(sampleDoc(), prepareOps([{ op: "add_track", track: { id: "o1", kind: "overlay", name: "Overlay 1" }, index: 1 }])).doc;
+    over.tracks[1].hidden = true;
+    const plan = addLightOps(over, 70, "flare", ids, 7);
+    expect(plan.ok && plan.ops).toEqual([
+      { op: "add_track", track: { id: "tNew", kind: "overlay", name: "Overlay 2" }, index: 2 },
+      { op: "add_clip", trackId: "tNew", clip: light("flare", 70, LIGHT_SECONDS * over.fps, 7) },
+    ]);
+  });
+
   it("is refused when it needs a track and the project is full", () => {
     const d = sampleDoc();
     while (d.tracks.length < LIMITS.tracksPerProject) d.tracks.push({ id: `extra${d.tracks.length}`, kind: "audio", name: `Extra ${d.tracks.length}`, muted: false, hidden: false, locked: false, clips: [] });

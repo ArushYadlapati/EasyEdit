@@ -199,6 +199,15 @@ describe("adding an adjustment layer", () => {
     locked.tracks[0].locked = true;
     expect((addAdjustmentOps(locked, 70, { clip: "adj", track: "tNew" }) as { ops: OpInput[] }).ops[0]).toMatchObject({ op: "add_track" });
   });
+  it("never goes on a hidden track, where it would change nothing: it gets a track of its own in front of that one", () => {
+    const hidden = withOverlay();
+    hidden.tracks[1].hidden = true;
+    const plan = addAdjustmentOps(hidden, 70, { clip: "adj", track: "tNew" });
+    expect(plan.ok && plan.ops).toEqual([
+      { op: "add_track", track: { id: "tNew", kind: "overlay", name: "Overlay 2" }, index: 2 },
+      { op: "add_clip", trackId: "tNew", clip: layer("adj", 70, ADJUSTMENT_SECONDS * hidden.fps) },
+    ]);
+  });
   it("is refused when it needs a track and the project is full", () => {
     const d = sampleDoc();
     while (d.tracks.length < LIMITS.tracksPerProject) d.tracks.push({ id: `extra${d.tracks.length}`, kind: "audio", name: `Extra ${d.tracks.length}`, muted: false, hidden: false, locked: false, clips: [] });

@@ -14,14 +14,15 @@ type NewClip = Extract<OpInput, { op: "add_clip" }>["clip"];
 
 // A new clip that belongs in front of every picture, starting at the frame. It goes on the front-most video or
 // overlay track when that track is free there (shortened to fit before the track's next clip), so it sits over every
-// picture and under text and shapes. Otherwise it gets an overlay track of its own, right in front of that one.
-// seconds: how long it lasts where it has the room. clipOf: the clip at a length. ids: the new clip's id and, if a
-// track is made, the track's.
+// picture and under text and shapes. Otherwise, or when that track is locked or hidden (where the new clip would do
+// nothing anyone could see), it gets an overlay track of its own, right in front of that one. seconds: how long it
+// lasts where it has the room. clipOf: the clip at a length. ids: the new clip's id and, if a track is made, the
+// track's.
 export function addInFrontOps(doc: TimelineDoc, frame: number, ids: { clip: string; track: string }, seconds: number, clipOf: (duration: number) => NewClip): FrontPlan {
   const wanted = Math.max(1, Math.round(seconds * doc.fps));
   const top = doc.tracks.findLastIndex((t) => t.kind === "video" || t.kind === "overlay");
   const track = top >= 0 ? doc.tracks[top] : null;
-  if (track && !track.locked) {
+  if (track && !track.locked && !track.hidden) {
     const inside = track.clips.some((c) => c.start <= frame && frame < c.start + c.duration);
     const next = Math.min(...track.clips.filter((c) => c.start > frame).map((c) => c.start), Infinity);
     if (!inside && track.clips.length < LIMITS.clipsPerTrack) {
