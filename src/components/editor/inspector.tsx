@@ -62,7 +62,7 @@ import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
 import type { SteadyStrength } from "@/lib/media/steady";
 import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/lib/timeline/shapes";
-import { CROP_PROPS, volumeAt } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { FontSelect } from "./font-select";
@@ -1231,6 +1231,12 @@ function MaskSection({ clip }: { clip: ColorClip }) {
   const number = (field: keyof typeof MASK_RANGE, label: string) => (
     <NumberField clipId={clip.id} field={field} label={label} suffix="%" min={MASK_RANGE[field].min} max={MASK_RANGE[field].max} />
   );
+  // Its middle and size can be keyed, so it moves and grows as the clip plays; the soft edge is one value.
+  const keyed = (field: MaskProp, label: string) => (
+    <Keyed clipId={clip.id} prop={field}>
+      {number(field, label)}
+    </Keyed>
+  );
   return (
     <Section title="Mask" fold="mask">
       <Toggle label={clip.type === "adjustment" ? "Change only part of the frame" : "Show only part of the picture"} data-edit-control checked={!!clip.mask} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "mask", on ? "on" : "off")} />
@@ -1248,10 +1254,10 @@ function MaskSection({ clip }: { clip: ColorClip }) {
             onChange={(shape) => editField(store, clip.id, "maskShape", shape)}
           />
           <div className="grid grid-cols-2 gap-2">
-            {number("maskX", "Mask X")}
-            {number("maskY", "Mask Y")}
-            {number("maskWidth", "Mask width")}
-            {number("maskHeight", "Mask height")}
+            {keyed("maskX", "Mask X")}
+            {keyed("maskY", "Mask Y")}
+            {keyed("maskWidth", "Mask width")}
+            {keyed("maskHeight", "Mask height")}
             {number("maskFeather", "Soft edge")}
           </div>
           <Toggle label="Invert" data-edit-control checked={clip.mask.invert ?? false} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "maskInvert", on ? "on" : "off")} />

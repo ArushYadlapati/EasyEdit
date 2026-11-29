@@ -48,7 +48,7 @@ import { cleanUpOps, duckOps, muteOps, separateAudioOps, soundClipsOf, volumeSte
 import { angleSoundOps, anglesOf, cutToAngleOps } from "./multicam";
 import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, rampOps, reverseOps, type RampId } from "./speed";
-import { CROP_PROPS } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, isMaskProp } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
 import { findClip, type EditorStore } from "./store";
 import type { BrandFonts } from "@/lib/brand/types";
@@ -532,9 +532,10 @@ export function toggleKeyframe(store: EditorStore, clipId: string, prop: Keyfram
   const state = store.getState();
   const clip = findClip(state.doc, clipId)?.clip;
   if (!state.canEdit || state.gesture !== null || !clip) return;
-  // Only a clip that sounds has a volume to key, and an audio clip has nothing else.
+  // Only a clip that sounds has a volume to key, and an audio clip has nothing else. A mask is keyed only while it is on.
   const sounds = clip.type === "video" || clip.type === "audio";
   if (prop === "volume" ? !sounds : clip.type === "audio") return;
+  if (isMaskProp(prop) && !(isColorClip(clip) && clip.mask)) return;
   state.edit(toggleKeyframeOps(clip, prop, clipFrame(clip, state.playhead)), "keyframe");
 }
 

@@ -1,6 +1,6 @@
 import { fxOf } from "@/lib/render/clip-sound";
 import { isGraded } from "@/lib/editor/grade";
-import { CROP_PROPS } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, MASK_PROPS } from "@/lib/timeline/keyframes";
 import { STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
 
 // The inspector's sections for one clip: which come first, which are open until a person says otherwise, and the
@@ -175,6 +175,7 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       break;
     case "mask":
       add("mask" in clip && !!clip.mask, "Mask");
+      add("mask" in clip && !!clip.mask && keyed(clip, MASK_PROPS), "Keyframes");
       break;
     case "blend":
       add("blend" in clip && (clip.blend ?? "normal") !== "normal", "Blend mode");

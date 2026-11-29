@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
-import { ADJUST_RANGE, parseNumber } from "@/lib/editor/inspector-fields";
+import { ADJUST_RANGE, MASK_RANGE, parseNumber } from "@/lib/editor/inspector-fields";
 import { clearKeyframesOps, deleteKeyframeOps, editKeyframeOps, keyframeRows } from "@/lib/editor/keyframe-list";
 import { KEYFRAME_PROPS } from "@/lib/timeline/keyframes";
 import type { Units } from "@/lib/editor/settings";
@@ -105,6 +105,14 @@ function valueView(prop: KeyframeProp, value: number, units: Units, frame: { wid
     case "cropRight":
     case "cropBottom":
       return { shown: round(value * 100, 1), suffix: "%", step: 1, min: 0, max: CROP_KEY_MAX * 100, kept: (typed) => Math.min(CROP_KEY_MAX, Math.max(0, round(typed / 100, 4))) };
+    case "maskX":
+    case "maskY":
+    case "maskWidth":
+    case "maskHeight": {
+      // A share of the picture, in percent, as the Mask section shows it.
+      const range = MASK_RANGE[prop];
+      return { shown: round(value * 100, 1), suffix: "%", step: 1, min: range.min, max: range.max, kept: (typed) => round(Math.min(range.max, Math.max(range.min, typed)) / 100, 4) };
+    }
     default: {
       // A colour change or a stylised effect, shown as its Inspect field shows it: percent, degrees or pixels.
       const range = ADJUST_RANGE[prop];
