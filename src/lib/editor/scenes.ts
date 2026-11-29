@@ -1,4 +1,5 @@
 import type { MediaClip, OpInput } from "@/lib/timeline";
+import { clipFrameAt, type Clocked } from "@/lib/timeline/time-map";
 
 // Finding where a video cuts from one shot to the next, and splitting a clip there. A frame is reduced to how its
 // colours are spread in each quarter of the picture; a cut is a frame that looks unlike the one before it, far more
@@ -84,8 +85,8 @@ export function createCutFinder(): { add(seconds: number, rgba: Uint8ClampedArra
 }
 
 // The timeline frame at which a moment of a clip's file is shown. For a clip that plays forward.
-export function frameOfMoment(clip: Pick<MediaClip, "start" | "in" | "speed">, seconds: number, fps: number): number {
-  return clip.start + Math.round((seconds * fps - clip.in) / clip.speed);
+export function frameOfMoment(clip: Pick<MediaClip, "start"> & Clocked, seconds: number, fps: number): number {
+  return clip.start + Math.round(clipFrameAt(clip, seconds * fps));
 }
 
 // The ops that split a clip at each of these timeline frames, as one change: the first split leaves the clip its

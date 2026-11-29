@@ -1,5 +1,6 @@
 import { findClip, type EditorStore } from "@/lib/editor/store";
 import { transcriptOf, type CaptionWord, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { isSpeedKeyed, timelineFrameAt } from "@/lib/timeline/time-map";
 import { isCaptioned } from "./cues";
 
 // Cutting a video by its words: the parts of a clip where chosen words are said, a pause runs long or a filler word
@@ -36,7 +37,14 @@ export function cuttable(doc: TimelineDoc, clipIds: readonly string[] = []): Fou
 }
 
 // A moment of the clip's file, in milliseconds, as a timeline frame (not rounded).
-const frameOf = (clip: MediaClip, ms: number, fps: number) => clip.start + ((ms * fps) / 1000 - clip.in) / clip.speed;
+const frameOf = (clip: MediaClip, ms: number, fps: number) => timelineFrameAt(clip, (ms * fps) / 1000);
+
+// Whether the silence between two moments of a clip's file is at least PAUSE_SECONDS long as the clip plays it: at
+// its one speed, or along its speed curve.
+function longPause(clip: MediaClip, fromMs: number, toMs: number, fps: number): boolean {
+  if (isSpeedKeyed(clip)) return frameOf(clip, toMs, fps) - frameOf(clip, fromMs, fps) >= PAUSE_SECONDS * fps;
+  return toMs - fromMs >= PAUSE_SECONDS * 1000 * clip.speed;
+}
 
 // The frames a word of the clip's file takes on the timeline, kept inside the clip; null when the clip does not play it.
 export function wordRange(clip: MediaClip, word: CaptionWord, fps: number): CutRange | null {
@@ -75,8 +83,7 @@ export function pauseRanges(doc: TimelineDoc, clipIds: readonly string[] = []): 
     const end = clip.start + clip.duration;
     const ranges: CutRange[] = [];
     for (let i = 0; i + 1 < words.length; i++) {
-      const gapMs = words[i + 1].s - words[i].e;
-      if (gapMs < PAUSE_SECONDS * 1000 * clip.speed) continue; // the pause as it is heard at the clip's speed
+      if (!longPause(clip, words[i].e, words[i + 1].s, fps)) continue; // the pause as it is heard at the clip's speed
       const keep = PAUSE_KEEP_SECONDS * fps;
       const from = Math.max(clip.start, Math.ceil(frameOf(clip, words[i].e, fps) + keep));
       const to = Math.min(end, Math.floor(frameOf(clip, words[i + 1].s, fps) - keep));

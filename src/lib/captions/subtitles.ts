@@ -2,6 +2,7 @@ import type { BrandFonts } from "@/lib/brand/types";
 import { LIMITS } from "@/lib/limits";
 import { isStorableText } from "@/lib/text";
 import type { CaptionWord, MediaClip, OpInput, TimelineDoc } from "@/lib/timeline";
+import { isSpeedKeyed, sourceFrameAt } from "@/lib/timeline/time-map";
 import { captionOps } from "./actions";
 import type { Cue } from "./cues";
 
@@ -68,8 +69,8 @@ export function subtitleWords(clip: MediaClip, subtitles: readonly Subtitle[], f
   if (clip.speed <= 0) return [];
   const clipFrom = (clip.start * 1000) / fps;
   const clipTo = ((clip.start + clip.duration) * 1000) / fps;
-  // A moment of the project, in ms, as a moment of the clip's file.
-  const inFile = (ms: number) => (clip.in * 1000) / fps + (ms - clipFrom) * clip.speed;
+  // A moment of the project, in ms, as a moment of the clip's file: along its speed curve when its speed is keyed.
+  const inFile = isSpeedKeyed(clip) ? (ms: number) => (sourceFrameAt(clip, (ms * fps) / 1000) * 1000) / fps : (ms: number) => (clip.in * 1000) / fps + (ms - clipFrom) * clip.speed;
   const words: CaptionWord[] = [];
   for (const line of [...subtitles].sort((a, b) => a.from - b.from)) {
     const from = Math.max(line.from, clipFrom);

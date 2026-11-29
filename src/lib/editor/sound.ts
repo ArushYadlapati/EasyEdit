@@ -1,5 +1,6 @@
 import { DEFAULT_TRANSFORM, VOLUME_MAX, type Clip, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
+import { speedKeys, timelineFrameAt } from "@/lib/timeline/time-map";
 import { placeClips } from "./placement";
 
 // Pure builders for the commands that change how clips sound. Each returns ops and never touches the store; an empty
@@ -61,7 +62,7 @@ export type Separated = { ok: true; ops: OpInput[]; clipIds: string[] } | { ok: 
 
 // Takes the sound off each selected video clip and puts it on an audio clip of its own, at the same time and from the
 // same moment of the same file, on an audio track with room (a new one when none has). The video clip goes silent; its
-// volume, fades and captions go with the sound. hasSound says whether a file has any; without it every video counts.
+// volume, fades and captions go with the sound, and its speed, keyed or not, stays the video's. hasSound says whether a file has any; without it every video counts.
 // A clip that plays backward or holds one frame has no sound to take.
 export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () => string, hasSound: (assetId: string) => boolean = () => true): Separated {
   const videos = unlocked(soundClipsOf(doc, clipIds))
@@ -70,6 +71,7 @@ export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () 
   if (videos.length === 0) return { ok: false, why: "nothing" };
   const sounds = videos.map((video): MediaClip => {
     const { fadeIn = 0, fadeOut = 0 } = video;
+    const ramp = speedKeys(video);
     return {
       id: "",
       type: "audio",
@@ -83,7 +85,9 @@ export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () 
       ...(fadeIn > 0 && { fadeIn }),
       ...(fadeOut > 0 && { fadeOut }),
       ...(video.captions && { captions: true }),
-    };
+      // A speed that changes along the video changes along its sound the same way, or the two would part.
+      ...(ramp && { keyframes: { speed: structuredClone(ramp) } }),
+    } as MediaClip;
   });
   const placement = placeClips(doc, sounds.map((clip) => ({ clip, trackId: null })), genId);
   if (!placement.ok) return { ok: false, why: "room" };
@@ -129,8 +133,8 @@ function speechSpans(doc: TimelineDoc, clip: MediaClip): Span[] {
   if (!words || words.length === 0) return [whole];
   const spans: Span[] = [];
   for (const word of words) {
-    const from = clip.start + ((word.s * doc.fps) / 1000 - clip.in) / clip.speed;
-    const to = clip.start + ((word.e * doc.fps) / 1000 - clip.in) / clip.speed;
+    const from = timelineFrameAt(clip, (word.s * doc.fps) / 1000);
+    const to = timelineFrameAt(clip, (word.e * doc.fps) / 1000);
     if (to <= whole.from || from >= whole.to) continue;
     spans.push({ from: Math.max(whole.from, Math.floor(from)), to: Math.min(whole.to, Math.ceil(to)) });
   }

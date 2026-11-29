@@ -8,6 +8,7 @@ import { soundClipsOf } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { OpInput } from "@/lib/timeline";
+import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { useEditorStore } from "./context";
 import { useMedia } from "./media/media-context";
 
@@ -58,7 +59,7 @@ export function useLevelVolume(): { level(clipIds: string[]): Promise<void>; bus
             continue;
           }
           const at = (frames: number) => (frames / fps) * sound.sampleRate;
-          const measured = measureLoudness(sound.sides, sound.sampleRate, at(clip.in), at(clip.in + clip.duration * clip.speed));
+          const measured = measureLoudness(sound.sides, sound.sampleRate, at(clip.in), at(sourceFrameAt(clip, clip.start + clip.duration)));
           if (measured) volumes.set(clip.id, levelVolume(measured));
         }
         // The project may have changed while the files were read: only clips still there are set.

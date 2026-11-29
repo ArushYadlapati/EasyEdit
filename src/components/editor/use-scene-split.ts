@@ -6,6 +6,7 @@ import { MESSAGES, explainOpError } from "@/lib/editor/messages";
 import { createCutFinder, frameOfMoment, sceneSplitOps } from "@/lib/editor/scenes";
 import { findClip } from "@/lib/editor/store";
 import { playbackFileFor } from "@/lib/media/playback";
+import { sameSpeed, sourceFrameAt } from "@/lib/timeline/time-map";
 import { useEditorStore } from "./context";
 import { scanFrames } from "./media/frame-decode";
 import { useMedia } from "./media/media-context";
@@ -37,7 +38,7 @@ export function useSceneSplit(): { split(clipId: string): Promise<void>; busy: b
         if (!got || !got.ok) return store.getState().notify("error", MESSAGES.scenesUnreadable);
         const finder = createCutFinder();
         const from = before.in / fps;
-        const to = (before.in + before.duration * before.speed) / fps;
+        const to = sourceFrameAt(before, before.start + before.duration) / fps;
         const read = await scanFrames(got.blob, from, to, SCAN_SIDE, (seconds, rgba, width, height) => finder.add(seconds, rgba, width, height)).catch(() => false);
         if (!read || finder.frames() < 2) return store.getState().notify("error", MESSAGES.scenesUnreadable);
         // The project may have changed while the file was read: only a clip that is still as it was is split.
@@ -45,7 +46,7 @@ export function useSceneSplit(): { split(clipId: string): Promise<void>; busy: b
         const now = findClip(state.doc, clipId);
         if (!state.canEdit || !now || now.track.locked || now.clip.type !== "video") return;
         const clip = now.clip;
-        if (clip.start !== before.start || clip.in !== before.in || clip.duration !== before.duration || clip.speed !== before.speed) return;
+        if (clip.start !== before.start || clip.in !== before.in || clip.duration !== before.duration || !sameSpeed(clip, before)) return;
         const { ops, clipIds } = sceneSplitOps(clip, finder.cuts().map((seconds) => frameOfMoment(clip, seconds, fps)), () => nanoid(10));
         if (ops.length === 0) return state.notify("info", MESSAGES.oneScene);
         if (state.edit(ops, "split at scene changes").ok) {

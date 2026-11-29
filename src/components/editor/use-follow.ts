@@ -7,6 +7,7 @@ import { findClip } from "@/lib/editor/store";
 import { follow, toGray, type Gray } from "@/lib/media/motion";
 import { playbackFileFor } from "@/lib/media/playback";
 import { sourceSeconds } from "@/lib/render/source-time";
+import { timelineFrameAt } from "@/lib/timeline/time-map";
 import { useEditorStore } from "./context";
 import { scanFrames } from "./media/frame-decode";
 import { useMedia } from "./media/media-context";
@@ -60,7 +61,7 @@ export function useFollow(): { run(clipId: string): Promise<void>; busy: boolean
         const backward = follow(frames, first, x0, y0, -1);
         const size = sizeOf(video.assetId);
         const placed = (i: number, at: { x: number; y: number }) => ({
-          frame: video.start + (times[i] * fps - video.in) / video.speed,
+          frame: timelineFrameAt(video, times[i] * fps),
           ...pictureToFrame(start.doc, video, size, at.x / (width - 1), at.y / (height - 1)),
         });
         const found = [...backward.map((at, k) => placed(first - k, at)), ...forward.slice(1).map((at, k) => placed(first + 1 + k, at))];
