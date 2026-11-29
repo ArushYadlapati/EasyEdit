@@ -116,6 +116,9 @@ describe("matching", () => {
     expect(labels("upload")[0]).toBe("Media panel");
     expect([labels("built-in")[0], labels("built in")[0], labels("builtin")[0], labels("ready-made")[0]]).toEqual(Array(4).fill("Built-in panel"));
     expect(labels("adjustment layer").slice(0, 2)).toEqual(["Add adjustment layer", "Built-in panel"]);
+    // The built-in sounds are in that panel, found by what they are called.
+    expect(["sound effects", "sfx", "whoosh", "impact", "riser", "braam", "drone"].map((query) => labels(query)[0])).toEqual(Array(7).fill("Built-in panel"));
+    expect(labels("sounds")).toContain("Built-in panel");
     expect(labels("colors")[0]).toBe("Brand kit");
     expect(labels("circle")).toContain("Ellipse shape");
     expect(labels("render")[0]).toBe("Export");

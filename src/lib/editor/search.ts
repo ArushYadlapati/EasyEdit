@@ -176,7 +176,7 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
 const PANEL_WORDS: Record<string, string[]> = {
   text: ["titles", "presets", "heading"],
   media: ["upload", "import", "files", "library", "video", "image", "photo", "audio", "music", "assets"],
-  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers"],
+  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "sounds", "sound effects", "sfx", "whoosh", "swish", "impact", "boom", "riser", "braam", "horn", "drone", "glitch", "heartbeat"],
   brand: ["brand", "colors", "colours", "fonts", "logo", "kit"],
   inspect: ["properties", "position", "size", "opacity", "volume", "details", "transform"],
   activity: ["history", "changes", "log", "who", "edits"],
