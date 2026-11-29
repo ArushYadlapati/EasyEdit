@@ -347,8 +347,8 @@ export type MediaClip = z.infer<typeof MediaClip>;
 
 // The first five are always there. The rest are optional, and absent means the value in TEXT_STYLE_DEFAULTS
 // (text-style.ts): slanted and underlined letters, the room between letters and between lines (as shares of the font
-// size), whether a long line is wrapped, a second colour the letters' fill travels to, an outline around the letters,
-// a shadow under them and a box behind the lines.
+// size), whether a long line is wrapped, a second colour the letters' fill travels to, a glow and an outline around
+// the letters, a shadow under them and a box behind the lines.
 export const TextStyle = z.object({
   fontFamily: z.string(),
   fontSize: z.number().positive(),
@@ -366,6 +366,11 @@ export const TextStyle = z.object({
   // absent: the one colour.
   gradientColor: HexColor.nullable().optional(),
   gradientAngle: z.number().min(-180).max(180).optional(), // degrees, the way the colour travels: 0 left to right, 90 top to bottom
+  // A soft light around the letters, in this colour. null or absent: none. It also needs a size above 0.
+  glowColor: HexColor.nullable().optional(),
+  glowSize: z.number().min(0).max(400).optional(), // project pixels, how far it reaches out from the letters
+  // How strong: each whole 1 lays the glow down once more and the rest once more at that share, so 1 is soft and 3 hot.
+  glowStrength: z.number().min(0).max(3).optional(),
   outlineColor: HexColor.nullable().optional(),
   outlineWidth: z.number().min(0).max(200).optional(), // project pixels
   shadowColor: HexColor.nullable().optional(),

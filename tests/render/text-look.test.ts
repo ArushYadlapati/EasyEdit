@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawFrame } from "@/lib/render/compositor";
+import { drawFrame, type Ctx2D } from "@/lib/render/compositor";
 import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect, type StyledMeasure } from "@/lib/render/text-layout";
 import { DEFAULT_TRANSFORM, type Clip, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
@@ -97,7 +97,7 @@ describe("drawing a text's look", () => {
       ["restore"],
     ]);
     // A look that is switched off, as a style keeps it once it was touched, draws the same.
-    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, wrap: true, gradientColor: null, gradientAngle: 30, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
+    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, wrap: true, gradientColor: null, gradientAngle: 30, glowColor: null, glowSize: 40, glowStrength: 2, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
   });
 
   it("italic and letter spacing go into the font and the context", () => {
@@ -321,5 +321,89 @@ describe("a text filled with a gradient", () => {
     expect(() => drawFrame(picky, d, 10)).not.toThrow();
     expect(fills(calls).every((fill) => typeof fill === "string")).toBe(true);
     expect(calls.filter(([name]) => name === "fillText")).toHaveLength(1);
+  });
+});
+
+describe("a glow around a text", () => {
+  const GLOW = { glowColor: "#00ffff", glowSize: 20 };
+
+  it("is the letters' own soft shadow, straight under them, and the letters drawn with it are the letters", () => {
+    expect(draw(styled(GLOW)).slice(4)).toEqual([
+      ["set shadowBlur", 20], ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
+      ["set shadowColor", "rgba(0,255,255,1)"],
+      ["fillText", "hi", 0, 0],
+      ["set shadowColor", "transparent"],
+      ["restore"],
+    ]);
+  });
+
+  it("is laid down once for each whole part of its strength, and once more at what is left over", () => {
+    const passes = (glowStrength: number) => draw(styled({ ...GLOW, glowStrength })).filter(([name, value]) => name === "set shadowColor" && value !== "transparent").map((call) => call[1]);
+    expect(passes(1)).toEqual(["rgba(0,255,255,1)"]);
+    expect(passes(3)).toEqual(["rgba(0,255,255,1)", "rgba(0,255,255,1)", "rgba(0,255,255,1)"]);
+    expect(passes(2.5)).toEqual(["rgba(0,255,255,1)", "rgba(0,255,255,1)", "rgba(0,255,255,0.5)"]);
+    expect(passes(0.4)).toEqual(["rgba(0,255,255,0.4)"]);
+    expect(draw(styled({ ...GLOW, glowStrength: 2.5 })).filter(([name]) => name === "fillText")).toHaveLength(3);
+  });
+
+  it("with no size, no strength or no colour is no glow at all", () => {
+    const plain = draw(styled({}));
+    expect(draw(styled({ glowColor: "#00ffff" }))).toEqual(plain);
+    expect(draw(styled({ ...GLOW, glowSize: 0 }))).toEqual(plain);
+    expect(draw(styled({ ...GLOW, glowStrength: 0 }))).toEqual(plain);
+    expect(draw(styled({ ...GLOW, glowColor: null }))).toEqual(plain);
+  });
+
+  it("is the same share of the picture on a canvas of any size", () => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [styled(GLOW)];
+    const { ctx, calls } = fakeCtx();
+    // A canvas half the project's size, as a small preview is.
+    const half = new Proxy(ctx as object, {
+      get: (target, key) => (key === "getTransform" ? () => ({ a: 0.5, b: 0, c: 0, d: 0.5, e: 0, f: 0 }) : Reflect.get(target, key)),
+      set: (target, key, value) => Reflect.set(target, key, value),
+    }) as Ctx2D;
+    drawFrame(half, d, 10);
+    expect(calls).toContainEqual(["set shadowBlur", 10]);
+  });
+
+  it("falls from an outline too, and the outline and letters are then drawn clean on top", () => {
+    const calls = draw(styled({ ...GLOW, outlineColor: "#000000", outlineWidth: 6 }));
+    expect(names(calls.slice(4))).toEqual([
+      "set lineJoin", "set lineWidth", "set strokeStyle",
+      "set shadowBlur", "set shadowOffsetX", "set shadowOffsetY", "set shadowColor",
+      "strokeText", "fillText", "set shadowColor", "strokeText", "fillText", "restore",
+    ]);
+  });
+
+  it("lies under the drop shadow, which lies under the letters", () => {
+    const calls = draw(styled({ ...GLOW, shadowColor: "#102030", shadowBlur: 10, shadowX: 4, shadowY: 8, shadowOpacity: 0.5 }));
+    expect(calls.slice(4)).toEqual([
+      ["set shadowBlur", 20], ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
+      ["set shadowColor", "rgba(0,255,255,1)"],
+      ["fillText", "hi", 0, 0],
+      ["set shadowColor", "transparent"],
+      ["set shadowColor", "rgba(16,32,48,0.5)"], ["set shadowBlur", 10], ["set shadowOffsetX", 4], ["set shadowOffsetY", 8],
+      ["fillText", "hi", 0, 0],
+      ["set shadowColor", "transparent"],
+      ["restore"],
+    ]);
+  });
+
+  it("glows around a gradient's letters and their underline, and over a background", () => {
+    const calls = draw(styled({ ...GLOW, gradientColor: "#ff0000", underline: true, backgroundColor: "#0000ff" }));
+    const from = names(calls).indexOf("set shadowColor");
+    expect(names(calls).indexOf("fill")).toBeLessThan(from);
+    expect(names(calls.slice(from))).toEqual(["set shadowColor", "fillRect", "fillText", "set shadowColor", "restore"]);
+    expect(fills(calls).at(-1)).toEqual(gradientOf([0, "#ffffff"], [1, "#ff0000"]));
+  });
+
+  it("is not cut off by a crop on another side", () => {
+    const cropped = (style: Record<string, unknown>) =>
+      draw(styled(style, { transform: { ...DEFAULT_TRANSFORM, crop: { left: 0.5, top: 0, right: 0, bottom: 0 } } })).find(([name]) => name === "rect")!.slice(1) as number[];
+    const [left, top, width, height] = cropped({});
+    // The cut side stays where it is; each uncut side moves out by the glow's size.
+    expect(cropped(GLOW)).toEqual([left, top - 20, width + 20, height + 40]);
+    expect(cropped({ ...GLOW, glowStrength: 0 })).toEqual([left, top, width, height]);
   });
 });

@@ -1,8 +1,8 @@
 import type { TextStyle } from "./types";
 
 // What a text clip's optional style fields mean when they are absent. Lengths that follow the text (spacing, the
-// background's padding and rounding) are shares of the font size; the outline, the shadow's blur and its offsets are
-// project pixels.
+// background's padding and rounding) are shares of the font size; the glow's size, the outline, the shadow's blur and
+// its offsets are project pixels.
 export const TEXT_STYLE_DEFAULTS = {
   italic: false,
   underline: false,
@@ -11,6 +11,9 @@ export const TEXT_STYLE_DEFAULTS = {
   wrap: true, // a line too wide for 90% of the frame is broken; false keeps every typed line whole
   gradientColor: null as string | null, // null: the letters are one colour
   gradientAngle: 90, // degrees: 0 travels from left to right, 90 from top to bottom
+  glowColor: null as string | null, // null: no glow
+  glowSize: 0, // how far the glow reaches out from the letters
+  glowStrength: 1, // 1 a soft glow, 3 a hot one
   outlineColor: null as string | null, // null: no outline
   outlineWidth: 0, // how far the outline reaches out from the letters
   shadowColor: null as string | null, // null: no shadow
@@ -40,6 +43,17 @@ export function hasGradient(look: Pick<TextExtras, "gradientColor">): look is Te
   return look.gradientColor !== null;
 }
 
+export function hasGlow(look: Pick<TextExtras, "glowColor" | "glowSize" | "glowStrength">): look is TextExtras & { glowColor: string } {
+  return look.glowColor !== null && look.glowSize > 0 && look.glowStrength > 0;
+}
+
+// How a glow of a strength is laid down: once for each whole part of it, and once more at what is left over.
+export function glowPasses(strength: number): number[] {
+  const whole = Math.floor(strength);
+  const rest = Math.round((strength - whole) * 1000) / 1000;
+  return [...Array<number>(whole).fill(1), ...(rest > 0 ? [rest] : [])];
+}
+
 export function hasOutline(look: Pick<TextExtras, "outlineColor" | "outlineWidth">): look is TextExtras & { outlineColor: string } {
   return look.outlineColor !== null && look.outlineWidth > 0;
 }
@@ -59,6 +73,11 @@ export function outlineStart(fontSize: number) {
 
 export function shadowStart(fontSize: number) {
   return { shadowColor: "#000000", shadowBlur: Math.round(fontSize * 0.15), shadowX: 0, shadowY: Math.max(1, Math.round(fontSize * 0.06)) };
+}
+
+// color: the text's own colour, where it is one a glow can take.
+export function glowStart(fontSize: number, color = "#ffffff") {
+  return { glowColor: color, glowSize: Math.max(1, Math.round(fontSize * 0.25)) };
 }
 
 export const BACKGROUND_START = { backgroundColor: "#000000", backgroundOpacity: 0.8 };

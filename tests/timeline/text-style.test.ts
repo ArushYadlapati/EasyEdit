@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext, lookRange, type ClipField } from "@/lib/editor/inspector-fields";
-import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, hasBackground, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
+import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, glowPasses, glowStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
 
 // The sample project's x1 is "hi" at 64 px.
@@ -141,6 +141,63 @@ describe("a text's gradient", () => {
     expect(describeDoc(d, { detail: true })).toContain('gradientColor="#ff0000" gradientAngle=45');
     // The angle a gradient has when none is given is not printed.
     expect(describeDoc(run(sampleDoc(), style({ gradientColor: "#ff0000" })).doc, { detail: true })).toMatch(/gradientColor="#ff0000"(?! gradientAngle)/);
+  });
+});
+
+describe("a text's glow", () => {
+  it("is off until it has a colour and a size, at a strength of 1", () => {
+    const look = textExtras(x1(sampleDoc()).style);
+    expect([look.glowColor, look.glowSize, look.glowStrength, hasGlow(look)]).toEqual([null, 0, 1, false]);
+    // A colour alone reaches nowhere: it needs a size too.
+    expect(hasGlow(textExtras(x1(run(sampleDoc(), style({ glowColor: "#00ffff" })).doc).style))).toBe(false);
+    const d = run(sampleDoc(), style({ glowColor: "#00ffff", glowSize: 24 })).doc;
+    expect(x1(d).style).toMatchObject({ glowColor: "#00ffff", glowSize: 24 });
+    expect(hasGlow(textExtras(x1(d).style))).toBe(true);
+    expect(hasGlow(textExtras(x1(run(d, style({ glowStrength: 0 })).doc).style))).toBe(false);
+  });
+
+  it("starts at a quarter of the font size, in white unless it is given the text's colour", () => {
+    expect(glowStart(64)).toEqual({ glowColor: "#ffffff", glowSize: 16 });
+    expect(glowStart(200, "#ffcc00")).toEqual({ glowColor: "#ffcc00", glowSize: 50 });
+    expect(glowStart(2).glowSize).toBe(1);
+  });
+
+  it("is laid down in passes: one for each whole part of its strength, and what is left over", () => {
+    expect(glowPasses(1)).toEqual([1]);
+    expect(glowPasses(3)).toEqual([1, 1, 1]);
+    expect(glowPasses(2.3)).toEqual([1, 1, 0.3]);
+    expect(glowPasses(0.25)).toEqual([0.25]);
+    expect(glowPasses(0)).toEqual([]);
+  });
+
+  it("the first change is undone to no glow, through the stored undo, and redone", () => {
+    const set = run(sampleDoc(), style({ glowColor: "#00ffff", glowSize: 24, glowStrength: 2 }));
+    const undone = applyOps(set.doc, roundTrip(set.inverse));
+    expect(x1(undone.doc).style).toMatchObject({ glowColor: null, glowSize: 0, glowStrength: 1 });
+    expect(textExtras(x1(undone.doc).style)).toEqual(TEXT_STYLE_DEFAULTS);
+    const redone = applyOps(undone.doc, roundTrip(undone.inverse));
+    expect(x1(redone.doc).style).toMatchObject({ glowColor: "#00ffff", glowSize: 24, glowStrength: 2 });
+  });
+
+  it("takes a hex colour, a size up to 400 pixels and a strength up to 3, on a text only", () => {
+    const d = sampleDoc();
+    expect(() => run(d, style({ glowColor: "cyan" }))).toThrow(/glowColor/);
+    expect(() => run(d, style({ glowSize: 401 }))).toThrow(/glowSize/);
+    expect(() => run(d, style({ glowSize: -1 }))).toThrow(/glowSize/);
+    expect(() => run(d, style({ glowStrength: 3.5 }))).toThrow(/glowStrength/);
+    expect(() => run(d, style({ glowStrength: -0.1 }))).toThrow(/glowStrength/);
+    expect(x1(run(d, style({ glowSize: 400, glowStrength: 3 })).doc).style).toMatchObject({ glowSize: 400, glowStrength: 3 });
+    expect(() => run(d, [{ op: "update_clip", clipId: "c1", patch: { style: { glowColor: "#00ffff" } } }])).toThrow(/style/);
+  });
+
+  it("an expect guards it, and it is listed for agents as an update_clip takes it", () => {
+    const d = run(sampleDoc(), style({ glowColor: "#00ffff", glowSize: 24, glowStrength: 2 })).doc;
+    const guarded = (was: number): OpInput[] => [{ op: "update_clip", clipId: "x1", patch: { style: { glowSize: 40 } }, expect: { style: { glowSize: was } } }];
+    expect(() => run(d, guarded(0))).toThrow();
+    expect(x1(run(d, guarded(24)).doc).style.glowSize).toBe(40);
+    expect(x1(run(sampleDoc(), guarded(0)).doc).style.glowSize).toBe(40);
+    expect(describeDoc(sampleDoc(), { detail: true })).not.toMatch(/glow/);
+    expect(describeDoc(d, { detail: true })).toContain('glowColor="#00ffff" glowSize=24 glowStrength=2');
   });
 });
 

@@ -13,7 +13,7 @@ import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { clipLook, effectWindows, type Smear } from "./effects";
-import { hasBackground, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
+import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 
 export type { LocalRect };
@@ -340,6 +340,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   const extras = textExtras(clip.style);
   const outlined = hasOutline(extras);
   const shadowed = hasShadow(extras);
+  const glowing = hasGlow(extras);
   const boxed = hasBackground(extras);
   ctx.font = textFont(clip.style, resolveFont(fontFamily));
   const spacing = letterSpacingOf(clip.style);
@@ -369,10 +370,11 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   if (crop && isCropped(crop)) {
     const k = cropRect(lettersBox(), crop);
     // An uncut side moves out by the font size, so glyphs wider than their measured advance are not shaved, and by
-    // whatever else the text draws around itself: its outline, its shadow and its box.
+    // whatever else the text draws around itself: its outline, its glow, its shadow and its box.
     const out =
       fontSize +
       (outlined ? extras.outlineWidth : 0) +
+      (glowing ? extras.glowSize : 0) +
       (shadowed ? extras.shadowBlur + Math.max(Math.abs(extras.shadowX), Math.abs(extras.shadowY)) : 0) +
       (boxed ? extras.backgroundPadding * fontSize : 0);
     if (crop.left === 0) k.left -= out;
@@ -431,7 +433,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
       ctx.fillText(line.text, line.x, line.y);
     }
   };
-  if (!outlined && !shadowed) {
+  if (!outlined && !shadowed && !glowing) {
     // Plain text, the common case: one pass.
     if (pieces && !styled) drawTextPieces(ctx, clip, lines, look, measure, fill);
     else letters(false);
@@ -443,11 +445,25 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.lineWidth = extras.outlineWidth * 2;
     ctx.strokeStyle = extras.outlineColor;
   }
+  // A canvas shadow ignores the drawing scale, so a glow's size and a shadow's blur and offsets are scaled by hand to
+  // stay the same share of the picture in the preview, a thumbnail and an export.
+  const m = ctx.getTransform();
+  const k = Math.hypot(m.a, m.b);
+  if (glowing) {
+    // A glow is the letters' own shadow, soft and straight under them, in the glow's colour: the one way every
+    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow, once for
+    // each pass its strength asks for; a pass that is a share of one is that much fainter.
+    ctx.shadowBlur = extras.glowSize * k;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    for (const share of glowPasses(extras.glowStrength)) {
+      ctx.shadowColor = withAlpha(extras.glowColor, share);
+      if (outlined) letters(true);
+      letters(false);
+    }
+    ctx.shadowColor = "transparent";
+  }
   if (shadowed) {
-    // A canvas shadow ignores the drawing scale, so its blur and offsets are scaled by hand to stay the same share of
-    // the picture in the preview, a thumbnail and an export.
-    const m = ctx.getTransform();
-    const k = Math.hypot(m.a, m.b);
     ctx.shadowColor = withAlpha(extras.shadowColor, extras.shadowOpacity);
     ctx.shadowBlur = extras.shadowBlur * k;
     ctx.shadowOffsetX = extras.shadowX * k;
@@ -455,9 +471,10 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     if (outlined) letters(true);
     letters(false);
     ctx.shadowColor = "transparent";
-    // With an outline the letters are drawn again without a shadow, so no letter's shadow lies on an outline.
-    if (!outlined) return;
   }
+  // With an outline the letters are drawn again without a glow or a shadow, so no letter's lies on an outline.
+  // Without one, the letters last drawn are the letters.
+  if (!outlined) return;
   letters(true);
   letters(false);
 }
