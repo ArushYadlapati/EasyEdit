@@ -64,11 +64,17 @@ export const MESSAGES = {
     "no-video": "There's no video under it at the playhead to follow.",
     turned: "The video under it is rotated, flipped or moved by keyframes, so nothing in it can be followed yet.",
     "too-long": "That is more than 30 seconds to follow. Trim the clip to the part where it should follow.",
+    small: "It is too small here to tell how what is under it grows and turns. Make it larger, or follow without size and turn.",
   },
   followUnreadable: "Couldn't read that video to follow it.",
   followLost: "Couldn't follow anything there. Put the clip on something with clear edges or a pattern, and try again.",
   followed: "It now follows what was under it. Its position keyframes are in the Effects tab.",
   followedPart: (seconds: number) => `It follows what was under it for ${seconds.toFixed(1)} s, then loses it. Its position keyframes are in the Effects tab.`,
+  followedTurning: "It now follows what was under it, and grows and turns with it. Its keyframes are in the Effects tab.",
+  followedPartTurning: (seconds: number) => `It follows what was under it for ${seconds.toFixed(1)} s, growing and turning with it, then loses it. Its keyframes are in the Effects tab.`,
+  // These two come after one of the sentences about following by position.
+  followTurnShort: (seconds: number) => ` Its size and turn follow for ${seconds.toFixed(1)} s only: past that, one of its two ends had nothing clear under it.`,
+  followTurnNone: " Its size and turn were left as they are: its two ends have nothing clear under them to go by.",
   nestRefused: {
     nothing: "Select the clips to nest.",
     slot: "An empty slot can't be nested: a template fills it by its name.",

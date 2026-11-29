@@ -10,8 +10,8 @@ import { useTextMeasure } from "./text-measure";
 import { useScanJob } from "./use-scan-job";
 
 // Follow for the inspector: runs it for a text, a shape or an image (follow-job.ts has what it does), says how far
-// it is, and can be cancelled. One look at a video at a time for a clip.
-export function useFollow(clipId: string): { follow(): Promise<void>; cancel(): void; step: ScanStep | null; busy: boolean } {
+// it is, and can be cancelled. One look at a video at a time for a clip. turn: its size and turn follow too.
+export function useFollow(clipId: string): { follow(turn: boolean): Promise<void>; cancel(): void; step: ScanStep | null; busy: boolean } {
   const store = useEditorStore();
   const { library, files } = useMedia();
   const measure = useTextMeasure();
@@ -37,6 +37,6 @@ export function useFollow(clipId: string): { follow(): Promise<void>; cancel(): 
     };
   }, [store, library, files, measure]);
 
-  const follow = useCallback(() => start("follow", (run) => followClip(deps(), clipId, run)), [start, deps, clipId]);
+  const follow = useCallback((turn: boolean) => start("follow", (run) => followClip(deps(), clipId, { ...run, turn })), [start, deps, clipId]);
   return { follow, cancel, step: job?.kind === "follow" ? job.step : null, busy: job !== null };
 }

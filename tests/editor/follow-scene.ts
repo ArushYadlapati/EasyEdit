@@ -23,3 +23,24 @@ export function wall(square: Place | null, camera: Place = { x: 0, y: 0 }): Uint
 
 // A frame of one flat grey: nothing in it to tell one place from another.
 export const blank = (): Uint8ClampedArray => new Uint8ClampedArray(FRAME.width * FRAME.height * 4).fill(128);
+
+// A frame of any size with a patterned plate on the wall, for following a thing that grows and turns. Places and
+// sizes are given as in a frame 256 wide and 144 high, whatever the size it is drawn at (`side` pixels across): the
+// plate's middle, how many times its own size it is, and how far it is turned, in degrees clockwise. half: how far
+// the plate reaches from its middle at its own size.
+export function plateFrame(side: number, centre: Place, scale: number, degrees: number, half: Place = { x: 44, y: 14 }): { rgba: Uint8ClampedArray; width: number; height: number } {
+  const [width, height] = [side, Math.round((side * 144) / 256)];
+  const k = 256 / side;
+  const turn = (degrees * Math.PI) / 180;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    // This pixel in the plate's own frame: moved to its middle, turned back, and brought to its own size.
+    const [dx, dy] = [x * k - centre.x, y * k - centre.y];
+    const lx = (dx * Math.cos(turn) + dy * Math.sin(turn)) / scale;
+    const ly = (-dx * Math.sin(turn) + dy * Math.cos(turn)) / scale;
+    const on = Math.abs(lx) <= half.x && Math.abs(ly) <= half.y;
+    const v = on ? 128 + 50 * Math.sin(0.83 * lx + 0.21 * ly) + 40 * Math.sin(0.29 * lx - 0.77 * ly + 1) + 30 * Math.sin(0.47 * lx + 0.61 * ly + 2) : texture(x * k, y * k) * 0.6;
+    rgba.set([v, v, v, 255], (y * width + x) * 4);
+  }
+  return { rgba, width, height };
+}

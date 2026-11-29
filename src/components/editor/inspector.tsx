@@ -948,10 +948,13 @@ export function CutoutSection({ clipId, cutter }: { clipId: string; cutter?: Cut
 function FollowSection({ clipId }: { clipId: string }) {
   const canEdit = useEditor((s) => s.canEdit);
   const { follow, cancel, step, busy } = useFollow(clipId);
+  const [turn, setTurn] = useState(false);
   return (
     <Section title="Follow" fold="follow">
       <Hint>Put this where something is in the video under it at the playhead, then press Follow: it gets position keyframes that keep it on that thing.</Hint>
-      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow()}>
+      <Toggle label="Also follow size and turn" data-edit-control checked={turn} disabled={!canEdit || busy} onChange={setTurn} />
+      {turn && <Hint>Its two ends are followed as well, so it grows and turns with the thing. Make it about as long as the thing first, with both ends on it.</Hint>}
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow(turn)}>
         Follow what is under it
       </Button>
       {step && <ScanProgress step={step} looking="Following" onCancel={cancel} />}

@@ -6,7 +6,7 @@ import { MediaProvider, type MediaServices } from "@/components/editor/media/med
 import { MESSAGES } from "@/lib/editor/messages";
 import { DEFAULT_TRANSFORM, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, text, video } from "../editor/fixtures";
-import { FRAME, share, wall } from "../editor/follow-scene";
+import { FRAME, plateFrame, share, wall } from "../editor/follow-scene";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
 import { docWithCaptions } from "../helpers/docs";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
@@ -18,6 +18,8 @@ beforeEach(openEverySection);
 // The video the scanner "reads", thirty frames a second: a patterned square on a textured wall. where: its place at a
 // second of the file, or null once it is gone. held: the reading waits there, at a frame of the file, until let go.
 let where: (seconds: number) => { x: number; y: number } | null = () => null;
+// Painted in place of the wall and its square, when there is one, at the size the reading asks for.
+let picture: ((seconds: number, side: number) => { rgba: Uint8ClampedArray; width: number; height: number }) | null = null;
 let held: { frame: number; wait: Promise<void> } | null = null;
 const scanned: { from: number; to: number; side: number }[] = [];
 vi.mock("@/components/editor/media/frame-decode", async (original) => ({
@@ -26,7 +28,8 @@ vi.mock("@/components/editor/media/frame-decode", async (original) => ({
     scanned.push({ from, to, side });
     for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) {
       if (held?.frame === f) await held.wait;
-      if (each(f / 30, wall(where(f / 30)), FRAME.width, FRAME.height) === false) break;
+      const shown = picture ? picture(f / 30, side) : { rgba: wall(where(f / 30)), ...FRAME };
+      if (each(f / 30, shown.rgba, shown.width, shown.height) === false) break;
     }
     return true;
   },
@@ -42,18 +45,19 @@ const flush = () => act(async () => {});
 afterEach(() => {
   scanned.length = 0;
   held = null;
+  picture = null;
   cleanup();
 });
 
 // A 16:9 project: the video c1 from frame 0 for ten seconds, and the title x1 on it from 1 s to 3 s.
-function doc(at: { x: number; y: number }): TimelineDoc {
+function doc(at: { x: number; y: number }, words = "hi"): TimelineDoc {
   const d = docWithCaptions("long_16x9");
   d.tracks[0].clips = [video("c1", 0, 300)];
-  d.tracks[1].clips = [text("x1", 30, 60, { transform: { ...DEFAULT_TRANSFORM, ...at } })];
+  d.tracks[1].clips = [text("x1", 30, 60, { text: words, transform: { ...DEFAULT_TRANSFORM, ...at } })];
   return d;
 }
-function show(at: { x: number; y: number }, playhead: number, opts: { canEdit?: boolean; readable?: boolean } = {}) {
-  const store = makeStore({ doc: doc(at), canEdit: opts.canEdit ?? true });
+function show(at: { x: number; y: number }, playhead: number, opts: { canEdit?: boolean; readable?: boolean; words?: string } = {}) {
+  const store = makeStore({ doc: doc(at, opts.words), canEdit: opts.canEdit ?? true });
   store.getState().select(["x1"]);
   store.getState().seek(playhead);
   const services = pretendMediaServices([assetView({ width: 1920, height: 1080 })]);
@@ -65,7 +69,7 @@ function show(at: { x: number; y: number }, playhead: number, opts: { canEdit?: 
       </MediaProvider>
     </EditorProvider>,
   );
-  const keys = () => (store.getState().doc.tracks[1].clips[0] as { keyframes?: { x?: { at: number; value: number }[]; y?: { at: number; value: number }[] } }).keyframes;
+  const keys = () => (store.getState().doc.tracks[1].clips[0] as { keyframes?: Partial<Record<"x" | "y" | "scale" | "rotation", { at: number; value: number }[]>> }).keyframes;
   return { store, notices: noticesOf(store), keys };
 }
 const followButton = () => screen.getByRole("button", { name: "Follow what is under it" }) as HTMLButtonElement;
@@ -167,6 +171,35 @@ it("carries on while another clip is selected, and is found again, with its Canc
   await carryOn();
   await waitFor(() => expect(notices).toEqual([MESSAGES.followed]));
   expect(keys()!.x!.length).toBeGreaterThan(1);
+});
+
+it("with Also follow size and turn on, the clip grows and turns with what is under it", async () => {
+  // A plate crosses the wall, growing by a fifth and turning twelve degrees over the title's two seconds.
+  const middle = (seconds: number) => ({ x: 100 + 20 * (seconds - 1), y: 70 + 6 * (seconds - 1) });
+  picture = (seconds, side) => plateFrame(side, middle(seconds), 1 + 0.1 * (seconds - 1), 6 * (seconds - 1));
+  // With no canvas to measure with here, a letter counts as half its size: twenty of them are 640 pixels, a third of the frame.
+  const { notices, keys } = show({ x: middle(2).x / 255, y: middle(2).y / 143 }, 60, { words: "follow the plate now" });
+  const toggle = screen.getByRole("switch", { name: "Also follow size and turn" });
+  expect([toggle.getAttribute("aria-checked"), screen.queryByText(/Its two ends are followed as well/)]).toEqual(["false", null]);
+  fireEvent.click(toggle);
+  expect(screen.getByText(/Its two ends are followed as well/)).toBeTruthy();
+  fireEvent.click(followButton());
+  expect((toggle as HTMLButtonElement).disabled).toBe(true); // it waits with the button
+  await waitFor(() => expect(notices).toEqual([MESSAGES.followedTurning]), { timeout: 15_000 }); // three things followed through sixty painted frames
+  const { x, scale, rotation } = keys()!;
+  expect([x![0].at, scale![0].at, scale!.at(-1)!.at]).toEqual([0, 0, 59]);
+  expect(Math.abs(scale![0].value - 1 / 1.1)).toBeLessThan(0.03);
+  expect(Math.abs(scale!.at(-1)!.value - (1 + (0.1 * 59) / 30) / 1.1)).toBeLessThan(0.03);
+  expect(Math.abs(rotation![0].value + 6)).toBeLessThan(1.5);
+  expect(Math.abs(rotation!.at(-1)!.value - (6 * 59) / 30 + 6)).toBeLessThan(1.5);
+});
+
+it("with it off, the clip's size and turn are left alone", async () => {
+  where = line;
+  const { notices, keys } = show(share(line(2)), 60);
+  fireEvent.click(followButton());
+  await waitFor(() => expect(notices).toEqual([MESSAGES.followed]));
+  expect(Object.keys(keys()!)).toEqual(["x", "y"]);
 });
 
 it("is for a text, a shape or an image, and off for someone who can't edit", () => {

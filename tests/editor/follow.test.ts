@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FOLLOW_MAX_SECONDS, filePlace, followOps, followPlan, frameToPicture, pictureToFrame, shownPlace } from "@/lib/editor/follow";
+import type { Sizer } from "@/lib/editor/clip-box";
+import { FOLLOW_MAX_SECONDS, FOLLOW_SIDE, PAIR_LEAST, PAIR_SIDE_MOST, filePlace, followEnds, followOps, followPlan, frameToPicture, pairSide, pairStart, pictureToFrame, shownPlace, turnsOf } from "@/lib/editor/follow";
 import { packMoves } from "@/lib/media/steady";
 import { applyOps, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "./fixtures";
@@ -130,5 +131,129 @@ describe("the edit that makes a clip follow", () => {
   it("is nothing with fewer than two frames to go by", () => {
     expect(followOps(x1, [])).toEqual([]);
     expect(followOps(x1, [{ frame: 70, x: 0.5, y: 0.5 }])).toEqual([]);
+  });
+});
+
+describe("the two ends of a clip, followed for its size and turn", () => {
+  // Every letter 60 project pixels wide: "hi" is 120 across and one line of 64-pixel text high.
+  const sizer: Sizer = { source: () => HD, measure: (_clip, line) => line.length * 60 };
+  const planOf = (d: TimelineDoc, playhead = 90) => {
+    const plan = followPlan(d, "x1", playhead, sizeOf);
+    if (!plan.ok) throw new Error(plan.why);
+    return plan;
+  };
+  const close = (ends: { a: { u: number; v: number }; b: { u: number; v: number } } | null) => ends && [ends.a.u, ends.a.v, ends.b.u, ends.b.v].map((n) => Number(n.toFixed(4)));
+  it("are the middles of the two short sides of its box, as places in the video's picture", () => {
+    // The title's middle is at (576, 432) of 1920 × 1080; its box reaches 60 pixels each way across.
+    expect(close(followEnds(doc(), planOf(doc()), sizer, HD))).toEqual([(576 - 60) / 1920, 0.4, (576 + 60) / 1920, 0.4].map((n) => Number(n.toFixed(4))));
+  });
+  it("go with its size and its turn, and for a box taller than wide are its top and bottom", () => {
+    const turned = doc((d) => void (d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5, scale: 2, rotation: 90 }));
+    // Twice the size and a quarter turn clockwise: the left end is now straight above the middle, 120 pixels up.
+    expect(close(followEnds(turned, planOf(turned), sizer, HD))).toEqual([0.5, Number(((540 - 120) / 1080).toFixed(4)), 0.5, Number(((540 + 120) / 1080).toFixed(4))]);
+    const tall = doc((d) => void (d.tracks[1].clips = [{ id: "x1", type: "shape", shape: "rect", start: 60, duration: 120, transform: { ...DEFAULT_TRANSFORM }, width: 100, height: 540, stroke: null, strokeWidth: 1, dash: "solid", fill: "#ffffff" } as never]));
+    const ends = followEnds(tall, planOf(tall), sizer, HD)!;
+    expect([ends.a.u, ends.b.u].map((n) => Number(n.toFixed(4)))).toEqual([0.5, 0.5]);
+    expect(ends.b.v - ends.a.v).toBeCloseTo(0.5, 4);
+  });
+  it("are pulled in to lie in the video's picture, about their own middle", () => {
+    // The video is a small picture at the right; the title's box reaches past its left edge.
+    const small = doc((d) => {
+      d.tracks[0].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.75, y: 0.5, scale: 0.25 };
+      d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.64, y: 0.5 };
+    });
+    const ends = followEnds(small, planOf(small), sizer, HD)!;
+    expect(ends.a.u).toBeCloseTo(0, 6); // the picture's left edge is at 0.625 of the frame; the box's own at 0.609
+    expect((ends.a.u + ends.b.u) / 2).toBeCloseTo((0.64 - 0.625) / 0.25, 6);
+    expect(ends.b.u).toBeLessThan(1);
+  });
+  it("are read at a larger size when the clip is small, as large as keeps them well apart, up to a most", () => {
+    const wide = { a: { u: 0.3, v: 0.5 }, b: { u: 0.7, v: 0.5 } };
+    expect(pairSide(wide, HD)).toBe(FOLLOW_SIDE);
+    const small = { a: { u: 0.25, v: 0.5 }, b: { u: 0.5, v: 0.5 } }; // a quarter of the width: 68 pixels of 272
+    expect(pairSide(small, HD)).toBe(272);
+    expect(pairSide({ a: { u: 0.5, v: 0.5 }, b: { u: 0.55, v: 0.5 } }, HD)).toBe(PAIR_SIDE_MOST);
+    expect(pairSide(small, null)).toBe(FOLLOW_SIDE); // a picture of unknown size is read as usual
+    // An upright picture's longer side is its height: the same share of the width is fewer pixels.
+    expect(pairSide(small, { width: 1080, height: 1920 })).toBe(484);
+  });
+  it("start, in a small frame's pixels, pulled in by the reach of the square followed, and are refused when too close", () => {
+    const start = pairStart({ a: { u: 0.25, v: 0.5 }, b: { u: 0.75, v: 0.5 } }, 201, 101)!;
+    expect([start.a, start.b]).toEqual([{ x: 60, y: 50 }, { x: 140, y: 50 }]); // 50 and 150, each ten pixels in
+    // Ends 44 pixels apart are followed at the least the two may be apart; any nearer and it is refused.
+    const short = pairStart({ a: { u: 0.4, v: 0.5 }, b: { u: 0.6, v: 0.5 } }, 221, 101)!;
+    expect([short.a.x, short.b.x].map(Math.round)).toEqual([98, 122]);
+    expect(Math.round(short.b.x - short.a.x)).toBe(PAIR_LEAST);
+    expect(pairStart({ a: { u: 0.4, v: 0.5 }, b: { u: 0.59, v: 0.5 } }, 221, 101)).toBeNull();
+  });
+});
+
+describe("how a clip grows and turns with its two ends", () => {
+  const base = { scale: 0.5, rotation: 10 };
+  const ends = (frame: number, length: number, degrees: number) => {
+    const turn = (degrees * Math.PI) / 180;
+    return { frame, a: { x: 100, y: 100 }, b: { x: 100 + length * Math.cos(turn), y: 100 + length * Math.sin(turn) } };
+  };
+  it("is its own size and turn at the playhead's frame, larger as they part, and turned as the line between them turns", () => {
+    const turns = turnsOf(base, 11, [ends(10, 80, -5), ends(11, 100, 0), ends(12, 150, 20)]);
+    expect(turns.map((t) => [t.frame, Number(t.scale.toFixed(6)), Number(t.rotation.toFixed(6))])).toEqual([[10, 0.4, 5], [11, 0.5, 10], [12, 0.75, 30]]);
+  });
+  it("keeps turning the same way past half a turn, where the angle itself jumps", () => {
+    const round = Array.from({ length: 40 }, (_, i) => ends(i, 100, i * 10)); // a whole turn and more
+    const turns = turnsOf({ scale: 1, rotation: 0 }, 0, round);
+    expect(turns.map((t) => Math.round(t.rotation))).toEqual(round.map((_, i) => i * 10));
+    const back = turnsOf({ scale: 1, rotation: 0 }, 39, round);
+    expect(Math.round(back[0].rotation)).toBe(-390);
+  });
+  it("is nothing when the playhead's frame is not among them", () => {
+    expect(turnsOf(base, 50, [ends(10, 80, 0), ends(11, 100, 0)])).toEqual([]);
+  });
+});
+
+describe("the edit that makes a clip follow, with its size and turn", () => {
+  const x1 = { id: "x1", start: 60, duration: 120 };
+  type Keys = { x: { at: number; value: number }[]; y: { at: number; value: number }[]; scale?: { at: number; value: number }[]; rotation?: { at: number; value: number }[] };
+  const keysOf = (ops: ReturnType<typeof followOps>) => (ops[0] as unknown as { patch: { keyframes: Keys } }).patch.keyframes;
+  const found = Array.from({ length: 120 }, (_, i) => ({ frame: 60 + i, x: 0.2 + i * 0.004, y: 0.4 }));
+  it("leaves size and turn out unless they are given, and adds their keyframes beside x and y when they are", () => {
+    expect(Object.keys(keysOf(followOps(x1, found)))).toEqual(["x", "y"]);
+    // It grows steadily from 1 to 2 and turns steadily through 30 degrees.
+    const turns = found.map(({ frame }, i) => ({ frame, scale: 1 + i / 119, rotation: (i * 30) / 119 }));
+    const keys = keysOf(followOps(x1, found, turns));
+    expect(Object.keys(keys)).toEqual(["x", "y", "scale", "rotation"]);
+    // A steady change is two keyframes, the ends as found.
+    expect(keys.scale).toEqual([{ at: 0, value: 1 }, { at: 119, value: 2 }]);
+    expect(keys.rotation).toEqual([{ at: 0, value: 0 }, { at: 119, value: 30 }]);
+    const after = applyOps(doc(), prepareOps(followOps(x1, found, turns))).doc;
+    expect(Object.keys((after.tracks[1].clips[0] as { keyframes: object }).keyframes)).toEqual(["x", "y", "scale", "rotation"]);
+  });
+  it("evens size and turn out more than position: a tremble in them is all but gone, a steady change stays", () => {
+    // The true size grows from 1 to 1.5; each frame's reading of it is up to 3% off, a different way each frame.
+    const tremble = (i: number) => 0.03 * Math.sin(i * 2.4) + 0.02 * Math.sin(i * 0.9 + 1);
+    const turns = found.map(({ frame }, i) => ({ frame, scale: (1 + (0.5 * i) / 119) * (1 + tremble(i)), rotation: 5 * tremble(i) * 30 }));
+    const keys = keysOf(followOps(x1, found, turns));
+    const value = (list: { at: number; value: number }[], at: number) => {
+      const after = list.findIndex((k) => k.at >= at);
+      const [a, b] = [list[Math.max(0, after - 1)], list[after]];
+      return b.at === a.at ? a.value : a.value + ((b.value - a.value) * (at - a.at)) / (b.at - a.at);
+    };
+    // From 5% off at the worst: a few thousandths in the middle, and little over 1% at the two ends, where there
+    // are frames on one side only to even it out with.
+    const off = Array.from({ length: 120 }, (_, i) => Math.abs(value(keys.scale!, i) / (1 + (0.5 * i) / 119) - 1));
+    expect(Math.max(...off.slice(6, -6))).toBeLessThan(0.004);
+    expect(Math.max(...off)).toBeLessThan(0.015);
+    expect(Math.max(...Array.from({ length: 120 }, (_, i) => Math.abs(value(keys.rotation!, i))))).toBeLessThan(2); // from 7.5 degrees
+    expect(keys.scale!.length).toBeLessThanOrEqual(100);
+    expect(keys.scale!.map((k) => k.at)).toEqual(keys.rotation!.map((k) => k.at));
+  });
+  it("gives size and turn only where they were found, and none with fewer than two frames of them", () => {
+    const some = [{ frame: 100, scale: 1, rotation: 0 }, { frame: 101, scale: 1.2, rotation: 3 }, { frame: 300, scale: 9, rotation: 9 }];
+    const keys = keysOf(followOps(x1, found, some));
+    expect([keys.scale, keys.rotation]).toEqual([[{ at: 40, value: 1 }, { at: 41, value: 1.2 }], [{ at: 40, value: 0 }, { at: 41, value: 3 }]]);
+    expect(Object.keys(keysOf(followOps(x1, found, [some[0]])))).toEqual(["x", "y"]);
+    const many = Array.from({ length: 900 }, (_, i) => ({ frame: i, scale: 1.5 + Math.sin(i * 1.3), rotation: 40 * Math.cos(i * 2.1) }));
+    const wild = keysOf(followOps({ id: "x1", start: 0, duration: 900 }, many.map(({ frame }) => ({ frame, x: 0.5, y: 0.5 })), many));
+    expect(wild.scale!.length).toBeLessThanOrEqual(100);
+    expect(wild.scale!.every((k) => k.value > 0)).toBe(true);
   });
 });

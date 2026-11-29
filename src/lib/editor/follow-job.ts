@@ -1,11 +1,11 @@
-import { TRACK_SEARCH, toGray, tracker, type Gray, type Tracker } from "@/lib/media/motion";
+import { toGray, tracker, type Gray, type Tracker } from "@/lib/media/motion";
 import { pace as steadyPace, type Pace } from "@/lib/media/pace";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { sourceSeconds } from "@/lib/render/source-time";
-import type { MediaClip } from "@/lib/timeline";
+import { effectiveTransform, type MediaClip } from "@/lib/timeline";
 import type { Sizer } from "./clip-box";
-import { filePlace, followOps, followPlan, pictureToFrame, shownPlace } from "./follow";
+import { FOLLOW_SIDE, filePlace, followEnds, followOps, followPlan, pairSide, pairStart, pictureToFrame, searchAt, shownPlace, turnsOf, type Ends } from "./follow";
 import { MESSAGES, explainOpError } from "./messages";
 import { scanShare, type ScanStep } from "./scan-step";
 import { findClip, type EditorStore } from "./store";
@@ -14,8 +14,8 @@ import { findClip, type EditorStore } from "./store";
 // followed forward as the frames come and backward after, and the clip gets the keyframes that keep it there, as one
 // change. The file is the one the preview plays, read from this browser's copy. It says how far it is as it goes and
 // can be stopped. What it comes to is said in a notice; it resolves whatever happened.
-
-export const FOLLOW_SIDE = 256; // pixels on the longer side of the frames looked at: a face or a ball is still many pixels across
+// With `turn`, the two ends of the clip's own box are followed as well, and the clip also gets the scale and
+// rotation keyframes that make it grow and turn with what is under it.
 
 // Every frame of a video between two moments of its file, small, in order (frame-decode's scanFrames).
 export type Scan = (
@@ -38,6 +38,22 @@ export type FollowRun = { signal: AbortSignal; onStep?(step: ScanStep): void };
 
 type Video = MediaClip & { type: "video" };
 type Place = { x: number; y: number };
+type Way = "forward" | "backward";
+
+// One place followed through the frames read, from where it is in the playhead's frame: forward as the frames come,
+// and backward after. found: where it was found in each frame, by the frame's place in the reading.
+type Trail = { found: (Place | null)[] } & Record<Way, Tracker>;
+function trail(frame: Gray, index: number, start: Place, search: number): Trail {
+  const found: (Place | null)[] = [];
+  found[index] = start;
+  return { found, forward: tracker(frame, start.x, start.y, search), backward: tracker(frame, start.x, start.y, search) };
+}
+
+// The size a video's frames are read at for a side asked for, as frame-decode's scanFrames sizes them.
+function readSize(source: { width: number; height: number }, side: number): { width: number; height: number } {
+  const k = Math.min(1, side / Math.max(source.width, source.height));
+  return { width: Math.max(2, Math.round(source.width * k)), height: Math.max(2, Math.round(source.height * k)) };
+}
 
 // For each frame of the project from `from` up to `to`, which of the frames read shows there: the one nearest its
 // moment of the file, or −1 where none was read within a frame's length of it (the reading stopped short). The
@@ -55,7 +71,7 @@ export function readAt(times: readonly number[], video: Video, from: number, to:
   return out;
 }
 
-export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun): Promise<void> {
+export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun & { turn?: boolean }): Promise<void> {
   const { store } = deps;
   const { signal } = run;
   const start = store.getState();
@@ -69,6 +85,18 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   const { video, follower } = plan;
   const { fps } = start.doc;
   const source = sizeOf(video);
+  // For its size and turn: where the clip's two ends are in the file's picture, and how large the frames are read
+  // to keep them apart. Where they would still be too near in frames of that size, it is refused before any reading.
+  let wantedEnds: Ends | null = null;
+  let side = FOLLOW_SIDE;
+  if (run.turn) {
+    const drawn = followEnds(start.doc, plan, deps.sizer, source);
+    wantedEnds = drawn && { a: filePlace(video, plan.at, fps, drawn.a.u, drawn.a.v), b: filePlace(video, plan.at, fps, drawn.b.u, drawn.b.v) };
+    if (wantedEnds) side = pairSide(wantedEnds, source);
+    const frames = source && readSize(source, side);
+    if (!wantedEnds || (frames && !pairStart(wantedEnds, frames.width, frames.height))) return start.notify("error", MESSAGES.followRefused.small);
+  }
+  const search = searchAt(side);
 
   run.onStep?.({ stage: "reading" });
   const file = playbackFileFor(deps.asset(video.assetId));
@@ -87,24 +115,40 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
 
   const times: number[] = [];
   const early: Gray[] = []; // the frames before the one the playhead shows, kept to follow backward through
-  const middle: (Place | null)[] = []; // where the thing is in each frame read, in the frame's pixels
   let first = -1; // the frame read that shows at the playhead
-  let frame0: Gray | null = null;
-  let place0: Place = { x: 0, y: 0 };
-  let forward: Tracker | null = null;
-  let lost = false;
-  // The place in the playhead's frame under the clip's middle: where the following starts, both ways.
+  let size = { width: 0, height: 0 }; // of the frames read
+  // What is followed: the thing under the clip's middle, and the two under its ends.
+  const trails: { middle: Trail | null; ends: [Trail, Trail] | null } = { middle: null, ends: null };
+  const paired: Record<Way, boolean> = { forward: true, backward: true }; // both ends are still found that way
+  let small = false; // the ends are too near each other in the frames as they came
+  let lost = false; // the middle was lost before the stretch's end, one way or the other
+  // The playhead's frame: where the following starts, both ways.
   const begin = (frame: Gray, index: number) => {
-    const under = filePlace(video, plan.at, fps, plan.u, plan.v);
+    const inFrame = (place: { u: number; v: number }) => ({ x: place.u * (frame.width - 1), y: place.v * (frame.height - 1) });
     first = index;
-    frame0 = frame;
-    place0 = { x: under.u * (frame.width - 1), y: under.v * (frame.height - 1) };
-    middle[index] = place0;
-    forward = tracker(frame, place0.x, place0.y, TRACK_SEARCH);
+    size = { width: frame.width, height: frame.height };
+    trails.middle = trail(frame, index, inFrame(filePlace(video, plan.at, fps, plan.u, plan.v)), search);
+    if (!wantedEnds) return;
+    const pair = pairStart(wantedEnds, frame.width, frame.height);
+    if (pair) trails.ends = [trail(frame, index, pair.a, search), trail(frame, index, pair.b, search)];
+    else small = true;
+  };
+  // One frame on, one way: where the middle is in it, or null once it is lost. The ends are followed with it for as
+  // long as both are found: one end alone says nothing of size or turn.
+  const step = (way: Way, frame: Gray, index: number): Place | null => {
+    const { middle, ends } = trails;
+    const at = middle![way].next(frame);
+    middle!.found[index] = at;
+    if (at && ends && paired[way]) {
+      const [a, b] = [ends[0][way].next(frame), ends[1][way].next(frame)];
+      if (a && b) [ends[0].found[index], ends[1].found[index]] = [a, b];
+      else paired[way] = false;
+    }
+    return at;
   };
 
   const read = await deps
-    .scan(blob, from, to, FOLLOW_SIDE, (seconds, rgba, width, height) => {
+    .scan(blob, from, to, side, (seconds, rgba, width, height) => {
       if (signal.aborted) return false;
       const frame = toGray(rgba, width, height);
       const index = times.length;
@@ -112,13 +156,13 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
       if (first < 0) {
         if (seconds < wanted) return void early.push(frame);
         // The first frame at or past the playhead's moment: it or the one before it shows there, whichever is nearer.
-        if (index === 0 || Math.abs(times[index - 1] - wanted) > Math.abs(seconds - wanted)) return begin(frame, index);
-        begin(early.pop()!, index - 1);
+        const here = index === 0 || Math.abs(times[index - 1] - wanted) > Math.abs(seconds - wanted);
+        begin(here ? frame : early.pop()!, here ? index : index - 1);
+        if (small) return false;
+        if (here) return;
       }
       // Forward, as the frames come. Once the thing is lost there is nothing after it to read for.
-      const at = forward!.next(frame);
-      middle[index] = at;
-      if (!at) return !(lost = true);
+      if (!step("forward", frame, index)) return !(lost = true);
       say(scanShare(seconds, from, to));
     })
     .catch(() => false);
@@ -126,40 +170,53 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   if (!read || times.length < 2) return store.getState().notify("error", MESSAGES.followUnreadable);
   // A playhead on the very last frame read: the following starts there.
   if (first < 0) begin(early.pop()!, times.length - 1);
+  if (small) return store.getState().notify("error", MESSAGES.followRefused.small);
   if (!lost) say(1);
 
   // Backward from the playhead's frame, a frame at a time, with a turn for the page between.
   const breathe = deps.pace ?? steadyPace();
-  const backward = tracker(frame0!, place0.x, place0.y, TRACK_SEARCH);
   for (let index = first - 1; index >= 0; index--) {
     await breathe();
     if (signal.aborted) return;
-    const at = backward.next(early[index]);
-    if (!at) {
+    if (!step("backward", early[index], index)) {
       lost = true;
       break;
     }
-    middle[index] = at;
     say(1 + (behind * (first - index)) / first);
   }
 
-  // Each frame of the clip takes the place found in the frame of the file it shows.
-  const { width, height } = frame0!;
+  // Each frame of the clip takes what was found in the frame of the file it shows: the place on the frame of the
+  // thing under its middle, and of the two under its ends, in project pixels.
+  const { doc } = start;
+  const onFrame = (frame: number, at: Place) => {
+    const drawn = shownPlace(video, frame, fps, at.x / (size.width - 1), at.y / (size.height - 1));
+    return pictureToFrame(doc, video, source, drawn.u, drawn.v);
+  };
+  const inPixels = (place: Place) => ({ x: place.x * doc.width, y: place.y * doc.height });
   const shows = readAt(times, video, plan.from, plan.to, fps);
   const found: { frame: number; x: number; y: number }[] = [];
+  const spans: { frame: number; a: Place; b: Place }[] = [];
   for (let frame = plan.from; frame < plan.to; frame++) {
-    const at = middle[shows[frame - plan.from]];
+    const index = shows[frame - plan.from];
+    const at = trails.middle!.found[index];
     if (!at) continue;
-    const drawn = shownPlace(video, frame, fps, at.x / (width - 1), at.y / (height - 1));
-    found.push({ frame, ...pictureToFrame(start.doc, video, source, drawn.u, drawn.v) });
+    found.push({ frame, ...onFrame(frame, at) });
+    const [a, b] = [trails.ends?.[0].found[index], trails.ends?.[1].found[index]];
+    if (a && b) spans.push({ frame, a: inPixels(onFrame(frame, a)), b: inPixels(onFrame(frame, b)) });
   }
+  const turns = turnsOf(effectiveTransform(follower, plan.at), plan.at, spans);
 
   // The project may have changed while the file was read: only a clip that is still where it was is given the path.
   const state = store.getState();
   const now = findClip(state.doc, clipId);
   if (!state.canEdit || !now || now.track.locked || now.clip.start !== follower.start || now.clip.duration !== follower.duration) return;
-  const ops = followOps(now.clip, found);
+  const ops = followOps(now.clip, found, turns);
   if (ops.length === 0) return state.notify("error", MESSAGES.followLost);
   if (!state.edit(ops, "follow").ok) return;
-  state.notify("info", lost ? MESSAGES.followedPart(found.length / fps) : MESSAGES.followed);
+  const seconds = found.length / fps;
+  const alone = lost ? MESSAGES.followedPart(seconds) : MESSAGES.followed;
+  if (!run.turn) return state.notify("info", alone);
+  if (turns.length < 2) return state.notify("info", alone + MESSAGES.followTurnNone);
+  if (turns.length < found.length) return state.notify("info", alone + MESSAGES.followTurnShort(turns.length / fps));
+  state.notify("info", lost ? MESSAGES.followedPartTurning(seconds) : MESSAGES.followedTurning);
 }
