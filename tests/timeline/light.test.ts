@@ -354,3 +354,54 @@ describe("how many motes a light has", () => {
     expect([0, 0.5, 1].map((density) => lightMotes({ light: "rays", density }))).toEqual([3, 9, 15]);
   });
 });
+
+// The ops the lane's notes give as examples, as an agent would send them, in order, to a project with one video
+// track. Kept here so they cannot go stale: each is checked and applied by the real engine.
+const LIGHT_EXAMPLES: OpInput[] = [
+  { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
+  {
+    op: "add_clip",
+    trackId: "lights",
+    clip: { id: "flare1", type: "light", light: "flare", seed: 7, color: "#ffe2b8", color2: "#7fb4ff", start: 0, duration: 90, blend: "screen", transform: { x: 0.28, y: 0.3, scale: 1, rotation: 0, opacity: 1, fit: "cover" } },
+  },
+  {
+    op: "update_clip",
+    clipId: "flare1",
+    patch: { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] }, transitionIn: { kind: "fade", frames: 12 }, transitionOut: { kind: "fade", frames: 12 } },
+  },
+  {
+    op: "add_clip",
+    trackId: "lights",
+    clip: { id: "leak1", type: "light", light: "leak", seed: 21, color: "#ff7a2f", color2: "#ffc46b", angle: 180, size: 1.2, speed: 1.5, start: 90, duration: 60, blend: "screen", transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 0.8, fit: "cover" } },
+  },
+  {
+    op: "add_clip",
+    trackId: "lights",
+    clip: { id: "snow1", type: "light", light: "snow", seed: 3, color: "#ffffff", density: 0.8, angle: 15, start: 150, duration: 150, blend: "screen", transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" } },
+  },
+  { op: "update_clip", clipId: "snow1", patch: { density: 0.3, size: 1.5, speed: 0.6 }, expect: { density: 0.8 } },
+  { op: "split_clip", clipId: "snow1", at: 210, newClipId: "snow2" },
+  { op: "update_clip", clipId: "snow2", patch: { light: "embers", color: "#ff7a2a", color2: "#ffb347", blend: "add" } },
+];
+
+describe("the examples in the lane's notes", () => {
+  it("are taken by the engine as written, one after another, and undone whole", () => {
+    const start = sampleDoc();
+    const done = run(start, LIGHT_EXAMPLES);
+    const lights = done.doc.tracks.find((t) => t.id === "lights")!.clips as LightClip[];
+    expect(lights.map((c) => [c.id, c.light, c.start, c.duration])).toEqual([["flare1", "flare", 0, 90], ["leak1", "leak", 90, 60], ["snow1", "snow", 150, 60], ["snow2", "embers", 210, 90]]);
+    expect(find(done.doc, "flare1")).toMatchObject({ transitionIn: { kind: "fade", frames: 12 }, keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] } });
+    expect(find(done.doc, "snow1")).toMatchObject({ density: 0.3, size: 1.5, speed: 0.6, angle: 15 });
+    // The right piece of the split carries on from the cut.
+    expect(find(done.doc, "snow2")).toMatchObject({ in: 60, density: 0.3, blend: "add", color2: "#ffb347" });
+    expect(applyOps(done.doc, prepareOps(roundTrip(done.inverse))).doc).toEqual(start);
+  });
+
+  it("read back as agents are shown them", () => {
+    const text = describeDoc(run(sampleDoc(), LIGHT_EXAMPLES).doc, { detail: true });
+    expect(text).toContain('Track lights [overlay] "Lights"');
+    expect(text).toContain('  flare1  light  0.00–3.00s  frames 0–90  light="flare" seed=7 color="#ffe2b8" color2="#7fb4ff"  x=0.28 y=0.3 in=fade 0.40s out=fade 0.40s blend=screen kf.x=0:0.2,90:0.8~ease_in_out');
+    expect(text).toContain('  leak1  light  3.00–5.00s  frames 90–150  light="leak" seed=21 color="#ff7a2f" color2="#ffc46b" size=1.2 speed=1.5 angle=180  x=0.5 y=0.5 opacity=0.8 blend=screen');
+    expect(text).toContain('  snow2  light  7.00–10.00s  frames 210–300  light="embers" seed=3 color="#ff7a2a" color2="#ffb347" size=1.5 density=0.3 speed=0.6 angle=15 in=60  x=0.5 y=0.5 blend=add');
+  });
+});

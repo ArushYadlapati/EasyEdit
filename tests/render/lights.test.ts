@@ -405,6 +405,15 @@ describe("a light on the frame", () => {
     expect(named(moved, "scale")).toEqual([["scale", 2, 2]]);
   });
 
+  it("whips across the frame smeared, like any clip: drawn on its layer, then spread along its move", () => {
+    const { layers, asked, onFrame } = frameOf(project([flare({ transitionIn: { kind: "whip", frames: 10, direction: "right" } })]), 4);
+    expect(asked).toEqual(["motion", "motion-spread", "light"]);
+    // The light joins the layer being smeared, plain; the frame gets it only as the finished smear.
+    expect(named(layers.get("motion")!.calls, "drawImage")[0]).toEqual(["drawImage", layers.get("light")!.canvas, 0, 0]);
+    expect(named(onFrame, "translate")).toEqual([]);
+    expect(named(onFrame, "drawImage")).toHaveLength(1);
+  });
+
   it("asks for no layer, and costs nothing, in a project that has no light", () => {
     expect(frameOf(project([], [video("c1", 0, 30)]), 10).asked).toEqual([]);
     // Nor at a frame its light is not on.
