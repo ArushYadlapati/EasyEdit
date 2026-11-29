@@ -16,25 +16,27 @@ import { graphemes } from "@/lib/text";
 import { ConnectionBrokenError } from "@/lib/storage/google-oauth";
 import { stockBytes } from "./agent";
 import { jpegSize } from "./jpeg";
-import { sizedPicture } from "./pexels";
-import type { AgentStockItem } from "./types";
+import { pictureOf } from "./sources";
+import type { StockItem } from "./types";
 
-// A stock file an AI agent chose, put into a space's library as if a member had uploaded it: the server fetches it
-// from the source's file servers and sends it to the space's Drive. The browser does this for the editor's stock
-// library; an agent has no browser, so the server does it here. A file the space already has is not fetched again.
+// A stock file someone chose (in the editor's stock library, or through their AI agent), put into a space's library
+// as an upload: the server fetches it from the source's file servers and sends it to the space's Drive. The server
+// does it, not the browser, because some sources' file servers don't let a web page read their files. A file the
+// space already has is not fetched again.
 
 // The space's storage a stock file is sent to: its Drive client, named here so the connector needs no Drive code.
 export type StockStorage = DriveClient;
-export type StockImportDeps = { db: DB; drive: StockStorage; origin: string; fetch?: typeof fetch };
+// checkNew: the editor's daily upload allowance, run before a new file is stored (an agent's has its own, below).
+export type StockImportDeps = { db: DB; drive: StockStorage; origin: string; fetch?: typeof fetch; checkNew?: () => Promise<void> };
 export type Imported = { asset: AssetView; reused: boolean };
 
 const FILE_TIMEOUT_MS = 25_000;
 const MIME = { video: "video/mp4", image: "image/jpeg", audio: "audio/mpeg" } as const;
-// A stock file's name ends with where it came from and its id there (pexels.ts, openverse.ts).
-const STOCK_NAME = "-?(pexels-[0-9]+|openverse-[0-9a-f]+)[.](mp4|jpg|mp3)$";
+// A stock file's name ends with where it came from and its id there (pexels.ts, pixabay.ts, openverse.ts).
+const STOCK_NAME = "-?(pexels-[0-9]+|pixabay-[0-9]+|openverse-[0-9a-f]+)[.](mp4|jpg|mp3)$";
 
 export const IMPORT_MESSAGES = {
-  tooLarge: (mb: number) => `That file is larger than ${mb} MB, too large to add from here. Pick a shorter clip, or add it in the editor's stock library.`,
+  tooLarge: (mb: number) => `That file is larger than ${mb} MB, too large to add. Pick a shorter clip, or another file.`,
   fileFailed: "Couldn't get that file from the stock library. Try again, or pick another.",
   unreadable: "That stock file couldn't be read. Pick another.",
   uploadFailed: "Couldn't put the file in this space's storage. Try again.",
@@ -59,7 +61,7 @@ async function alreadyHere(db: DB, actor: Actor, fileName: string): Promise<Asse
   return view ?? null;
 }
 
-async function probeOf(item: AgentStockItem, bytes: Uint8Array<ArrayBuffer>): Promise<AssetProbe | null> {
+async function probeOf(item: StockItem, bytes: Uint8Array<ArrayBuffer>): Promise<AssetProbe | null> {
   if (item.kind === "image") {
     const size = jpegSize(bytes);
     return size ? { kind: "image", durationMs: null, ...size, fps: null, hasAudio: false, videoCodec: null } : null;
@@ -83,8 +85,8 @@ async function send(fetchFn: typeof fetch, uploadUrl: string, bytes: Uint8Array<
 
 // The still picture the library and the timeline show: the source's own small picture, best effort. A video or photo
 // without one is shown as one uploaded from a browser that made none.
-async function addPoster(deps: StockImportDeps, actor: Actor, assetId: string, item: AgentStockItem): Promise<void> {
-  const address = item.thumb ? sizedPicture(item.thumb, 640) : null;
+async function addPoster(deps: StockImportDeps, actor: Actor, assetId: string, item: StockItem): Promise<void> {
+  const address = pictureOf(item, 640);
   if (!address) return;
   try {
     const bytes = await stockBytes(deps, address, LIMITS.mediaPosterBytes, 10_000);
@@ -98,14 +100,14 @@ async function addPoster(deps: StockImportDeps, actor: Actor, assetId: string, i
 
 // The name the library shows: the title, who made it and the licence, so a credit the licence asks for is in sight.
 // The title is cut, never the licence, to fit the library's name length.
-function nameOf(item: AgentStockItem): string {
+function nameOf(item: StockItem): string {
   const tail = ` · ${graphemes(item.by).slice(0, 40).join("")} · ${item.license}`;
   const room = Math.max(1, LIMITS.mediaNameChars - graphemes(tail).length);
   const title = graphemes(item.title);
   return `${title.length > room ? `${title.slice(0, room - 1).join("").trimEnd()}…` : item.title}${tail}`;
 }
 
-export async function importStock(deps: StockImportDeps, actor: Actor, item: AgentStockItem): Promise<Imported> {
+export async function importStock(deps: StockImportDeps, actor: Actor, item: StockItem): Promise<Imported> {
   const before = await alreadyHere(deps.db, actor, item.fileName);
   if (before) return { asset: before, reused: true };
 
@@ -119,7 +121,7 @@ export async function importStock(deps: StockImportDeps, actor: Actor, item: Age
   const opened = await openUpload(deps, actor, { fileName: item.fileName, sizeBytes: bytes.length, mimeType: MIME[item.kind], lastModifiedMs: 0, probe });
   if (!(await send(deps.fetch ?? fetch, opened.uploadUrl, bytes, opened.offset))) throw new ServiceError("PLATFORM_REFUSED", 502, IMPORT_MESSAGES.uploadFailed);
   const done = await completeUpload(deps, actor, opened.asset.id);
-  // No browser is here to make a video's preview copy. Pexels' files are H.264 at 1080p at most, small enough to play as they are.
+  // No browser is here to make a video's preview copy. The sources' files are H.264 at 1080p at most, small enough to play as they are.
   if (done.kind === "video") await failPreview(deps.db, actor, done.id);
   if (done.kind !== "audio") await addPoster(deps, actor, done.id, item);
   // The file is in by now: a name that can't be stored leaves it under its file name rather than failing the call.

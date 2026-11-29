@@ -1,84 +1,149 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@/lib/access-rules";
-import { stockConfig } from "@/lib/stock/config";
-import { makeStockHandlers } from "@/lib/stock/handlers";
+import type { DB } from "@/db";
+import type { DriveClient } from "@/lib/drive/client";
+import { makeStockHandlers, NO_SPACE_STORAGE } from "@/lib/stock/handlers";
 import { STOCK_MESSAGES } from "@/lib/stock/types";
 
 vi.mock("server-only", () => ({}));
+const { importStock, actorIn, checkAppBudget } = vi.hoisted(() => ({ importStock: vi.fn(), actorIn: vi.fn(), checkAppBudget: vi.fn() }));
+vi.mock("@/lib/stock/import", () => ({ importStock }));
+vi.mock("@/lib/spaces/access", async (original) => ({ ...(await original<typeof import("@/lib/spaces/access")>()), actorIn }));
+vi.mock("@/lib/app-budget", () => ({ checkAppBudget }));
 
 const USER = { id: "u1", name: "Sam" } as unknown as CurrentUser;
-const VIDEO = {
+const ACTOR = { userId: "u1", spaceId: "s1", role: "editor" };
+const DRIVE = {} as DriveClient;
+const PIXABAY_VIDEO = {
   id: 7,
+  pageURL: "https://pixabay.com/videos/id-7/",
+  tags: "robot, arm",
   duration: 9,
-  url: "https://www.pexels.com/video/a-robot-7/",
-  image: "https://images.pexels.com/videos/7/p.jpg",
-  user: { name: "Ana", url: "https://www.pexels.com/@ana" },
-  video_files: [{ file_type: "video/mp4", width: 1280, height: 720, link: "https://videos.pexels.com/video-files/7/7.mp4" }],
+  videos: { medium: { url: "https://cdn.pixabay.com/video/7_medium.mp4", width: 1280, height: 720, thumbnail: "https://cdn.pixabay.com/video/7_medium.jpg" } },
+  user: "Ana",
+  user_id: 3,
 };
 
-function setUp(options: { key?: string | null; signedIn?: boolean; answer?: () => Response | Promise<Response> } = {}) {
-  const asked: { url: string; headers: Record<string, string> }[] = [];
+beforeEach(() => {
+  importStock.mockReset();
+  actorIn.mockReset();
+  checkAppBudget.mockReset();
+  actorIn.mockResolvedValue(ACTOR);
+});
+
+function setUp(options: { keys?: { pixabay: string | null; pexels: string | null }; signedIn?: boolean; drive?: DriveClient | null; answer?: (url: URL) => Response | Promise<Response> } = {}) {
+  const asked: string[] = [];
   const handlers = makeStockHandlers({
     auth: async () => (options.signedIn === false ? Response.json({ code: "UNAUTHENTICATED" }, { status: 401 }) : USER),
-    config: () => (options.key === null ? null : { key: options.key ?? "the-key" }),
-    fetch: (async (url: string, init: RequestInit) => {
-      asked.push({ url, headers: init.headers as Record<string, string> });
-      return (options.answer ?? (() => Response.json({ videos: [VIDEO], next_page: "x" })))();
+    keys: () => options.keys ?? { pixabay: "the-key", pexels: null },
+    db: () => ({}) as DB,
+    drive: async () => (options.drive === undefined ? DRIVE : options.drive),
+    origin: () => "https://app.test",
+    fetch: (async (input: string) => {
+      const url = new URL(input);
+      asked.push(`${url.hostname}${url.pathname}`);
+      if (options.answer) return options.answer(url);
+      return url.hostname === "pixabay.com" ? Response.json({ totalHits: 100, hits: [PIXABAY_VIDEO] }) : Response.json({ page_count: 1, results: [] });
     }) as typeof fetch,
   });
   const get = (query: string) => handlers.search(new Request(`https://app.test/api/stock${query}`));
-  return { get, asked };
+  const add = (body: unknown, space = "s1") =>
+    handlers.add(new Request(`https://app.test/api/stock/add?space=${space}`, { method: "POST", headers: { "content-type": "application/json", origin: "https://app.test" }, body: JSON.stringify(body) }));
+  return { get, add, asked };
 }
 
-describe("the setting", () => {
-  it("is the key, and nothing without one", () => {
-    expect(stockConfig({ PEXELS_API_KEY: " abc " })).toEqual({ key: "abc" });
-    expect(stockConfig({})).toBeNull();
-    expect(stockConfig({ PEXELS_API_KEY: "  " })).toBeNull();
-  });
-});
-
 describe("GET /api/stock", () => {
-  it("asks Pexels with this server's key and answers with the items", async () => {
+  it("searches every source the server has for the kind, and answers the items and those sources", async () => {
     const { get, asked } = setUp();
     const response = await get("?kind=video&q=robot%20arm&page=2");
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ on: true, more: true, items: [{ id: "7", kind: "video", seconds: 9, by: "Ana", file: "https://videos.pexels.com/video-files/7/7.mp4" }] });
-    expect(asked).toEqual([{ url: "https://api.pexels.com/videos/search?per_page=24&page=2&query=robot+arm", headers: { authorization: "the-key" } }]);
+    expect(await response.json()).toMatchObject({ sources: ["pixabay"], more: true, items: [{ id: "pixabay:video:7", source: "pixabay", kind: "video", seconds: 9, by: "Ana" }] });
+    expect(asked).toEqual(["pixabay.com/api/videos/"]);
     expect(response.headers.get("cache-control")).toBe("private, max-age=600");
   });
-  it("never sends the key, or anything about the person, to the browser or in the address", async () => {
-    const { get, asked } = setUp();
+
+  it("never sends a key, or anything about the person, to the browser", async () => {
+    const { get } = setUp();
     const text = await (await get("?kind=image")).text();
     expect(text).not.toContain("the-key");
-    expect(asked[0].url).toBe("https://api.pexels.com/v1/curated?per_page=24&page=1");
-    expect(JSON.stringify(asked)).not.toMatch(/u1|Sam/);
+    expect(text).not.toMatch(/u1|Sam/);
   });
-  it("says the library is off on a server without a key, and asks Pexels nothing", async () => {
-    const { get, asked } = setUp({ key: null });
-    const response = await get("?kind=video");
-    expect([response.status, await response.json(), asked]).toEqual([200, { on: false }, []]);
+
+  it("searches Openverse with no key at all, and answers no sources for a kind none of the server's sources has", async () => {
+    const { get, asked } = setUp({ keys: { pixabay: null, pexels: null } });
+    expect(await (await get("?kind=music")).json()).toEqual({ sources: ["openverse"], items: [], more: false });
+    expect(asked).toEqual(["api.openverse.org/v1/audio/"]);
+    expect(await (await get("?kind=video")).json()).toEqual({ sources: [], items: [], more: false });
+    expect(asked).toHaveLength(1);
   });
+
+  it("asks only the source named", async () => {
+    const { get, asked } = setUp();
+    expect(await (await get("?kind=image&source=openverse")).json()).toMatchObject({ sources: ["openverse"] });
+    expect(asked).toEqual(["api.openverse.org/v1/images/"]);
+  });
+
   it("is for signed-in people only", async () => {
     const { get, asked } = setUp({ signedIn: false });
     expect([(await get("?kind=video")).status, asked]).toEqual([401, []]);
   });
-  it("refuses a kind, words or a page it does not take", async () => {
+
+  it("refuses a kind, source, words or a page it does not take", async () => {
     const { get, asked } = setUp();
-    for (const query of ["", "?kind=audio", `?kind=video&q=${"a".repeat(101)}`, "?kind=video&page=0", "?kind=video&page=41", "?kind=video&page=1.5", "?kind=video&page=x"]) {
+    for (const query of ["", "?kind=audio", "?kind=video&source=unsplash", `?kind=video&q=${"a".repeat(101)}`, "?kind=video&page=0", "?kind=video&page=41", "?kind=video&page=1.5"]) {
       const response = await get(query);
       expect([query, response.status, (await response.json()).code]).toEqual([query, 400, "INVALID"]);
     }
     expect(asked).toEqual([]);
   });
-  it("says so plainly when Pexels is busy, refuses or can't be reached", async () => {
+
+  it("says so plainly when the sources are busy or can't be reached", async () => {
     const busy = await setUp({ answer: () => new Response("", { status: 429 }) }).get("?kind=video");
     expect([busy.status, (await busy.json()).message]).toEqual([429, STOCK_MESSAGES.busy]);
-    const refused = await setUp({ answer: () => new Response("bad key", { status: 401 }) }).get("?kind=video");
-    expect([refused.status, (await refused.json()).message]).toEqual([502, STOCK_MESSAGES.failed]);
     const down = await setUp({ answer: () => Promise.reject(new Error("the-key leaked?")) }).get("?kind=video");
     expect([down.status, await down.json()]).toEqual([502, { code: "PLATFORM_REFUSED", message: STOCK_MESSAGES.failed }]);
-    const junk = await setUp({ answer: () => new Response("<html>", { status: 200 }) }).get("?kind=video");
-    expect(await junk.json()).toEqual({ on: true, items: [], more: false });
+  });
+});
+
+describe("POST /api/stock/add", () => {
+  it("looks the result up again at its source and has the server store it as the person's upload, counted against their uploads", async () => {
+    const asset = { id: "a1", name: "robot, arm · Ana · Pixabay" };
+    importStock.mockImplementation(async (deps: { checkNew: () => Promise<void> }) => {
+      await deps.checkNew();
+      return { asset, reused: false };
+    });
+    const { add, asked } = setUp({ answer: (url) => Response.json({ hits: url.searchParams.get("id") === "7" ? [PIXABAY_VIDEO] : [] }) });
+    const response = await add({ id: "pixabay:video:7" });
+    expect([response.status, await response.json()]).toEqual([201, { asset, reused: false, credit: null }]);
+    expect(asked).toEqual(["pixabay.com/api/videos/"]);
+    expect(actorIn).toHaveBeenCalledWith(expect.anything(), USER, "s1");
+    const [deps, actor, item] = importStock.mock.calls[0];
+    expect(actor).toBe(ACTOR);
+    expect(deps).toMatchObject({ drive: DRIVE, origin: "https://app.test" });
+    expect(item).toMatchObject({ id: "pixabay:video:7", file: "https://cdn.pixabay.com/video/7_medium.mp4" });
+    expect(checkAppBudget).toHaveBeenCalledWith(expect.anything(), "u1", "upload");
+  });
+
+  it("answers 200 with the entry the space had already", async () => {
+    importStock.mockResolvedValue({ asset: { id: "a1" }, reused: true });
+    const { add } = setUp({ answer: () => Response.json({ hits: [PIXABAY_VIDEO] }) });
+    expect((await add({ id: "pixabay:video:7" })).status).toBe(200);
+  });
+
+  it("is refused outside the person's spaces, without the space's storage, and for an id that is no result", async () => {
+    actorIn.mockResolvedValueOnce(null);
+    expect((await setUp().add({ id: "pixabay:video:7" }, "elsewhere")).status).toBe(404);
+    const noDrive = await setUp({ drive: null }).add({ id: "pixabay:video:7" });
+    expect([noDrive.status, (await noDrive.json()).message]).toEqual([409, NO_SPACE_STORAGE]);
+    const bad = await setUp().add({ id: "unsplash:image:1" });
+    expect(bad.status).toBe(400);
+    expect((await setUp().add({})).status).toBe(400);
+    const off = await setUp({ keys: { pixabay: null, pexels: null } }).add({ id: "pixabay:video:7" });
+    expect((await off.json()).message).toBe("Pixabay isn't set up on this server, so its stock can't be added. Search again.");
+    expect(importStock).not.toHaveBeenCalled();
+  });
+
+  it("is for signed-in people only", async () => {
+    expect((await setUp({ signedIn: false }).add({ id: "pixabay:video:7" })).status).toBe(401);
   });
 });

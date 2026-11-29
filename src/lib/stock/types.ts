@@ -1,57 +1,63 @@
-// The stock library: free videos and photos from Pexels, searched through this server (which holds the key) and
-// then fetched by the browser straight from Pexels' file servers into the space's own library, as any upload.
+// The stock library: free videos, photos, music and sound effects from every source this server can use, searched
+// through this server (which holds the keys) and put into a space's own library by this server, for the editor and for
+// an AI agent alike.
 
-export type StockKind = "video" | "image";
+// What is searched for: one of the library's four tabs.
+export type StockKind = "video" | "image" | "music" | "sound";
+export const STOCK_KINDS = ["video", "image", "music", "sound"] as const;
 
+// Where a result comes from. Openverse needs no key; Pixabay and Pexels need this server's key for them.
+export type StockSource = "openverse" | "pixabay" | "pexels";
+export const STOCK_SOURCES = ["openverse", "pixabay", "pexels"] as const;
+export const SOURCE_NAMES: Record<StockSource, string> = { openverse: "Openverse", pixabay: "Pixabay", pexels: "Pexels" };
+
+// One result. id is "<source>:<kind>:<n>" (kind video, image or audio), what it is added with. license: the licence as
+// a person reads it ("CC0", "CC BY 4.0", "Public domain", "Pixabay", "Pexels"). credit: the line a CC BY licence asks
+// for, null when none is needed. thumb: a small picture (videos and photos). preview: a file to listen to (audio).
+// file: the file to fetch, checked to be https on the source's own file servers.
 export type StockItem = {
   id: string;
-  kind: StockKind;
-  width: number;
-  height: number;
-  seconds: number | null; // a video's length
-  thumb: string; // a small picture of it
-  file: string; // the file to fetch
-  fileName: string;
-  by: string; // who made it
-  byUrl: string | null;
-  page: string | null; // its page at Pexels
-};
-
-// on false: this server has no stock library (no key), so the editor shows none.
-export type StockResult = { on: true; items: StockItem[]; more: boolean } | { on: false };
-
-export const STOCK_PAGE = 24; // results asked for at a time
-export const STOCK_QUERY_CHARS = 100;
-export const STOCK_PAGES = 40; // how far a search can be paged
-
-export const STOCK_MESSAGES = {
-  failed: "Couldn't search the stock library. Try again.",
-  busy: "The stock library is busy. Try again in a minute.",
-  fileFailed: "Couldn't get that file from Pexels. Try again.",
-  none: "Nothing found. Try other words.",
-} as const;
-
-// What an AI agent can search for: Pexels' videos and photos (the editor's stock library), and music and sound
-// effects from Openverse, which needs no key.
-export type AgentStockKind = "video" | "image" | "music" | "sound";
-export const AGENT_STOCK_KINDS = ["video", "image", "music", "sound"] as const;
-
-// One result an agent is shown. id is what it adds the result with: "video:<n>" and "image:<n>" at Pexels,
-// "audio:<uuid>" at Openverse. credit: the line a CC BY licence asks for, null when none is needed.
-export type AgentStockItem = {
-  id: string;
+  source: StockSource;
   kind: "video" | "image" | "audio";
   title: string;
   seconds: number | null;
   width: number | null;
   height: number | null;
   by: string;
-  license: string; // "Pexels", "CC0", "CC BY 4.0", "Public domain"
+  byUrl: string | null;
+  license: string;
   credit: string | null;
   page: string | null; // its page where it came from
-  thumb: string | null; // a small picture, for videos and photos
-  file: string; // the file to fetch, checked to be on the source's own file servers
+  thumb: string | null;
+  preview: string | null;
+  file: string;
   fileName: string;
 };
 
-export type AgentStockPage = { items: AgentStockItem[]; more: boolean };
+export type StockPage = { items: StockItem[]; more: boolean };
+// A page of a search, with the sources that were asked (the ones this server has for that kind, or the one picked).
+export type StockResult = StockPage & { sources: StockSource[] };
+
+// The names an AI agent's side used before every source was one library.
+export type AgentStockItem = StockItem;
+export type AgentStockKind = StockKind;
+export const AGENT_STOCK_KINDS = STOCK_KINDS;
+export type AgentStockPage = StockPage;
+
+export const STOCK_QUERY_CHARS = 100;
+export const STOCK_PAGES = 40; // how far a search can be paged, across every source
+
+export const STOCK_MESSAGES = {
+  failed: "Couldn't search the stock library. Try again.",
+  busy: "The stock library is busy. Try again in a minute.",
+  fileFailed: "Couldn't add that file. Try again, or pick another.",
+  none: "Nothing found. Try other words.",
+} as const;
+
+// Why a tab has nothing to search on this server: the sources it needs have no key here.
+export const NO_SOURCE: Record<StockKind, string> = {
+  video: "Stock videos aren't set up on this server yet: they need a Pixabay key.",
+  image: "Stock photos aren't set up on this server.",
+  music: "Stock music isn't set up on this server.",
+  sound: "Stock sound effects aren't set up on this server.",
+};
