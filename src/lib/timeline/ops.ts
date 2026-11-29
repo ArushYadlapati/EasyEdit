@@ -20,6 +20,7 @@ import {
   LutFields,
   Marker,
   MediaClip,
+  Mix,
   NestClip,
   PlaceholderClip,
   SafeArea,
@@ -197,6 +198,9 @@ const sharedOps = [
     size: SafeArea.nullable(),
     expect: z.object({ size: SafeArea.nullable() }).strict().optional(),
   }),
+  // Some of the whole mix's settings (today its volume). expect: the values those must have now; one never set counts
+  // as its neutral value, a volume of 1.
+  z.object({ op: z.literal("set_mix"), patch: Mix, expect: Mix.optional() }),
   // A guide's new position; expect: the position it must have now.
   z.object({ op: z.literal("move_guide"), guideId: id, at: Guide.shape.at, expect: z.object({ at: Guide.shape.at }).strict().optional() }),
   // expect: the guide as it must be now.

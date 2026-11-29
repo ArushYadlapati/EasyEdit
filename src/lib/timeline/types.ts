@@ -651,6 +651,11 @@ export const Captions = z.strictObject({
 });
 export type Captions = z.infer<typeof Captions>;
 
+// What is set for the whole mix, not for one clip or track. volume: how loud everything together is, before the
+// limiter holds it under full scale: 1, or absent, is as mixed, 0 is silent, and it can go up to four times.
+export const Mix = z.strictObject({ volume: z.number().min(0).max(VOLUME_MAX).optional() });
+export type Mix = z.infer<typeof Mix>;
+
 export const TimelineDoc = z.object({
   schemaVersion: z.literal(1),
   format: FormatId,
@@ -669,5 +674,7 @@ export const TimelineDoc = z.object({
   // Colour look-up tables read from files, in the order they were added, for clips' grades to name. Older projects,
   // and a project whose last table was removed, have no field.
   luts: z.array(Lut).max(LIMITS.lutsPerProject).optional(),
+  // The whole mix's settings. Older projects, and a project whose mix was never set, have no field.
+  mix: Mix.optional(),
 });
 export type TimelineDoc = z.infer<typeof TimelineDoc>;

@@ -170,6 +170,10 @@ export function summarizeOps(ops: Op[], kindOf: KindOf = () => undefined, aboutO
     const { size } = ops[0] as OpOf<"set_safe_area">;
     return size ? `Resized the safe area to ${wholePercent(size.width)} × ${wholePercent(size.height)}` : "Reset the safe area";
   }
+  if (only("set_mix")) {
+    const volume = n === 1 ? (ops[0] as OpOf<"set_mix">).patch.volume : undefined;
+    return volume === undefined ? "Changed the mix" : `Set the mix volume to ${wholePercent(volume)}`;
+  }
   if (only("add_guide")) return count(n, "Added a guide", (k) => `Added ${k} guides`);
   if (only("move_guide")) return count(n, "Moved a guide", (k) => `Moved ${k} guides`);
   if (only("remove_guide")) return count(n, "Removed a guide", (k) => `Removed ${k} guides`);
@@ -196,6 +200,7 @@ const MIXED_GROUPS: { match: (op: Op["op"]) => boolean; one: string; many: (n: n
   { match: (k) => k.endsWith("_track"), one: "changed tracks", many: () => "changed tracks" },
   { match: (k) => k === "set_format", one: "changed the format", many: () => "changed the format" },
   { match: (k) => k === "set_safe_area", one: "changed the safe area", many: () => "changed the safe area" },
+  { match: (k) => k === "set_mix", one: "changed the mix", many: () => "changed the mix" },
   { match: (k) => k.endsWith("_guide"), one: "changed guides", many: () => "changed guides" },
   { match: (k) => k === "set_caption_style", one: "changed the caption style", many: () => "changed the caption style" },
   { match: (k) => k === "set_transcript", one: "changed the captions", many: () => "changed the captions" },

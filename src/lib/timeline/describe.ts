@@ -2,7 +2,7 @@ import { docCues } from "@/lib/captions/cues";
 import { graphemes } from "@/lib/text";
 import { ADJUST_KEYS, isAdjusted } from "./adjust";
 import { captionStyleOf } from "./captions";
-import { NO_STRETCH, docDuration, isCropped, safeAreaOf, stretchOf } from "./presets";
+import { NO_STRETCH, docDuration, isCropped, mixVolume, safeAreaOf, stretchOf } from "./presets";
 import { KEYFRAME_PROPS } from "./keyframes";
 import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
@@ -292,6 +292,8 @@ export function describe(doc: TimelineDoc, opts?: { version?: number; detail?: b
     const c = captionStyleOf(doc);
     lines.push(`Captions: ${c.preset} font="${escapeQuoted(c.fontFamily)}" size=${c.fontSize} weight=${c.fontWeight} color=${c.color} highlight=${c.highlight} y=${c.y}${c.uppercase ? " uppercase" : ""}`);
   }
+  // The whole mix's settings, as set_mix takes them, when one is not at its neutral value.
+  if (mixVolume(doc) !== 1) lines.push(`Mix: ${JSON.stringify({ volume: mixVolume(doc) })}`);
   for (const track of doc.tracks) lines.push(...describeTrack(track, doc, opts?.detail === true));
   return lines.join("\n");
 }
