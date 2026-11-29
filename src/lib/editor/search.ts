@@ -207,6 +207,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight"], ["masks"]),
   inspect("stylize", "Stylize", ["blur", "glow", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise"]),
+  inspect("text-style", "Text style", ["gradient", "glow", "outline", "stroke", "shadow", "background", "box", "letter spacing", "tracking", "line height", "wrap", "one line", "font", "bold", "italic", "underline"], ["text look"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent"]),
   inspect("speed-ramp", "Speed ramp", ["ramp", "slow motion", "ease", "time", "speed up", "slow down"]),

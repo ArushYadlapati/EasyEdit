@@ -75,6 +75,17 @@ export function shadowStart(fontSize: number) {
   return { shadowColor: "#000000", shadowBlur: Math.round(fontSize * 0.15), shadowX: 0, shadowY: Math.max(1, Math.round(fontSize * 0.06)) };
 }
 
+// The second colour a gradient starts with: a shade of the text's own, darker for a light colour and lighter for a
+// dark one, so the gradient shows at once and stays in the text's colour. A colour not written as #rrggbb gets a grey.
+export function gradientStart(color: string): { gradientColor: string } {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return { gradientColor: "#808080" };
+  const n = parseInt(color.slice(1), 16);
+  const parts = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const light = (0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]) / 255 >= 0.2;
+  const shade = (part: number) => Math.round(light ? part * 0.45 : part + (255 - part) * 0.55);
+  return { gradientColor: `#${parts.map((part) => shade(part).toString(16).padStart(2, "0")).join("")}` };
+}
+
 // color: the text's own colour, where it is one a glow can take.
 export function glowStart(fontSize: number, color = "#ffffff") {
   return { glowColor: color, glowSize: Math.max(1, Math.round(fontSize * 0.25)) };

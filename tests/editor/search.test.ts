@@ -198,6 +198,11 @@ describe("the newer features", () => {
     ["denoise", "Noise reduction"],
     ["green screen", "Green screen"],
     ["chroma", "Green screen"],
+    ["gradient", "Text style"],
+    ["wrap", "Text style"],
+    ["letter spacing", "Text style"],
+    ["outline", "Text style"],
+    ["text look", "Text style"],
     ["transitions", "Transitions"],
     ["keyframes", "Keyframes"],
     ["language", "Captions in other languages"],
@@ -208,6 +213,10 @@ describe("the newer features", () => {
   ])("“%s” finds %s first", (query, label) => {
     const found = searchFeatures(searchItems(input(selected)), query);
     expect(found[0]?.label).toBe(label);
+  });
+
+  it("“glow” finds the Stylize effects first and the text's glow after them", () => {
+    expect(labels("glow", selected)).toEqual(["Stylize", "Text style"]);
   });
 
   it("“speed” still finds Reverse clip and Freeze frame, after Speed", () => {

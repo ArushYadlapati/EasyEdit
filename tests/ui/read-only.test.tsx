@@ -86,8 +86,8 @@ const STATES: [string, (store: EditorStore) => void, string[]][] = [
     "a clip selected",
     (store) => store.getState().select(["x1"]),
     [
-      "textarea Text", "button Bold", "button Italic", "button Underline", "button All plain", "select Font", "input Size", "select Weight", "input Color", "input Hex color", "button Left", "button Center", "button Right",
-      "input Letter spacing", "input Line height", "button Outline", "button Shadow", "button Background",
+      "textarea Text", "button Bold", "button Italic", "button Underline", "button All plain", "select Font", "input Size", "select Weight", "input Color", "input Hex color", "button Gradient", "button Left", "button Center", "button Right",
+      "input Letter spacing", "input Line height", "button Wrap lines", "button Outline", "button Shadow", "button Glow", "button Background",
       "input X", "button Add X keyframe", "input Y", "button Add Y keyframe", "input Width", "button Lock aspect ratio", "input Height",
       "input Scale", "button Add Scale keyframe", "input Rotation", "button Add Rotation keyframe", "input Opacity", "button Add Opacity keyframe",
       "input Start", "input Length", "select Blend mode",

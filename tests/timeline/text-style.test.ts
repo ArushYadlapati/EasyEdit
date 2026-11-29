@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext, lookRange, type ClipField } from "@/lib/editor/inspector-fields";
-import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, glowPasses, glowStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
+import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, glowPasses, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
 
 // The sample project's x1 is "hi" at 64 px.
@@ -257,10 +257,91 @@ describe("the inspector's fields for a text's look", () => {
     expect(field(on, "backgroundColor", "green")).toBeNull();
   });
 
+  it("show a new text's gradient, glow and wrapping as off, off and on", () => {
+    const d = sampleDoc();
+    expect((["gradient", "gradientColor", "gradientAngle", "glow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(d, f)))
+      .toEqual(["off", "", "90", "off", "", "0", "100", "on"]);
+    const set = run(d, style({ gradientColor: "#FFAA00", gradientAngle: -45.5, glowColor: "#00FFFF", glowSize: 24, glowStrength: 2.5, wrap: false })).doc;
+    expect((["gradient", "gradientColor", "gradientAngle", "glow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(set, f)))
+      .toEqual(["on", "#ffaa00", "-45.5", "on", "#00ffff", "24", "250", "off"]);
+  });
+
+  it("Wrap lines switches off and on", () => {
+    const off = after(sampleDoc(), "wrap", "off");
+    expect(x1(off).style.wrap).toBe(false);
+    expect(field(off, "wrap", "off")).toEqual([]);
+    expect(field(sampleDoc(), "wrap", "on")).toEqual([]);
+    expect(x1(after(off, "wrap", "on")).style.wrap).toBe(true);
+    expect(field(off, "wrap", "sometimes")).toBeNull();
+  });
+
+  it("Gradient turns on with a shade of the text's own colour, and comes back at the angle it had", () => {
+    const on = after(sampleDoc(), "gradient", "on");
+    expect(x1(on).style.gradientColor).toBe("#737373");
+    expect(x1(on).style.gradientAngle ?? 90).toBe(90);
+    expect(field(on, "gradient", "on")).toEqual([]);
+    const turned = after(after(on, "gradientAngle", "45"), "gradientColor", "#FF0000");
+    expect(x1(turned).style).toMatchObject({ gradientColor: "#ff0000", gradientAngle: 45 });
+    const off = after(turned, "gradient", "off");
+    expect(x1(off).style).toMatchObject({ gradientColor: null, gradientAngle: 45 });
+    expect(x1(after(off, "gradient", "on")).style).toMatchObject({ gradientColor: "#737373", gradientAngle: 45 });
+    expect(field(on, "gradient", "maybe")).toBeNull();
+  });
+
+  it("a gradient starts at a darker shade of a light colour and a lighter one of a dark colour", () => {
+    expect(gradientStart("#ffffff")).toEqual({ gradientColor: "#737373" });
+    expect(gradientStart("#FFCC00")).toEqual({ gradientColor: "#735c00" });
+    expect(gradientStart("#000000")).toEqual({ gradientColor: "#8c8c8c" });
+    expect(gradientStart("#0000ff")).toEqual({ gradientColor: "#8c8cff" });
+    // A colour that is not written as #rrggbb gets a plain grey.
+    expect(gradientStart("white")).toEqual({ gradientColor: "#808080" });
+  });
+
+  it("Glow turns on in the text's own colour at a size that suits it, and comes back at the size it had", () => {
+    const on = after(sampleDoc(), "glow", "on");
+    expect(x1(on).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
+    expect(hasGlow(textExtras(x1(on).style))).toBe(true);
+    expect(field(on, "glow", "on")).toEqual([]);
+    const wide = after(after(on, "glowSize", "40"), "glowColor", "#00FFFF");
+    const off = after(wide, "glow", "off");
+    expect(x1(off).style).toMatchObject({ glowColor: null, glowSize: 40 });
+    expect(x1(after(off, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 40 });
+    // A text in a colour of its own glows in it.
+    const gold = run(sampleDoc(), style({ color: "#FFCC00" })).doc;
+    expect(x1(after(gold, "glow", "on")).style.glowColor).toBe("#ffcc00");
+    expect(x1(after(run(sampleDoc(), style({ color: "gold" })).doc, "glow", "on")).style.glowColor).toBe("#ffffff");
+  });
+
+  it("a glow that is turned on always shows: one left with no size or no strength gets them back", () => {
+    const sizeless = run(sampleDoc(), style({ glowColor: "#00ffff", glowSize: 0 })).doc;
+    expect(shown(sizeless, "glow")).toBe("off");
+    expect(x1(after(sizeless, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
+    const faint = run(sampleDoc(), style({ glowSize: 30, glowStrength: 0 })).doc;
+    expect(x1(after(faint, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
+  });
+
+  it("the gradient's angle and the glow's size and strength are kept in range", () => {
+    expect(x1(after(sampleDoc(), "gradientAngle", "270")).style.gradientAngle).toBe(180);
+    expect(x1(after(sampleDoc(), "gradientAngle", "-45")).style.gradientAngle).toBe(-45);
+    expect(field(sampleDoc(), "gradientAngle", "90")).toEqual([]);
+    expect(x1(after(sampleDoc(), "glowSize", "500")).style.glowSize).toBe(400);
+    expect(x1(after(sampleDoc(), "glowStrength", "250")).style.glowStrength).toBe(2.5);
+    expect(x1(after(sampleDoc(), "glowStrength", "999")).style.glowStrength).toBe(3);
+    expect(field(sampleDoc(), "glowSize", "wide")).toBeNull();
+    expect(lookRange("glowStrength")).toEqual({ min: 0, max: 300 });
+    expect(lookRange("gradientAngle")).toEqual({ min: -180, max: 180 });
+    expect(field(sampleDoc(), "gradientColor", "green")).toBeNull();
+    expect(x1(after(sampleDoc(), "glowColor", "#00FF88")).style.glowColor).toBe("#00ff88");
+  });
+
   it("means nothing on a clip that is not text", () => {
     const d = sampleDoc();
     const c1 = d.tracks[0].clips[0];
     expect(clipFieldOps(c1, "italic", "on", fieldContext(d, c1))).toBeNull();
     expect(clipFieldValue(c1, "outlineColor", fieldContext(d, c1))).toBe("");
+    for (const name of ["gradient", "glow", "wrap"] as const) {
+      expect(clipFieldOps(c1, name, "on", fieldContext(d, c1))).toBeNull();
+      expect(clipFieldValue(c1, name, fieldContext(d, c1))).toBe("");
+    }
   });
 });
