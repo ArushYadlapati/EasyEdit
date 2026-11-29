@@ -326,16 +326,15 @@ describe("sticking a clip to the background", () => {
     expect(steps.at(-1)).toMatchObject({ stage: "looking" });
   });
 
-  it("moves it by the camera's move times the depth, held between a tenth and twice", async () => {
-    const far = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
-    await far.stick(0.5);
-    expect(Math.abs(far.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 0.5).x)).toBeLessThan(0.003);
-    const near = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
-    await near.stick(9);
-    expect(Math.abs(near.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 2).x)).toBeLessThan(0.008);
-    const none = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
-    await none.stick(0);
-    expect(Math.abs(none.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 0.1).x)).toBeLessThan(0.002);
+  // Depth is held between a tenth and twice: 9 counts as 2, and 0 as 0.1.
+  it.each<[string, number, number, number]>([
+    ["half as far at a depth of a half", 0.5, 0.5, 0.003],
+    ["twice as far at the most, however much is asked", 9, 2, 0.008],
+    ["a tenth as far at the least", 0, 0.1, 0.002],
+  ])("moves it by the camera's move times the depth: %s", async (_name, asked, counts, within) => {
+    const { stick, keys } = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
+    await stick(asked);
+    expect(Math.abs(keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, counts).x)).toBeLessThan(within);
   });
 
   it("keeps the camera's shake: the clip jolts with the picture, frame by frame", async () => {

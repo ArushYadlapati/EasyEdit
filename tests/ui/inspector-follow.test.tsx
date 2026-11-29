@@ -221,7 +221,7 @@ it("Stick to the background moves the clip as the camera moves the picture, by i
   const carryOn = holdAt(60);
   fireEvent.click(stickButton());
   await flush();
-  expect(screen.getByRole("status").textContent).toMatch(/^Looking at the camera's move: 4\d%$/);
+  expect(screen.getByRole("status").textContent).toMatch(/^Looking at the motion: 4\d%$/);
   expect([stickButton().disabled, followButton().disabled, (screen.getByLabelText("Depth") as HTMLInputElement).disabled]).toEqual([true, true, true]);
   await carryOn();
   await waitFor(() => expect(notices).toEqual([MESSAGES.stuck]));

@@ -848,10 +848,11 @@ function TimingSection({ clipId, slips }: { clipId: string; slips: boolean }) {
 }
 
 // How far a long look at a video has come, with a way to stop it. looking: the job's own word for what it does.
+// Cancel sits under the words, so they keep to one line at the panel's narrowest.
 function ScanProgress({ step, looking, onCancel }: { step: ScanStep; looking: string; onCancel(): void }) {
   return (
-    <div className="flex items-center gap-2">
-      <p role="status" className={cx(TEXT, "min-w-0 flex-1 text-ed-muted")}>
+    <div className="flex flex-col items-start gap-1">
+      <p role="status" className={cx(TEXT, "text-ed-muted")}>
         {scanStatus(step, looking)}
       </p>
       <Button size="sm" onClick={onCancel}>
@@ -979,7 +980,7 @@ function FollowSection({ clipId }: { clipId: string }) {
       <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void stick(depth)}>
         Stick to the background
       </Button>
-      {doing && <ScanProgress step={doing.step} looking={doing.kind === "follow" ? "Following" : "Looking at the camera's move"} onCancel={cancel} />}
+      {doing && <ScanProgress step={doing.step} looking={doing.kind === "follow" ? "Following" : "Looking at the motion"} onCancel={cancel} />}
     </Section>
   );
 }
