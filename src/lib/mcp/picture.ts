@@ -122,8 +122,20 @@ export function pictureText(
         : `The frames read left to right, top to bottom, ${plan.columns} to a row, each with its time printed on it:`,
     );
     plan.frames.forEach((frame, i) => {
-      lines.push(`${i + 1}. ${framesToSeconds(frame, plan.fps)}s (frame ${frame})${plan.markers.includes(frame) ? ", at a marker" : ""}`);
+      const notes = [
+        plan.markers.includes(frame) ? ", at a marker" : "",
+        plan.stills?.includes(frame) ? "; a picture there is its file's library still, not this moment" : "",
+        plan.missing?.includes(frame) ? "; a clip there is a plain labelled block, its media not shown" : "",
+      ];
+      lines.push(`${i + 1}. ${framesToSeconds(frame, plan.fps)}s (frame ${frame})${notes.join("")}`);
     });
+    // A tile that is not what the video shows there is said in words, so the agent never takes it for the moment.
+    if (plan.stills?.length) {
+      lines.push(
+        "A library still is the small picture the media library shows for a file, not the clip's own moment: when the sheet was drawn that moment could not be read or decoded, or the file has no copy the browser plays. Go by the project's text for those clips.",
+      );
+    }
+    if (plan.missing?.length) lines.push("A plain block is a clip whose media was removed, can't be found or has nothing to show; its label on the picture says which.");
   }
   // Only someone who may edit can add a marker, and an empty project has no other moment to see.
   const look = reader.canEdit ? lookAtOps(project.doc) : null;

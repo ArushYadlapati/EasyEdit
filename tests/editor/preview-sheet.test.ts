@@ -9,6 +9,7 @@ import {
   sheetLayout,
   type PreviewSheetDeps,
 } from "@/lib/editor/preview-sheet";
+import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { PREVIEW_SHEET_BYTES, PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
 import { PLACEHOLDER_FILL, type Ctx2D } from "@/lib/render/compositor";
@@ -159,22 +160,33 @@ describe("planPreviewSheet", () => {
     expect(planPreviewSheet(d, lib({ a: assetView(), u: assetView({ id: "u", status: "uploading" }) }))).toEqual({ kind: "wait" });
   });
 
-  it("a removed or missing file is drawn as its placeholder, so the rest of the project can still be seen", () => {
-    const lost: Record<string, AssetView>[] = [{ a: assetView({ removed: true }) }, {}];
+  it("a removed or missing file is drawn as its placeholder, so the rest of the project can still be seen, and the plan says where", () => {
+    const noStill = assetView({ previewStatus: "failed", previewFileId: null, sizeBytes: 300 * 1024 * 1024, posterFileId: null });
+    const lost: Record<string, AssetView>[] = [{ a: assetView({ removed: true }) }, {}, { a: noStill }];
     for (const assets of lost) {
       const planned = planPreviewSheet(oneVideo(), lib(assets));
       if (planned.kind !== "draw") throw new Error("expected a sheet");
-      expect(planned.tiles.every((tile) => tile.sources.length === 0)).toBe(true);
+      expect(planned.tiles.every((tile) => tile.sources.length === 0 && tile.missing)).toBe(true);
+      expect(planned.plan.missing).toEqual(planned.plan.frames);
+      expect(planned.plan.stills).toBeUndefined();
+      expect(PreviewSheetPlan.safeParse(planned.plan).success).toBe(true);
     }
-    const noStill = assetView({ previewStatus: "failed", previewFileId: null, sizeBytes: 300 * 1024 * 1024, posterFileId: null });
-    expect(planPreviewSheet(oneVideo(), lib({ a: noStill }))).toMatchObject({ kind: "draw" });
   });
 
-  it("a video with no preview copy uses its still", () => {
+  it("a video with no preview copy uses its still, and the plan says those frames show a still, not their moment", () => {
     const large = assetView({ previewStatus: "failed", previewFileId: null, sizeBytes: 300 * 1024 * 1024 });
     const planned = planPreviewSheet(oneVideo(), lib({ a: large }));
     if (planned.kind !== "draw") throw new Error("expected a sheet");
     expect(planned.tiles[0].sources).toEqual([{ clipId: "c1", kind: "video", fileId: null, seconds: 1, stillId: "post-a" }]);
+    expect(planned.plan.stills).toEqual(planned.plan.frames);
+    expect(planned.plan.missing).toBeUndefined();
+  });
+
+  it("a sheet with every picture in place names no stand-ins at all, so its plan is as it always was", () => {
+    const planned = planPreviewSheet(oneVideo(), lib({ a: assetView() }));
+    if (planned.kind !== "draw") throw new Error("expected a sheet");
+    expect(Object.keys(planned.plan)).toEqual(["fps", "columns", "frames", "markers"]);
+    expect(planned.tiles.every((tile) => !tile.missing)).toBe(true);
   });
 
   it("an invisible clip or one on a hidden track is neither read nor waited for", () => {
@@ -368,11 +380,47 @@ describe("renderPreviewSheet", () => {
     expect(d.readFile).not.toHaveBeenCalled();
   });
 
-  it("a removed file's clip is drawn as its placeholder", async () => {
+  it("a removed file's clip is drawn as its placeholder, labelled as the editor labels it, and the plan says so", async () => {
     const d = deps({ library: () => ({ assets: { a: assetView({ removed: true }) }, loaded: true }) });
-    expect(await renderPreviewSheet(oneVideo(), d)).toMatchObject({ kind: "picture" });
+    const result = await renderPreviewSheet(oneVideo(), d);
+    if (result.kind !== "picture") throw new Error("expected a picture");
     expect(d.readFile).not.toHaveBeenCalled();
     expect(made[0].calls.some(([name, value]) => name === "set fillStyle" && value === PLACEHOLDER_FILL.video)).toBe(true);
+    expect(labels(made[0])).toEqual([PLACEHOLDER_LABELS.removed]);
+    expect(result.plan.missing).toEqual(result.plan.frames);
+
+    const gone = deps({ library: () => ({ assets: {}, loaded: true }) });
+    await renderPreviewSheet(oneVideo(), gone);
+    expect(labels(made[0])).toEqual([PLACEHOLDER_LABELS.unknown]);
+  });
+
+  it("a frame that cannot be decoded at its moment shows the file's still, and the plan names those frames, and only those", async () => {
+    // sampleDoc: c1 plays from frame 0 to 30 and c2 from 30 to 60, both of asset a; c2's frames cannot be decoded here.
+    const doc = sampleDoc();
+    const d = deps({
+      decodeVideo: vi.fn(async (_blob: Blob, _seconds: number, clipId: string) => (clipId === "c2" ? null : { image: VIDEO_FRAME, width: 640, height: 360 })),
+    });
+    const result = await renderPreviewSheet(doc, d);
+    if (result.kind !== "picture") throw new Error(`expected a picture, got ${result.kind}`);
+    const underC2 = result.plan.frames.filter((frame) => frame >= 30 && frame < 60);
+    expect(underC2.length).toBeGreaterThan(0);
+    expect(result.plan.stills).toEqual(underC2);
+    expect(result.plan.missing).toBeUndefined();
+    expect(d.readFile.mock.calls.filter(([fileId]) => fileId === "post-a")).toHaveLength(underC2.length);
+    expect(PreviewSheetPlan.safeParse(result.plan).success).toBe(true);
+  });
+
+  it("a file that cannot be read at all shows its still in every tile, and the plan says so of each", async () => {
+    const d = deps({ readFile: vi.fn(async (fileId: string) => (fileId === "prev-a" ? null : new Blob([fileId]))) });
+    const result = await renderPreviewSheet(oneVideo(), d);
+    if (result.kind !== "picture") throw new Error("expected a picture");
+    expect(result.plan.stills).toEqual(result.plan.frames);
+  });
+
+  it("every picture decoded at its moment: the plan names no stand-ins", async () => {
+    const result = await renderPreviewSheet(oneVideo(), deps());
+    if (result.kind !== "picture") throw new Error("expected a picture");
+    expect(Object.keys(result.plan)).toEqual(["fps", "columns", "frames", "markers"]);
   });
 
   it("is skipped when a file and its still cannot be read, when a tile cannot be read back, and with no canvas", async () => {

@@ -195,6 +195,25 @@ describe("get_project's picture", () => {
     expect(lost.images).toHaveLength(1);
   });
 
+  it("says which frames show a file's library still in place of their moment, and which hold a clip drawn as a plain block", async () => {
+    const { db, id, picture } = await setup();
+    await savePreviewSheet(db, grace, id, 1, JPEG, { ...PLAN, stills: [15, 45], missing: [52] });
+    expect((await picture()).text.split("\n").slice(3, 9)).toEqual([
+      "1. 0.50s (frame 15); a picture there is its file's library still, not this moment",
+      "2. 1.00s (frame 30)",
+      "3. 1.50s (frame 45), at a marker; a picture there is its file's library still, not this moment",
+      "4. 1.73s (frame 52); a clip there is a plain labelled block, its media not shown",
+      "A library still is the small picture the media library shows for a file, not the clip's own moment: when the sheet was drawn that moment could not be read or decoded, or the file has no copy the browser plays. Go by the project's text for those clips.",
+      "A plain block is a clip whose media was removed, can't be found or has nothing to show; its label on the picture says which.",
+    ]);
+    // A sheet with neither says nothing of them.
+    await applyProjectOps(db, grace, { projectId: id, baseVersion: 1, ops: [{ op: "update_clip", clipId: "x1", patch: { text: "FINALS" } }] });
+    await savePreviewSheet(db, grace, id, 2, JPEG, PLAN);
+    const plain = (await picture()).text;
+    expect(plain).not.toContain("library still");
+    expect(plain).not.toContain("plain block");
+  });
+
   it("times are said at the frame rate the sheet was drawn at", async () => {
     const { db, id, picture } = await setup();
     await savePreviewSheet(db, grace, id, 1, JPEG, { fps: 60, columns: 2, frames: [30, 90], markers: [] });

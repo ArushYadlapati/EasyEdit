@@ -81,10 +81,22 @@ describe("a contact sheet's plan", () => {
       { ...PLAN, fps: 29.97 },
       { ...PLAN, name: "x" },
       { fps: 30, columns: 3, frames: [0, 30, 60] },
+      { ...PLAN, stills: [61] },
+      { ...PLAN, stills: [60, 30] },
+      { ...PLAN, missing: [1] },
+      { ...PLAN, missing: [0, 0] },
+      { ...PLAN, stills: null },
       null,
       "plan",
     ];
     for (const plan of bad) expect(PreviewSheetPlan.safeParse(plan).success, JSON.stringify(plan)).toBe(false);
+  });
+
+  it("may say which frames show a file's library still in place of that moment, and which a clip drawn as a plain block", () => {
+    const plan = { ...PLAN, stills: [0, 60], missing: [30] };
+    expect(PreviewSheetPlan.safeParse(plan)).toMatchObject({ success: true, data: plan });
+    // A plan from before they were kept has neither, and means none.
+    expect(PreviewSheetPlan.parse(PLAN)).toEqual(PLAN);
   });
 });
 
@@ -97,6 +109,14 @@ describe("project contact sheets", () => {
     const read = await readPreviewSheet(db, viewer, id);
     expect(read).toMatchObject({ version: 2, plan: PLAN });
     expect([...read!.jpeg]).toEqual([...JPEG]);
+  });
+
+  it("the frames that show a stand-in are kept with the plan and read back", async () => {
+    const db = await makeTestDb();
+    const id = await projectAtVersion2(db);
+    const plan: PreviewSheetPlan = { ...PLAN, stills: [30], missing: [0, 75] };
+    expect(await savePreviewSheet(db, editor, id, 2, JPEG, plan)).toEqual({ saved: true });
+    expect((await readPreviewSheet(db, viewer, id))?.plan).toEqual(plan);
   });
 
   it("an older sheet never replaces a newer one, and the same version is written once", async () => {

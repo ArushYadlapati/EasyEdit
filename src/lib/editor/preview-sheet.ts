@@ -1,11 +1,11 @@
 import { renderFrame, type FrameCanvas, type FrameDeps, type FrameSource } from "@/lib/editor/frame-render";
 import { mediaWants } from "@/lib/editor/media-plan";
 import type { LibraryState } from "@/lib/media/library-store";
-import { playbackFileFor, posterFileFor } from "@/lib/media/playback";
+import { PLACEHOLDER_LABELS, playbackFileFor, posterFileFor } from "@/lib/media/playback";
 import { PREVIEW_SHEET_BYTES, PREVIEW_SHEET_COLUMNS, PREVIEW_SHEET_FRAMES, type PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
 import type { Ctx2D, ResolvedSource } from "@/lib/render/compositor";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
-import { docDuration, framesToSeconds, type Clip, type TimelineDoc } from "@/lib/timeline";
+import { docDuration, framesToSeconds, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
 
@@ -66,19 +66,25 @@ export function sheetLayout(count: number, doc: { width: number; height: number 
   return { columns, rows, tileW, tileH, width: columns * tileW, height: rows * tileH };
 }
 
-// One tile: its frame, and each picture that shows under it.
-export type SheetTile = { frame: number; sources: FrameSource[] };
+// One tile: its frame, each picture that shows under it, and whether a clip under it is drawn as its labelled block.
+export type SheetTile = { frame: number; sources: FrameSource[]; missing: boolean };
 export type PreviewSheetPlanned =
   | { kind: "draw"; plan: PreviewSheetPlan; tiles: SheetTile[] }
   | { kind: "wait" }; // media on the sheet is uploading or having its preview made, or the library has not loaded
 
 // The pictures one frame needs, as the preview finds them (a nest's clips where the nest plays them, a crossfade's
-// outgoing clip past its out point), and whether one of them is not ready yet. A file that was removed, is missing or
-// has neither a preview nor a still is no source at all: its clip draws its placeholder, as it does in the editor, so
-// one lost file never hides the rest of the project.
-function frameSources(doc: TimelineDoc, frame: number, clips: Map<string, Clip>, library: Pick<LibraryState, "assets" | "loaded">): { sources: FrameSource[]; wait: boolean } {
+// outgoing clip past its out point), whether one of them is not ready yet, and whether a clip is drawn as its block. A
+// file that was removed, is missing or has neither a preview nor a still is no source at all: its clip draws its
+// placeholder, as it does in the editor, so one lost file never hides the rest of the project.
+function frameSources(
+  doc: TimelineDoc,
+  frame: number,
+  clips: Map<string, Clip>,
+  library: Pick<LibraryState, "assets" | "loaded">,
+): { sources: FrameSource[]; wait: boolean; missing: boolean } {
   const sources: FrameSource[] = [];
   let wait = false;
+  let missing = false;
   for (const want of mediaWants(doc, frame, { playing: false, rate: 1 })) {
     if (want.type === "audio") continue;
     const clip = clips.get(want.clipId);
@@ -93,23 +99,42 @@ function frameSources(doc: TimelineDoc, frame: number, clips: Map<string, Clip>,
     if (file.fileId !== null) sources.push({ clipId: want.clipId, kind: want.type, fileId: file.fileId, seconds: want.seconds, stillId });
     else if (file.why === "uploading" || file.why === "preparing") wait = true;
     else if (file.why === "no-preview" && stillId !== null) sources.push({ clipId: want.clipId, kind: want.type, fileId: null, seconds: want.seconds, stillId });
+    else missing = true;
   }
-  return { sources, wait };
+  return { sources, wait, missing };
+}
+
+// The plan with the frames that hold a stand-in, each list only when it has any, so a plain sheet's plan is as before.
+function withStandIns(plan: PreviewSheetPlan, stills: Iterable<number>, missing: Iterable<number>): PreviewSheetPlan {
+  const sorted = (frames: Iterable<number>) => [...new Set(frames)].sort((a, b) => a - b);
+  const [s, m] = [sorted(stills), sorted(missing)];
+  return { ...plan, ...(s.length > 0 ? { stills: s } : {}), ...(m.length > 0 ? { missing: m } : {}) };
+}
+
+// What a clip drawn as its block says on the sheet: why its picture is not shown, in the editor's own words.
+function placeholderLabel(library: Pick<LibraryState, "assets" | "loaded">): (clip: MediaClip) => string {
+  return (clip) => {
+    const file = playbackFileFor(library.assets[clip.assetId]);
+    return file.fileId === null ? PLACEHOLDER_LABELS[file.why] : PLACEHOLDER_LABELS.failed;
+  };
 }
 
 // What drawing the sheet needs, settled before anything is read: its frames, how they are laid out, and each tile's
-// pictures; or that it has to wait.
+// pictures; or that it has to wait. The plan already names the frames where a file with no playable copy shows its
+// library still, and where a clip is drawn as its block.
 export function planPreviewSheet(doc: TimelineDoc, library: Pick<LibraryState, "assets" | "loaded">): PreviewSheetPlanned {
   const { frames, markers } = previewSheetFrames(doc);
   const clips = new Map(expandNests(doc).tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
   const tiles: SheetTile[] = [];
   for (const frame of frames) {
-    const { sources, wait } = frameSources(doc, frame, clips, library);
+    const { sources, wait, missing } = frameSources(doc, frame, clips, library);
     if (wait) return { kind: "wait" };
-    tiles.push({ frame, sources });
+    tiles.push({ frame, sources, missing });
   }
   const { columns } = sheetLayout(frames.length, doc, PREVIEW_SHEET_TILE);
-  return { kind: "draw", plan: { fps: doc.fps, columns, frames, markers }, tiles };
+  const stills = tiles.filter((tile) => tile.sources.some((source) => source.fileId === null)).map((tile) => tile.frame);
+  const missing = tiles.filter((tile) => tile.missing).map((tile) => tile.frame);
+  return { kind: "draw", plan: withStandIns({ fps: doc.fps, columns, frames, markers }, stills, missing), tiles };
 }
 
 // What drawing the sheet needs from the page: the library, its files, the browser's decoders and fonts, and canvases
@@ -179,18 +204,34 @@ async function drawSheet(deps: PreviewSheetDeps, pictures: ResolvedSource[], pla
 // back as a picture, one after another, so the page can do other things in between; then they are put together and
 // encoded as a JPEG of at most PREVIEW_SHEET_BYTES, smaller or rougher if it has to be. isCurrent is asked before
 // each tile, at every step inside it, and before the sheet is put together, so a sheet that has gone stale stops at
-// its next step. Every tile's picture is closed on every path.
+// its next step. Every tile's picture is closed on every path. A clip drawn as its block says why, as in the editor,
+// and the plan names every frame that shows a stand-in, so the agent is never told a still is the moment.
 export async function renderPreviewSheet(doc: TimelineDoc, deps: PreviewSheetDeps, isCurrent: () => boolean = () => true): Promise<PreviewSheetResult> {
-  const planned = planPreviewSheet(doc, deps.library());
+  const library = deps.library();
+  const planned = planPreviewSheet(doc, library);
   if (planned.kind === "wait") return { kind: "wait" };
-  const { plan, tiles } = planned;
+  const { tiles } = planned;
   const { tileW, tileH } = sheetLayout(tiles.length, doc, PREVIEW_SHEET_TILE);
+  const label = placeholderLabel(library);
+  const stills = new Set(planned.plan.stills);
   const pictures: ResolvedSource[] = [];
   try {
     for (const tile of tiles) {
       if (!isCurrent()) return { kind: "stopped" };
+      // renderFrame reads a file's library still only when the file could not be read or decoded at its moment, so
+      // a still read while this tile is drawn means the tile shows that still in the moment's place.
+      const own = new Set(tile.sources.map((source) => source.fileId));
+      const fallbacks = new Set(tile.sources.flatMap((source) => (source.fileId !== null && source.stillId !== null && !own.has(source.stillId) ? [source.stillId] : [])));
+      const watched: FrameDeps = {
+        ...deps,
+        readFile: (fileId) => {
+          if (fallbacks.has(fileId)) stills.add(tile.frame);
+          return deps.readFile(fileId);
+        },
+      };
       // A PNG, so the tile loses nothing before the one JPEG encode of the whole sheet.
-      const drawn = await renderFrame(doc, { frame: tile.frame, size: { width: tileW, height: tileH }, sources: tile.sources, type: "image/png" }, deps, isCurrent);
+      const request = { frame: tile.frame, size: { width: tileW, height: tileH }, sources: tile.sources, placeholderLabel: label, type: "image/png" as const };
+      const drawn = await renderFrame(doc, request, watched, isCurrent);
       if (drawn.kind === "stopped") return { kind: "stopped" };
       if (drawn.kind === "failed") return { kind: "skip" };
       if (!isCurrent()) return { kind: "stopped" };
@@ -198,6 +239,7 @@ export async function renderPreviewSheet(doc: TimelineDoc, deps: PreviewSheetDep
       if (!picture) return { kind: "skip" };
       pictures.push(picture);
     }
+    const plan = withStandIns(planned.plan, stills, planned.plan.missing ?? []);
     for (const { tile, quality } of PREVIEW_SHEET_TRIES) {
       if (!isCurrent()) return { kind: "stopped" };
       const jpeg = await drawSheet(deps, pictures, plan, doc, tile, quality);
