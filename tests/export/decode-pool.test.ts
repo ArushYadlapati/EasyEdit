@@ -98,6 +98,33 @@ describe("one picture per clip per frame", () => {
   });
 });
 
+describe("a clip whose slow motion is smoothed", () => {
+  const smooth = (clip: ScheduledClip): ScheduledClip => ({ ...clip, blend: true });
+  const mixes = (pictures: ReadonlyMap<string, ResolvedSource>) => [...pictures].map(([id, p]) => `${id}@${(p as FakePicture).at}${p.next ? `+${Number(p.next.mix.toFixed(3))}` : ""}`);
+
+  it("is read as two frames and a mix at each moment, by a reader asked to walk the file's frames", async () => {
+    const io = fakeMediaIO();
+    const pool = createDecodePool({ clips: [smooth(v("c1", "a", 0, [1, 1 + 1 / 60, 1 + 2 / 60, 1 + 3 / 60]))], lastUse: { a: 3 } }, FILES, io, NATIVE);
+    await pool.open();
+    const got: string[][] = [];
+    for (let n = 0; n < 4; n++) got.push(mixes(await pool.frame(n)));
+    // The fake file has 30 frames a second: every other moment falls halfway between two of them.
+    expect(got).toEqual([["c1@1"], ["c1@1+0.5"], [`c1@${31 / 30}`], [`c1@${31 / 30}+0.5`]]);
+    expect(io.log).toEqual(["can-decode a.mp4", "open a.mp4", "pairs a.mp4 from 1"]);
+  });
+
+  it("is floored at the file's first frame like any other, beside a clip of the same file read one picture at a time", async () => {
+    const io = fakeMediaIO({ firstTimestamp: 0.05 });
+    const pool = createDecodePool({ clips: [smooth(v("c1", "a", 0, [0, 0.06])), v("c2", "a", 0, [0, 0.06])], lastUse: { a: 1 } }, FILES, io, NATIVE);
+    await pool.open();
+    await pool.frame(0);
+    expect(io.log.slice(2)).toEqual(["pairs a.mp4 from 0.05", "pictures a.mp4 from 0.05"]);
+    const second = await pool.frame(1);
+    expect(second.get("c1")!.next).toBeDefined();
+    expect(second.get("c2")!.next).toBeUndefined();
+  });
+});
+
 describe("the size each picture is decoded at", () => {
   it("decodes each clip of a video at its own size, asked with the file's upright size", async () => {
     const asked: string[] = [];

@@ -32,6 +32,7 @@ export type FakeMediaOptions = {
   videoSize?: PictureSize; // every video's upright size; default 1280 × 720
   imageSize?: PictureSize; // every image's full size; default 400 × 300
   lastFrameAt?: number; // every video's last frame: a later moment gives that frame again, as mediabunny's sink does
+  fps?: number; // how many frames a second every video has, for a reader asked for two frames and a mix; default 30
 };
 
 // sizes: the size each reader and each image was decoded at, "a.mp4 from 0 640x360" or "logo.png 400x300".
@@ -46,10 +47,12 @@ export function fakeMediaIO(options: FakeMediaOptions = {}): FakeMediaIO {
   const video = options.videoSize ?? { width: 1280, height: 720 };
   const still = options.imageSize ?? { width: 400, height: 300 };
 
-  // A plain object, not a generator: return() answers at once even while a next() is still pending.
-  function reader(name: string, seconds: number[], size: PictureSize): AsyncIterator<ResolvedSource | null> {
+  // A plain object, not a generator: return() answers at once even while a next() is still pending. blend: each
+  // picture is the frame shown at the moment (its `at` is that frame's time) with, where the moment falls between two
+  // frames, the next one and the mix, as the worker's walking reader gives them.
+  function reader(name: string, seconds: number[], size: PictureSize, blend = false): AsyncIterator<ResolvedSource | null> {
     const first = seconds[0];
-    log.push(`pictures ${name} from ${first}`);
+    log.push(`${blend ? "pairs" : "pictures"} ${name} from ${first}`);
     sizes.push(`${name} from ${first} ${size.width}x${size.height}`);
     let index = 0;
     let finished = false;
@@ -70,6 +73,13 @@ export function fakeMediaIO(options: FakeMediaOptions = {}): FakeMediaIO {
         }
         if (options.missing?.(name, at)) return { done: false, value: null };
         const picture: FakePicture = { image: {} as CanvasImageSource, width: size.width, height: size.height, from: name, at };
+        if (blend) {
+          const fps = options.fps ?? 30;
+          const frame = Math.floor(at * fps + 1e-6);
+          const mix = at * fps - frame;
+          picture.at = frame / fps;
+          if (mix > 1e-6) picture.next = { image: {} as CanvasImageSource, mix };
+        }
         return { done: false, value: picture };
       },
       async return() {
@@ -96,7 +106,7 @@ export function fakeMediaIO(options: FakeMediaOptions = {}): FakeMediaIO {
         firstTimestamp: options.firstTimestamp ?? 0,
         width: video.width,
         height: video.height,
-        pictures: (seconds, size) => reader(name, seconds, size),
+        pictures: (seconds, size, blend) => reader(name, seconds, size, blend),
         dispose: () => {
           log.push(`dispose ${name}`);
         },

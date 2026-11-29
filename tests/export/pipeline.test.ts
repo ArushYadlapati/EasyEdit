@@ -223,6 +223,22 @@ describe("media", () => {
     expect(seen).toEqual(["0:c1@0", `1:c1@${1 / 30}`, `2:c1@${1 / 30},c2@0`, `3:c1@${1 / 30},c2@${1 / 30}`]); // c1 holds its last frame
   });
 
+  it("hands the drawing two frames and a mix for a clip whose slow motion is smoothed, and one picture for any other", async () => {
+    // Both clips play a.mp4 at half speed, so every other frame falls halfway between two of the file's frames.
+    const doc = docWithCaptions("short_9x16");
+    doc.tracks[0].clips = [video("c1", 0, 3, { speed: 0.5, frameBlend: true }), video("c2", 3, 3, { speed: 0.5 })];
+    const media = { files: { "prev-a": file("a.mp4") }, clips: { c1: { fileId: "prev-a" }, c2: { fileId: "prev-a" } }, sounds: {} };
+    const seen: string[] = [];
+    const { io, log, control } = setup({}, {
+      draw: (frame, sources) => {
+        seen.push(`${frame}:${[...sources].map(([id, p]) => `${id}@${Number((p as FakePicture).at.toFixed(4))}${p.next ? `+${p.next.mix}` : ""}`).join(",")}`);
+      },
+    });
+    expect(await runPipeline(job(6, { doc, media }), io, control)).toMatchObject({ type: "done" });
+    expect(seen).toEqual(["0:c1@0", "1:c1@0+0.5", "2:c1@0.0333", "3:c2@0", "4:c2@0.0167", "5:c2@0.0333"]);
+    expect(log.filter((line) => /^(pairs|pictures) /.test(line))).toEqual(["pairs a.mp4 from 0", "pictures a.mp4 from 0"]);
+  });
+
   it("decodes each clip at the size the export draws it, from its transform", async () => {
     const doc = docWithCaptions("short_9x16"); // 1080 × 1920, exported at 1080 × 1920
     doc.tracks[0].clips = [video("c1", 0, 2, { transform: { ...DEFAULT_TRANSFORM, fit: "cover", scale: 0.5 } })];
