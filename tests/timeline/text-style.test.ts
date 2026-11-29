@@ -345,3 +345,41 @@ describe("the inspector's fields for a text's look", () => {
     }
   });
 });
+
+// The example ops in the text lane's notes (.superpowers/sdd/2026-11-29-pro-look/notes/text.md), word for word, so
+// what is taught from them is known to go through.
+describe("the designed-title examples", () => {
+  const EXAMPLES: OpInput[] = [
+    { op: "update_clip", clipId: "x1", patch: { text: "COMING SOON", style: { letterSpacing: 0.4, wrap: false } } },
+    { op: "update_clip", clipId: "x1", patch: { style: { color: "#fff3b0", gradientColor: "#b8860b" } } },
+    { op: "update_clip", clipId: "x1", patch: { style: { color: "#00e5ff", gradientColor: "#ff2bd6", gradientAngle: 0 } } },
+    { op: "update_clip", clipId: "x1", patch: { style: { glowColor: "#00c8ff", glowSize: 24 } } },
+    { op: "update_clip", clipId: "x1", patch: { style: { glowColor: "#ff5a00", glowSize: 30, glowStrength: 3 } } },
+    { op: "update_clip", clipId: "x1", patch: { transform: { opacity: 0.5 }, style: { outlineColor: "#000000", outlineWidth: 6 } } },
+    { op: "update_clip", clipId: "x1", patch: { style: { gradientColor: null, glowColor: null } } },
+    {
+      op: "add_clip",
+      trackId: "t1",
+      clip: {
+        type: "text", start: 120, duration: 90, text: "THE RETURN",
+        transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "contain" },
+        style: { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center", letterSpacing: 0.15, wrap: false, gradientColor: "#ff8a00", glowColor: "#ff5a00", glowSize: 30, glowStrength: 2, outlineColor: "#3a1200", outlineWidth: 3 },
+      },
+    },
+  ];
+
+  it("each go through as written, one after another, and every one can be undone", () => {
+    let d = sampleDoc();
+    for (const example of EXAMPLES) {
+      const done = run(d, [JSON.parse(JSON.stringify(example))]);
+      // Undone, the project reads as it did: a field set for the first time is back at the value that means none.
+      expect(describeDoc(applyOps(done.doc, roundTrip(done.inverse)).doc, { detail: true })).toBe(describeDoc(d, { detail: true }));
+      d = done.doc;
+    }
+    expect(x1(d)).toMatchObject({ text: "COMING SOON", style: { letterSpacing: 0.4, wrap: false, color: "#00e5ff", gradientColor: null, gradientAngle: 0, glowColor: null, glowSize: 30, glowStrength: 3, outlineColor: "#000000", outlineWidth: 6 } });
+    const added = d.tracks[1].clips.find((clip) => clip.type === "text" && clip.text === "THE RETURN") as TextClip;
+    // add_clip keeps every key of the new look: none is dropped as a key it does not know.
+    expect(added.style).toMatchObject({ wrap: false, gradientColor: "#ff8a00", glowColor: "#ff5a00", glowSize: 30, glowStrength: 2 });
+    expect(describeDoc(d, { detail: true })).toContain('letterSpacing=0.15 wrap=false gradientColor="#ff8a00" glowColor="#ff5a00" glowSize=30 glowStrength=2 outlineColor="#3a1200" outlineWidth=3');
+  });
+});

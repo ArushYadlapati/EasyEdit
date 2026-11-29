@@ -457,8 +457,8 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   }
   // A canvas shadow ignores the drawing scale, so a glow's size and a shadow's blur and offsets are scaled by hand to
   // stay the same share of the picture in the preview, a thumbnail and an export.
-  const m = ctx.getTransform();
-  const k = Math.hypot(m.a, m.b);
+  const m = glowing || shadowed ? ctx.getTransform() : null;
+  const k = m ? Math.hypot(m.a, m.b) : 1;
   if (glowing) {
     // A glow is the letters' own shadow, soft and straight under them, in the glow's colour: the one way every
     // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow, once for
