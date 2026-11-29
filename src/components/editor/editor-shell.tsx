@@ -33,6 +33,7 @@ import { MediaProvider, createMediaServices, gateStorage, keepsLocalFolder, useL
 import { PresenceProvider } from "./presence-context";
 import { ReviewProvider } from "./review/review-context";
 import { browserThumbnailDeps } from "./thumbnail-deps";
+import { startMeasuring } from "../media-analysis/start-measuring";
 
 const ACTIVITY_THROTTLE_MS = 1000;
 const LIBRARY_TIMER_MS = 30_000; // the library store decides whether a tick fetches anything
@@ -147,6 +148,13 @@ export function EditorShell({ initial, space, layout, prefs = DEFAULT_PREFS, gui
       onLibraryChange: (listener) => media.library.subscribe(() => listener()),
     });
   }, [store, api, media, initial.thumbnailVersion]);
+
+  // The space's media, measured in the background for AI agents (its shots and frames, its sound, a song's beat), by
+  // someone who may change it and only once the space has storage to read the files from.
+  useEffect(() => {
+    if (!initial.canEdit || !space.storageReady) return undefined;
+    return startMeasuring(space.id, media, store);
+  }, [initial.canEdit, space.storageReady, space.id, media, store]);
 
   useEffect(() => {
     const { library, queue } = media;
