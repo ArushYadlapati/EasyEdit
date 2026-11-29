@@ -83,7 +83,18 @@ describe("privacy page", () => {
 
   it("carries the date it was last changed, set like the terms' date", () => {
     render(<PrivacyPage />);
-    expect(screen.getByText("Last updated November 26, 2026.").className).toBe("text-sm text-(--h-muted)");
+    expect(screen.getByText("Last updated November 29, 2026.").className).toBe("text-sm text-(--h-muted)");
+  });
+
+  it("says a sheet of small frames of each open project is kept, and that a connected AI agent can look at it", () => {
+    const { container } = render(<PrivacyPage />);
+    const text = container.textContent!;
+    expect(text).toContain("a small picture of each project for the dashboard, a sheet of small frames from the project for the AI agents you connect to look at,");
+    expect(text).toContain(
+      "An agent can also look at a project. While a project is open in the editor, your browser draws a sheet of up to twelve small frames from it, your footage included, and EasyEdit keeps the newest one in its database with the project. An agent you connected can ask for that sheet, to see what the project looks like.",
+    );
+    // What an agent reads goes to its maker, and the page says so of the sheet by name.
+    expect(text).toContain("Like everything else an agent reads, the sheet then goes to the company that makes the agent.");
   });
 
   it("names everything EasyEdit keeps about a person and what they make", () => {
