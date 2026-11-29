@@ -12,7 +12,7 @@ import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjus
 import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { clipLook, effectWindows, unitState, type Build, type ShineLook, type Smear, type UnitState } from "./effects";
+import { SHINE_DEFAULTS, clipLook, effectWindows, unitState, type Build, type ShineLook, type Smear, type UnitState } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 import { unitPieces, type TextPiece } from "./text-units";
@@ -681,10 +681,11 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
 // blend the outline shows through the letters and every pass counts twice. On a layer the text is painted whole and
 // opaque, and its opacity and blend are applied once, to the finished picture. A glow always takes the layer; an
 // outline or a shadow only when the text is faded or blended; plain letters never, as they are one draw as it is.
-// A shine takes the layer while its band is crossing, so the light falls on the text's own picture and nothing under it.
-function textOnLayer(clip: TextClip, alpha: number, composite: GlobalCompositeOperation | null, look: TextLook): boolean {
+// A shine takes the layer, so its light falls on the text's own picture and nothing under it; it keeps it between its
+// crossings too, so a faded or blended text does not change as a crossing starts or ends.
+function textOnLayer(clip: TextClip, alpha: number, composite: GlobalCompositeOperation | null): boolean {
   const extras = textExtras(clip.style);
-  if (hasGlow(extras) || look.shine) return true;
+  if (hasGlow(extras) || (clip.shine && (clip.shine.strength ?? SHINE_DEFAULTS.strength) > 0)) return true;
   return (hasOutline(extras) || hasShadow(extras)) && (alpha < 1 || composite !== null);
 }
 
@@ -1103,7 +1104,7 @@ function drawClip(
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
   if (draw.smear && drawSmeared(ctx, draw.smear, draw.alpha, composite, own, options)) return;
-  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite, draw.text)) {
+  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite)) {
     // Where no layer can be made, it is drawn straight onto the frame below, as it always was.
     const layer = paintOnLayer(ctx, options, "text", own);
     if (layer) {

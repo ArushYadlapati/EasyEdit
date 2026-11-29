@@ -127,14 +127,18 @@ const only = (calls: Call[], ...wanted: string[]) => calls.filter(([name]) => wa
 const body = (calls: Call[]) => calls.slice(calls.findIndex(([name]) => name === "set font"));
 
 describe("drawing a shine", () => {
-  it("before, between and after its crossings the text is drawn straight onto the frame, exactly as one with none", () => {
+  it("before, between and after its crossings the text is still on its own layer, drawn there as one with none, so nothing changes as a crossing starts", () => {
     const plain = draw([shiny(null)], 15);
     expect(plain.asked).toEqual([]);
     for (const frame of [5, 30, 59]) {
       const quiet = draw([shiny({ at: 10, frames: 20 })], frame);
-      expect(quiet.asked).toEqual([]);
-      expect(quiet.frame).toEqual(plain.frame);
+      expect(quiet.asked).toEqual(["text"]);
+      expect(body(quiet.layer)).toEqual(body(plain.frame));
     }
+    // A shine with no strength lights nothing, and the text is drawn straight onto the frame as one with none.
+    const dark = draw([shiny({ at: 10, frames: 20, strength: 0 })], 20);
+    expect(dark.asked).toEqual([]);
+    expect(dark.frame).toEqual(plain.frame);
   });
 
   it("while it crosses, the text is painted on its own layer and the band is laid over its letters there", () => {
