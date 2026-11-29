@@ -177,6 +177,9 @@ describe("the newer features", () => {
   it.each<[string, string]>([
     ["mask", "Mask"],
     ["masks", "Mask"],
+    ["mask tracking", "Mask"],
+    ["tracked mask", "Mask"],
+    ["blur a face", "Mask"],
     ["version", "Versions"],
     ["comment", "Comments"],
     ["feedback", "Comments"],

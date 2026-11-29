@@ -78,6 +78,18 @@ export const MESSAGES = {
   stickUnsure: "Couldn't make out how the camera moves here: too much of the picture is flat or dark. Nothing was changed.",
   stickStill: "The camera doesn't move in this part, so it stays on the background as it is. Nothing was changed.",
   stuck: "It now moves with the background as the camera moves. Its position keyframes are in the Effects tab.",
+  maskFollowRefused: {
+    "no-mask": "Turn the mask on first, then put its middle on what it should follow.",
+    "not-here": "Put the playhead on this clip, with the mask's middle on what it should follow.",
+    backward: "This video plays backward or holds one frame, so its mask can't follow anything in it.",
+    "no-video": "There's no video under the mask's middle at the playhead to follow.",
+    turned: "The video under it is rotated, flipped or moved by keyframes, so nothing in it can be followed yet.",
+    "too-long": "That is more than 30 seconds to follow. Trim the clip to the part where its mask should follow.",
+    "off-picture": "The mask's middle is off the picture. Put it on what it should follow.",
+  },
+  maskFollowLost: "Couldn't follow anything there. Put the mask's middle on something with clear edges or a pattern, and try again.",
+  maskFollowed: "The mask now follows what was under its middle. Its keyframes are in the Effects tab.",
+  maskFollowedPart: (seconds: number) => `The mask follows what was under its middle for ${seconds.toFixed(1)} s, then loses it. Its keyframes are in the Effects tab.`,
   nestRefused: {
     nothing: "Select the clips to nest.",
     slot: "An empty slot can't be nested: a template fills it by its name.",

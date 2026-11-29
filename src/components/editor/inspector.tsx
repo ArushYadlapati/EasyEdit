@@ -41,6 +41,7 @@ import { clipFrame } from "@/lib/editor/keyframe-edit";
 import { markerAt, sortedMarkers } from "@/lib/editor/markers";
 import type { CutoutStep } from "@/lib/editor/cutout";
 import { STICK_DEPTH_MAX, STICK_DEPTH_MIN } from "@/lib/editor/follow";
+import { followsMask } from "@/lib/editor/mask-follow";
 import { scanStatus, type ScanStep } from "@/lib/editor/scan-step";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
@@ -77,7 +78,7 @@ import { Scopes } from "./scopes";
 import { Timecode } from "./timecode";
 import { fieldOps, useFieldGesture, useTextField, type FieldView } from "./use-field-gesture";
 import { useLevelVolume } from "./use-level-volume";
-import { useFollow } from "./use-follow";
+import { useFollow, useMaskFollow } from "./use-follow";
 import { useSceneSplit } from "./use-scene-split";
 import { useCutout } from "./use-cutout";
 import { useReframe } from "./use-reframe";
@@ -1261,9 +1262,26 @@ function MaskSection({ clip }: { clip: ColorClip }) {
             {number("maskFeather", "Soft edge")}
           </div>
           <Toggle label="Invert" data-edit-control checked={clip.mask.invert ?? false} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "maskInvert", on ? "on" : "off")} />
+          {followsMask(clip) && <MaskFollow clipId={clip.id} over={clip.type === "adjustment"} />}
         </>
       )}
     </Section>
+  );
+}
+
+// Follow, for a video's mask or an adjustment layer's: the mask's middle is kept on what is under it in the video,
+// with keyframes for where its middle is. over: the mask is an adjustment layer's, over the video under it.
+function MaskFollow({ clipId, over }: { clipId: string; over: boolean }) {
+  const canEdit = useEditor((s) => s.canEdit);
+  const { follow, cancel, step, busy } = useMaskFollow(clipId);
+  return (
+    <>
+      <Hint>{`Put the mask's middle on something ${over ? "in the video under it " : ""}at the playhead, then press Follow: the mask gets keyframes that keep it on that thing.`}</Hint>
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow()}>
+        Follow what is under it
+      </Button>
+      {step && <ScanProgress step={step} looking="Following" onCancel={cancel} />}
+    </>
   );
 }
 

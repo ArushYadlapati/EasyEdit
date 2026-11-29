@@ -3,7 +3,7 @@ import { pace as steadyPace, type Pace } from "@/lib/media/pace";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { sourceSeconds } from "@/lib/render/source-time";
-import { effectiveTransform, type MediaClip } from "@/lib/timeline";
+import { effectiveTransform, isColorClip, type MediaClip } from "@/lib/timeline";
 import type { Sizer } from "./clip-box";
 import {
   FOLLOW_SIDE,
@@ -28,6 +28,7 @@ import {
   type Ends,
   type FollowPlan,
 } from "./follow";
+import { maskFollowOps, maskFollowPlan, maskPlace } from "./mask-follow";
 import { MESSAGES, explainOpError } from "./messages";
 import { scanShare, type ScanStep } from "./scan-step";
 import { findClip, type EditorStore } from "./store";
@@ -116,41 +117,29 @@ function stillThere(deps: FollowDeps, clipId: string, follower: { start: number;
   return state.canEdit && now && !now.track.locked && now.clip.start === follower.start && now.clip.duration === follower.duration ? now.clip : null;
 }
 
-export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun & { turn?: boolean }): Promise<void> {
-  const { store } = deps;
+// A stretch of a video's file read through, and a place of it followed from the frame the playhead shows: forward
+// as the frames come, and backward after, a frame at a time with a turn for the page between. With `ends`, two more
+// places near the ends of a box are followed beside it, for as long as both are found. It says how far it is as it
+// goes. null when it was cancelled; "unreadable" when the file could not be read; "small" when the ends are too near
+// each other in the frames as they came. found: where each place was in each frame read, by its place in the reading,
+// in the frames' own pixels (null where it was not found).
+type Through = { video: Video; fps: number; from: number; to: number; at: number; place: { u: number; v: number }; ends: Ends | null; side: number };
+type Followed = { times: number[]; size: { width: number; height: number }; middle: (Place | null)[]; ends: [(Place | null)[], (Place | null)[]] | null; lost: boolean };
+async function followThrough(deps: FollowDeps, run: FollowRun, job: Through): Promise<Followed | "unreadable" | "small" | null> {
   const { signal } = run;
-  const begun = planned(deps, clipId);
-  if (!begun) return;
-  const { doc, plan, source } = begun;
-  const { video, follower } = plan;
-  const { fps } = doc;
-  // For its size and turn: where the clip's two ends are in the file's picture, and how large the frames are read
-  // to keep them apart. Where they would still be too near in frames of that size, it is refused before any reading.
-  let wantedEnds: Ends | null = null;
-  let side = FOLLOW_SIDE;
-  if (run.turn) {
-    const drawn = followEnds(doc, plan, deps.sizer, source);
-    if (drawn) {
-      const inFile = (place: { u: number; v: number }) => filePlace(video, plan.at, fps, place.u, place.v);
-      const [a, b, beside] = [inFile(drawn.a), inFile(drawn.b), inFile({ u: drawn.a.u + (drawn.reach?.u ?? 0), v: drawn.a.v + (drawn.reach?.v ?? 0) })];
-      wantedEnds = { a, b, reach: { u: beside.u - a.u, v: beside.v - a.v } };
-      side = pairSide(wantedEnds, source);
-    }
-    const frames = source && readSize(source, side);
-    if (!wantedEnds || (frames && !pairFits(wantedEnds, frames.width, frames.height))) return store.getState().notify("error", MESSAGES.followRefused.small);
-  }
+  const { video, fps, side } = job;
   const search = searchAt(side);
 
   run.onStep?.({ stage: "reading" });
   const file = playbackFileFor(deps.asset(video.assetId));
   const blob = file.fileId === null ? null : await deps.readFile(file.fileId).catch(() => null);
-  if (signal.aborted) return;
-  if (!blob) return store.getState().notify("error", MESSAGES.followUnreadable);
+  if (signal.aborted) return null;
+  if (!blob) return "unreadable";
 
-  // The part of the file the clip is over, and the moment of it the playhead shows.
-  const from = sourceSeconds(video, plan.from, fps);
-  const to = sourceSeconds(video, plan.to, fps);
-  const wanted = sourceSeconds(video, plan.at, fps);
+  // The part of the file the stretch is over, and the moment of it the playhead shows.
+  const from = sourceSeconds(video, job.from, fps);
+  const to = sourceSeconds(video, job.to, fps);
+  const wanted = sourceSeconds(video, job.at, fps);
   // The reading is one part of the work, and following backward from the playhead's frame the other: as much again
   // as the share of the stretch that lies before the playhead.
   const behind = scanShare(wanted, from, to);
@@ -160,7 +149,7 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   const early: Gray[] = []; // the frames before the one the playhead shows, kept to follow backward through
   let first = -1; // the frame read that shows at the playhead
   let size = { width: 0, height: 0 }; // of the frames read
-  // What is followed: the thing under the clip's middle, and the two under its ends.
+  // What is followed: the thing under the place, and the two under the ends.
   const trails: { middle: Trail | null; ends: [Trail, Trail] | null } = { middle: null, ends: null };
   const paired: Record<Way, boolean> = { forward: true, backward: true }; // both ends are still found that way
   let small = false; // the ends are too near each other in the frames as they came
@@ -170,10 +159,10 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
     const inFrame = (place: { u: number; v: number }) => ({ x: place.u * (frame.width - 1), y: place.v * (frame.height - 1) });
     first = index;
     size = { width: frame.width, height: frame.height };
-    trails.middle = trail(frame, index, inFrame(filePlace(video, plan.at, fps, plan.u, plan.v)), search);
-    if (!wantedEnds) return;
-    // With nothing to hold on to near an end, the clip is still followed by its middle, and its size and turn left.
-    const pair = pairStart(frame, wantedEnds);
+    trails.middle = trail(frame, index, inFrame(job.place), search);
+    if (!job.ends) return;
+    // With nothing to hold on to near an end, the place is still followed, and size and turn left.
+    const pair = pairStart(frame, job.ends);
     if (pair === "small") small = true;
     else if (pair !== "bare") trails.ends = [trail(frame, index, pair.a, search), trail(frame, index, pair.b, search)];
   };
@@ -210,24 +199,56 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
       say(scanShare(seconds, from, to));
     })
     .catch(() => false);
-  if (signal.aborted) return;
-  if (!read || times.length < 2) return store.getState().notify("error", MESSAGES.followUnreadable);
+  if (signal.aborted) return null;
+  if (!read || times.length < 2) return "unreadable";
   // A playhead on the very last frame read: the following starts there.
   if (first < 0) begin(early.pop()!, times.length - 1);
-  if (small) return store.getState().notify("error", MESSAGES.followRefused.small);
+  if (small) return "small";
   if (!lost) say(1);
 
   // Backward from the playhead's frame, a frame at a time, with a turn for the page between.
   const breathe = deps.pace ?? steadyPace();
   for (let index = first - 1; index >= 0; index--) {
     await breathe();
-    if (signal.aborted) return;
+    if (signal.aborted) return null;
     if (!step("backward", early[index], index)) {
       lost = true;
       break;
     }
     say(1 + (behind * (first - index)) / first);
   }
+  const ends = trails.ends ? ([trails.ends[0].found, trails.ends[1].found] as [(Place | null)[], (Place | null)[]]) : null;
+  return { times, size, middle: trails.middle!.found, ends, lost };
+}
+
+export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun & { turn?: boolean }): Promise<void> {
+  const { store } = deps;
+  const begun = planned(deps, clipId);
+  if (!begun) return;
+  const { doc, plan, source } = begun;
+  const { video, follower } = plan;
+  const { fps } = doc;
+  // For its size and turn: where the clip's two ends are in the file's picture, and how large the frames are read
+  // to keep them apart. Where they would still be too near in frames of that size, it is refused before any reading.
+  let wantedEnds: Ends | null = null;
+  let side = FOLLOW_SIDE;
+  if (run.turn) {
+    const drawn = followEnds(doc, plan, deps.sizer, source);
+    if (drawn) {
+      const inFile = (place: { u: number; v: number }) => filePlace(video, plan.at, fps, place.u, place.v);
+      const [a, b, beside] = [inFile(drawn.a), inFile(drawn.b), inFile({ u: drawn.a.u + (drawn.reach?.u ?? 0), v: drawn.a.v + (drawn.reach?.v ?? 0) })];
+      wantedEnds = { a, b, reach: { u: beside.u - a.u, v: beside.v - a.v } };
+      side = pairSide(wantedEnds, source);
+    }
+    const frames = source && readSize(source, side);
+    if (!wantedEnds || (frames && !pairFits(wantedEnds, frames.width, frames.height))) return store.getState().notify("error", MESSAGES.followRefused.small);
+  }
+
+  const got = await followThrough(deps, run, { video, fps, from: plan.from, to: plan.to, at: plan.at, place: filePlace(video, plan.at, fps, plan.u, plan.v), ends: wantedEnds, side });
+  if (got === null) return;
+  if (got === "unreadable") return store.getState().notify("error", MESSAGES.followUnreadable);
+  if (got === "small") return store.getState().notify("error", MESSAGES.followRefused.small);
+  const { times, size, lost } = got;
 
   // Each frame of the clip takes what was found in the frame of the file it shows: the place on the frame of the
   // thing under its middle, and of the two under its ends, in project pixels.
@@ -241,10 +262,10 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   const spans: { frame: number; a: Place; b: Place }[] = [];
   for (let frame = plan.from; frame < plan.to; frame++) {
     const index = shows[frame - plan.from];
-    const at = trails.middle!.found[index];
+    const at = got.middle[index];
     if (!at) continue;
     found.push({ frame, ...onFrame(frame, at) });
-    const [a, b] = [trails.ends?.[0].found[index], trails.ends?.[1].found[index]];
+    const [a, b] = [got.ends?.[0][index], got.ends?.[1][index]];
     if (a && b) spans.push({ frame, a: inPixels(onFrame(frame, a)), b: inPixels(onFrame(frame, b)) });
   }
   const turns = turnsOf(effectiveTransform(follower, plan.at), plan.at, spans);
@@ -261,6 +282,48 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   if (turns.length < 2) return state.notify("info", alone + MESSAGES.followTurnNone);
   if (turns.length < found.length) return state.notify("info", alone + MESSAGES.followTurnShort(turns.length / fps));
   state.notify("info", lost ? MESSAGES.followedPartTurning(seconds) : MESSAGES.followedTurning);
+}
+
+// A mask that follows, run: the video is read through, what is under the mask's middle at the playhead is followed
+// forward and backward as Follow does, and the clip (the video itself, or the adjustment layer over it) gets maskX and
+// maskY keyframes that keep the middle on it, as one change. Its size and the rest of it stay as they are. What it
+// comes to is said in a notice; it resolves whatever happened.
+export async function followMask(deps: FollowDeps, clipId: string, run: FollowRun): Promise<void> {
+  const { store } = deps;
+  const start = store.getState();
+  if (!start.canEdit) return;
+  const sizeOf = (video: { assetId: string }) => {
+    const asset = deps.asset(video.assetId);
+    return asset && asset.width && asset.height ? { width: asset.width, height: asset.height } : null;
+  };
+  const plan = maskFollowPlan(start.doc, clipId, start.playhead, sizeOf);
+  if (!plan.ok) {
+    if (plan.why === "not-maskable") return;
+    return start.notify(plan.why === "not-here" ? "info" : "error", plan.why === "locked" ? explainOpError("TRACK_LOCKED") : MESSAGES.maskFollowRefused[plan.why]);
+  }
+  const { doc } = start;
+  const { video, masked } = plan;
+  const source = sizeOf(video);
+  const got = await followThrough(deps, run, { video, fps: doc.fps, from: plan.from, to: plan.to, at: plan.at, place: plan.file, ends: null, side: FOLLOW_SIDE });
+  if (got === null) return;
+  if (got === "unreadable" || got === "small") return store.getState().notify("error", MESSAGES.followUnreadable);
+  const { times, size, lost } = got;
+
+  // Each frame of the clip takes where its middle goes for what was found in the frame of the file it shows.
+  const shows = readAt(times, video, plan.from, plan.to, doc.fps);
+  const found: { frame: number; x: number; y: number }[] = [];
+  for (let frame = plan.from; frame < plan.to; frame++) {
+    const at = got.middle[shows[frame - plan.from]];
+    if (at) found.push({ frame, ...maskPlace(doc, plan, source, frame, { u: at.x / (size.width - 1), v: at.y / (size.height - 1) }) });
+  }
+
+  // Only a clip still where it was, with its mask still on, is given the path.
+  const now = stillThere(deps, clipId, masked);
+  if (!now || !isColorClip(now) || !now.mask) return;
+  const state = store.getState();
+  const ops = maskFollowOps(now, found);
+  if (ops.length === 0) return state.notify("error", MESSAGES.maskFollowLost);
+  if (state.edit(ops, "follow mask").ok) state.notify("info", lost ? MESSAGES.maskFollowedPart(found.length / doc.fps) : MESSAGES.maskFollowed);
 }
 
 // Stick to the background, run: the video under the clip is read through for how the camera moves the whole
