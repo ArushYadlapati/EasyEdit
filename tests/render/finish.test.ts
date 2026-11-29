@@ -218,6 +218,36 @@ describe("a picture that glows or is smeared", () => {
     const plain = draw(pictured({ mask, adjust: { grain: 0.5 } }), { layers: { finish: layerOf(), mask: layerOf() } });
     expect(plain.asked).toEqual(["mask", "finish"]);
   });
+  it("keeps a hard mask edge hard under a blur of its colours, as it is with any other effect of the card", () => {
+    // The canvas filter in force when the mask's shape is filled, from the calls made on that layer.
+    const filterAtFill = (calls: Call[]) => {
+      const kept: unknown[] = [];
+      let filter: unknown = "none";
+      for (const [name, value] of calls) {
+        if (name === "save") kept.push(filter);
+        else if (name === "restore") filter = kept.pop();
+        else if (name === "set filter") filter = value;
+        else if (name === "fill") return filter;
+      }
+      throw new Error("the mask was never filled");
+    };
+    const mask = { shape: "rect", x: 0.5, y: 0.5, width: 0.5, height: 0.5, feather: 0 };
+    for (const adjust of [{ blur: 10, glow: 0.5 }, { blur: 10, dirBlur: 20 }, { blur: 10, zoomBlur: 0.3 }]) {
+      const masked = layerOf();
+      draw(pictured({ mask, adjust }), { layers: { finish: layerOf(), mask: masked } });
+      // The blurred picture is painted on the mask's layer, and then the shape is cut with no blur.
+      expect(masked.calls).toContainEqual(["set filter", "blur(10px)"]);
+      expect(filterAtFill(masked.calls)).toBe("none");
+    }
+    // With grain the picture is blurred on the card's layer, and the mask's layer never has a blur.
+    const grained = layerOf();
+    draw(pictured({ mask, adjust: { blur: 10, grain: 0.5 } }), { layers: { finish: layerOf(), mask: grained } });
+    expect(filterAtFill(grained.calls)).toBe("none");
+    // A soft edge is still the mask's own feather.
+    const soft = layerOf();
+    draw(pictured({ mask: { ...mask, feather: 0.2 }, adjust: { blur: 10, glow: 0.5 } }), { layers: { finish: layerOf(), mask: soft } });
+    expect(filterAtFill(soft.calls)).toBe("blur(54px)");
+  });
   it("with no layer to work on is drawn plain, inside its own corners", () => {
     expect(draw(pictured({ rounding: 0.5, adjust: { glow: 0.5 } })).onFrame).toEqual([["save"], ...ROUNDED, WHOLE, ["restore"]]);
     expect(draw(pictured({ adjust: { glow: 0.5, contrast: 0.5 } })).onFrame).toEqual([["save"], ["set filter", "contrast(1.5)"], WHOLE, ["restore"]]);

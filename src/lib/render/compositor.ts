@@ -768,10 +768,17 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
       // A glow or a smear reaches past the picture's own edge. So the picture is given its whole shape first (its
       // rounded corners, its steadied box, its mask) on the layer the card works from, and nothing cuts the frame:
       // what the card hands back lands on all of it. Without a layer the clip is drawn in its shape, plain.
+      // The picture is toned inside a save of its own, so a blur of its colours stays on the picture and is not left
+      // on the mask's layer to soften the mask's own edge.
+      const kept = (target: Ctx2D) => {
+        target.save();
+        tone(target);
+        target.restore();
+      };
       const shaped = (target: Ctx2D) => {
         target.save();
         shape(target);
-        if (!clip.mask || !drawMasked(target, clip.mask, k, tone, options)) tone(target);
+        if (!clip.mask || !drawMasked(target, clip.mask, k, kept, options)) tone(target);
         target.restore();
       };
       if (!drawFinished(ctx, pass, shaped, options)) shaped(ctx);
