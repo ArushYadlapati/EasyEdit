@@ -370,7 +370,7 @@ describe("reference analyses", () => {
     const read = ProjectAnalysis.parse(stored);
     expect(read.transitions).toEqual(transitionCounts({ fade: 1, zoom: 2 }));
     expect(read.shots.transitions).toEqual(transitionCounts({ fade: 1, zoom: 2 }));
-    for (const kind of ["spin", "blur", "flash", "custom"] as const) expect(read.transitions[kind]).toBe(0);
+    for (const kind of ["spin", "blur", "flash", "wipe", "iris", "push", "custom"] as const) expect(read.transitions[kind]).toBe(0);
     // Any kind left out is none of it.
     expect(ProjectAnalysis.parse({ ...project, transitions: { fade: 1 } }).transitions).toEqual(transitionCounts({ fade: 1 }));
     expect(transitionCounts()).toEqual(Object.fromEntries(TransitionKind.options.map((kind) => [kind, 0])));

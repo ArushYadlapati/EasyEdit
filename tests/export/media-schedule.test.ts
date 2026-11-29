@@ -102,7 +102,7 @@ describe("the media schedule", () => {
       const { clips, lastUse } = mediaSchedule(d, { A: { fileId: "f" }, B: { fileId: "g" } });
       return [clips[0].end, clips[0].seconds.length, lastUse.f];
     };
-    for (const kind of ["crossfade", "blur"]) expect(ends({ kind }), kind).toEqual([40, 40, 39]);
+    for (const kind of ["crossfade", "wipe", "iris", "blur", "push"]) expect(ends({ kind }), kind).toEqual([40, 40, 39]);
     for (const kind of ["fade", "slide", "zoom", "whip", "dip", "spin", "flash"]) expect(ends({ kind }), kind).toEqual([30, 30, 29]);
     expect(ends({ kind: "custom", from: { opacity: 0 } })).toEqual([30, 30, 29]);
   });

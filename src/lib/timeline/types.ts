@@ -246,7 +246,12 @@ const EffectFrames = z.number().int().min(1).max(LIMITS.effectFramesMax);
 
 // spin is a half turn with a scale and a fade, blur a fade through a blur, flash a dip that adds its colour's light to
 // the picture instead of covering it, and custom travels between the clip at rest and a state of its own (`from`).
-export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip", "spin", "blur", "flash", "custom"]);
+// wipe is a straight edge that crosses the frame, the clip showing behind it; iris a circle about the frame's middle
+// that opens on the clip (and, as a way out, closes on it); push slides the clip in a whole frame, the clip before it
+// sliding out the same way.
+// As a way in, a crossfade, a wipe, an iris, a blur and a push blend from the clip that ends on the same track exactly
+// where this one starts, when there is one: that clip plays on underneath until this one has arrived.
+export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip", "spin", "blur", "flash", "wipe", "iris", "push", "custom"]);
 export type TransitionKind = z.infer<typeof TransitionKind>;
 
 // The far end of a custom transition: where the clip starts on its way in, and where it ends up on its way out. Each
@@ -263,8 +268,12 @@ export const TransitionFrom = z.strictObject({
 });
 export type TransitionFrom = z.infer<typeof TransitionFrom>;
 
-// direction is used by slide and whip (default left) and by spin (left turns it anticlockwise; anything else, or
-// absent, clockwise). color is used by dip (default black) and flash (default white).
+// direction is used by slide, whip, wipe and push (default left: the way the clip, or a wipe's edge, moves) and by
+// spin (left turns it anticlockwise; anything else, or absent, clockwise). color is used by dip (default black) and
+// flash (default white).
+// softness is how soft a wipe's or an iris's edge is, 0 to 1: the width of the band the clip fades across, as a share
+// of how far the edge travels (the frame's width or height for a wipe, from its middle to a corner for an iris).
+// 0 is a hard edge. Absent: 0.15. Only a wipe and an iris take it.
 // ease is how the transition travels through its length, in place of the kind's own way (a slide, a spin and a custom
 // one slow into rest and speed up out of it, a whip eases in and out, the others run evenly). curve shapes the travel
 // by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
@@ -278,15 +287,27 @@ export const Transition = z
     ease: Ease.optional(),
     curve: KeyframeCurve.optional(),
     from: TransitionFrom.optional(),
+    softness: Unit.optional(),
   })
   .superRefine((t, ctx) => {
     if (t.kind === "custom" && !t.from) ctx.addIssue({ code: "custom", path: ["from"], message: "a custom transition needs from" });
     if (t.kind !== "custom" && t.from) ctx.addIssue({ code: "custom", path: ["from"], message: "only a custom transition takes from" });
+    if (t.softness !== undefined && t.kind !== "wipe" && t.kind !== "iris") ctx.addIssue({ code: "custom", path: ["softness"], message: "only a wipe or an iris takes softness" });
   });
 export type Transition = z.infer<typeof Transition>;
 
-// A crossfade blends with the clip before this one, so it only makes sense at a clip's start.
-const TransitionOut = Transition.refine((t) => t.kind !== "crossfade", "crossfade is only an in-transition");
+// The kinds that are nothing without a clip before this one: a crossfade is a blend with it, and a push slides it out.
+const NEEDS_CLIP_BEFORE: readonly TransitionKind[] = ["crossfade", "push"];
+
+// So they only make sense at a clip's start.
+const TransitionOut = Transition.superRefine((t, ctx) => {
+  if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `${t.kind} is only an in-transition` });
+});
+
+// And not at the start of a shape, which never has a clip before it to blend from.
+const ShapeTransitionIn = Transition.superRefine((t, ctx) => {
+  if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `a shape takes no ${t.kind}: it has no clip before it to blend from` });
+});
 
 export const TextAnimationIn = z.strictObject({
   preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch"]),
@@ -491,7 +512,7 @@ export const ShapeClipFields = z.object({
   bend: z.number().min(-0.5).max(0.5).optional(), // arrow: absent = 0, straight
   points: z.array(ArrowPoint).max(LIMITS.arrowPoints).optional(), // arrow: absent = none
   keyframes: Keyframes.optional(),
-  transitionIn: TransitionOut.nullable().optional(), // no crossfade: a shape has nothing to blend from
+  transitionIn: ShapeTransitionIn.nullable().optional(), // no crossfade and no push: a shape has nothing to blend from
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),

@@ -154,7 +154,7 @@ describe("a crossfade's outgoing clip", () => {
   it("plays on the same way under every kind that blends from it, and under no other", () => {
     const under = (transitionIn: Record<string, unknown>, frame: number) =>
       mediaWants(withClip(crossfadeDoc(), "B", { transitionIn: { frames: 10, ...transitionIn } } as Partial<Clip>), frame, { playing: true, rate: 1 });
-    for (const kind of ["crossfade", "blur"]) {
+    for (const kind of ["crossfade", "wipe", "iris", "blur", "push"]) {
       expect(under({ kind }, 35), kind).toEqual(mediaWants(crossfadeDoc(), 35, { playing: true, rate: 1 }));
       expect(under({ kind }, 40).map((w) => w.clipId), kind).toEqual(["B"]);
     }

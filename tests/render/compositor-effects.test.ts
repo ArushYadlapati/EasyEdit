@@ -35,9 +35,9 @@ describe("crossfade tails", () => {
     expect(crossfadeFrom(d.tracks[0], d.tracks[0].clips[1])).toBeNull();
   });
 
-  it("only a kind that blends from the clip before has a tail: a crossfade and a blur", () => {
+  it("only a kind that blends from the clip before has a tail: a crossfade, a wipe, an iris, a blur and a push", () => {
     const cut = (transitionIn: Record<string, unknown>) => doc([video("A", 0, 30), video("B", 30, 30, { transitionIn: { frames: 10, ...transitionIn } })]);
-    for (const kind of ["crossfade", "blur"]) {
+    for (const kind of ["crossfade", "wipe", "iris", "blur", "push"]) {
       const d = cut({ kind });
       expect(drawn(d, 35), kind).toEqual(["A tail", "B"]);
       expect(drawn(d, 40), kind).toEqual(["B"]);

@@ -15,7 +15,6 @@ import {
   EMPHASIS_FIELDS,
   FROM_FIELDS,
   SPIN_WAYS,
-  TRANSITION_KINDS,
   animationOps,
   clampEffectFrames,
   defaultEffectFrames,
@@ -23,13 +22,18 @@ import {
   emphasisOptions,
   emphasisPercent,
   fromShown,
+  goesAWay,
+  hasSoftEdge,
   movesText,
   pickEmphasis,
   pickTransition,
+  softnessPercent,
   transitionEase,
+  transitionKinds,
   transitionOps,
   withEmphasisPercent,
   withFrom,
+  withSoftness,
   withTransitionEase,
 } from "@/lib/editor/effect-fields";
 import { findClip, type EditorStore } from "@/lib/editor/store";
@@ -40,7 +44,7 @@ import { useEditor, useEditorStore } from "./context";
 import { EaseCurve } from "./ease-curve";
 import { useLiveEdit } from "./use-live-edit";
 
-// type: a shape has nothing to blend from, so it is offered no crossfade.
+// type: a shape has nothing to blend from, so it is offered no crossfade and no push.
 type Transitioned = Parameters<typeof transitionOps>[0] & { type?: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -155,7 +159,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
           }}
         >
           <option value="">None</option>
-          {TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.value !== "crossfade" || clip.type !== "shape")).map((k) => (
+          {transitionKinds(side, clip.type).map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}
             </option>
@@ -165,7 +169,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
       {current && (
         <div className="grid grid-cols-2 gap-2">
           <LengthField label={`${title} length`} frames={current.frames} fps={fps} canEdit={canEdit} onCommit={(frames) => set({ ...current, frames })} />
-          {(current.kind === "slide" || current.kind === "whip") && (
+          {goesAWay(current) && (
             <Field label={`${title} direction`}>
               <Select
                 data-edit-control
@@ -207,6 +211,23 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
           )}
           {current.kind === "flash" && (
             <EffectColor label={`${title} color`} value={current.color ?? DEFAULT_FLASH_COLOR} canEdit={canEdit} onCommit={(color) => set({ ...current, color })} />
+          )}
+          {hasSoftEdge(current) && (
+            <Field label={`${title} softness`}>
+              <NumberInput
+                ariaLabel={`${title} softness`}
+                data-edit-control
+                disabled={!canEdit}
+                value={softnessPercent(current)}
+                suffix="%"
+                min={0}
+                max={100}
+                step={5}
+                scrub={1}
+                decimals={0}
+                onCommit={(percent) => set(withSoftness(current, percent))}
+              />
+            </Field>
           )}
           <Field label={`${title} ease`}>
             <Select

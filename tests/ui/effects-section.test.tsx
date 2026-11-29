@@ -155,8 +155,55 @@ function boxed<T extends Element>(el: T): T {
 
 it("the In and Out menus offer the newer kinds after the first six, Custom last", () => {
   open("c1");
-  expect(options("Transition in")).toEqual(["None", "Fade", "Crossfade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Custom"]);
-  expect(options("Transition out")).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Custom"]);
+  expect(options("Transition in")).toEqual(["None", "Fade", "Crossfade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Push", "Custom"]);
+  // A push, like a crossfade, takes over from the clip before: neither is a way out.
+  expect(options("Transition out")).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Custom"]);
+});
+
+it("a Wipe has a direction and a softness, an Iris a softness alone, and a Push a direction alone", () => {
+  const store = open("c1");
+  fireEvent.change(screen.getByLabelText("Transition in"), { target: { value: "wipe" } });
+  expect(transitionOf(store)).toEqual({ kind: "wipe", frames: 15, direction: "left" });
+  expect(options("In direction")).toEqual(["Left", "Right", "Up", "Down"]);
+  fireEvent.change(screen.getByLabelText("In direction"), { target: { value: "down" } });
+  expect(transitionOf(store)).toEqual({ kind: "wipe", frames: 15, direction: "down" });
+  // The softness it has when it says none is shown, and typing another saves the whole transition with it.
+  expect((screen.getByLabelText("In softness") as HTMLInputElement).value).toBe("15");
+  type("In softness", "40");
+  expect(transitionOf(store)).toEqual({ kind: "wipe", frames: 15, direction: "down", softness: 0.4 });
+  type("In softness", "400"); // more than an edge can be
+  expect(transitionOf(store)).toEqual({ kind: "wipe", frames: 15, direction: "down", softness: 1 });
+  // An iris keeps the softness and has no direction.
+  fireEvent.change(screen.getByLabelText("Transition in"), { target: { value: "iris" } });
+  expect(transitionOf(store)).toEqual({ kind: "iris", frames: 15, softness: 1 });
+  expect(screen.queryByLabelText("In direction")).toBeNull();
+  expect((screen.getByLabelText("In softness") as HTMLInputElement).value).toBe("100");
+  type("In softness", "0");
+  expect(transitionOf(store)).toEqual({ kind: "iris", frames: 15, softness: 0 });
+  // Back at the kind's own, it is left out again.
+  type("In softness", "15");
+  expect(transitionOf(store)).toEqual({ kind: "iris", frames: 15 });
+  // A push has a direction and no softness.
+  fireEvent.change(screen.getByLabelText("Transition in"), { target: { value: "push" } });
+  expect(transitionOf(store)).toEqual({ kind: "push", frames: 15, direction: "left" });
+  expect(screen.getByLabelText("In direction")).toBeTruthy();
+  expect(screen.queryByLabelText("In softness")).toBeNull();
+  expect(screen.getByLabelText("In ease")).toBeTruthy();
+  expect(store.getState().queue.every((edit) => edit.label === "transition")).toBe(true);
+  // The way out has its own softness.
+  fireEvent.change(screen.getByLabelText("Transition out"), { target: { value: "iris" } });
+  type("Out softness", "60");
+  expect(transitionOf(store, "transitionOut")).toEqual({ kind: "iris", frames: 15, softness: 0.6 });
+});
+
+it("a viewer sees a wipe's softness and cannot change it", () => {
+  const doc = sampleDoc();
+  doc.tracks[0].clips = doc.tracks[0].clips.map((c) => (c.id === "c1" ? ({ ...c, transitionIn: { kind: "wipe", frames: 12, softness: 0.5 } } as Clip) : c));
+  const store = makeStore({ canEdit: false, doc });
+  store.getState().select(["c1"]);
+  render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
+  expect((screen.getByLabelText("In softness") as HTMLInputElement).value).toBe("50");
+  for (const label of ["In softness", "In direction", "In ease"]) expect((screen.getByLabelText(label) as HTMLInputElement).disabled, label).toBe(true);
 });
 
 it("Custom shows where the clip starts, and each field saves the whole transition with that part changed", () => {
@@ -201,7 +248,7 @@ it("every kind has an Ease menu: Default is the kind's own way, and a named ease
   expect((screen.getByLabelText("In ease") as HTMLSelectElement).value).toBe("ease_in_out");
   fireEvent.change(screen.getByLabelText("In ease"), { target: { value: "" } });
   expect(transitionOf(store)).toEqual({ kind: "fade", frames: 15 });
-  for (const kind of ["crossfade", "zoom", "whip", "dip", "spin", "blur", "flash", "custom"]) {
+  for (const kind of ["crossfade", "zoom", "whip", "dip", "spin", "blur", "flash", "wipe", "iris", "push", "custom"]) {
     fireEvent.change(screen.getByLabelText("Transition in"), { target: { value: kind } });
     expect(screen.getByLabelText("In ease"), kind).toBeTruthy();
   }

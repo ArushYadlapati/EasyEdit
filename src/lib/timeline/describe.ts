@@ -49,11 +49,13 @@ function slotSuffix(slot: Slot | undefined): string {
 // is not the kind's own way, written as a keyframe's is: ~ease, or ~curve(x1 y1 x2 y2) for the four numbers of `curve`.
 function transitionToken(t: Transition): string {
   let detail = "";
-  if (t.kind === "slide" || t.kind === "whip") detail = `-${t.direction ?? "left"}`;
+  if (t.kind === "slide" || t.kind === "whip" || t.kind === "wipe" || t.kind === "push") detail = `-${t.direction ?? "left"}`;
   else if (t.kind === "dip") detail = `-${t.color ?? "#000000"}`;
   else if (t.kind === "flash") detail = `-${t.color ?? "#ffffff"}`;
   else if (t.kind === "spin" && t.direction === "left") detail = "-left";
   else if (t.kind === "custom") detail = JSON.stringify(t.from ?? {});
+  // A wipe's or an iris's softness, when it has one of its own, as a patch takes it.
+  if (t.softness !== undefined) detail += JSON.stringify({ softness: t.softness });
   const travel = t.curve ? `~curve(${t.curve.join(" ")})` : t.ease ? `~${t.ease}` : "";
   return `${t.kind}${detail}${travel}`;
 }

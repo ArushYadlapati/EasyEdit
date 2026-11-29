@@ -6,6 +6,8 @@ export const DEFAULT_DIRECTION = "left" as const;
 export const DEFAULT_DIP_COLOR = "#000000";
 export const DEFAULT_FLASH_COLOR = "#ffffff";
 export const DEFAULT_HIGHLIGHT_COLOR = "#FFD400";
+// How soft a wipe's or an iris's edge is when it does not say: enough to read as an edge and not as a seam.
+export const DEFAULT_SOFTNESS = 0.15;
 
 // A whip is smeared along its move the way a camera's shutter smears a fast pan: by as far as the clip travels in
 // WHIP_SHUTTER seconds at the speed it is going at that frame. So the smear is longest where the move is fastest, gone
@@ -31,7 +33,7 @@ export const BLUR_TRANSITION = 0.04;
 // The kinds that, as a clip's way in, blend from the clip before it: where a clip ends on the same track exactly where
 // this one starts, that clip plays on underneath until this one has arrived, so the cut goes from one picture to the
 // other and never by way of what is under them. Any other kind brings its clip in over whatever is under it.
-export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "blur"]);
+export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "wipe", "iris", "blur", "push"]);
 
 // A shake's three wobbles, in radians a second: across, down and turning. They were once radians a frame, which ran a
 // 60 fps project's shake twice as fast as a 30 fps one; these are those numbers at 30 fps, so that one looks the same.
@@ -44,7 +46,16 @@ const SHAKE_TURN = 1.3 * 30;
 // Speed or a lower frame rate brings a wobble up to it and no further.
 const SHAKE_STEP_MAX = 2.3;
 
-type Dir = "left" | "right" | "up" | "down";
+export type Dir = "left" | "right" | "up" | "down";
+
+// What a wipe or an iris has let in of a clip so far. It lies over the frame, not the clip: wherever the clip sits and
+// whatever its size, the edge crosses the whole frame.
+// edge: a straight edge that has crossed `along` of the frame the way of `direction` (0 not begun, 1 all the way). The
+// clip shows behind it; `ahead`, in front of it instead, for a way out, which the edge takes away as it passes.
+// circle: a circle about the frame's middle, `open` of the way out past its corners (0 shut, 1 open). The clip shows
+// inside it.
+// softness: the width of the band the clip fades across at the edge, as a share of how far the edge travels.
+export type Wipe = { shape: "edge"; direction: Dir; along: number; softness: number; ahead: boolean } | { shape: "circle"; open: number; softness: number };
 
 // How far a clip travels while one frame is exposed, in project pixels along x and y. It is drawn smeared evenly over
 // that distance, centred on where it is placed.
@@ -57,6 +68,7 @@ export type Look = {
   // dip's covers it.
   dip: { color: string; alpha: number; add?: true } | null;
   blur?: number; // a transition's blur of the whole clip, in project pixels; absent when it has none
+  wipe?: Wipe; // a wipe's or an iris's cut of the clip; absent when all of it shows
   reveal: number | null; // typewriter: graphemes to draw, null = all
   litWord: number | null; // highlight_word: index of the lit word among the text's words, null = none
   litColor: string | null;
@@ -64,7 +76,7 @@ export type Look = {
 
 type Doc = { width: number; height: number; fps: number };
 
-const VECTORS: Record<Dir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+export const VECTORS: Record<Dir, [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 function declared(clip: Clip): { inFrames: number; outFrames: number } {
   if (clip.type === "audio" || clip.type === "adjustment") return { inFrames: 0, outFrames: 0 };
@@ -102,9 +114,9 @@ function easeOutBack(p: number): number {
   return 1 + (c1 + 1) * (p - 1) ** 3 + c1 * (p - 1) ** 2;
 }
 
-type Pass = { alpha: number; scale: number; dx: number; dy: number; rotation: number; blur: number; smear: Smear | null; dip: Look["dip"]; reveal: number | null };
+type Pass = { alpha: number; scale: number; dx: number; dy: number; rotation: number; blur: number; smear: Smear | null; dip: Look["dip"]; wipe: Wipe | null; reveal: number | null };
 
-const neutral = (): Pass => ({ alpha: 1, scale: 1, dx: 0, dy: 0, rotation: 0, blur: 0, smear: null, dip: null, reveal: null });
+const neutral = (): Pass => ({ alpha: 1, scale: 1, dx: 0, dy: 0, rotation: 0, blur: 0, smear: null, dip: null, wipe: null, reveal: null });
 
 // How fast ease_in_out is going at share p of its time, in whole travels per its time: 3 at the middle, 0 at each end.
 function easeInOutSlope(p: number): number {
@@ -187,6 +199,28 @@ function mediaEffect(clip: Transitioned, isIn: boolean, p: number, frames: numbe
       out.blur = Math.max(0, far) * BLUR_TRANSITION * Math.min(doc.width, doc.height);
       break;
     }
+    case "wipe": {
+      // The edge crosses the same way in and out: in, it brings the clip with it; out, it takes the clip away.
+      const crossed = within(along("linear"));
+      // Nothing is cut once a clip is all in, nor before any of it has gone.
+      if (isIn ? crossed < 1 : crossed > 0) out.wipe = { shape: "edge", direction: dir, along: crossed, softness: t.softness ?? DEFAULT_SOFTNESS, ahead: !isIn };
+      break;
+    }
+    case "iris": {
+      // In, the circle opens on the clip; out, it closes on it.
+      const gone = within(along("linear"));
+      const open = isIn ? gone : 1 - gone;
+      if (open < 1) out.wipe = { shape: "circle", open, softness: t.softness ?? DEFAULT_SOFTNESS };
+      break;
+    }
+    case "push": {
+      // In, the clip arrives as a slide does. Read as a way out, it is how the clip before it leaves (tailLook): by
+      // the same ease, so the two stay edge to edge the whole way.
+      const o = a("ease_in_out");
+      out.dx = vx * o;
+      out.dy = vy * o;
+      break;
+    }
     case "custom": {
       const from = t.from ?? {};
       const far = away(isIn ? "ease_out" : "ease_in");
@@ -218,18 +252,37 @@ export function transitionScalePeak(clip: Transitioned): number {
 // How the outgoing clip is drawn while the clip that blends from it comes in over it: where it is placed, and how
 // much it is blurred, in project pixels (no blur, no key). It plays on as it is, its own way out left to the cut, but
 // for what the new clip's transition asks of it: under a blur it blurs as the new clip clears, by as much as that one
-// has yet to lose, so the two together are always one whole blur. into: the clip coming in, as drawn. moment: where
-// in time it is read, as for clipLook.
+// has yet to lose, so the two together are always one whole blur; under a push it slides out the way the new clip
+// slides in, the two edge to edge. Under a crossfade, a wipe and an iris it stays as it is: the new clip covers it.
+// into: the clip coming in, as drawn. moment: where in time it is read, as for clipLook.
 export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment: number = frame): { transform: Transform; blur?: number } {
   const transform = effectiveTransform(tail, moment);
   const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
-  if (t?.kind !== "blur") return { transform };
+  if (t?.kind !== "blur" && t?.kind !== "push") return { transform };
   const { inFrames } = effectWindows(into);
   if (inFrames <= 0) return { transform };
   // The new clip's own transition, played at the same moment as a way out: the far end it is coming from is the one
   // this clip is going to.
   const pass = mediaEffect({ transitionOut: t }, false, progress(moment, into.start, inFrames), inFrames, doc);
-  return pass.blur > 0 ? { transform, blur: pass.blur } : { transform };
+  const moved = pass.dx === 0 && pass.dy === 0 ? transform : { ...transform, x: transform.x + pass.dx, y: transform.y + pass.dy };
+  return pass.blur > 0 ? { transform: moved, blur: pass.blur } : { transform: moved };
+}
+
+// Where the line between the two clips of a push lies at a moment: the edge of the frame the new clip comes in from,
+// carried as far as the push has gone. horizontal: the push goes left or right, and `at` is a place across the frame;
+// else it is one down it. In project pixels. toward: which way along that the line travels, −1 to the left or up.
+// Null for a clip that is not pushing in. into: the clip coming in, as drawn.
+export function pushSeam(into: Clip, doc: Doc, moment: number): { horizontal: boolean; at: number; toward: -1 | 1 } | null {
+  const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
+  if (t?.kind !== "push") return null;
+  const { inFrames } = effectWindows(into);
+  if (inFrames <= 0) return null;
+  const pass = mediaEffect({ transitionOut: t }, false, progress(moment, into.start, inFrames), inFrames, doc);
+  const [vx, vy] = VECTORS[t.direction ?? DEFAULT_DIRECTION];
+  const horizontal = vx !== 0;
+  const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
+  const extent = horizontal ? doc.width : doc.height;
+  return { horizontal, at: (toward < 0 ? extent : 0) + (horizontal ? pass.dx : pass.dy) * extent, toward };
 }
 
 const SLIDE_PRESETS: Record<string, Dir> = {
@@ -308,6 +361,7 @@ export function clipLook(clip: Clip, frame: number, doc: Doc, moment: number = f
     blur += pass.blur;
     if (pass.smear) look.smear = pass.smear;
     if (pass.dip) look.dip = pass.dip;
+    if (pass.wipe) look.wipe = pass.wipe;
     if (pass.reveal !== null) look.reveal = pass.reveal;
   }
   if (blur > 0) look.blur = blur;

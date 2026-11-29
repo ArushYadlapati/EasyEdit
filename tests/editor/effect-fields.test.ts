@@ -16,10 +16,13 @@ import {
   fromShown,
   pickEmphasis,
   pickTransition,
+  softnessPercent,
   transitionEase,
+  transitionKinds,
   transitionOps,
   withEmphasisPercent,
   withFrom,
+  withSoftness,
   withTransitionEase,
 } from "@/lib/editor/effect-fields";
 import { Transition, TransitionKind, type MediaClip, type TextClip } from "@/lib/timeline";
@@ -67,6 +70,24 @@ describe("op builders", () => {
   });
 });
 
+describe("a wipe's softness as its field shows it", () => {
+  it("is a whole percent, 15 when it has none of its own", () => {
+    expect(softnessPercent({ kind: "wipe", frames: 9 })).toBe(15);
+    expect(softnessPercent({ kind: "iris", frames: 9, softness: 0 })).toBe(0);
+    expect(softnessPercent({ kind: "wipe", frames: 9, softness: 0.333 })).toBe(33);
+  });
+  it("is set from what was typed, kept between 0 and 100, and left out again at the kind's own 15", () => {
+    const wipe = { kind: "wipe" as const, frames: 9, direction: "up" as const, ease: "ease_out" as const };
+    expect(withSoftness(wipe, 40)).toEqual({ ...wipe, softness: 0.4 });
+    expect(withSoftness(wipe, 0)).toEqual({ ...wipe, softness: 0 });
+    expect(withSoftness(wipe, 250)).toEqual({ ...wipe, softness: 1 });
+    expect(withSoftness(wipe, -5)).toEqual({ ...wipe, softness: 0 });
+    expect(withSoftness(wipe, 33.4)).toEqual({ ...wipe, softness: 0.33 });
+    expect(withSoftness({ ...wipe, softness: 0.4 }, 15)).toEqual(wipe);
+    for (const percent of [0, 15, 40, 100]) expect(Transition.safeParse(withSoftness(wipe, percent)).success).toBe(true);
+  });
+});
+
 describe("picking a kind", () => {
   it("fills the extras each kind needs and keeps the length", () => {
     expect(pickTransition(null, "slide", 30)).toEqual({ kind: "slide", frames: 15, direction: "left" });
@@ -77,8 +98,39 @@ describe("picking a kind", () => {
   });
   it("offers the kinds in the order the project knows them, the newer ones after the first six and Custom last", () => {
     expect(TRANSITION_KINDS.map((k) => k.value)).toEqual(TransitionKind.options);
-    expect(TRANSITION_KINDS.map((k) => k.label)).toEqual(["Fade", "Crossfade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Custom"]);
-    expect(TRANSITION_KINDS.filter((k) => !k.out).map((k) => k.value)).toEqual(["crossfade"]);
+    expect(TRANSITION_KINDS.map((k) => k.label)).toEqual(["Fade", "Crossfade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Push", "Custom"]);
+    // The two that are nothing without a clip before this one are ways in only.
+    expect(TRANSITION_KINDS.filter((k) => !k.out).map((k) => k.value)).toEqual(["crossfade", "push"]);
+  });
+  it("a side's menu is the kinds that go that way, and a shape, which has no clip before it, is offered neither way-in-only kind", () => {
+    const values = (kinds: { value: string }[]) => kinds.map((k) => k.value);
+    expect(values(transitionKinds("in", "video"))).toEqual(TransitionKind.options);
+    expect(values(transitionKinds("out", "video"))).toEqual(TransitionKind.options.filter((kind) => kind !== "crossfade" && kind !== "push"));
+    expect(values(transitionKinds("in", "shape"))).toEqual(values(transitionKinds("out", "video")));
+    expect(values(transitionKinds("out", "shape"))).toEqual(values(transitionKinds("out", "video")));
+    expect(values(transitionKinds("in", undefined))).toEqual(TransitionKind.options);
+    // Whatever a menu offers a shape, the project takes on one.
+    for (const side of ["in", "out"] as const) for (const kind of transitionKinds(side, "shape")) expect(kind[side], kind.value).toBe(true);
+  });
+  it("a wipe and a push go left unless told another way, keeping a slide's direction but not a spin's; an iris has none", () => {
+    expect(pickTransition(null, "wipe", 30)).toEqual({ kind: "wipe", frames: 15, direction: "left" });
+    expect(pickTransition(null, "push", 30)).toEqual({ kind: "push", frames: 15, direction: "left" });
+    expect(pickTransition(null, "iris", 30)).toEqual({ kind: "iris", frames: 15 });
+    expect(pickTransition({ kind: "slide", frames: 9, direction: "up" }, "wipe", 30)).toEqual({ kind: "wipe", frames: 9, direction: "up" });
+    expect(pickTransition({ kind: "wipe", frames: 9, direction: "down" }, "push", 30)).toEqual({ kind: "push", frames: 9, direction: "down" });
+    expect(pickTransition({ kind: "push", frames: 9, direction: "right" }, "whip", 30)).toEqual({ kind: "whip", frames: 9, direction: "right" });
+    expect(pickTransition({ kind: "spin", frames: 9, direction: "left" }, "wipe", 30)).toEqual({ kind: "wipe", frames: 9, direction: "left" });
+    expect(pickTransition({ kind: "spin", frames: 9 }, "push", 30)).toEqual({ kind: "push", frames: 9, direction: "left" });
+    expect(pickTransition({ kind: "wipe", frames: 9, direction: "up" }, "iris", 30)).toEqual({ kind: "iris", frames: 9 });
+  });
+  it("a softness goes from a wipe to an iris and back, and to no other kind", () => {
+    const soft = { kind: "wipe" as const, frames: 9, direction: "up" as const, softness: 0.4 };
+    expect(pickTransition(soft, "iris", 30)).toEqual({ kind: "iris", frames: 9, softness: 0.4 });
+    expect(pickTransition({ kind: "iris", frames: 9, softness: 0 }, "wipe", 30)).toEqual({ kind: "wipe", frames: 9, direction: "left", softness: 0 });
+    expect(pickTransition(soft, "wipe", 30)).toEqual(soft);
+    expect(pickTransition(soft, "push", 30)).toEqual({ kind: "push", frames: 9, direction: "up" });
+    expect(pickTransition(soft, "fade", 30)).toEqual({ kind: "fade", frames: 9 });
+    expect(pickTransition({ ...soft, curve: [0.4, 0, 0.2, 1] }, "iris", 30)).toEqual({ kind: "iris", frames: 9, softness: 0.4, curve: [0.4, 0, 0.2, 1] });
   });
   it("every kind picked is a transition the project takes, from nothing and from any other kind", () => {
     const starts = [null, ...TransitionKind.options.map((kind) => pickTransition(null, kind, 30))];
