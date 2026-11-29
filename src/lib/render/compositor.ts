@@ -4,17 +4,19 @@ import { drawCaptions } from "./captions";
 import { drawShape } from "./shapes";
 import type { AdjustmentClip, Clip, Crop, Grade, Mask, MediaClip, NestClip, TextClip, TextSpan, TimelineDoc, Track, Transform } from "@/lib/timeline";
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
+import { shapeBox } from "@/lib/timeline/shapes";
 import { moveAt } from "@/lib/media/steady";
 import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
+import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
 import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { clipLook, effectWindows, type Smear } from "./effects";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
-import { alignShift, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { TEXT_BOX_WIDTH, alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 
 export type { LocalRect };
 
@@ -36,8 +38,8 @@ export type DrawOptions = {
   // its way to the graphics card, "under" for the copy of the frame an adjustment layer works on, "mask" for a
   // picture being cut to its mask, "nest" for a nest's clips drawn together before the nest is placed, "motion" for a
   // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
-  // step of that smear, and "blur" for a clip drawn whole before a transition blurs it. Default: an OffscreenCanvas;
-  // null where there is none.
+  // step of that smear (a clip with motion blur uses the same two: one to draw it on, one to add up its copies), and
+  // "blur" for a clip drawn whole before a transition blurs it. Default: an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -768,8 +770,18 @@ const SMEAR_GAP = 2;
 const SMEAR_STEPS_MAX = 7;
 
 // Set while a smeared clip is painted: a whip inside a nest that is itself whipping is smeared with the nest, since the
-// two would need the same layers.
+// two would need the same layers. A clip with motion blur holds the same two layers, and is kept by the same rule.
 let smearing = false;
+
+// Painting with that set, and unset again whatever happens.
+function whileSmearing(paint: () => void): void {
+  smearing = true;
+  try {
+    paint();
+  } finally {
+    smearing = false;
+  }
+}
 
 // A whip's motion blur, as a camera's shutter makes one: the clip is drawn once on a layer of its own, then spread
 // evenly along its move, as if drawn at every place it passes while the frame is exposed. Each step adds the layer to
@@ -793,14 +805,7 @@ function drawSmeared(ctx: Ctx2D, smear: Smear, paint: (target: Ctx2D) => void, o
   const first = layerFor(ctx, options, "motion");
   const second = first && layerFor(ctx, options, "motion-spread");
   if (!first || !second) return null;
-  paintOn(ctx, first, (layer) => {
-    smearing = true;
-    try {
-      paint(layer);
-    } finally {
-      smearing = false;
-    }
-  });
+  paintOn(ctx, first, (layer) => whileSmearing(() => paint(layer)));
   const steps = Math.min(SMEAR_STEPS_MAX, Math.max(1, Math.ceil(Math.log2(length / SMEAR_GAP))));
   const gap = length / 2 ** steps;
   let from = first;
@@ -837,6 +842,137 @@ function spreadStep(from: Ctx2D, to: Ctx2D, half: number, horizontal: boolean, w
   to.restore();
 }
 
+// A clip's motion blur at a frame: the moments its shutter opens and closes, either side of the frame, and where the
+// clip is placed at any moment between them.
+type Shutter = { from: number; to: number; at: (moment: number) => Transform };
+
+// A clip with motion blur is drawn as many times as it takes for its copies to sit at most MOTION_GAP canvas pixels
+// apart at the part of it that travels furthest, from 2 to MOTION_SAMPLES_MAX of them. Where each copy has to be
+// painted afresh and painting is not cheap (a picture or a nest that fills the frame or passes its edge), at most
+// MOTION_PAINTS_MAX: each may be a pass through the graphics card.
+const MOTION_GAP = 2;
+const MOTION_SAMPLES_MAX = 16;
+const MOTION_PAINTS_MAX = 8;
+
+const samePlace = (a: Transform, b: Transform) => a.x === b.x && a.y === b.y && a.scale === b.scale && a.rotation === b.rotation && stretchOf(a) === stretchOf(b);
+
+// The box a clip's travel is measured by, in its own pixels about its middle, and whether a picture of the clip can
+// stand in for it. A video, an image and a nest are one picture, costly to paint and no larger than this box (but for
+// a blur's soft edge, which `reach` allows for), so one painted whole can be placed again. Text and shapes are quick
+// to draw afresh and stay sharp that way, so their box only says how far their corners go: the lines' own width is
+// not measured, the widest they can be is near enough.
+function motionBox(doc: TimelineDoc, clip: Clip, frame: number, t: Transform, options: DrawOptions): { box: LocalRect; reach: number; picture: boolean } | null {
+  if (clip.type === "text") {
+    const lines = clip.text.split("\n").length;
+    const size = { width: doc.width * TEXT_BOX_WIDTH, height: lines * clip.style.fontSize * lineHeightOf(clip.style) };
+    return { box: centred(size), reach: 0, picture: false };
+  }
+  if (clip.type === "shape") return { box: shapeBox(clip), reach: 0, picture: false };
+  if (clip.type === "nest") return { box: cropRect(centred(doc), t.crop), reach: 3 * adjustAt(clip, frame).blur, picture: true };
+  if (clip.type !== "video" && clip.type !== "image") return null;
+  const source = options.resolveSource?.(clip, frame) ?? null;
+  return { box: cropRect(centred(mediaSize(doc, clip, source)), t.crop), reach: 3 * adjustAt(clip, frame).blur, picture: true };
+}
+
+const cornersOf = (box: LocalRect, reach = 0): [number, number][] => [
+  [box.left - reach, box.top - reach],
+  [box.right + reach, box.top - reach],
+  [box.right + reach, box.bottom + reach],
+  [box.left - reach, box.bottom + reach],
+];
+
+// A clip's motion blur, as a camera's shutter makes one: the clip is drawn at each of several moments, spread evenly
+// over the time the shutter is open, and the drawings are averaged, each counting the same. So it is blurred along
+// whatever it does in that time, a move, a turn or a change of size, by as far as it gets, and not at all where it is
+// still. Averaging the copies, see-through parts and all, and not stacking them, keeps what is see-through right, as
+// adding them does for a whip.
+// A picture or a nest that sits wholly inside the frame is painted once, and that one painting is placed at each
+// moment: nothing of it is off the canvas to be lost. Anything else is painted afresh at each moment, so a clip that
+// fills the frame or passes its edge shows no bare strip where a copy of the canvas would have run out.
+// Hands back the layer the copies were added up on, for the caller to join to the frame with the clip's own opacity
+// and blend, or null when the clip does not move a canvas pixel in that time or there is no layer: the caller then
+// draws the clip as it is. The preview, a saved frame and the export all draw it here, so they match.
+function drawMoved(
+  ctx: Ctx2D,
+  doc: TimelineDoc,
+  clip: Clip,
+  frame: number,
+  draw: { t: Transform; text: TextLook },
+  shutter: Shutter,
+  options: DrawOptions,
+  resolveFont: (family: string) => string,
+): Ctx2D | null {
+  if (smearing) return null;
+  const first = shutter.at(shutter.from);
+  const last = shutter.at(shutter.to);
+  // Still for as long as the shutter is open: the common case, and it costs no more than this.
+  if (samePlace(first, draw.t) && samePlace(draw.t, last)) return null;
+  const measured = motionBox(doc, clip, frame, draw.t, options);
+  if (!measured) return null;
+  const m = ctx.getTransform();
+  const onCanvas: Matrix = { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
+  const placed = (t: Transform) => multiply(onCanvas, placement(t, doc));
+  const [opening, now, closing] = [placed(first), placed(draw.t), placed(last)];
+  // How far the corner that goes furthest travels, in canvas pixels, by way of where the frame has it.
+  let travel = 0;
+  for (const [x, y] of cornersOf(measured.box)) {
+    const [a, b, c] = [applyTo(opening, x, y), applyTo(now, x, y), applyTo(closing, x, y)];
+    travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y));
+  }
+  if (!(travel >= 1)) return null;
+  const { width, height } = ctx.canvas;
+  // One painting can be placed again only when all of it is on the canvas, and when its placement can be undone.
+  const back = measured.picture ? invert(now) : null;
+  const whole =
+    back !== null &&
+    cornersOf(measured.box, measured.reach).every(([x, y]) => {
+      const p = applyTo(now, x, y);
+      return p.x >= -0.5 && p.y >= -0.5 && p.x <= width + 0.5 && p.y <= height + 0.5;
+    });
+  const most = whole || !measured.picture ? MOTION_SAMPLES_MAX : MOTION_PAINTS_MAX;
+  const count = Math.min(most, Math.max(2, Math.ceil(travel / MOTION_GAP)));
+  // Both layers are asked for before anything is painted: without either, the clip is drawn as it is.
+  const one = layerFor(ctx, options, "motion");
+  const sum = one && layerFor(ctx, options, "motion-spread");
+  if (!one || !sum) return null;
+  // What a nest holds is drawn once, before its layers are in use, so a clip moving inside it keeps its own blur; the
+  // nest's picture is then all that is placed at each moment.
+  const nest = clip.type === "nest" ? nestPicture(ctx, doc, clip, frame, options, m) : undefined;
+  const at = (t: Transform) => (layer: Ctx2D) => whileSmearing(() => placeClip(layer, doc, clip, frame, { t, text: draw.text, nest }, options, resolveFont));
+  // The middle of each of `count` equal shares of the time the shutter is open.
+  const moments = Array.from({ length: count }, (_, i) => shutter.from + ((shutter.to - shutter.from) * (i + 0.5)) / count);
+  if (whole) paintOn(ctx, one, at(draw.t));
+  sum.save();
+  sum.setTransform(1, 0, 0, 1, 0, 0);
+  sum.clearRect(0, 0, width, height);
+  sum.fillStyle = "#000000";
+  moments.forEach((moment, i) => {
+    const t = shutter.at(moment);
+    if (!whole) paintOn(ctx, one, at(t));
+    // The copies are kept as a running average: this one is let in by its share of those so far (a half for the
+    // second, a third for the third), after what is there has given that share up. Each ends up the same share of
+    // the whole. Adding every copy at its final, faint share would not do: a canvas keeps whole numbers, so sixteen
+    // sixteenths of a colour would each be rounded, and the picture would come out in sixteen coarse steps.
+    const share = 1 / (i + 1);
+    if (i > 0) {
+      if (whole) sum.setTransform(1, 0, 0, 1, 0, 0);
+      sum.globalCompositeOperation = "destination-out";
+      sum.globalAlpha = share;
+      sum.fillRect(0, 0, width, height);
+    }
+    sum.globalCompositeOperation = "lighter";
+    sum.globalAlpha = share;
+    if (whole) {
+      // The painting moved from where the frame has the clip to where it is at this moment, in canvas pixels.
+      const move = multiply(placed(t), back!);
+      sum.setTransform(move.a, move.b, move.c, move.d, move.e, move.f);
+    }
+    sum.drawImage(one.canvas, 0, 0);
+  });
+  sum.restore();
+  return sum;
+}
+
 // Set while a clip is painted for a transition's blur: a clip inside a nest that is itself being blurred is drawn
 // sharp and blurred with the nest, since the two would need the same layer.
 let blurring = false;
@@ -850,14 +986,14 @@ function blurFilter(ctx: Ctx2D, blur: number | undefined): string | null {
   return px > 0.01 ? `blur(${Number(px.toFixed(2))}px)` : null;
 }
 
-// One clip at a transform and alpha, smeared along its move when it is whipping, and blurred whole when a transition
-// blurs it.
+// One clip at a transform and alpha, smeared along its move when it is whipping or has motion blur (a whip's own smear
+// wins, since it is the longer), and blurred whole when a transition blurs it.
 function drawClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null; blur?: number },
+  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null; blur?: number; shutter?: Shutter | null },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
@@ -866,7 +1002,7 @@ function drawClip(
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
   const filter = blurring ? null : blurFilter(ctx, draw.blur);
   // What moves is smeared first, and the smear is what a blur then blurs.
-  let layer = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : null;
+  let layer = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : draw.shutter ? drawMoved(ctx, doc, clip, frame, draw, draw.shutter, options, resolveFont) : null;
   if (!layer && filter) {
     // A blur works on the clip as one picture, whatever it is made of: a shape, text with an outline, a nest.
     layer = paintOnLayer(ctx, options, "blur", (target) => {
@@ -895,13 +1031,14 @@ function placeClip(
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook },
+  draw: { t: Transform; text: TextLook; nest?: ResolvedSource | null },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
   const { t } = draw;
-  // A nest's clips are drawn where they sit on the frame, before the nest itself is placed.
-  const frameTransform = clip.type === "nest" ? ctx.getTransform() : null;
+  // A nest's clips are drawn where they sit on the frame, before the nest itself is placed; unless that is done
+  // already, for a nest placed more than once in a frame.
+  const frameTransform = clip.type === "nest" && draw.nest === undefined ? ctx.getTransform() : null;
   // A keyed crop is part of the transform at this frame: the clip is drawn as if it were its own.
   const shown = t.crop === clip.transform.crop ? clip : ({ ...clip, transform: { ...clip.transform, crop: t.crop } } as Clip);
   ctx.translate(t.x * doc.width, t.y * doc.height);
@@ -911,17 +1048,18 @@ function placeClip(
   if (shown.type === "text") drawText(ctx, doc, shown, resolveFont, draw.text);
   else if (shown.type === "shape") drawShape(ctx, shown);
   else if (shown.type === "video" || shown.type === "image") drawMedia(ctx, doc, shown as MediaClip & { type: "video" | "image" }, frame, options);
-  else if (shown.type === "nest" && frameTransform) drawNest(ctx, doc, shown, frame, options, frameTransform);
+  else if (shown.type === "nest") drawNest(ctx, doc, shown, frame, options, frameTransform ? nestPicture(ctx, doc, shown, frame, options, frameTransform) : (draw.nest ?? null));
 }
 
 // A nest: its tracks are drawn together, at the frame of its own timeline that shows now, on a layer of their own
 // with nothing behind them; that layer is then the nest's picture, and is placed, faded, coloured and masked as any
 // picture is. Its clips' media is asked for under their nested names (nestTracks). With no layer to draw on, the
 // nest draws nothing.
-function drawNest(ctx: Ctx2D, doc: TimelineDoc, nest: NestClip, frame: number, options: DrawOptions, frameTransform: DOMMatrix): void {
+// This is the first half: the picture, good until the next nest is drawn. Null with no layer to draw it on.
+function nestPicture(ctx: Ctx2D, doc: TimelineDoc, nest: NestClip, frame: number, options: DrawOptions, frameTransform: DOMMatrix): ResolvedSource | null {
   const { width, height } = ctx.canvas;
   const layer = (options.makeLayer ?? defaultLayer)(width, height, "nest");
-  if (!layer) return;
+  if (!layer) return null;
   layer.save();
   layer.setTransform(1, 0, 0, 1, 0, 0);
   layer.clearRect(0, 0, width, height);
@@ -931,7 +1069,12 @@ function drawNest(ctx: Ctx2D, doc: TimelineDoc, nest: NestClip, frame: number, o
   const inner: TimelineDoc = { ...doc, tracks: nestTracks(nest), captions: undefined };
   drawTracks(layer, inner, nestFrame(nest, frame), { ...options, hideClipId: undefined, hideCue: undefined }, options.resolveFont ?? defaultResolveFont);
   layer.restore();
-  const picture: ResolvedSource = { image: layer.canvas as CanvasImageSource, width, height };
+  return { image: layer.canvas as CanvasImageSource, width, height };
+}
+
+// And the second: the nest's picture placed as the nest is.
+function drawNest(ctx: Ctx2D, doc: TimelineDoc, nest: NestClip, frame: number, options: DrawOptions, picture: ResolvedSource | null): void {
+  if (!picture) return;
   // From here on it is a picture like any other: one that fills the frame.
   const asPicture = { ...nest, type: "image", assetId: nest.id, in: 0, speed: 1, volume: 0 } as unknown as MediaClip & { type: "image" };
   drawMedia(ctx, doc, asPicture, frame, { ...options, resolveSource: () => picture });
@@ -980,9 +1123,13 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity, text: PLAIN_TEXT }, options, resolveFont);
       continue;
     }
-    const look = clipLook(asDrawn(track, clip), frame, doc);
+    const shown = asDrawn(track, clip);
+    const look = clipLook(shown, frame, doc);
     const t = look.transform;
-    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear: look.smear, blur: look.blur }, options, resolveFont);
+    // With motion blur, its shutter is open for that share of a frame, half of it before the frame and half after.
+    const open = "motionBlur" in clip ? (clip.motionBlur ?? 0) : 0;
+    const shutter = open > 0 && !look.smear ? { from: frame - open / 2, to: frame + open / 2, at: (moment: number) => clipLook(shown, frame, doc, moment).transform } : null;
+    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear: look.smear, blur: look.blur, shutter }, options, resolveFont);
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();
       ctx.globalAlpha = look.dip.alpha;

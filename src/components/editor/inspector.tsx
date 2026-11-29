@@ -33,6 +33,7 @@ import {
   fieldContext,
   parseNumber,
   scrubBounds,
+  takesMotionBlur,
   type ClipField, MASK_RANGE } from "@/lib/editor/inspector-fields";
 import type { Guide } from "@/lib/timeline";
 import { SECTION_ORDER, createFoldStore, isOpen, sectionChanges, type Folds, type SectionId } from "@/lib/editor/inspector-folds";
@@ -212,6 +213,7 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "pan":
     case "speed":
     case "rounding":
+    case "motionBlur":
     case "chromaTolerance":
     case "chromaSoftness":
     case "brightness":
@@ -342,7 +344,7 @@ function NumberField(props: {
     };
   } else if (field === "speed") {
     scrubRange = () => SPEED_PERCENT;
-  } else if (field === "rounding" || field === "chromaTolerance" || field === "chromaSoftness" || field === "soundGate" || field === "soundCompress" || field === "soundDenoise") {
+  } else if (field === "rounding" || field === "motionBlur" || field === "chromaTolerance" || field === "chromaSoftness" || field === "soundGate" || field === "soundCompress" || field === "soundDenoise") {
     scrubRange = () => ({ min: 0, max: 100 });
   } else if (field === "soundBass" || field === "soundMid" || field === "soundTreble") {
     scrubRange = () => ({ min: -TONE_DB, max: TONE_DB });
@@ -754,7 +756,8 @@ function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp;
 // changed by keying it there.
 // A shape's Width and Height are its own size (an arrow's is one Length), which never thickens its outline.
 // lengthLabel: an arrow's or line's single size field, named so it is not taken for Timing's Length.
-function PositionSection({ clipId, lengthLabel }: { clipId: string; lengthLabel?: string }) {
+// motionBlur: the clip is one that can have motion blur. blurred: it has some.
+function PositionSection({ clipId, lengthLabel, motionBlur, blurred }: { clipId: string; lengthLabel?: string; motionBlur: boolean; blurred: boolean }) {
   const settings = useSettingsStore();
   const units = useSettings((s) => s.units);
   const lockAspect = useSettings((s) => s.lockAspect);
@@ -797,7 +800,9 @@ function PositionSection({ clipId, lengthLabel }: { clipId: string; lengthLabel?
         <Keyed clipId={clipId} prop="opacity">
           <NumberField clipId={clipId} field="opacity" label="Opacity" suffix="%" min={0} max={100} />
         </Keyed>
+        {motionBlur && <NumberField clipId={clipId} field="motionBlur" label="Motion blur" suffix="%" min={0} max={100} step={5} />}
       </div>
+      {blurred && <Hint>Blurs the clip along its way while keyframes or a transition move, turn or resize it, as a camera&apos;s shutter does. 50% is how most cameras film.</Hint>}
     </Section>
   );
 }
@@ -1488,7 +1493,14 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
     case "adjustment":
       return clip.type === "adjustment" ? <AdjustmentSection clip={clip} /> : null;
     case "position":
-      return drawsOnCanvas ? <PositionSection clipId={clip.id} lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined} /> : null;
+      return drawsOnCanvas ? (
+        <PositionSection
+          clipId={clip.id}
+          lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined}
+          motionBlur={takesMotionBlur(clip)}
+          blurred={takesMotionBlur(clip) && (clip.motionBlur ?? 0) > 0}
+        />
+      ) : null;
     case "crop":
       return clip.type === "video" || clip.type === "image" || clip.type === "text" ? <CropSection clipId={clip.id} /> : null;
     case "color":

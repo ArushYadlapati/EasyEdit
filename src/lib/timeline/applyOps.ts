@@ -58,6 +58,7 @@ const CLIP_FILL: Record<string, () => unknown> = {
   mask: () => null,
   rounding: () => 0,
   steady: () => null,
+  motionBlur: () => 0,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -83,15 +84,16 @@ const VISUAL_EFFECTS = ["keyframes", "transitionIn", "transitionOut"] as const;
 const PICTURE_EFFECTS = ["adjust", "grade", "blend", "chroma", "mask", "rounding"] as const;
 // What a clip that sounds takes: captions for its speech, and a fade of its sound at either end.
 const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const;
-// A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS).
+// A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS). motionBlur goes to whatever is placed on
+// the frame and can be moved there: not sound, not an adjustment layer, and not an empty slot, which draws nothing.
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady"], // only a video has a camera's shake to take out
-  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS],
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur"], // only a video has a camera's shake to take out
+  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur"],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
-  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans"],
-  shape: [...VISUAL_EFFECTS, "blend"],
+  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur"],
+  shape: [...VISUAL_EFFECTS, "blend", "motionBlur"],
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
-  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name"], // one picture: placed, faded, graded and masked whole
+  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur"], // one picture: placed, faded, graded and masked whole
   caption: [], // its lines take the project's caption style
 };
 

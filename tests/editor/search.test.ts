@@ -193,6 +193,8 @@ describe("the newer features", () => {
     ["shaky", "Stabilize"],
     ["reframe", "Reframe"],
     ["follow", "Follow"],
+    ["motion blur", "Motion blur"],
+    ["shutter", "Motion blur"],
     ["nest", "Nest"],
     ["remove background", "Remove background"],
     ["denoise", "Noise reduction"],

@@ -314,6 +314,12 @@ export const Emphasis = z.strictObject({
 });
 export type Emphasis = z.infer<typeof Emphasis>;
 
+// A clip's motion blur: the share of each frame its shutter is open, as a camera's is. While the clip is moved, sized
+// or turned by its keyframes or by its way in or out, it is drawn smeared over as far as it travels in that share of a
+// frame: 0.5 is the half-open shutter most cameras film with, 1 smears over the whole frame's travel. 0, or absent: none,
+// and a clip that is not moving is never blurred. Video, image, text, shape and nest clips take it (checked in the ops).
+const MotionBlur = z.number().min(0).max(1);
+
 const ClipBase = {
   id: z.string().min(1),
   start: z.number().int().min(0),
@@ -371,6 +377,7 @@ export const MediaClip = z.object({
   mask: Mask.nullable().optional(), // video and image only (checked in the ops); null or absent: all of it shows
   rounding: z.number().min(0).max(1).optional(), // how round its corners are: 0 square, 1 as round as its short side allows
   steady: Steady.nullable().optional(), // video only (checked in the ops); null or absent: drawn as recorded
+  motionBlur: MotionBlur.optional(), // video and image only (checked in the ops)
 });
 export type MediaClip = z.infer<typeof MediaClip>;
 
@@ -426,6 +433,7 @@ export const TextClip = z.object({
   animationOut: TextAnimationOut.nullable().optional(),
   emphasis: Emphasis.nullable().optional(),
   blend: BlendMode.optional(),
+  motionBlur: MotionBlur.optional(),
 });
 export type TextClip = z.infer<typeof TextClip>;
 
@@ -486,6 +494,7 @@ export const ShapeClipFields = z.object({
   transitionIn: TransitionOut.nullable().optional(), // no crossfade: a shape has nothing to blend from
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
+  motionBlur: MotionBlur.optional(),
 });
 
 export function shapeRules(c: Omit<z.infer<typeof ShapeClipFields>, "id">, ctx: z.RefinementCtx): void {
@@ -555,6 +564,7 @@ export const NestClip = z.object({
   grade: Grade.optional(),
   blend: BlendMode.optional(),
   mask: Mask.nullable().optional(),
+  motionBlur: MotionBlur.optional(),
 });
 export type NestClip = z.infer<typeof NestClip>;
 

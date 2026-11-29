@@ -1,0 +1,401 @@
+import { describe, expect, it } from "vitest";
+import { applyTo, invert, multiply, placement, type Matrix } from "@/lib/render/affine";
+import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
+import { DEFAULT_TRANSFORM, type Clip, type NestClip, type TimelineDoc } from "@/lib/timeline";
+import { text, video } from "../editor/fixtures";
+import { docWithCaptions } from "../helpers/docs";
+import { fakeCtx, type Call } from "./fake-ctx";
+
+const only = (calls: Call[], ...names: string[]) => calls.filter(([name]) => names.includes(name));
+const PICTURE: ResolvedSource = { image: { tag: "frame" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
+type Layer = { ctx: Ctx2D; calls: Call[] };
+
+// 1080 × 1920: track 0 holds video, track 1 text.
+function project(videos: Clip[], texts: Clip[] = []): TimelineDoc {
+  const d = docWithCaptions("short_9x16");
+  d.tracks[0].clips = videos;
+  d.tracks[1].clips = texts;
+  return d;
+}
+
+// Draws a frame k times the project's size, with a layer for each use asked for. layers: false, with none to be had.
+function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true } = {}) {
+  const made = fakeCtx();
+  const ctx = new Proxy(made.ctx as object, {
+    get: (target, key) => (key === "getTransform" ? () => ({ a: k, b: 0, c: 0, d: k, e: 0, f: 0 }) : Reflect.get(target, key)),
+    set: (target, key, value) => Reflect.set(target, key, value),
+  }) as Ctx2D;
+  (ctx as unknown as { canvas: unknown }).canvas = { width: 1080 * k, height: 1920 * k };
+  made.calls.length = 0;
+  const layers = new Map<LayerUse, Layer>();
+  const asked: LayerUse[] = [];
+  drawFrame(ctx, d, frame, {
+    resolveSource: () => PICTURE,
+    finish: null,
+    makeLayer: (width, height, use) => {
+      asked.push(use);
+      if (!withLayers) return null;
+      if (!layers.has(use)) {
+        const layer = fakeCtx();
+        (layer.ctx as unknown as { canvas: unknown }).canvas = { width, height, use };
+        layer.calls.length = 0;
+        layers.set(use, layer);
+      }
+      return layers.get(use)!.ctx;
+    },
+  });
+  const canvasOf = (use: LayerUse) => (layers.get(use)?.ctx as unknown as { canvas: unknown } | undefined)?.canvas;
+  const motion = layers.get("motion")?.calls ?? [];
+  const spread = layers.get("motion-spread")?.calls ?? [];
+  // Each copy added to the spread layer: the transform it was drawn under (as setTransform's six numbers).
+  const copies: number[][] = [];
+  let at: number[] = [1, 0, 0, 1, 0, 0];
+  for (const call of spread) {
+    if (call[0] === "setTransform") at = call.slice(1) as number[];
+    if (call[0] === "drawImage" && call[1] === canvasOf("motion")) copies.push(at);
+  }
+  // How many times the clip itself was painted on its own layer.
+  const paints = only(motion, "clearRect").length;
+  // How much of each copy is in the finished blur. A copy is added at a strength ("lighter" at an opacity), and what
+  // was there before it is first thinned by as much (a fill that takes that share of everything away).
+  const weights: number[] = [];
+  let alpha = 1;
+  let mode = "source-over";
+  for (const call of spread) {
+    if (call[0] === "set globalAlpha") alpha = call[1] as number;
+    if (call[0] === "set globalCompositeOperation") mode = call[1] as string;
+    if (call[0] === "clearRect") weights.length = 0;
+    if (call[0] === "fillRect") weights.forEach((w, i) => (weights[i] = mode === "destination-out" ? w * (1 - alpha) : NaN));
+    if (call[0] === "drawImage" && call[1] === canvasOf("motion")) weights.push(mode === "lighter" ? alpha : NaN);
+  }
+  return { onFrame: made.calls, layers, asked, canvasOf, motion, spread, copies, paints, weights };
+}
+
+// A small picture in the middle that crosses the frame from left to right in 10 frames: 0.04 of the width a frame,
+// 43.2 project pixels.
+const mover = (extra: Record<string, unknown> = {}) =>
+  video("c", 0, 30, {
+    transform: { ...DEFAULT_TRANSFORM, scale: 0.25 },
+    keyframes: { x: [{ at: 0, value: 0.3 }, { at: 10, value: 0.7 }] },
+    motionBlur: 0.5,
+    ...extra,
+  });
+
+describe("the placement maths", () => {
+  const close = (m: Matrix, n: Matrix) => (["a", "b", "c", "d", "e", "f"] as const).forEach((key) => expect(m[key], key).toBeCloseTo(n[key], 9));
+  const frame = { width: 1000, height: 500 };
+
+  it("a clip's placement is its move, then its turn, then its scale and stretch, as a canvas would have it", () => {
+    expect(placement({ x: 0.5, y: 0.5, scale: 1, rotation: 0 }, frame)).toEqual({ a: 1, b: 0, c: -0, d: 1, e: 500, f: 250 });
+    const m = placement({ x: 0.2, y: 0.8, scale: 2, rotation: 90, stretch: 1.5 }, frame);
+    // A quarter turn clockwise: the clip's own right (3 wide for 1) points down the frame, its own down points left.
+    close(m, { a: 0, b: 3, c: -2, d: 0, e: 200, f: 400 });
+    expect(applyTo(m, 10, 0).x).toBeCloseTo(200, 9);
+    expect(applyTo(m, 10, 0).y).toBeCloseTo(430, 9);
+    expect(applyTo(m, 0, 10).x).toBeCloseTo(180, 9);
+  });
+
+  it("multiplying applies the second first, and an inverse undoes its transform", () => {
+    const move: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 10, f: 20 };
+    const double: Matrix = { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 };
+    expect(applyTo(multiply(move, double), 3, 4)).toEqual({ x: 16, y: 28 }); // doubled, then moved
+    expect(applyTo(multiply(double, move), 3, 4)).toEqual({ x: 26, y: 48 }); // moved, then doubled
+    const m = placement({ x: 0.3, y: 0.6, scale: 0.7, rotation: 33, stretch: 1.2 }, frame);
+    close(multiply(m, invert(m)!), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+    close(multiply(invert(m)!, m), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+    expect(invert({ a: 0, b: 0, c: 0, d: 0, e: 5, f: 5 })).toBeNull();
+  });
+});
+
+describe("motion blur on a clip that is not moving", () => {
+  it("costs nothing: the frame is drawn call for call as it is without it, and no layer is asked for", () => {
+    for (const clip of [video("c", 0, 30), video("c", 0, 30, { keyframes: { x: [{ at: 0, value: 0.3 }] } }), video("c", 0, 30, { transitionIn: { kind: "fade", frames: 10 } })]) {
+      const plain = fakeCtx();
+      const blurred = fakeCtx();
+      drawFrame(plain.ctx, project([clip]), 4);
+      drawFrame(blurred.ctx, project([{ ...clip, motionBlur: 1 } as Clip]), 4);
+      expect(blurred.calls).toEqual(plain.calls);
+      expect(drawn(project([{ ...clip, motionBlur: 1 } as Clip]), 4).asked).toEqual([]);
+    }
+  });
+
+  it("a clip is still before its first keyframe and after its last, and is blurred only between them", () => {
+    const d = project([video("c", 0, 60, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 20, value: 0.3 }, { at: 30, value: 0.7 }] }, motionBlur: 0.5 })]);
+    expect(drawn(d, 10).asked).toEqual([]);
+    expect(drawn(d, 25).asked).toEqual(["motion", "motion-spread"]);
+    expect(drawn(d, 40).asked).toEqual([]);
+    // The frame it sets off on is blurred over the half of its shutter that is already moving.
+    expect(drawn(d, 20).asked).toEqual(["motion", "motion-spread"]);
+  });
+
+  it("a move of under one canvas pixel while the shutter is open is not blurred", () => {
+    // 0.4 of the width in 600 frames: 0.72 of a pixel a frame, 0.36 with the shutter half open.
+    const slow = video("c", 0, 600, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 0, value: 0.3 }, { at: 600, value: 0.7 }] }, motionBlur: 0.5 });
+    expect(drawn(project([slow]), 300).asked).toEqual([]);
+    // The same move is a pixel and a half on a canvas four times the size, and is blurred there.
+    expect(drawn(project([slow]), 300, { k: 4 }).asked).toEqual(["motion", "motion-spread"]);
+  });
+});
+
+describe("motion blur on a clip that sits inside the frame", () => {
+  it("paints the clip once, plain, where the frame has it, and adds it to itself at each place it passes while the shutter is open", () => {
+    const { asked, motion, spread, copies, paints, weights, canvasOf } = drawn(project([mover()]), 5);
+    expect(asked).toEqual(["motion", "motion-spread"]);
+    expect(paints).toBe(1);
+    expect(motion.slice(0, 4)).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["setTransform", expect.anything()]]);
+    expect(only(motion, "translate")).toEqual([["translate", 0.5 * 1080, 960]]); // frame 5: half way
+    expect(only(motion, "drawImage")).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
+    // Half a frame of a 43.2-pixel move is 21.6 pixels: 11 copies, under two pixels apart.
+    expect(copies).toHaveLength(11);
+    expect(spread.slice(0, 4)).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["set fillStyle", "#000000"]]);
+    expect(spread.at(-1)).toEqual(["restore"]);
+    // Each ends up an eleventh of the whole, and together they are exactly the clip: nothing brighter, nothing fainter.
+    expect(weights).toHaveLength(11);
+    for (const weight of weights) expect(weight).toBeCloseTo(1 / 11, 12);
+    // They are kept as a running average, not eleven faint additions that a canvas would round away: the first copy
+    // whole, then each later one let in by its share after what is there has given that share up.
+    expect(spread.slice(4, 8)).toEqual([["set globalCompositeOperation", "lighter"], ["set globalAlpha", 1], ["setTransform", ...copies[0]], ["drawImage", canvasOf("motion"), 0, 0]]);
+    expect(spread.slice(8, 16)).toEqual([
+      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["set globalCompositeOperation", "destination-out"],
+      ["set globalAlpha", 1 / 2],
+      ["fillRect", 0, 0, 1080, 1920],
+      ["set globalCompositeOperation", "lighter"],
+      ["set globalAlpha", 1 / 2],
+      ["setTransform", ...copies[1]],
+      ["drawImage", canvasOf("motion"), 0, 0],
+    ]);
+    expect(only(spread, "set globalAlpha").map(([, v]) => v)).toEqual([1, ...Array.from({ length: 10 }, (_, i) => [1 / (i + 2), 1 / (i + 2)]).flat()]);
+    expect(only(spread, "drawImage").every((call) => call[1] === canvasOf("motion") && call[2] === 0 && call[3] === 0)).toBe(true);
+    // They are spread evenly about where the frame has the clip, a straight move across and nothing else.
+    const moves = copies.map(([, , , , e]) => e);
+    for (const [a, b, c, d, , f] of copies) [a - 1, b, c, d - 1, f].forEach((n) => expect(n).toBeCloseTo(0, 9));
+    for (let j = 0; j < 11; j++) expect(moves[j]).toBeCloseTo(43.2 * (-0.25 + (0.5 * (j + 0.5)) / 11), 6);
+    expect(moves[0] + moves[10]).toBeCloseTo(0, 6);
+    expect(moves[1] - moves[0]).toBeLessThanOrEqual(2);
+  });
+
+  it("joins the frame once, with the clip's own opacity and blend, and none of either on its own layer", () => {
+    const { onFrame, motion, canvasOf } = drawn(project([mover({ transform: { ...DEFAULT_TRANSFORM, scale: 0.25, opacity: 0.6 }, blend: "screen" })]), 5);
+    expect(onFrame.slice(-6)).toEqual([
+      ["save"],
+      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["set globalAlpha", 0.6],
+      ["set globalCompositeOperation", "screen"],
+      ["drawImage", canvasOf("motion-spread"), 0, 0],
+      ["restore"],
+    ]);
+    expect(only(motion, "set globalAlpha", "set globalCompositeOperation")).toEqual([]);
+    expect(only(onFrame, "translate")).toEqual([]); // the frame gets the clip only as the finished blur
+  });
+
+  it("a wider shutter smears further, by its share of a frame's travel, with never more than 16 copies", () => {
+    const span = (motionBlur: number, k = 1) => {
+      const { copies } = drawn(project([mover({ motionBlur })]), 5, { k });
+      const moves = copies.map(([, , , , e]) => e);
+      // From the first copy to the last, plus the share each stands for: the whole of the travel.
+      return { count: copies.length, travel: ((moves.at(-1)! - moves[0]) * copies.length) / (copies.length - 1) };
+    };
+    expect(span(0.25)).toEqual({ count: 6, travel: expect.closeTo(43.2 * 0.25, 6) });
+    expect(span(0.5)).toEqual({ count: 11, travel: expect.closeTo(43.2 * 0.5, 6) });
+    expect(span(1)).toEqual({ count: 16, travel: expect.closeTo(43.2, 6) });
+    // The same share of the frame in a half-size preview, with fewer copies where fewer will do.
+    expect(span(0.5, 0.5)).toEqual({ count: 6, travel: expect.closeTo(43.2 * 0.5 * 0.5, 6) });
+    // The least is two.
+    expect(span(0.05).count).toBe(2);
+  });
+
+  it("smears a turn and a change of size about the clip's own middle, not only a straight move", () => {
+    const turning = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { rotation: [{ at: 0, value: 0 }, { at: 10, value: 90 }], scale: [{ at: 0, value: 0.25 }, { at: 10, value: 0.5 }] }, motionBlur: 1 });
+    const { copies, paints } = drawn(project([turning]), 5);
+    expect(paints).toBe(1);
+    expect(copies.length).toBeGreaterThan(2);
+    const middle = { x: 540, y: 960 };
+    for (const [a, b, c, d, e, f] of copies) {
+      // Each copy leaves the clip's middle where it is.
+      expect(a * middle.x + c * middle.y + e).toBeCloseTo(middle.x, 6);
+      expect(b * middle.x + d * middle.y + f).toBeCloseTo(middle.y, 6);
+    }
+    // From a little back and smaller to a little on and larger: 9 degrees and a tenth of its size a frame.
+    const turnOf = ([a, b]: number[]) => (Math.atan2(b, a) * 180) / Math.PI;
+    const sizeOf = ([a, b]: number[]) => Math.hypot(a, b);
+    expect(turnOf(copies[0])).toBeLessThan(0);
+    expect(turnOf(copies.at(-1)!)).toBeGreaterThan(0);
+    expect(turnOf(copies.at(-1)!) - turnOf(copies[0])).toBeCloseTo((9 * (copies.length - 1)) / copies.length, 6);
+    expect(sizeOf(copies[0])).toBeLessThan(1);
+    expect(sizeOf(copies.at(-1)!)).toBeGreaterThan(1);
+  });
+});
+
+describe("motion blur on a clip that fills the frame or passes its edge", () => {
+  // The whole frame, pushed in from 1 to 1.5 times its size over 10 frames.
+  const push = (extra: Record<string, unknown> = {}) => video("c", 0, 30, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 10, value: 1.5 }] }, motionBlur: 0.5, ...extra });
+
+  it("draws the clip afresh at each place, so no bare strip shows where a copy of the layer would have run out", () => {
+    const { asked, motion, spread, copies, paints, weights, canvasOf } = drawn(project([push()]), 5);
+    expect(asked).toEqual(["motion", "motion-spread"]);
+    // A corner travels 0.025 of its half-diagonal in half a frame, about 27 pixels: 14 would do, and 8 is the most.
+    expect(paints).toBe(8);
+    expect(copies).toHaveLength(8);
+    expect(only(motion, "drawImage")).toHaveLength(8);
+    expect(only(motion, "drawImage").every((call) => call[1] === PICTURE.image)).toBe(true);
+    // Each is drawn at its own size, from just under the frame's to just over it.
+    const scales = only(motion, "scale").map(([, x]) => x as number);
+    for (let j = 0; j < 8; j++) expect(scales[j]).toBeCloseTo(1.25 + 0.05 * (-0.25 + (0.5 * (j + 0.5)) / 8), 9);
+    // And added as it is, with nothing moved, to end up an eighth of the whole.
+    expect(spread.slice(0, 4)).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["set fillStyle", "#000000"]]);
+    expect(only(spread, "setTransform")).toHaveLength(1);
+    expect(weights).toHaveLength(8);
+    for (const weight of weights) expect(weight).toBeCloseTo(1 / 8, 12);
+    expect(only(spread, "fillRect")).toEqual(Array.from({ length: 7 }, () => ["fillRect", 0, 0, 1080, 1920]));
+    expect(only(spread, "drawImage")).toEqual(Array.from({ length: 8 }, () => ["drawImage", canvasOf("motion"), 0, 0]));
+  });
+
+  it("a clip sliding in over the edge is drawn afresh too, and one that has come to sit inside is painted once", () => {
+    const slide = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, transitionIn: { kind: "slide", frames: 10, ease: "linear" }, motionBlur: 0.5 });
+    // Frame 2: 0.7 of the width still to go, its middle past the right edge.
+    expect(drawn(project([slide]), 2).paints).toBe(8);
+    // Frame 8: 0.1 to go, and a quarter-size picture reaches no further than 0.725 of the width.
+    const inside = drawn(project([slide]), 8);
+    expect(inside.paints).toBe(1);
+    expect(inside.copies).toHaveLength(16);
+  });
+});
+
+describe("motion blur on text and shapes", () => {
+  const flying = (extra: Record<string, unknown> = {}) => text("t", 0, 30, { text: "Hello", keyframes: { x: [{ at: 0, value: 0.3 }, { at: 10, value: 0.7 }] }, motionBlur: 0.5, ...extra } as never);
+
+  it("draws the letters afresh at each place, up to 16 times, since they are quick to draw and stay sharp that way", () => {
+    const { asked, motion, copies, paints } = drawn(project([], [flying()]), 5);
+    expect(asked).toEqual(["motion", "motion-spread"]);
+    expect(paints).toBe(11);
+    expect(copies).toHaveLength(11);
+    expect(only(motion, "fillText").map(([, s]) => s)).toEqual(Array.from({ length: 11 }, () => "Hello"));
+    const places = only(motion, "translate").map(([, x]) => x as number);
+    for (let j = 0; j < 11; j++) expect(places[j]).toBeCloseTo(540 + 43.2 * (-0.25 + (0.5 * (j + 0.5)) / 11), 6);
+    expect(drawn(project([], [flying({ motionBlur: 1 })]), 5).paints).toBe(16);
+  });
+
+  it("a shake is not blurred: the letters wobble as sharp as ever, and a move under the shake is blurred with the shake's own place for the frame", () => {
+    const shaken = text("t", 0, 30, { text: "Hello", emphasis: { preset: "shake" }, motionBlur: 1 } as never);
+    expect(drawn(project([], [shaken]), 7).asked).toEqual([]);
+    const plain = fakeCtx();
+    const blurred = fakeCtx();
+    drawFrame(plain.ctx, project([], [text("t", 0, 30, { text: "Hello", emphasis: { preset: "shake" } })]), 7);
+    drawFrame(blurred.ctx, project([], [shaken]), 7);
+    expect(blurred.calls).toEqual(plain.calls);
+    const both = drawn(project([], [flying({ emphasis: { preset: "shake" } })]), 5);
+    const turns = only(both.motion, "rotate").map(([, r]) => r);
+    expect(new Set(turns).size).toBe(1); // every copy has the frame's one wobble
+    expect(turns[0]).not.toBe(0);
+    const places = only(both.motion, "translate").map(([, x]) => x as number);
+    expect(places.at(-1)! - places[0]).toBeCloseTo((43.2 * 0.5 * 10) / 11, 6);
+  });
+
+  it("a text animation that moves the text is blurred like any move, and the letters typed so far are the frame's", () => {
+    const sliding = text("t", 0, 30, { text: "Hello", animationIn: { preset: "slide_left", frames: 4 }, motionBlur: 1 } as never);
+    const { paints, motion } = drawn(project([], [sliding]), 1);
+    expect(paints).toBeGreaterThan(2);
+    expect(new Set(only(motion, "translate").map(([, x]) => x)).size).toBe(paints);
+    const typed = text("t", 0, 30, { text: "Hello", animationIn: { preset: "typewriter", frames: 5 }, keyframes: { x: [{ at: 0, value: 0.3 }, { at: 10, value: 0.7 }] }, motionBlur: 0.5 } as never);
+    const shown = only(drawn(project([], [typed]), 1).motion, "fillText").map(([, s]) => s);
+    expect(new Set(shown)).toEqual(new Set(["He"]));
+  });
+
+  it("a shape is drawn afresh at each place, as text is", () => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks.push({ id: "sh", kind: "shape", name: "Shapes", muted: false, hidden: false, locked: false, clips: [] });
+    d.tracks.at(-1)!.clips = [
+      { id: "s", type: "shape", shape: "rect", width: 200, height: 100, stroke: "#ffffff", strokeWidth: 4, dash: "solid", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM }, keyframes: { rotation: [{ at: 0, value: 0 }, { at: 10, value: 180 }] }, motionBlur: 0.5 } as Clip,
+    ];
+    const { paints, motion, copies } = drawn(d, 5);
+    // A corner of a 200 by 100 box is 112 pixels out, and turns 9 degrees in half a frame: 17.6 pixels, 9 copies.
+    expect(paints).toBe(9);
+    expect(copies).toHaveLength(9);
+    expect(only(motion, "stroke")).toHaveLength(9);
+    expect(new Set(only(motion, "rotate").map(([, r]) => r)).size).toBe(9);
+  });
+});
+
+describe("motion blur beside the other effects", () => {
+  it("a whip wins: the clip is smeared along its whip as it always is, and not blurred a second time", () => {
+    const whipped = video("c", 0, 30, { transitionIn: { kind: "whip", frames: 10, direction: "right" } });
+    const plain = drawn(project([whipped]), 4);
+    const both = drawn(project([{ ...whipped, motionBlur: 1 } as Clip]), 4);
+    expect(both.asked).toEqual(["motion", "motion-spread"]);
+    expect(both.spread).toEqual(plain.spread);
+    expect(both.motion).toEqual(plain.motion);
+    expect(both.onFrame).toEqual(plain.onFrame);
+  });
+
+  it("a transition's own move, turn and change of size are blurred, and its blur is laid over the result", () => {
+    const spun = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, transitionIn: { kind: "spin", frames: 10 }, motionBlur: 0.5 });
+    const turning = drawn(project([spun]), 2);
+    expect(turning.asked).toEqual(["motion", "motion-spread"]);
+    expect(turning.copies.length).toBeGreaterThan(2);
+    expect(turning.copies.some(([, b]) => Math.abs(b) > 1e-6)).toBe(true); // the copies are turned
+    expect(only(turning.onFrame, "set globalAlpha").at(-1)![1]).toBeCloseTo(1 - (1 - 0.3) ** 3, 9); // the frame's fade, once
+    const custom = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, transitionIn: { kind: "custom", frames: 10, from: { x: 0.3, blur: 40 }, ease: "linear" }, motionBlur: 0.5 });
+    const { asked, onFrame, canvasOf } = drawn(project([custom]), 4);
+    expect(asked).toEqual(["motion", "motion-spread"]); // no third layer: the blur is on the join
+    expect(onFrame.slice(-6)).toEqual([
+      ["save"],
+      ["setTransform", 1, 0, 0, 1, 0, 0],
+      ["set globalAlpha", 1],
+      ["set filter", "blur(20px)"],
+      ["drawImage", canvasOf("motion-spread"), 0, 0],
+      ["restore"],
+    ]);
+  });
+
+  it("with no layer to be had, the clip is drawn sharp where the frame has it", () => {
+    const { onFrame, asked } = drawn(project([mover()]), 5, { layers: false });
+    expect(asked).toEqual(["motion"]);
+    expect(only(onFrame, "translate")).toEqual([["translate", 540, 960]]);
+    expect(only(onFrame, "drawImage")).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
+  });
+
+  it("a crossfade's outgoing clip, which plays on under the cut, is not blurred", () => {
+    const a = video("A", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 0, value: 0 }, { at: 40, value: 1 }] }, motionBlur: 1 });
+    const b = video("B", 30, 30, { transitionIn: { kind: "crossfade", frames: 10 } });
+    expect(drawn(project([a, b]), 20).asked).toEqual(["motion", "motion-spread"]);
+    expect(drawn(project([a, b]), 33).asked).toEqual([]);
+  });
+});
+
+describe("motion blur on a nest", () => {
+  const inner = (extra: Record<string, unknown> = {}) => video("a", 0, 30, extra);
+  const nestOf = (clips: Clip[], extra: Record<string, unknown> = {}): NestClip => ({
+    id: "n1", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+    tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: clips as never }],
+    ...extra,
+  });
+
+  it("draws what the nest holds once, and places that one picture at each moment of the shutter", () => {
+    const pushed = nestOf([inner()], { keyframes: { scale: [{ at: 0, value: 1 }, { at: 10, value: 1.5 }] }, motionBlur: 0.5 });
+    const { asked, layers, paints, canvasOf, motion } = drawn(project([pushed]), 5);
+    expect(asked).toEqual(["motion", "motion-spread", "nest"]);
+    expect(only(layers.get("nest")!.calls, "drawImage")).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
+    expect(paints).toBe(8);
+    expect(only(motion, "drawImage").every((call) => call[1] === canvasOf("nest"))).toBe(true);
+    expect(only(motion, "drawImage")).toHaveLength(8);
+  });
+
+  it("a clip moving inside it keeps its own blur, drawn before the nest's begins", () => {
+    const moving = inner({ transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { x: [{ at: 0, value: 0.3 }, { at: 10, value: 0.7 }] }, motionBlur: 0.5 });
+    const pushed = nestOf([moving], { keyframes: { scale: [{ at: 0, value: 1 }, { at: 10, value: 1.5 }] }, motionBlur: 0.5 });
+    const { asked, layers, canvasOf } = drawn(project([pushed]), 5);
+    expect(asked).toEqual(["motion", "motion-spread", "nest", "motion", "motion-spread"]);
+    // The nest's layer holds the inner clip already blurred: the spread layer, joined once.
+    expect(only(layers.get("nest")!.calls, "drawImage")).toEqual([["drawImage", canvasOf("motion-spread"), 0, 0]]);
+    // A nest that is not moving leaves its clip's blur as it is.
+    const still = drawn(project([nestOf([moving])]), 5);
+    expect(still.asked).toEqual(["nest", "motion", "motion-spread"]);
+    expect(still.copies).toHaveLength(11);
+  });
+
+  it("a whip inside a nest that is whipping is still smeared once, with the nest", () => {
+    const whipping = nestOf([inner({ transitionIn: { kind: "whip", frames: 10, direction: "left" }, motionBlur: 1 })], { transitionIn: { kind: "whip", frames: 10, direction: "right" }, motionBlur: 1 });
+    expect(drawn(project([whipping]), 4).asked).toEqual(["motion", "motion-spread", "nest"]);
+  });
+});
