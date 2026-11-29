@@ -482,8 +482,8 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     letters(false);
     ctx.shadowColor = "transparent";
   }
-  // With an outline the letters are drawn again without a glow or a shadow, so no letter's lies on an outline.
-  // Without one, the letters last drawn are the letters.
+  // With an outline the letters are drawn again with no glow and no shadow, so no letter's glow or shadow is left
+  // lying on an outline. Without one, the letters last drawn are the letters.
   if (!outlined) return;
   letters(true);
   letters(false);

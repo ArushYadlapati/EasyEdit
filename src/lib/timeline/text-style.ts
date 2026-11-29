@@ -8,7 +8,7 @@ export const TEXT_STYLE_DEFAULTS = {
   underline: false,
   letterSpacing: 0, // × font size, added after each character
   lineHeight: 1.2, // × font size, from one line to the next
-  wrap: true, // a line too wide for 90% of the frame is broken; false keeps every typed line whole
+  wrap: true, // a line too wide for 90% of the frame is broken; false keeps every typed line whole, as typed
   gradientColor: null as string | null, // null: the letters are one colour
   gradientAngle: 90, // degrees: 0 travels from left to right, 90 from top to bottom
   glowColor: null as string | null, // null: no glow

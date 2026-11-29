@@ -359,8 +359,8 @@ export const TextStyle = z.object({
   underline: z.boolean().optional(),
   letterSpacing: z.number().min(-0.2).max(2).optional(),
   lineHeight: z.number().min(0.5).max(4).optional(),
-  // False keeps each typed line on one line: it is never broken at 90% of the frame's width, and a word wider than
-  // that is never cut. Absent or true: wrapped, as a text always was.
+  // False keeps each typed line on one line, as it was typed: it is never broken at 90% of the frame's width, a word
+  // wider than that is never cut, and the spaces typed inside it all stay. Absent or true: wrapped, as a text always was.
   wrap: z.boolean().optional(),
   // A second colour makes the fill a gradient: it travels from `color` to this one across the letters. null or
   // absent: the one colour.
