@@ -96,9 +96,10 @@ export function StockDialog({ open, onClose, onAdded, spaceId, deps }: { open: b
   useEffect(() => {
     if (!open) return;
     void ask(kind, asked, 1, source);
+    const audio = player.current;
     return () => {
       run.current?.abort();
-      player.current?.pause();
+      audio?.pause();
     };
     // Only opening asks: a change of tab or source and a sent search ask from their own handlers.
     // eslint-disable-next-line react-hooks/exhaustive-deps

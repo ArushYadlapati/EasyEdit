@@ -125,9 +125,9 @@ export const SKILLS_INTRO = "For more on a kind of change, call get_editing_guid
 
 // Stock and sound are explained in the guide, not in the tool list, which has a size cap.
 export const STOCK_REFERENCE = [
-  "- search_stock finds free stock: kind video or image from Pexels, music (Jamendo's catalogue) or sound (Freesound's sound effects) through Openverse. Its pictures show the first videos or photos. Music and sounds have none, so go by titles, lengths and what the person asks for.",
-  `- Put a result on the timeline with add_media, giving {"stock_id":"video:6754822"} in place of asset_id. The file is added to the project's space's media once (a repeat uses the same asset) and shows in list_assets after. At most ${LIMITS.connectorStockItems} stock items per call, and ${LIMITS.connectorStockPerDay} stock files a day.`,
-  "- Pexels asks for no credit. A CC BY file does: add_media's answer gives its credit line. Tell the person to put it in the video's description.",
+  "- search_stock finds free stock: kind video, image, music or sound, from every source this server has for it (Openverse for photos, music from Jamendo's catalogue and Freesound's sound effects; Pixabay and Pexels for videos and photos where set up), mixed together. Give source to search one. Its pictures show the first videos or photos. Music and sounds have none, so go by titles, lengths and what the person asks for.",
+  `- Put a result on the timeline with add_media, giving {"stock_id":"pixabay:video:125"} in place of asset_id. The file is added to the project's space's media once (a repeat uses the same asset) and shows in list_assets after. At most ${LIMITS.connectorStockItems} stock items per call, and ${LIMITS.connectorStockPerDay} stock files a day.`,
+  "- Pixabay and Pexels ask for no credit. A CC BY file from Openverse does: add_media's answer gives its credit line. Tell the person to put it in the video's description.",
   "- Stock needs the space's storage (Google Drive). Without it, say so and point to the editor's Media tab.",
 ].join("\n");
 

@@ -148,7 +148,7 @@ Keep a picture-in-picture up for at least 2 seconds, and fade it in and out so i
 
 ## Stock clips and photos
 
-You can't search stock footage yourself. If the editor offers it, the Media tab has a Stock library button with free videos and photos from Pexels. Ask the person to add what you need, and give them search words: two or three concrete ones, like "kneading dough close up" or "bike lane rain". What they add uploads into the space's library like any other file. Its name usually describes the clip and includes "pexels", so `list_assets` with search "pexels" finds it.
+Search free stock with `search_stock` (kind "video" or "image") and add a result with `add_media`'s `stock_id`. Results come from every source the server has (Openverse, Pixabay, Pexels), mixed together. Search with two or three concrete words, like "kneading dough close up" or "bike lane rain". The person can also add stock from the editor: the Media tab has a Stock library button with the same sources. Either way the file lands in the space's library like any upload, and its name says where it came from ("pixabay", "openverse" or "pexels"), so `list_assets` with that word finds it.
 
 - Use the person's own footage first. Stock is for what they can't film: a skyline, a packed stadium, rain on a window. A few stock shots keep the video theirs.
 - Check the size `list_assets` gives. A wide clip (1920x1080) at "cover" in a 9:16 project shows only its middle third. Pick tall clips for Shorts. If a wide one has to stay, the clip's Reframe section in the editor has a "Reframe to follow the action" button. It fills the frame and moves the picture to keep the motion in view. It follows movement, not faces. Suggest it to the person.

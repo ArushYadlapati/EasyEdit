@@ -1,54 +1,47 @@
-import { lastPage, searchAgentStock, stockPictures } from "@/lib/stock/agent";
+import { findStock, lastStockPage, noSourceFor, stockPictures } from "@/lib/stock/agent";
 import { escapeQuoted } from "@/lib/timeline/describe";
-import type { AgentStockItem, AgentStockKind } from "@/lib/stock/types";
+import { SOURCE_NAMES, type StockItem, type StockKind, type StockSource } from "@/lib/stock/types";
 import { fail, ok, okWithImages, type ToolContext, type ToolResult } from "../types";
 
 export const NO_STOCK = "There is no stock library on this server.";
 
-const WHAT: Record<AgentStockKind, string> = {
-  video: "Stock videos from Pexels",
-  image: "Stock photos from Pexels",
-  music: "Music from Openverse (Jamendo's catalogue)",
-  sound: "Sound effects from Openverse (Freesound's)",
-};
+const WHAT: Record<StockKind, string> = { video: "Stock videos", image: "Stock photos", music: "Music", sound: "Sound effects" };
 
-const LICENSING: Record<AgentStockKind, string> = {
-  video: "Pexels' files are free to use, with no credit needed.",
-  image: "Pexels' files are free to use, with no credit needed.",
-  music: "Only CC0, CC BY and public domain are shown. A CC BY file must be credited in the video's description; its credit line is given.",
-  sound: "Only CC0, CC BY and public domain are shown. A CC BY file must be credited in the video's description; its credit line is given.",
-};
+const LICENSING =
+  "Pixabay's and Pexels' files need no credit. From Openverse only CC0, CC BY and public domain are shown; a CC BY file must be credited in the video's description, and its credit line is given.";
 
-// "1920×1080", "15.2 s", or nothing, for one result.
-function facts(item: AgentStockItem): string {
+// "15.2 s, 1920×1080, Pixabay" or "3.2 s, Openverse, CC BY 4.0", for one result.
+function facts(item: StockItem): string {
   const parts: string[] = [];
   if (item.seconds !== null) parts.push(`${item.seconds} s`);
   if (item.width && item.height) parts.push(`${item.width}×${item.height}`);
-  if (item.kind === "audio") parts.push(item.license);
+  parts.push(item.license === SOURCE_NAMES[item.source] ? item.license : `${SOURCE_NAMES[item.source]}, ${item.license}`);
   return parts.join(", ");
 }
 
-function lineOf(item: AgentStockItem, n: number): string {
-  const about = facts(item);
+function lineOf(item: StockItem, n: number): string {
   const credit = item.credit ? `\n   Credit: ${item.credit}` : "";
-  return `${n}. ${item.id}  "${escapeQuoted(item.title)}" by "${escapeQuoted(item.by)}"${about ? `, ${about}` : ""}${credit}`;
+  return `${n}. ${item.id}  "${escapeQuoted(item.title)}" by "${escapeQuoted(item.by)}", ${facts(item)}${credit}`;
 }
 
-// A page of stock results for the agent to choose from, with small pictures of the first videos or photos. The text
-// says everything without them, as some agents show no pictures.
-export async function searchStockTool(ctx: ToolContext, input: { kind: AgentStockKind; query?: string; page?: number }): Promise<ToolResult> {
+// A page of stock results for the agent to choose from, from every source this server has for the kind (or the one
+// named), with small pictures of the first videos or photos. The text says everything without them, as some agents
+// show no pictures.
+export async function searchStockTool(ctx: ToolContext, input: { kind: StockKind; source?: StockSource; query?: string; page?: number }): Promise<ToolResult> {
   if (!ctx.stock) return fail(NO_STOCK);
   const query = (input.query ?? "").trim();
   const page = input.page ?? 1;
-  const last = lastPage(input.kind);
-  if (page > last) return fail(`page goes up to ${last} for ${input.kind}.`);
+  const deps = { keys: ctx.stock.keys, fetch: ctx.fetch };
+  const last = lastStockPage(ctx.stock.keys, input.kind, input.source);
+  if (last > 0 && page > last) return fail(`page goes up to ${last} for ${input.kind}${input.source ? ` at ${SOURCE_NAMES[input.source]}` : ""}.`);
 
-  const deps = { pexelsKey: ctx.stock.pexelsKey, fetch: ctx.fetch };
-  const found = await searchAgentStock(deps, input.kind, query, page);
+  const found = await findStock(deps, input.kind, query, page, input.source);
   if (!found.ok) return fail(found.message);
-  const { items, more } = found.value;
-  const asked = query ? ` for "${query}"` : input.kind === "video" || input.kind === "image" ? " (popular now)" : "";
-  const head = `${WHAT[input.kind]}${asked}, page ${page}. ${LICENSING[input.kind]}`;
+  const { items, more, sources } = found.value;
+  if (sources.length === 0) return fail(noSourceFor(input.kind));
+  const asked = query ? ` for "${query}"` : " (popular now)";
+  const from = sources.map((s) => SOURCE_NAMES[s]).join(", ");
+  const head = `${WHAT[input.kind]}${asked} from ${from}, page ${page}. ${LICENSING}`;
   if (items.length === 0) return ok(`${head}\nNothing found. Try other words.`);
 
   const pictures = await stockPictures(deps, items, ctx.limits.connectorStockPictures);

@@ -12,12 +12,13 @@ export type StockDeps = { keys: StockKeys; fetch?: typeof fetch };
 export type Found<T> = { ok: true; value: T } | { ok: false; message: string };
 
 const TIMEOUT_MS = 10_000;
+const PLURAL: Record<StockKind, string> = { video: "videos", image: "photos", music: "music", sound: "sound effects" };
 
 export const STOCK_LOOKUP_MESSAGES = {
   badId: (id: string) => `"${escapeQuoted(id)}" is not a stock id. Use one from search_stock, such as "pixabay:video:125" or "openverse:audio:…".`,
   gone: (id: string) => `Stock item ${id} is no longer there. Search again.`,
   off: (source: StockSource) => `${SOURCE_NAMES[source]} isn't set up on this server, so its stock can't be added. Search again.`,
-  notThere: (source: StockSource, kind: StockKind) => `${SOURCE_NAMES[source]} has no ${kind === "image" ? "photos" : kind === "sound" ? "sound effects" : kind} on this server.`,
+  notThere: (source: StockSource, kind: StockKind) => `${SOURCE_NAMES[source]} has no ${PLURAL[kind]} on this server.`,
 } as const;
 
 const fail = <T>(message: string): Found<T> => ({ ok: false, message });

@@ -20,7 +20,7 @@ import { listProjectsTool } from "./tools/list-projects";
 import { saveStyleTool, STYLE_LINKS_PER_CALL } from "./tools/save-style";
 import { SEARCH_RESULTS_MAX, SearchOutput, searchTool } from "./tools/search";
 import { searchStockTool } from "./tools/search-stock";
-import { AGENT_STOCK_KINDS } from "@/lib/stock/types";
+import { STOCK_KINDS, STOCK_SOURCES } from "@/lib/stock/types";
 import { fillTemplateTool, getTemplateTool, listTemplatesTool } from "./tools/templates";
 import { undoChangeTool } from "./tools/undo-change";
 import type { ToolContext, ToolResult } from "./types";
@@ -307,7 +307,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
           .min(1)
           .max(LIMITS.connectorMediaItems),
       }),
-      // A stock item is fetched from Pexels or Openverse.
+      // A stock item is fetched from its source (Openverse, Pixabay or Pexels).
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },
     answer("add_media", (input) => addMediaTool(ctx, input)),
@@ -318,8 +318,8 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Search stock media",
       description:
-        "Search free stock: Pexels videos and photos, Openverse music and sound effects (CC0, CC BY, public domain). No query: popular ones. Gives ids for add_media's stock_id, credit lines, and pictures of the first results.",
-      inputSchema: z.object({ kind: z.enum(AGENT_STOCK_KINDS), query: z.string().max(100).optional(), page: z.number().int().min(1).max(40).optional() }),
+        "Free stock videos, photos, music, sound effects, from all sources or one. No query: popular. Gives stock_ids for add_media, credits, pictures.",
+      inputSchema: z.object({ kind: z.enum(STOCK_KINDS), source: z.enum(STOCK_SOURCES).optional(), query: z.string().max(100).optional(), page: z.number().int().min(1).max(40).optional() }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     answer("search_stock", (input) => searchStockTool(ctx, input)),
