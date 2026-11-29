@@ -10,8 +10,8 @@ import { mayShow } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
 
 // A project's contact sheet: up to twelve small frames from through the project on one picture, each with its time
-// printed on it, drawn off-screen by an open editor so an AI agent can look at what the project looks like. Every tile
-// is a whole frame drawn by renderFrame, the way the dashboard picture and Save frame are drawn.
+// printed under it, drawn off-screen by an open editor so an AI agent can look at what the project looks like. Every
+// tile is a whole frame drawn by renderFrame, the way the dashboard picture and Save frame are drawn.
 
 export const PREVIEW_SHEET_TILE = 320; // a tile's longer side, in pixels, before the sheet has to shrink to fit
 // How a sheet that comes out too big is made again, in turn: a lower quality, then smaller tiles.
@@ -50,12 +50,17 @@ export function previewSheetFrames(doc: TimelineDoc): { frames: number[]; marker
   return { frames, markers: frames.filter((frame) => atMarker.has(frame)) };
 }
 
+// The size of a tile's time, in pixels: smaller on a smaller tile, never too small to read.
+const labelPx = (tile: number) => (tile >= 300 ? 14 : tile >= 220 ? 12 : 11);
+
 // How the sheet is laid out: columns and rows of tiles, each tile's size in pixels (its long side is tile, its short
-// side keeps the project's shape), and the whole sheet's size.
-export type SheetLayout = { columns: number; rows: number; tileW: number; tileH: number; width: number; height: number };
+// side keeps the project's shape), the height of the strip under each tile that holds its time, and the whole
+// sheet's size.
+export type SheetLayout = { columns: number; rows: number; tileW: number; tileH: number; labelH: number; width: number; height: number };
 
 // Four frames to a row for a tall project and three for a wide or square one, fewer when there are fewer frames, and
-// as many rows as that needs.
+// as many rows as that needs. Each tile's time sits in a strip of its own under it, so it never hides a corner of the
+// frame (where a logo or a title often is), and it shows even on a project too thin for a label to fit on.
 export function sheetLayout(count: number, doc: { width: number; height: number }, tile: number): SheetLayout {
   const portrait = doc.height > doc.width;
   const columns = Math.min(portrait ? PREVIEW_SHEET_COLUMNS : PREVIEW_SHEET_COLUMNS - 1, Math.max(1, count));
@@ -63,7 +68,8 @@ export function sheetLayout(count: number, doc: { width: number; height: number 
   const short = Math.max(1, Math.round((tile * Math.min(doc.width, doc.height)) / Math.max(doc.width, doc.height)));
   const tileW = portrait ? short : tile;
   const tileH = portrait ? tile : short;
-  return { columns, rows, tileW, tileH, width: columns * tileW, height: rows * tileH };
+  const labelH = labelPx(tile) + 8;
+  return { columns, rows, tileW, tileH, labelH, width: columns * tileW, height: rows * (tileH + labelH) };
 }
 
 // One tile: its frame, each picture that shows under it, and whether a clip under it is drawn as its labelled block.
@@ -158,11 +164,8 @@ function closeImage(value: ResolvedSource): void {
   }
 }
 
-// The size of a tile's time, in pixels: smaller on a smaller tile, never too small to read.
-const labelPx = (tile: number) => (tile >= 300 ? 14 : tile >= 220 ? 12 : 11);
-
-// The tiles on one canvas in reading order, each with its time in white on a dark label in its top left corner, as a
-// JPEG. null when there is no canvas to draw on or nothing came out of it.
+// The tiles on one canvas in reading order, each with its time in white on the black strip under it, as a JPEG. null
+// when there is no canvas to draw on or nothing came out of it.
 async function drawSheet(deps: PreviewSheetDeps, pictures: ResolvedSource[], plan: PreviewSheetPlan, doc: TimelineDoc, tile: number, quality: number): Promise<Blob | null> {
   const layout = sheetLayout(pictures.length, doc, tile);
   let canvas: FrameCanvas;
@@ -176,25 +179,14 @@ async function drawSheet(deps: PreviewSheetDeps, pictures: ResolvedSource[], pla
   if (!ctx) return null;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, layout.width, layout.height);
-  const px = labelPx(tile);
-  ctx.font = `600 ${px}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.font = `600 ${labelPx(tile)}px system-ui, -apple-system, "Segoe UI", sans-serif`;
   ctx.textBaseline = "middle";
-  const boxH = px + 6;
+  ctx.fillStyle = "#fff";
   pictures.forEach((picture, i) => {
     const x = (i % layout.columns) * layout.tileW;
-    const y = Math.floor(i / layout.columns) * layout.tileH;
+    const y = Math.floor(i / layout.columns) * (layout.tileH + layout.labelH);
     ctx.drawImage(picture.image, x, y, layout.tileW, layout.tileH);
-    const label = `${framesToSeconds(plan.frames[i], plan.fps)}s`;
-    const boxW = Math.ceil(ctx.measureText(label).width) + 12;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.7)";
-    // roundRect is missing from a few older browsers, which get square labels.
-    if (typeof ctx.roundRect === "function") {
-      ctx.beginPath();
-      ctx.roundRect(x + 4, y + 4, boxW, boxH, 4);
-      ctx.fill();
-    } else ctx.fillRect(x + 4, y + 4, boxW, boxH);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(label, x + 10, y + 4 + boxH / 2);
+    ctx.fillText(`${framesToSeconds(plan.frames[i], plan.fps)}s`, x + 6, y + layout.tileH + layout.labelH / 2);
   });
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
   return blob && blob.size > 0 ? blob : null;

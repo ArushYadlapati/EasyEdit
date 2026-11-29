@@ -75,7 +75,7 @@ describe("get_project's picture", () => {
     expect(result.text.split("\n")).toEqual([
       `Picture of project "Qualifier \\"recap\\"" (id ${id}): one sheet of 4 small frames, drawn by the editor at version 1.`,
       "The project is still at version 1: the sheet shows it as it is now.",
-      "The frames read left to right, top to bottom, 4 to a row, each with its time printed on it:",
+      "The frames read left to right, top to bottom, 4 to a row, each with its time printed under it:",
       "1. 0.50s (frame 15)",
       "2. 1.00s (frame 30)",
       "3. 1.50s (frame 45), at a marker",
@@ -182,7 +182,7 @@ describe("get_project's picture", () => {
     await savePreviewSheet(db, grace, id, 1, JPEG, { fps: 30, columns: 1, frames: [0], markers: [] });
     const single = (await picture()).text.split("\n");
     expect(single[0]).toContain("one sheet of 1 small frame, drawn");
-    expect(single[2]).toBe("It is one frame, with its time printed on it:");
+    expect(single[2]).toBe("It is one frame, with its time printed under it:");
     expect(single[3]).toBe("1. 0.00s (frame 0)");
 
     await db.execute(sql`update projects set preview_sheet_frames = null where id = ${id}`);
@@ -190,7 +190,7 @@ describe("get_project's picture", () => {
     expect(lost.text.split("\n").slice(0, 3)).toEqual([
       `Picture of project "Qualifier \\"recap\\"" (id ${id}): one sheet of small frames, drawn by the editor at version 1.`,
       "The project is still at version 1: the sheet shows it as it is now.",
-      "Each frame has its time printed on it; the list of times was not kept.",
+      "Each frame has its time printed under it; the list of times was not kept.",
     ]);
     expect(lost.images).toHaveLength(1);
   });

@@ -96,18 +96,20 @@ describe("previewSheetFrames", () => {
 });
 
 describe("sheetLayout", () => {
-  it("a tall project has four frames to a row, a wide or square one three, each tile the project's shape", () => {
-    expect(sheetLayout(12, { width: 1080, height: 1920 }, 320)).toEqual({ columns: 4, rows: 3, tileW: 180, tileH: 320, width: 720, height: 960 });
-    expect(sheetLayout(12, { width: 1920, height: 1080 }, 320)).toEqual({ columns: 3, rows: 4, tileW: 320, tileH: 180, width: 960, height: 720 });
-    expect(sheetLayout(12, { width: 1080, height: 1080 }, 320)).toEqual({ columns: 3, rows: 4, tileW: 320, tileH: 320, width: 960, height: 1280 });
-    expect(sheetLayout(12, { width: 1080, height: 1350 }, 240)).toEqual({ columns: 4, rows: 3, tileW: 192, tileH: 240, width: 768, height: 720 });
+  it("a tall project has four frames to a row, a wide or square one three, each tile the project's shape with a strip under it for its time", () => {
+    expect(sheetLayout(12, { width: 1080, height: 1920 }, 320)).toEqual({ columns: 4, rows: 3, tileW: 180, tileH: 320, labelH: 22, width: 720, height: 1026 });
+    expect(sheetLayout(12, { width: 1920, height: 1080 }, 320)).toEqual({ columns: 3, rows: 4, tileW: 320, tileH: 180, labelH: 22, width: 960, height: 808 });
+    expect(sheetLayout(12, { width: 1080, height: 1080 }, 320)).toEqual({ columns: 3, rows: 4, tileW: 320, tileH: 320, labelH: 22, width: 960, height: 1368 });
+    expect(sheetLayout(12, { width: 1080, height: 1350 }, 240)).toEqual({ columns: 4, rows: 3, tileW: 192, tileH: 240, labelH: 20, width: 768, height: 780 });
+    expect(sheetLayout(12, { width: 1080, height: 1920 }, 180)).toMatchObject({ labelH: 19 });
   });
 
   it("fewer frames make fewer columns and rows, and a last row may be part empty", () => {
-    expect(sheetLayout(1, { width: 1920, height: 1080 }, 320)).toMatchObject({ columns: 1, rows: 1, width: 320, height: 180 });
+    expect(sheetLayout(1, { width: 1920, height: 1080 }, 320)).toMatchObject({ columns: 1, rows: 1, width: 320, height: 202 });
     expect(sheetLayout(5, { width: 1920, height: 1080 }, 320)).toMatchObject({ columns: 3, rows: 2 });
     expect(sheetLayout(5, { width: 1080, height: 1920 }, 320)).toMatchObject({ columns: 4, rows: 2 });
-    expect(sheetLayout(2, { width: 4096, height: 16 }, 320)).toMatchObject({ columns: 2, rows: 1, tileW: 320, tileH: 1 });
+    // A project too thin for a label to fit on its picture still has room for the times under it.
+    expect(sheetLayout(2, { width: 4096, height: 16 }, 320)).toMatchObject({ columns: 2, rows: 1, tileW: 320, tileH: 1, labelH: 22, height: 23 });
   });
 
   it("the sheet's sizes", () => {
@@ -298,8 +300,9 @@ describe("renderPreviewSheet", () => {
     expect(frames).toHaveLength(12);
     expect(result.jpeg.size).toBe(1000);
 
-    // Twelve tiles of 180 × 320, each a whole frame of the project scaled down, then the sheet of 4 × 3 of them.
-    expect(made.map((canvas) => [canvas.width, canvas.height])).toEqual([...frames.map(() => [180, 320]), [720, 960]]);
+    // Twelve tiles of 180 × 320, each a whole frame of the project scaled down, then the sheet of 4 × 3 of them, each
+    // with a strip 22 pixels high under it.
+    expect(made.map((canvas) => [canvas.width, canvas.height])).toEqual([...frames.map(() => [180, 320]), [720, 1026]]);
     for (const canvas of made.slice(0, 12)) {
       expect(canvas.calls.filter(([name]) => name === "setTransform")[0]).toEqual(["setTransform", 1 / 6, 0, 0, 1 / 6, 0, 0]);
       expect(canvas.encoded).toEqual([["image/png", undefined]]);
@@ -307,7 +310,7 @@ describe("renderPreviewSheet", () => {
     const sheet = made[12];
     expect(sheet.encoded).toEqual([["image/jpeg", 0.8]]);
     expect(drawn(sheet).map(([, image, x, y, w, h]) => [tiles.findIndex((tile) => tile.image === image), x, y, w, h])).toEqual(
-      frames.map((_, i) => [i, (i % 4) * 180, Math.floor(i / 4) * 320, 180, 320]),
+      frames.map((_, i) => [i, (i % 4) * 180, Math.floor(i / 4) * 342, 180, 320]),
     );
     expect(labels(sheet)).toEqual(frames.map((frame) => `${(frame / 30).toFixed(2)}s`));
   });
@@ -320,7 +323,7 @@ describe("renderPreviewSheet", () => {
     expect(made.slice(0, 12).every((canvas) => canvas.calls.some(([name, image]) => name === "drawImage" && image === VIDEO_FRAME))).toBe(true);
   });
 
-  it("the fonts are loaded before any text is drawn, and the times are white on a dark label in a corner of each tile", async () => {
+  it("the fonts are loaded before any text is drawn, and the times are white on the black strip under each tile, never on the frame", async () => {
     const d = deps();
     const result = await renderPreviewSheet(textOnly(600), d);
     expect(result.kind).toBe("picture");
@@ -329,12 +332,14 @@ describe("renderPreviewSheet", () => {
     const fonts = sheet.calls.filter(([name]) => name === "set font").map(([, font]) => font);
     expect(fonts).toEqual(['600 14px system-ui, -apple-system, "Segoe UI", sans-serif']);
     const fills = sheet.calls.filter(([name]) => name === "set fillStyle").map(([, fill]) => fill);
-    expect(fills[0]).toBe("#000");
-    expect(fills.slice(1, 3)).toEqual(["rgba(0, 0, 0, 0.7)", "#fff"]);
-    // The first tile's label sits just inside its top left corner.
-    const [, , x, y] = sheet.calls.find(([name]) => name === "fillText")!;
-    expect(x).toBeLessThan(20);
-    expect(y).toBeLessThan(24);
+    expect(fills).toEqual(["#000", "#fff"]);
+    // Nothing is painted over a frame after it is put down: only its time, below it.
+    expect(sheet.calls.filter(([name]) => name === "fillRect")).toEqual([["fillRect", 0, 0, 720, 1026]]);
+    const texts = sheet.calls.filter(([name]) => name === "fillText");
+    texts.forEach(([, , x, y], i) => {
+      const top = Math.floor(i / 4) * 342;
+      expect([x, y]).toEqual([(i % 4) * 180 + 6, top + 320 + 11]);
+    });
   });
 
   it("a sheet over 250 KB is made again at a lower quality, then with smaller tiles, without drawing the frames again", async () => {
@@ -344,9 +349,9 @@ describe("renderPreviewSheet", () => {
     if (result.kind !== "picture") throw new Error("expected a picture");
     expect(result.jpeg.size).toBe(PREVIEW_SHEET_BYTES);
     expect(made).toHaveLength(15);
-    expect(sheetCanvases().map((canvas) => [canvas.width, canvas.height, canvas.encoded[0][1]])).toEqual([[720, 960, 0.8], [720, 960, 0.6], [540, 720, 0.6]]);
+    expect(sheetCanvases().map((canvas) => [canvas.width, canvas.height, canvas.encoded[0][1]])).toEqual([[720, 1026, 0.8], [720, 1026, 0.6], [540, 780, 0.6]]);
     const smaller = made[14];
-    expect(drawn(smaller)[5].slice(2)).toEqual([135, 240, 135, 240]);
+    expect(drawn(smaller)[5].slice(2)).toEqual([135, 260, 135, 240]);
     expect(smaller.calls.filter(([name]) => name === "set font").map(([, font]) => font)).toEqual(['600 12px system-ui, -apple-system, "Segoe UI", sans-serif']);
     expect(result.plan.columns).toBe(4);
   });
@@ -466,7 +471,7 @@ describe("renderPreviewSheet", () => {
     const d = deps();
     const result = await renderPreviewSheet(createEmptyDoc("long_16x9"), d);
     expect(result).toMatchObject({ kind: "picture", plan: { fps: 30, columns: 1, frames: [0], markers: [] } });
-    expect(made.map((canvas) => [canvas.width, canvas.height])).toEqual([[320, 180], [320, 180]]);
+    expect(made.map((canvas) => [canvas.width, canvas.height])).toEqual([[320, 180], [320, 202]]);
     expect(labels(made[1])).toEqual(["0.00s"]);
   });
 });

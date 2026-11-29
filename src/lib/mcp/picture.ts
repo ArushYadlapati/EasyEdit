@@ -3,7 +3,7 @@ import { timeAgo } from "@/lib/time-ago";
 import { docDuration, escapeQuoted, framesToSeconds, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
 // What get_project says about a project's picture: the contact sheet an open editor draws (a grid of small frames,
-// each with its time on it), which an agent asks for with a cursor no page can have.
+// each with its time under it), which an agent asks for with a cursor no page can have.
 
 // get_project's cursor is a line number, and a tool's inputs cannot change (the tool list is at its size limit), so
 // the picture is asked for with a line number no project can reach: a project holds at most LIMITS.docBytes bytes and
@@ -114,12 +114,12 @@ export function pictureText(
       ].join(" "),
     );
   }
-  if (!plan) lines.push("Each frame has its time printed on it; the list of times was not kept.");
+  if (!plan) lines.push("Each frame has its time printed under it; the list of times was not kept.");
   else {
     lines.push(
       plan.frames.length === 1
-        ? "It is one frame, with its time printed on it:"
-        : `The frames read left to right, top to bottom, ${plan.columns} to a row, each with its time printed on it:`,
+        ? "It is one frame, with its time printed under it:"
+        : `The frames read left to right, top to bottom, ${plan.columns} to a row, each with its time printed under it:`,
     );
     plan.frames.forEach((frame, i) => {
       const notes = [

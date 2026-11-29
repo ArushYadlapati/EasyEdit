@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// A project's contact sheet: one JPEG of small frames from through the project, each with its time printed on it,
+// A project's contact sheet: one JPEG of small frames from through the project, each with its time printed under it,
 // drawn by an editor's browser and kept with the project so an AI agent can look at what it made. This file is what
 // the browser, the server and the connector all read about it; nothing here needs a database or a page.
 

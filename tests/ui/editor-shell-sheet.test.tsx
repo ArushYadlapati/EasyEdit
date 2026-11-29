@@ -125,9 +125,9 @@ it("a saved change is drawn as a sheet and sent once, six seconds later, after t
   const plan = JSON.parse(sent.searchParams.get("plan")!);
   expect(plan).toMatchObject({ fps: 30, columns: 4, markers: [] });
   expect(plan.frames).toHaveLength(12);
-  // Twelve tiles and the sheet.
+  // Twelve tiles and the sheet, with a strip under each row of tiles for their times.
   expect(sheet.makeCanvas).toHaveBeenCalledTimes(13);
-  expect(sheet.makeCanvas.mock.calls.at(-1)).toEqual([720, 960]);
+  expect(sheet.makeCanvas.mock.calls.at(-1)).toEqual([720, 3 * (320 + 22)]);
   await after(60_000);
   expect(server.puts()).toHaveLength(2);
 });
