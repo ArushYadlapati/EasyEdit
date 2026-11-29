@@ -319,13 +319,18 @@ function drawSparks(pen: Pen): void {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(vy, vx));
-    // It cools as it goes: the first colour gives way to the second.
+    // It cools as it goes: the first colour gives way to the second. Each is a soft streak with a thin bright line
+    // through it.
     for (const [made, color, share] of [[sprite.young, pen.color, 1 - spent], [sprite.old, pen.color2, spent]] as const) {
-      ctx.globalAlpha = pen.alpha * alpha * share;
-      if (made) ctx.drawImage(made.image, -long / 2, -thick, long, thick * 2);
-      else {
+      if (made) {
+        ctx.globalAlpha = pen.alpha * alpha * share * 0.6;
+        ctx.drawImage(made.image, -long / 2, -thick, long, thick * 2);
+        ctx.globalAlpha = pen.alpha * alpha * share;
+        ctx.drawImage(made.image, -long / 2, -thick * 0.4, long, thick * 0.8);
+      } else {
+        ctx.globalAlpha = pen.alpha * alpha * share;
         ctx.fillStyle = color;
-        ctx.fillRect(-long / 2, -thick / 2, long, thick);
+        ctx.fillRect(-long / 2, -thick / 4, long, thick / 2);
       }
     }
     ctx.restore();

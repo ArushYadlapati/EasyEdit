@@ -167,6 +167,27 @@ describe("a field of motes", () => {
   });
 });
 
+describe("a spark's flight", () => {
+  it("is thrown, slows and falls back: straight across, and pulled down evenly, frame after frame", () => {
+    // One spark alone, so each frame's streak is its own.
+    const one = light("sparks", { density: 1 / 160 });
+    const at = Array.from({ length: 90 }, (_, frame) => (named(drawn(one, frame), "translate") as [string, number, number][])[0]);
+    let flights = 0;
+    for (let frame = 2; frame < at.length; frame++) {
+      const [a, b, c] = [at[frame - 2], at[frame - 1], at[frame]];
+      if (!a || !b || !c) continue;
+      // Within one life it moves evenly sideways; a jump is the next spark, thrown from somewhere else.
+      if (Math.abs(c[1] - b[1] - (b[1] - a[1])) > 1e-6) continue;
+      flights++;
+      // Its fall gathers by the same amount each frame: a frame height and a half a second, each second, at 30 fps.
+      expect(c[2] - b[2] - (b[2] - a[2])).toBeCloseTo((1080 * 1.5) / 900);
+    }
+    expect(flights).toBeGreaterThan(40);
+    // And it does go up first: somewhere it is higher than where it was two frames before.
+    expect(at.some((now, frame) => frame >= 2 && now && at[frame - 2] && now[2] < at[frame - 2][2] - 5)).toBe(true);
+  });
+});
+
 describe("a lens flare", () => {
   const glows = (calls: Call[]) => named(calls, "createRadialGradient") as [string, number, number, number, number, number, number][];
   // The glow, the streak in two parts, two spikes and the core.
