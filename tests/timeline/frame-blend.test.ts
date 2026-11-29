@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FIELD_LABEL, clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspector-fields";
 import { sectionChanges } from "@/lib/editor/inspector-folds";
 import { findClip } from "@/lib/editor/store";
-import { applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
@@ -11,13 +11,23 @@ const patch = (clipId: string, frameBlend: unknown): OpInput[] => [{ op: "update
 // Undo data is stored and sent as JSON, so it must still work after the trip.
 const roundTrip = (inverse: Op[]): Op[] => JSON.parse(JSON.stringify(inverse));
 
-// These are the ops the notes file shows.
-export const SMOOTH_ON: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true } };
-export const SMOOTH_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: false } };
-export const SLOW_AND_SMOOTH: OpInput[] = [
-  { op: "update_clip", clipId: "c1", patch: { speed: 0.25, frameBlend: true } },
+// The ops a person or an agent sends, each applied below. The sample project's v1 holds c1 on frames 0 to 30 and c2
+// on 30 to 60, both of asset "a" from its first frame.
+const SMOOTH_ON: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true } };
+const SMOOTH_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: false } };
+// A speed never changes a clip's length: at a quarter of the speed c1 still lasts 30 frames and shows 7.5 of its file's.
+const SLOW_AND_SMOOTH: OpInput = { op: "update_clip", clipId: "c1", patch: { speed: 0.25, frameBlend: true } };
+// The same footage at half speed: the speed first, then the clip made twice as long.
+const SLOW_TO_HALF_KEEPING_ITS_FOOTAGE: OpInput[] = [
+  { op: "update_clip", clipId: "c2", patch: { speed: 0.5, frameBlend: true } },
+  { op: "trim_clip", clipId: "c2", edge: "end", to: 90 },
 ];
-export const SMOOTH_IF_STILL_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true }, expect: { frameBlend: false, speed: 0.5 } };
+const SMOOTH_IF_STILL_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true }, expect: { frameBlend: false, speed: 0.5 } };
+const ADD_SLOWED_AND_SMOOTHED: OpInput = {
+  op: "add_clip",
+  trackId: "v1",
+  clip: { id: "s1", type: "video", assetId: "a", start: 60, duration: 60, in: 0, speed: 0.5, volume: 1, frameBlend: true, transform: { ...DEFAULT_TRANSFORM } },
+};
 
 describe("a clip's smooth slow motion in the ops", () => {
   it("is a switch on a video: set, undone back to off through JSON, and set again by the redo", () => {
@@ -33,11 +43,15 @@ describe("a clip's smooth slow motion in the ops", () => {
     expect(c1(run(set.doc, [SMOOTH_OFF]).doc).frameBlend).toBe(false);
   });
 
-  it("goes with a speed in one change", () => {
-    const d = sampleDoc();
-    (d.tracks[0].clips[0] as MediaClip).duration = 7; // a quarter of the speed uses a quarter of the footage
-    const { doc } = run(d, SLOW_AND_SMOOTH);
-    expect(c1(doc)).toMatchObject({ speed: 0.25, frameBlend: true });
+  it("goes with a speed in one change, with a trim after it to keep the footage, and on a new clip", () => {
+    expect(c1(run(sampleDoc(), [SLOW_AND_SMOOTH]).doc)).toMatchObject({ speed: 0.25, frameBlend: true, duration: 30 });
+    const kept = run(sampleDoc(), SLOW_TO_HALF_KEEPING_ITS_FOOTAGE);
+    expect(findClip(kept.doc, "c2")!.clip).toMatchObject({ start: 30, duration: 60, in: 0, speed: 0.5, frameBlend: true });
+    // One undo of the pair goes back to the clip as it was, the switch off.
+    expect(findClip(applyOps(kept.doc, roundTrip(kept.inverse)).doc, "c2")!.clip).toMatchObject({ duration: 30, speed: 1, frameBlend: false });
+    const added = run(sampleDoc(), [ADD_SLOWED_AND_SMOOTHED]).doc;
+    expect(findClip(added, "s1")!.clip).toMatchObject({ speed: 0.5, frameBlend: true });
+    expect(blendsFrames(findClip(added, "s1")!.clip as MediaClip)).toBe(true);
   });
 
   it("takes only on or off", () => {
