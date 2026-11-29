@@ -30,8 +30,9 @@ const OLD_DEFAULT = { left: 240, right: 280 } as const;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 // The side panels' default widths, as the stylesheet has them before the window is measured and in whole pixels
-// after. The add panel (with the 44 px tool rail) is 218 px on a 1024 px window and 280 px at 1440 px, where its tabs
-// have room for their names, up to 300 px; the details panel grows from 240 px to 320 px.
+// after. The add panel (with the 44 px tool rail) is 218 px on a 1024 px window and 280 px at 1440 px, up to 300 px:
+// its tabs show as icons at these widths, and by their names once it is dragged out to about 340 px. The details
+// panel grows from 240 px to 320 px.
 export const SIDE_CSS = { left: "clamp(200px, calc(15vw + 64px), 300px)", right: "clamp(240px, 19vw, 320px)" } as const;
 export function defaultSide(which: "left" | "right", windowWidth: number): number {
   return which === "left" ? clamp(Math.round(0.15 * windowWidth + 64), 200, 300) : clamp(Math.round(0.19 * windowWidth), 240, 320);

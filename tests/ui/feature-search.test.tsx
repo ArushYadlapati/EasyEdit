@@ -96,6 +96,8 @@ it("opens panels, settings and the project's actions through the editor's handle
   expect(props.onOpenPanel).toHaveBeenCalledWith("right", "effects");
   pick("brand kit");
   expect(props.onOpenPanel).toHaveBeenCalledWith("left", "brand");
+  pick("built-in");
+  expect(props.onOpenPanel).toHaveBeenCalledWith("left", "builtin");
   pick("units");
   expect(props.onShowSettingsAt).toHaveBeenCalledWith("general");
   pick("reset panel");

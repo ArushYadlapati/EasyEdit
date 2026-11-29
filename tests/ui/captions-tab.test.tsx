@@ -82,9 +82,9 @@ const autoButton = () => screen.getByRole("button", { name: "Auto captions" }) a
 const flush = () => act(async () => {});
 const clipOf = (doc: TimelineDoc, id: string) => findClip(doc, id)!.clip as Clip & { captions?: boolean };
 
-it("lists Captions as the third tab", () => {
+it("lists Captions as the fourth tab", () => {
   setup();
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Text", "Media", "Captions", "Brand kit"]);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Text", "Media", "Built-in", "Captions", "Brand kit"]);
 });
 
 it("says what Auto captions works on, from the selection", () => {

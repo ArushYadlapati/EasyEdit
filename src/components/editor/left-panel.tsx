@@ -1,6 +1,6 @@
 "use client";
 
-import { Captions, Clapperboard, Palette, Type } from "lucide-react";
+import { Blocks, Captions, Clapperboard, Palette, Type } from "lucide-react";
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cx } from "@/components/ui/cx";
@@ -13,6 +13,7 @@ import { TEXT_PRESETS, presetFont, type TextPreset } from "@/lib/editor/text-pre
 import type { AssetView } from "@/lib/media/types";
 import { useBrand } from "./brand/brand-context";
 import { BrandTab } from "./brand/brand-tab";
+import { BuiltInTab } from "./built-in/built-in-tab";
 import { CaptionsTab } from "./captions/captions-tab";
 import { useEditor, useEditorStore, useSettingsStore } from "./context";
 import { useMediaDrop } from "./media/media-context";
@@ -24,16 +25,17 @@ import { useIsMac } from "./use-shortcuts";
 export const LEFT_TABS = [
   { id: "text", label: "Text" },
   { id: "media", label: "Media" },
+  { id: "builtin", label: "Built-in" },
   { id: "captions", label: "Captions" },
   { id: "brand", label: "Brand kit" },
 ];
-const TAB_ICON: Record<string, ReactNode> = { text: <Type />, media: <Clapperboard />, captions: <Captions />, brand: <Palette /> };
+const TAB_ICON: Record<string, ReactNode> = { text: <Type />, media: <Clapperboard />, builtin: <Blocks />, captions: <Captions />, brand: <Palette /> };
 const TABS = LEFT_TABS.map((tab) => ({ ...tab, icon: TAB_ICON[tab.id] }));
-// The four tabs' names need about 205 px in one row. Where the row is narrower they show as icons, sharing the row,
+// The five tabs' names need about 268 px in one row. Where the row is narrower they show as icons, sharing the row,
 // each still named for a screen reader; the row never wraps or cuts a name off.
 const TAB_ROW = cx(
   "w-full [&_[role=tab]]:flex [&_[role=tab]]:min-w-7 [&_[role=tab]]:flex-1 [&_[role=tab]]:items-center [&_[role=tab]]:justify-center [&_[data-tab-label]]:hidden",
-  "@min-[13.5rem]:[&_[role=tab]]:flex-none @min-[13.5rem]:[&_[data-tab-icon]]:hidden @min-[13.5rem]:[&_[data-tab-label]]:inline",
+  "@min-[17.5rem]:[&_[role=tab]]:flex-none @min-[17.5rem]:[&_[data-tab-icon]]:hidden @min-[17.5rem]:[&_[data-tab-label]]:inline",
 );
 
 function TextTab({ panel }: { panel: PanelProps }) {
@@ -121,6 +123,8 @@ export function LeftPanel({ tab: heldTab, onTab }: { tab?: string; onTab?(tab: s
       </div>
       {current.id === "text" ? (
         <TextTab panel={panel} />
+      ) : current.id === "builtin" ? (
+        <BuiltInTab panel={panel} />
       ) : current.id === "captions" ? (
         <CaptionsTab panel={panel} />
       ) : current.id === "brand" ? (

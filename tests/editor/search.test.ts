@@ -19,6 +19,7 @@ const input = (over: Partial<SearchInput> = {}): SearchInput => ({
   leftTabs: [
     { id: "text", label: "Text" },
     { id: "media", label: "Media" },
+    { id: "builtin", label: "Built-in" },
     { id: "captions", label: "Captions" },
     { id: "brand", label: "Brand kit" },
   ],
@@ -113,6 +114,8 @@ describe("matching", () => {
     expect(labels("blade")).toContain("Razor tool");
     expect(labels("fade")[0]).toBe("Effects panel");
     expect(labels("upload")[0]).toBe("Media panel");
+    expect([labels("built-in")[0], labels("built in")[0], labels("builtin")[0], labels("ready-made")[0]]).toEqual(Array(4).fill("Built-in panel"));
+    expect(labels("adjustment layer").slice(0, 2)).toEqual(["Add adjustment layer", "Built-in panel"]);
     expect(labels("colors")[0]).toBe("Brand kit");
     expect(labels("circle")).toContain("Ellipse shape");
     expect(labels("render")[0]).toBe("Export");

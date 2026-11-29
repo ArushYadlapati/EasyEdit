@@ -203,16 +203,16 @@ it("Text tab buttons are drawn in the kit fonts and add text in them", () => {
   expect(clip?.type === "text" && clip.style.fontFamily).toBe("Orbitron");
 });
 
-it("keeps its four tabs on one row: their names where there is room, else their icons, named either way", () => {
+it("keeps its five tabs on one row: their names where there is room, else their icons, named either way", () => {
   setup();
   const list = screen.getByRole("tablist", { name: "Add" });
   expect(list.className).not.toMatch(/\bflex-wrap\b/);
-  // The row is a container: under 13.5rem its tabs show icons and share it, from there their names.
+  // The row is a container: under 17.5rem its tabs show icons and share it, from there their names.
   expect(list.parentElement!.className).toMatch(/@container/);
   expect(list.className).toMatch(/\[&_\[data-tab-label\]\]:hidden/);
-  expect(list.className).toMatch(/@min-\[13\.5rem\]:\[&_\[data-tab-label\]\]:inline/);
+  expect(list.className).toMatch(/@min-\[17\.5rem\]:\[&_\[data-tab-label\]\]:inline/);
   const tabs = screen.getAllByRole("tab");
-  expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual(["Text", "Media", "Captions", "Brand kit"]);
+  expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual(["Text", "Media", "Built-in", "Captions", "Brand kit"]);
   for (const tab of tabs) {
     expect(tab.querySelector("[data-tab-icon] svg"), tab.textContent ?? "").not.toBeNull();
     expect(tab.querySelector("[data-tab-label]")!.textContent).toBe(tab.getAttribute("aria-label"));
