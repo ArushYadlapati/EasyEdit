@@ -20,7 +20,7 @@ export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "text";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -35,8 +35,9 @@ export type DrawOptions = {
   // same one each time for the same use: "tone" for a picture being warmed, cooled or vignetted, "finish" for one on
   // its way to the graphics card, "under" for the copy of the frame an adjustment layer works on, "mask" for a
   // picture being cut to its mask, "nest" for a nest's clips drawn together before the nest is placed, "motion" for a
-  // whipping clip drawn on its own before it is smeared along its move, and "motion-spread" for the other half of each
-  // step of that smear. Default: an OffscreenCanvas; null where there is none.
+  // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
+  // step of that smear, and "text" for a text whose glow, outline or shadow has to join the frame as one picture with
+  // its letters. Default: an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -479,6 +480,17 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   letters(false);
 }
 
+// Whether a text is painted on a layer of its own before it joins the frame. Each thing a text draws (a glow's
+// passes, an outline, a shadow, the letters) is blended onto the frame on its own, so at an opacity below 1 or with a
+// blend the outline shows through the letters and every pass counts twice. On a layer the text is painted whole and
+// opaque, and its opacity and blend are applied once, to the finished picture. A glow always takes the layer; an
+// outline or a shadow only when the text is faded or blended; plain letters never, as they are one draw as it is.
+function textOnLayer(clip: TextClip, alpha: number, composite: GlobalCompositeOperation | null): boolean {
+  const extras = textExtras(clip.style);
+  if (hasGlow(extras)) return true;
+  return (hasOutline(extras) || hasShadow(extras)) && (alpha < 1 || composite !== null);
+}
+
 // Canvases the size of the frame being drawn, kept between frames, one for each use, for a picture that has to be
 // finished on its own before it joins the frame. OffscreenCanvases, which a page and a worker both have; null where
 // there are none.
@@ -879,7 +891,8 @@ function spreadStep(from: Ctx2D, to: Ctx2D, half: number, horizontal: boolean, w
   to.restore();
 }
 
-// One clip at a transform and alpha, smeared along its move when it is whipping.
+// One clip at a transform and alpha, smeared along its move when it is whipping, and painted on a layer of its own
+// first when it is a text that needs one.
 function drawClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
@@ -893,6 +906,14 @@ function drawClip(
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
   if (draw.smear && drawSmeared(ctx, draw.smear, draw.alpha, composite, own, options)) return;
+  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite)) {
+    // Where no layer can be made, it is drawn straight onto the frame below, as it always was.
+    const layer = paintOnLayer(ctx, options, "text", own);
+    if (layer) {
+      joinLayer(ctx, layer, { alpha: draw.alpha, composite });
+      return;
+    }
+  }
   ctx.save();
   ctx.globalAlpha = draw.alpha;
   if (composite) ctx.globalCompositeOperation = composite;
