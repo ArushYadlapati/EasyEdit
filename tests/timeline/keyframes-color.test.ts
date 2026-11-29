@@ -3,7 +3,7 @@ import { toggleKeyframeOps, writeAdjustOps } from "@/lib/editor/keyframe-edit";
 import { clipFieldOps, clipFieldValue, fieldContext, type ClipField } from "@/lib/editor/inspector-fields";
 import { findClip } from "@/lib/editor/store";
 import { drawFrame, type ResolvedSource } from "@/lib/render/compositor";
-import { ADJUST_KEYS, KEYFRAME_PROPS, adjustAt, applyOps, basePatch, describe as describeDoc, isAdjustProp, prepareOps, propValue, type ColorClip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { ADJUST_KEYS, DEFAULT_TRANSFORM, KEYFRAME_PROPS, adjustAt, applyOps, basePatch, describe as describeDoc, isAdjustProp, prepareOps, propValue, type ColorClip, type MediaClip, type NestClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx } from "../render/fake-ctx";
@@ -12,6 +12,14 @@ const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const patch = (clipId: string, p: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId, patch: p }];
 const keyed = (keyframes: Record<string, unknown>, adjust: Record<string, number> = {}) => run(sampleDoc(), patch("c1", { adjust, keyframes })).doc;
+// The sample project with a nest of one video after c1 and c2 (frames 60 to 90), with these colours set on the nest.
+const NEST: NestClip = {
+  id: "n1", type: "nest", start: 60, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+  tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("a", 0, 30)] as never }],
+};
+const nested = (keyframes: Record<string, unknown>, adjust: Record<string, number> = {}) =>
+  run(sampleDoc(), [{ op: "add_clip", trackId: "v1", clip: NEST }, ...patch("n1", { adjust, keyframes })]).doc;
+const n1 = (d: TimelineDoc) => findClip(d, "n1")!.clip as NestClip;
 
 describe("a picture's colours over time", () => {
   it("every colour change and stylised effect can be keyed", () => {
@@ -33,6 +41,16 @@ describe("a picture's colours over time", () => {
     expect(propValue(clip, "contrast", clip.start + 5)).toBe(0.3);
     expect(basePatch(clip, "hue", 20)).toEqual({ adjust: { hue: 20 } });
     expect(adjustAt(findClip(d, "x1")!.clip, 0).brightness).toBe(0);
+  });
+  it("a nest has its own, keyframes and all", () => {
+    const nest = n1(nested({ brightness: [{ at: 0, value: 0 }, { at: 10, value: 1 }] }, { contrast: 0.3, brightness: -1 }));
+    const at = (frame: number) => adjustAt(nest, nest.start + frame);
+    expect(at(5).brightness).toBeCloseTo(0.5);
+    expect(at(40).brightness).toBe(1);
+    expect(at(5).contrast).toBe(0.3);
+    expect(at(5).vhs).toBe(0);
+    expect(propValue(nest, "brightness", nest.start + 5)).toBeCloseTo(0.5);
+    expect(propValue(nest, "contrast", nest.start + 5)).toBe(0.3);
   });
   it("stay in the colour's own range, on pictures only", () => {
     const d = sampleDoc();
@@ -85,6 +103,17 @@ describe("keying a colour from the editor", () => {
     // One that is not keyed is set on the clip, as before.
     expect(field(d, "contrast", "20", start + 5)).toEqual(patch("c1", { adjust: { contrast: 0.2 } }));
     expect(writeAdjustOps(c1(d) as ColorClip, start + 10, "brightness", 0.4)).toEqual(patch("c1", { keyframes: { brightness: [{ at: 0, value: 0 }, { at: 10, value: 0.4 }] } }));
+  });
+  it("a nest's fields show its own numbers, and its diamond keys the one shown", () => {
+    const d = nested({ brightness: [{ at: 0, value: 0 }, { at: 10, value: 1 }] }, { contrast: 0.3, blur: 6 });
+    const nest = n1(d);
+    const at = fieldContext(d, nest, undefined, null, nest.start + 5);
+    expect(clipFieldValue(nest, "contrast", at)).toBe("30");
+    expect(clipFieldValue(nest, "brightness", at)).toBe("50");
+    expect(clipFieldOps(nest, "contrast", "30", at)).toEqual([]);
+    expect(clipFieldOps(nest, "contrast", "0", at)).toEqual(patch("n1", { adjust: { contrast: 0 } }));
+    expect(clipFieldOps(nest, "brightness", "50", at)).toEqual([]);
+    expect(toggleKeyframeOps(nest, "blur", nest.start + 3)).toEqual(patch("n1", { keyframes: { blur: [{ at: 3, value: 6 }] } }));
   });
 });
 
