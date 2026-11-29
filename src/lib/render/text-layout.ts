@@ -76,6 +76,12 @@ export function wrapLines(text: string, maxWidth: number, measure: (s: string) =
   return text.split(/\r?\n/).flatMap((paragraph) => wrapParagraph(paragraph, maxWidth, measure));
 }
 
+// A text's lines as they were typed, for a text that is not wrapped: one for each typed line, with every space typed
+// inside it (a wrapped line brings a run of them down to one), without the spaces at its ends.
+function typedLines(text: string): string[] {
+  return text.split(/\r?\n/).map((line) => line.replace(/^ +| +$/g, ""));
+}
+
 // One character of a styled line. at: which character of the text it is, counting whole characters (as a typed-in
 // reveal counts them); word: which of the text's words it is in, −1 for a space; span: the styled span it is in.
 export type TextCell = { g: string; at: number; word: number; span: TextSpan | null };
@@ -103,6 +109,7 @@ const widthOf = (cells: readonly TextCell[], styled: StyledMeasure) => spanRuns(
 
 // A text with styled spans, wrapped as wrapLines wraps (words kept whole, a line broken at a space, a word wider
 // than the box cut), with each stretch measured in its own look: bold words are wider. Each line keeps its characters.
+// With no end to the width (a text that is not wrapped), each typed line is kept as typedLines keeps it.
 function wrapStyled(clip: TextClip, maxWidth: number, styled: StyledMeasure): TextCell[][] {
   const spans = clip.spans ?? [];
   const cells: TextCell[] = [];
@@ -119,6 +126,15 @@ function wrapStyled(clip: TextClip, maxWidth: number, styled: StyledMeasure): Te
   const lines: TextCell[][] = [];
   let paragraph: TextCell[] = [];
   const flush = () => {
+    if (maxWidth === Infinity) {
+      let from = 0;
+      let to = paragraph.length;
+      while (from < to && paragraph[from].g === " ") from++;
+      while (to > from && paragraph[to - 1].g === " ") to--;
+      lines.push(paragraph.slice(from, to));
+      paragraph = [];
+      return;
+    }
     const before = lines.length;
     let current: TextCell[] = [];
     let gap: TextCell | null = null; // the space before the word being placed
@@ -167,16 +183,16 @@ function wrapStyled(clip: TextClip, maxWidth: number, styled: StyledMeasure): Te
 // for a text of one look, every line is measured in the clip's own font, as it always was.
 export function layoutText(clip: TextClip, docWidth: number, measure: (s: string) => number, styled?: StyledMeasure): TextLine[] {
   const box = TEXT_BOX_WIDTH * docWidth;
-  // A text that is not wrapped has all the room it wants: each typed line stays whole. It is still anchored to the
-  // box's sides, so a left-aligned line starts where it did and runs on to the right.
-  const room = clip.style.wrap === false ? Infinity : box;
+  // A text that is not wrapped has all the room it wants: each typed line stays whole, as it was typed. It is still
+  // anchored to the box's sides, so a left-aligned line starts where it did and runs on to the right.
+  const whole = clip.style.wrap === false;
   const x = clip.style.align === "left" ? -box / 2 : clip.style.align === "right" ? box / 2 : 0;
   const lineY = (i: number, count: number) => (i - (count - 1) / 2) * clip.style.fontSize * lineHeightOf(clip.style);
   if (styled && clip.spans && clip.spans.length > 0) {
-    const wrapped = wrapStyled(clip, room, styled);
+    const wrapped = wrapStyled(clip, whole ? Infinity : box, styled);
     return wrapped.map((cells, i) => ({ text: textOf(cells), x, y: lineY(i, wrapped.length), cells, width: widthOf(cells, styled) }));
   }
-  const lines = wrapLines(clip.text, room, measure);
+  const lines = whole ? typedLines(clip.text) : wrapLines(clip.text, box, measure);
   return lines.map((text, i) => ({ text, x, y: lineY(i, lines.length) }));
 }
 
@@ -205,12 +221,26 @@ export function textRect(clip: TextClip, docWidth: number, measure: (s: string) 
   return { left, top: lines[0].y - half, right, bottom: lines[lines.length - 1].y + half };
 }
 
+// How far a line's letters reach above and below the line's middle, as a canvas measures their ink; null where it
+// cannot say.
+export type LineReach = (text: string) => { up: number; down: number } | null;
+
 // The box a text's gradient runs across: as wide as its letters, and from the top of its first line's letters to the
-// feet of its last line's, a font size to a line. The room between lines is left out, so setting them further apart
-// never pales a one-line title. rect: the text's own box (textRect).
-export function gradientBox(clip: TextClip, lines: readonly TextLine[], rect: LocalRect): LocalRect {
+// feet of its last line's, so the top of a capital is the first colour and its foot the second. The room between
+// lines is left out, so setting them further apart never pales a one-line title. Where the canvas cannot say how
+// tall the letters are, or they have no height, a line's letters are taken as a font size tall. rect: the text's own
+// box (textRect).
+export function gradientBox(clip: TextClip, lines: readonly TextLine[], rect: LocalRect, reach?: LineReach): LocalRect {
   const half = clip.style.fontSize / 2;
-  return { left: rect.left, top: lines[0].y - half, right: rect.right, bottom: lines[lines.length - 1].y + half };
+  const lettered = lines.filter((line) => line.text.trim() !== "");
+  const first = lettered[0] ?? lines[0];
+  const last = lettered.at(-1) ?? lines[lines.length - 1];
+  const loose = { left: rect.left, top: first.y - half, right: rect.right, bottom: last.y + half };
+  const up = lettered.length > 0 ? (reach?.(first.text) ?? null) : null;
+  const down = lettered.length > 0 ? (reach?.(last.text) ?? null) : null;
+  if (!up || !down) return loose;
+  const tight = { ...loose, top: first.y - up.up, bottom: last.y + down.down };
+  return tight.bottom - tight.top >= 1 ? tight : loose;
 }
 
 // The line a gradient runs along to cross a box at an angle: through the box's middle, and long enough that the

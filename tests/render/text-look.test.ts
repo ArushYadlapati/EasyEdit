@@ -60,6 +60,35 @@ describe("a text that is not wrapped", () => {
     expect(layoutText(two, 800, fifty).map((l) => l.y)).toEqual([-60, 60]);
   });
 
+  it("keeps the spaces typed inside a line, which a wrapped line brings down to one, and drops those at its ends", () => {
+    const gapped = (style: Record<string, unknown>) => styled({ fontSize: 20, ...style }, { text: "  C O M I N G   S O O N  \n  2 0 2 7" });
+    expect(layoutText(gapped({}), 1080, tenPerChar).map((l) => l.text)).toEqual(["C O M I N G S O O N", "2 0 2 7"]);
+    expect(layoutText(gapped({ wrap: false }), 1080, tenPerChar).map((l) => l.text)).toEqual(["C O M I N G   S O O N", "2 0 2 7"]);
+    // With styled words the same line is kept, character for character.
+    const bold = { ...gapped({ wrap: false }), spans: [{ from: 2, to: 3, fontWeight: 900 }] };
+    const each: StyledMeasure = (s) => tenPerChar(s);
+    const lines = layoutText(bold, 1080, tenPerChar, each);
+    expect(lines.map((l) => l.text)).toEqual(["C O M I N G   S O O N", "2 0 2 7"]);
+    expect(lines[0].cells!.map((c) => c.g).join("")).toBe("C O M I N G   S O O N");
+    expect(lines[0].cells![0]).toMatchObject({ g: "C", at: 2, word: 0 });
+    expect(lines[0].width).toBe(210);
+    // An empty line stays an empty line.
+    expect(layoutText(styled({ wrap: false }, { text: "A\n\nB", spans: [{ from: 0, to: 1, fontWeight: 900 }] }), 1080, tenPerChar, each).map((l) => l.text)).toEqual(["A", "", "B"]);
+    expect(layoutText(styled({ wrap: false }, { text: "A\r\n \nB" }), 1080, tenPerChar).map((l) => l.text)).toEqual(["A", "", "B"]);
+  });
+
+  it("types in a line with wide gaps letter by letter, each where it sits", () => {
+    const clip = styled({ wrap: false }, { text: "A   B", animationIn: { preset: "typewriter", frames: 20 } });
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [clip];
+    const { ctx, calls } = fakeCtx();
+    drawFrame(ctx, d, 19);
+    expect(calls.filter(([name]) => name === "fillText").map((call) => call[1])).toEqual(["A   B"]);
+    const early = fakeCtx();
+    drawFrame(early.ctx, d, 11);
+    expect(early.calls.filter(([name]) => name === "fillText").map((call) => call[1])).toEqual(["A  "]);
+  });
+
   it("never cuts a word that is wider than the box", () => {
     const long = (style: Record<string, unknown>) => styled({ fontSize: 100, ...style }, { text: "SUPERCALIFRAGILISTIC" });
     expect(layoutText(long({}), 800, fifty).map((l) => l.text)).toEqual(["SUPERCALIFRAGI", "LISTIC"]);
@@ -231,6 +260,28 @@ describe("the line a text's gradient runs along", () => {
     const one = styled({ fontSize: 100, lineHeight: 4 });
     expect(gradientBox(one, layoutText(one, 1080, tenPerChar), textRect(one, 1080, tenPerChar))).toMatchObject({ top: -50, bottom: 50 });
   });
+  it("runs from the top of the first line's letters to the feet of the last line's, where the canvas can tell", () => {
+    // Capitals that reach 36 above a line's middle and 30 below it, and small letters 20 and 30.
+    const reach = (s: string) => (s === s.toUpperCase() ? { up: 36, down: 30 } : { up: 20, down: 30 });
+    const two = styled({ fontSize: 100 }, { text: "TOP\nfoot" });
+    const lines = layoutText(two, 1080, tenPerChar);
+    expect(lines.map((l) => l.y)).toEqual([-60, 60]);
+    expect(gradientBox(two, lines, textRect(two, 1080, tenPerChar), reach)).toMatchObject({ top: -96, bottom: 90 });
+    // Empty lines at either end have no letters: the nearest line with some gives the edge.
+    const padded = styled({ fontSize: 100 }, { text: "\nTOP\n \n" });
+    const four = layoutText(padded, 1080, tenPerChar);
+    expect(four.map((l) => l.y)).toEqual([-180, -60, 60, 180]);
+    expect(gradientBox(padded, four, textRect(padded, 1080, tenPerChar), reach)).toMatchObject({ top: -96, bottom: -30 });
+  });
+  it("is a font size to a line where the canvas cannot tell, or the letters have no height", () => {
+    const one = styled({ fontSize: 100 });
+    const lines = layoutText(one, 1080, tenPerChar);
+    const rect = textRect(one, 1080, tenPerChar);
+    expect(gradientBox(one, lines, rect, () => null)).toMatchObject({ top: -50, bottom: 50 });
+    expect(gradientBox(one, lines, rect, () => ({ up: 0, down: 0 }))).toMatchObject({ top: -50, bottom: 50 });
+    const blank = styled({ fontSize: 100 }, { text: " " });
+    expect(gradientBox(blank, layoutText(blank, 1080, tenPerChar), textRect(blank, 1080, tenPerChar), () => ({ up: 36, down: 30 }))).toMatchObject({ top: -50, bottom: 50 });
+  });
 });
 
 describe("a text filled with a gradient", () => {
@@ -241,6 +292,19 @@ describe("a text filled with a gradient", () => {
       ["fillText", "hi", 0, 0],
       ["restore"],
     ]);
+  });
+
+  it("is as tall as the letters a real canvas measures, so the top of a capital is the first colour and its foot the second", () => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [styled({ gradientColor: "#ff0000" })];
+    const { ctx, calls } = fakeCtx();
+    // A canvas that knows how far letters reach above and below the line's middle, as a browser's does.
+    const measuring = new Proxy(ctx as object, {
+      get: (target, key) => (key === "measureText" ? (s: string) => ({ width: s.length * 32, actualBoundingBoxAscent: 24, actualBoundingBoxDescent: 20 }) : Reflect.get(target, key)),
+      set: (target, key, value) => Reflect.set(target, key, value),
+    }) as Ctx2D;
+    drawFrame(measuring, d, 10);
+    expect(calls).toContainEqual(["createLinearGradient", 0, -24, 0, 20]);
   });
 
   it("travels the way its angle says, across the letters' own box", () => {

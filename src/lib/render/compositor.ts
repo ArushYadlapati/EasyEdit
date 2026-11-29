@@ -14,7 +14,7 @@ import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { clipLook, effectWindows, type Smear } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
-import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 
 export type { LocalRect };
 
@@ -307,6 +307,15 @@ function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
 }
 
+// How far a line's letters reach above and below its middle on this canvas, in the font and baseline set on it now.
+// Null on a canvas that does not measure ink.
+function inkReach(ctx: Ctx2D): LineReach {
+  return (text) => {
+    const m = ctx.measureText(text);
+    return Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent) ? { up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent } : null;
+  };
+}
+
 // A text's gradient: from its colour at one end of the line across its letters to its second colour at the other.
 // shift: how far right the letters are drawn from where they were laid out (a gradient stands where the drawing does
 // when it is used, so it is moved back to stay on them). A colour the canvas cannot read leaves the one colour.
@@ -392,7 +401,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   const shift = spacing === null ? 0 : alignShift(clip.style);
   // What fills the letters and their underline: the text's colour, or one gradient across all of them, in the
   // clip's own pixels, so it is scaled, stretched and turned with the clip.
-  const fill = hasGradient(extras) ? gradientFill(ctx, color, extras.gradientColor, extras.gradientAngle, gradientBox(clip, lines, lettersBox()), shift) : color;
+  const fill = hasGradient(extras) ? gradientFill(ctx, color, extras.gradientColor, extras.gradientAngle, gradientBox(clip, lines, lettersBox(), inkReach(ctx)), shift) : color;
 
   if (boxed) {
     // One box behind all the lines, as much larger than them as its padding, at its own opacity on top of the clip's.
