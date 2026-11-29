@@ -12,7 +12,7 @@ import { projectPage } from "../project-text";
 import { actorInSpace, projectContext } from "../actors";
 import { spaceLabel, spaceNames } from "../space-label";
 import { measuredText } from "../media-text";
-import { fail, ok, okWithImages, type ToolContext, type ToolImage, type ToolResult } from "../types";
+import { fail, okWithImages, type ToolContext, type ToolImage, type ToolResult } from "../types";
 import { assetItemId, assetUrl, projectItemId, projectUrl } from "./search";
 
 export const FetchOutput = z.object({

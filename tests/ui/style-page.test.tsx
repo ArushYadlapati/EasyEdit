@@ -1022,3 +1022,25 @@ describe("Try it", () => {
     expect(screen.getByRole("region", { name: "Try it" })).toBeTruthy();
   });
 });
+
+describe("the Style page's themes", () => {
+  it("saves a theme over a style with fields only once asked, and the form shows it", async () => {
+    const { api } = page();
+    fireEvent.click(screen.getByRole("button", { name: "Use Cinematic" }));
+    expect(api.saveStyle).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(api.saveStyle).toHaveBeenCalledTimes(1));
+    const [, patch] = api.saveStyle.mock.calls[0];
+    expect(patch.profile).toMatchObject({ pace: "calm", look: "moody", transitions: "few" });
+    expect(patch.notes).toContain("Long holds");
+    expect(await screen.findByText("Cinematic is your style now. Change anything below.")).toBeTruthy();
+  });
+
+  it("saves a theme at once on an empty style, and hides the themes from viewers", async () => {
+    const { api } = page({ style: { ...STYLE, profile: {} } });
+    fireEvent.click(screen.getByRole("button", { name: "Use Minimal" }));
+    await waitFor(() => expect(api.saveStyle).toHaveBeenCalledTimes(1));
+    page({ canEdit: false });
+    expect(screen.getAllByRole("button", { name: "Use Minimal" })).toHaveLength(1);
+  });
+});
