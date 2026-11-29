@@ -131,6 +131,17 @@ describe("keying the room between letters from the editor", () => {
     expect(keys(clipFieldOps(x1(d), "letterSpacing", "10", ctx(500))).map((k) => k.at)).toEqual([0, 30, 59]);
   });
 
+  it("the text's Width is measured with the room it has at the playhead", () => {
+    const d = keyed();
+    // A character is half the font size wide, plus the room after it.
+    const sizer = { source: () => null, measure: (clip: TextClip, s: string) => s.length * (clip.style.fontSize / 2 + (clip.style.letterSpacing ?? 0) * clip.style.fontSize) };
+    const width = (playhead: number) => fieldContext(d, x1(d), undefined, sizer, playhead).box!.width;
+    // "hi" at 64 px: 64 wide with no room; with 0.3 of a font size after each letter, 102.4 less the room after the last.
+    expect(width(0)).toBeCloseTo(64);
+    expect(width(15)).toBeCloseTo(83.2);
+    expect(width(30)).toBeCloseTo(102.4);
+  });
+
   it("a text whose spacing is not keyed still sets its style", () => {
     const d = sampleDoc();
     expect(clipFieldOps(x1(d), "letterSpacing", "25", fieldContext(d, x1(d), undefined, null, 15))).toEqual([{ op: "update_clip", clipId: "x1", patch: { style: { letterSpacing: 0.25 } } }]);
