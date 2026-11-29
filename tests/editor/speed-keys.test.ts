@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { slipRange } from "@/lib/editor/inspector-fields";
 import { trimBounds, trimReach } from "@/lib/editor/media-clips";
 import { mediaWants } from "@/lib/editor/media-plan";
+import { syncPlan } from "@/lib/editor/sound-sync";
+import { freezeFrameOps, reverseOps } from "@/lib/editor/speed";
+import { exportTimeline } from "@/lib/interchange/plan";
+import { projectFacts } from "@/lib/style/project-facts";
 import { clipSound } from "@/lib/render/clip-sound";
 import { fitsMedia, sourceRange, type Clip, type Track } from "@/lib/timeline";
 import { docWithCaptions } from "../helpers/docs";
@@ -84,5 +88,46 @@ describe("what the preview plays of a clip with a keyed speed", () => {
     const track = { id: "v1", kind: "video", name: "V", clips: [] } as unknown as Track;
     expect(clipSound(track, media({ speed: 0.01 }) as Clip)).toBeNull();
     expect(clipSound(track, ramped(UP, { speed: 0.01 }) as Clip)).toEqual({ gain: 1 });
+  });
+});
+
+describe("the editor's commands on a clip whose speed is keyed", () => {
+  const doc = (...clips: Clip[]) => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[0].clips = clips;
+    return d;
+  };
+  it("freeze the frame of its file the curve shows under the playhead", () => {
+    const frozen = freezeFrameOps(doc(ramped(UP, { in: 10 }) as Clip), ["c1"], 30, () => "new");
+    expect(frozen.ok).toBe(true);
+    const held = frozen.ok ? frozen.ops.find((op) => op.op === "add_clip") : undefined;
+    expect(held && held.op === "add_clip" ? held.clip : null).toMatchObject({ in: 55, speed: 0, start: 30 }); // 45 frames of footage in
+  });
+  it("do not turn it round: its curve only plays forward", () => {
+    expect(reverseOps(doc(ramped(UP) as Clip), ["c1"])).toEqual([]);
+    expect(reverseOps(doc(media() as Clip), ["c1"])).toHaveLength(1);
+  });
+  it("leave it out of a sync by sound, as a clip at another speed is", () => {
+    const d = doc(ramped([{ at: 0, value: 1 }, { at: 30, value: 2 }], { id: "c1" }) as Clip, media({ id: "c2", start: 60 }) as Clip, media({ id: "c3", start: 120 }) as Clip);
+    const plan = syncPlan(d, ["c1", "c2", "c3"])!;
+    expect([plan.stays.clip.id, ...plan.moves.map((m) => m.clip.id)]).toEqual(["c2", "c3"]);
+    expect(plan.skipped).toBe(1);
+  });
+  it("count it as a change of speed in what the space's style learns", () => {
+    const kinds = { a: "video" as const };
+    expect(projectFacts(doc(ramped(UP) as Clip), kinds).speedChanges).toBe(1);
+    expect(projectFacts(doc(media() as Clip), kinds).speedChanges).toBe(0);
+  });
+  it("write it to a timeline file at its average speed, with a note", () => {
+    const library = [{ id: "a", name: "shot", fileName: "shot.mp4", kind: "video" as const, durationMs: 10_000, hasAudio: true }];
+    const out = exportTimeline(doc(ramped(UP, { in: 10 }) as Clip), "Cut", library as never, "otio");
+    const clip = JSON.parse(out.text).tracks.children[0].children[0];
+    expect(clip.effects).toEqual([{ OTIO_SCHEMA: "LinearTimeWarp.1", name: "", effect_name: "LinearTimeWarp", time_scalar: 2, metadata: {} }]); // 120 frames of footage in 60
+    expect(clip.source_range.start_time.value).toBe(10);
+    expect(out.notes).toContain("1 clip whose speed changes as it plays is written at its average speed: the same footage, without the ramp.");
+    expect(exportTimeline(doc(media({ speed: 2 }) as Clip), "Cut", library as never, "otio").notes.some((note) => note.includes("average"))).toBe(false);
+    // The Final Cut file ends the clip on the same frame of its file: its in point plus the footage under the curve.
+    const xml = exportTimeline(doc(ramped(UP, { in: 10 }) as Clip), "Cut", library as never, "fcp7").text;
+    expect(xml).toContain("<in>10</in><out>130</out>");
   });
 });

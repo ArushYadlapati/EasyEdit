@@ -1,5 +1,6 @@
 import { captionsShow, isCaptioned } from "@/lib/captions/cues";
 import { LIMITS } from "@/lib/limits";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import {
   CaptionPreset,
   DEFAULT_FPS,
@@ -249,7 +250,7 @@ export function projectFacts(doc: TimelineDoc, assetKinds: AssetKinds): ProjectA
     transitions: transitionFacts(shown),
     textAnimations: textAnimationFacts(texts),
     music: musicFacts(played, assetKinds),
-    speedChanges: played.filter((p) => plays(p) && isMediaClip(p.clip) && numberOr(p.clip.speed, 1) !== 1).length,
+    speedChanges: played.filter((p) => plays(p) && isMediaClip(p.clip) && (numberOr(p.clip.speed, 1) !== 1 || isSpeedKeyed(p.clip))).length,
     looks,
     effects,
   };

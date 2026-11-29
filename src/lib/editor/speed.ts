@@ -1,4 +1,5 @@
 import { effectiveTransform, reversedTiming, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
+import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { trimBounds } from "./media-clips";
 
 // Pure builders for the commands that change how fast and which way a clip plays. Each returns ops and never touches
@@ -104,7 +105,7 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
       assetId: clip.assetId,
       start: playhead,
       duration: Math.max(1, Math.round(FREEZE_SECONDS * doc.fps)),
-      in: Math.max(0, Math.floor(clip.in + at * clip.speed)),
+      in: Math.max(0, Math.floor(sourceFrameAt(clip, playhead))),
       speed: 0,
       volume: clip.volume,
       transform: structuredClone(effectiveTransform(clip, playhead)),

@@ -1,4 +1,5 @@
 import { mediaLengthFrames } from "@/lib/editor/media-clips";
+import { footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 import { nextTrackName } from "@/lib/editor/placement";
 import { LIMITS } from "@/lib/limits";
 import type { AssetKind } from "@/lib/media/types";
@@ -245,6 +246,7 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
   const clips: SeqClip[] = [];
   let left = 0;
   let held = 0;
+  let ramped = 0;
   let videoTrack = 0;
   let audioTrack = 0;
   for (const track of doc.tracks) {
@@ -258,7 +260,11 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
       const file = byId.get(clip.assetId);
       const fileName = file?.fileName ?? file?.name ?? clip.assetId;
       if (clip.speed === 0) held++;
-      const speed = clip.speed === 0 ? 1 : clip.speed;
+      // These files give a clip one speed. A clip whose speed changes as it plays is written at its average: the
+      // footage it uses over its length, so it starts and ends on the same frames of its file.
+      const keyed = clip.type !== "image" && isSpeedKeyed(clip);
+      if (keyed) ramped++;
+      const speed = clip.speed === 0 ? 1 : keyed ? Number((footage(clip, 0, clip.duration) / clip.duration).toFixed(4)) : clip.speed;
       // Backward, this project counts a clip's `in` from the latest frame it uses; other programs from the earliest.
       const sourceIn = speed < 0 ? Math.max(0, clip.in - Math.round(clip.duration * -speed) + 1) : clip.in;
       const volume = clip.type === "image" ? 0 : clip.volume * (track.muted ? 0 : (track.volume ?? 1));
@@ -272,6 +278,7 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
   }
   if (left > 0) notes.push(`${left} ${left === 1 ? "clip that is" : "clips that are"} text, a shape, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.`);
   if (held > 0) notes.push(`${held} freeze ${held === 1 ? "frame is" : "frames are"} written as plain clips.`);
+  if (ramped > 0) notes.push(`${ramped} ${ramped === 1 ? "clip whose speed changes as it plays is" : "clips whose speed changes as they play are"} written at ${ramped === 1 ? "its" : "their"} average speed: the same footage, without the ramp.`);
   notes.push("Colors, effects, crops, positions and keyframes are not part of these files. Relink the media by file name in the other program.");
   const sequence: Sequence = { name, fps, width: doc.width, height: doc.height, clips, markers: (doc.markers ?? []).map((m) => ({ at: m.at / fps, name: m.name })), notes: [] };
   const lengthOf = (fileName: string) => {
