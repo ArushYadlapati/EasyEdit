@@ -140,6 +140,49 @@ describe("motion blur on a clip that is not moving", () => {
   });
 });
 
+describe("motion blur at a hold", () => {
+  // A small picture that waits at 0.3 of the width and jumps to 0.7 on frame 10.
+  const held = { x: [{ at: 0, value: 0.3, ease: "hold" }, { at: 10, value: 0.7 }] };
+  const jumper = (extra: Record<string, unknown> = {}) => video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: held, motionBlur: 0.5, ...extra });
+
+  it("a hold is a jump, not a move: on the frame it lands, the clip is drawn once, where it lands", () => {
+    for (const frame of [9, 10, 11]) {
+      const plain = fakeCtx();
+      const blurred = fakeCtx();
+      drawFrame(plain.ctx, project([jumper({ motionBlur: 0 })]), frame);
+      drawFrame(blurred.ctx, project([jumper()]), frame);
+      expect(blurred.calls, `frame ${frame}`).toEqual(plain.calls);
+      expect(drawn(project([jumper()]), frame).asked, `frame ${frame}`).toEqual([]);
+    }
+    expect(drawn(project([jumper({ motionBlur: 1 })]), 10).asked).toEqual([]);
+  });
+
+  it("only what jumps is held: another part moving across the same frame is still blurred, along its own move alone", () => {
+    const both = jumper({ keyframes: { ...held, y: [{ at: 0, value: 0.3 }, { at: 20, value: 0.7 }] } });
+    const { asked, copies } = drawn(project([both]), 10);
+    expect(asked).toEqual(["motion", "motion-spread"]);
+    // Each copy is moved from where the frame has the clip by its y alone: never back to where x was.
+    expect(copies.length).toBeGreaterThan(2);
+    for (const [, , , , e, f] of copies) {
+      expect(e).toBeCloseTo(0, 9);
+      expect(Math.abs(f)).toBeLessThan(0.02 * 0.5 * 1920);
+    }
+    expect(Math.max(...copies.map((m) => Math.abs(m[5])))).toBeGreaterThan(1);
+  });
+
+  it("a way in or out that holds jumps on its last frame, and is not blurred there either", () => {
+    const slide = video("c", 0, 30, {
+      transform: { ...DEFAULT_TRANSFORM, scale: 0.25 },
+      transitionIn: { kind: "slide", frames: 10, ease: "hold" },
+      transitionOut: { kind: "spin", frames: 10, ease: "hold" },
+      motionBlur: 1,
+    });
+    for (const frame of [8, 9, 10, 28, 29]) expect(drawn(project([slide]), frame).asked, `frame ${frame}`).toEqual([]);
+    // A curve wins over a hold, and is a move: that is blurred as any move is.
+    expect(drawn(project([{ ...slide, transitionIn: { kind: "slide", frames: 10, ease: "hold", curve: [0.4, 0, 0.6, 1] } } as Clip]), 5).asked).toEqual(["motion", "motion-spread"]);
+  });
+});
+
 describe("motion blur on a clip that sits inside the frame", () => {
   it("paints the clip once, plain, where the frame has it, and adds it to itself at each place it passes while the shutter is open", () => {
     const { asked, motion, spread, copies, paints, weights, canvasOf } = drawn(project([mover()]), 5);

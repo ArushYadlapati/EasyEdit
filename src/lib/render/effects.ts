@@ -1,5 +1,5 @@
 import { graphemes } from "@/lib/text";
-import { bezierAt, ease, effectiveTransform } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, TRANSFORM_PROPS, bezierAt, ease, effectiveTransform, isCropProp, type CropProp, type TransformProp } from "@/lib/timeline/keyframes";
 import type { Clip, Ease, MediaClip, ShapeClip, TextClip, Transform, TransitionKind } from "@/lib/timeline/types";
 
 export const DEFAULT_DIRECTION = "left" as const;
@@ -102,6 +102,38 @@ export function effectWindows(clip: Clip): { inFrames: number; outFrames: number
 // The first frame of an effect is already partly in and the last is fully in, so p never sits at 0.
 function progress(frame: number, from: number, frames: number): number {
   return Math.min(1, Math.max(0, (frame - from + 1) / frames));
+}
+
+// A hold is a jump, not a move: it keeps its value until the frame it jumps on, and has the next one from there. A
+// motion blur's sample on the far side of a jump from the frame being drawn would draw the clip at both its places at
+// once, so whatever jumps between the two is read at the frame instead. Whether a jump at `jump` lies between them.
+const jumpsBetween = (jump: number, frame: number, moment: number) => (moment < frame ? moment < jump && jump <= frame : frame < jump && jump <= moment);
+
+// The moment a way in or out is read at, for a sample at `moment` of the frame `frame`: a transition that holds jumps
+// on its last frame, where its progress reaches the end. One shaped by a curve does not hold.
+function heldAt(t: Transitioned["transitionIn"], from: number, frames: number, frame: number, moment: number): number {
+  return t && t.ease === "hold" && !t.curve && frames > 0 && jumpsBetween(from + frames - 1, frame, moment) ? frame : moment;
+}
+
+// The keyed parts of a transform a sample reads, and the clip's transform at a sample of a frame: as at that moment,
+// but for each keyed part that jumps by a hold between the two, which is as at the frame.
+const SAMPLED: readonly (TransformProp | CropProp)[] = [...TRANSFORM_PROPS, ...CROP_PROPS];
+function transformAt(clip: Clip, frame: number, moment: number): Transform {
+  const at = effectiveTransform(clip, moment);
+  const keys = clip.keyframes;
+  if (moment === frame || !keys) return at;
+  const jumped = SAMPLED.filter((prop) => {
+    const list = keys[prop];
+    return !!list && list.some((k, i) => k.ease === "hold" && i + 1 < list.length && jumpsBetween(clip.start + list[i + 1].at, frame, moment));
+  });
+  if (jumped.length === 0) return at;
+  const still = effectiveTransform(clip, frame);
+  const out = { ...at };
+  for (const prop of jumped) {
+    if (isCropProp(prop)) out.crop = still.crop;
+    else out[prop] = still[prop];
+  }
+  return out;
 }
 
 // A scale of exactly 0 cannot be drawn, nor turned back into the clip's own pixels; where a clip is this small it shows
@@ -256,14 +288,15 @@ export function transitionScalePeak(clip: Transitioned): number {
 // slides in, the two edge to edge. Under a crossfade, a wipe and an iris it stays as it is: the new clip covers it.
 // into: the clip coming in, as drawn. moment: where in time it is read, as for clipLook.
 export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment: number = frame): { transform: Transform; blur?: number } {
-  const transform = effectiveTransform(tail, moment);
+  const transform = transformAt(tail, frame, moment);
   const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
   if (t?.kind !== "blur" && t?.kind !== "push") return { transform };
   const { inFrames } = effectWindows(into);
   if (inFrames <= 0) return { transform };
   // The new clip's own transition, played at the same moment as a way out: the far end it is coming from is the one
   // this clip is going to.
-  const pass = mediaEffect({ transitionOut: t }, false, progress(moment, into.start, inFrames), inFrames, doc);
+  const when = heldAt(t, into.start, inFrames, frame, moment);
+  const pass = mediaEffect({ transitionOut: t }, false, progress(when, into.start, inFrames), inFrames, doc);
   const moved = pass.dx === 0 && pass.dy === 0 ? transform : { ...transform, x: transform.x + pass.dx, y: transform.y + pass.dy };
   return pass.blur > 0 ? { transform: moved, blur: pass.blur } : { transform: moved };
 }
@@ -271,13 +304,15 @@ export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment
 // Where the line between the two clips of a push lies at a moment: the edge of the frame the new clip comes in from,
 // carried as far as the push has gone. horizontal: the push goes left or right, and `at` is a place across the frame;
 // else it is one down it. In project pixels. toward: which way along that the line travels, −1 to the left or up.
-// Null for a clip that is not pushing in. into: the clip coming in, as drawn.
-export function pushSeam(into: Clip, doc: Doc, moment: number): { horizontal: boolean; at: number; toward: -1 | 1 } | null {
+// Null for a clip that is not pushing in. into: the clip coming in, as drawn. frame: the frame whose shutter the moment
+// is part of, for a push that holds (heldAt).
+export function pushSeam(into: Clip, doc: Doc, moment: number, frame: number = moment): { horizontal: boolean; at: number; toward: -1 | 1 } | null {
   const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
   if (t?.kind !== "push") return null;
   const { inFrames } = effectWindows(into);
   if (inFrames <= 0) return null;
-  const pass = mediaEffect({ transitionOut: t }, false, progress(moment, into.start, inFrames), inFrames, doc);
+  const when = heldAt(t, into.start, inFrames, frame, moment);
+  const pass = mediaEffect({ transitionOut: t }, false, progress(when, into.start, inFrames), inFrames, doc);
   const [vx, vy] = VECTORS[t.direction ?? DEFAULT_DIRECTION];
   const horizontal = vx !== 0;
   const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
@@ -322,9 +357,10 @@ function textEffect(clip: TextClip, isIn: boolean, p: number): Pass {
 
 // moment: where in time its keyframes and its way in or out are read, for a clip drawn as it is part of a frame
 // before or after this one (a motion blur's samples). It may fall between frames. Everything that goes by whole frames
-// (a shake, a pulse, the lit word) is still read at the frame.
+// (a shake, a pulse, the lit word) is still read at the frame, and so is anything that jumps by a hold between the
+// moment and the frame (see jumpsBetween).
 export function clipLook(clip: Clip, frame: number, doc: Doc, moment: number = frame): Look {
-  const base = effectiveTransform(clip, moment);
+  const base = transformAt(clip, frame, moment);
   const look: Look = {
     transform: base,
     alpha: 1,
@@ -342,10 +378,13 @@ export function clipLook(clip: Clip, frame: number, doc: Doc, moment: number = f
   const passes: Pass[] = [];
   const effect = (isIn: boolean, p: number, frames: number) =>
     clip.type === "text" ? textEffect(clip, isIn, p) : mediaEffect(clip, isIn, p, frames, doc);
-  if (inFrames > 0 && moment - clip.start < inFrames) passes.push(effect(true, progress(moment, clip.start, inFrames), inFrames));
   const outStart = clip.start + clip.duration - outFrames;
+  // Text has its own animations, which never hold.
+  const inAt = clip.type === "text" ? moment : heldAt(clip.transitionIn, clip.start, inFrames, frame, moment);
+  const outAt = clip.type === "text" ? moment : heldAt(clip.transitionOut, outStart, outFrames, frame, moment);
+  if (inFrames > 0 && inAt - clip.start < inFrames) passes.push(effect(true, progress(inAt, clip.start, inFrames), inFrames));
   // An effect's first frame is one frame's share of the way in, so between frames it has begun a frame before that.
-  if (outFrames > 0 && moment > outStart - 1) passes.push(effect(false, progress(moment, outStart, outFrames), outFrames));
+  if (outFrames > 0 && outAt > outStart - 1) passes.push(effect(false, progress(outAt, outStart, outFrames), outFrames));
 
   let x = base.x;
   let y = base.y;

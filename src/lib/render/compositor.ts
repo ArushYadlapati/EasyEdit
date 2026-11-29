@@ -1191,8 +1191,8 @@ type Floor = { strip: [x: number, y: number, width: number, height: number]; t: 
 function pushFloor(doc: TimelineDoc, tail: Clip, coming: Clip, frame: number): Floor | null {
   const open = Math.max(shutterOpen(tail), shutterOpen(coming));
   if (open <= 0) return null;
-  const opening = pushSeam(coming, doc, frame - open / 2);
-  const closing = pushSeam(coming, doc, frame + open / 2);
+  const opening = pushSeam(coming, doc, frame - open / 2, frame);
+  const closing = pushSeam(coming, doc, frame + open / 2, frame);
   if (!opening || !closing || opening.at === closing.at) return null;
   // The line runs ahead of the new clip, so the old one reaches furthest where the line has gone least far.
   const furthest = (closing.at - opening.at) * opening.toward >= 0 ? frame - open / 2 : frame + open / 2;

@@ -274,6 +274,19 @@ describe("the outgoing clip under a push", () => {
     }
   });
 
+  it("a push that holds jumps both clips on its last frame: neither is blurred there, and no floor is laid", () => {
+    const d = cut({ kind: "push", ease: "hold" }, { motionBlur: 1 }, { motionBlur: 1 });
+    const [a, b] = d.tracks[0].clips;
+    // Read just before its last frame, for that frame's shutter, the old clip is where that frame has it: gone.
+    expect(tailLook(a, b, 39, size, 38.75).transform).toEqual(tailLook(a, b, 39, size).transform);
+    expect(pushSeam(b, size, 38.75, 39)).toEqual(pushSeam(b, size, 39));
+    for (const frame of [38, 39, 40]) {
+      const { onFrame, asked } = drawn(d, frame);
+      expect(asked, `frame ${frame}`).toEqual([]);
+      expect(only(onFrame, "rect", "clip"), `frame ${frame}`).toEqual([]);
+    }
+  });
+
   it("with no clip before it, a push is a slide in on its own", () => {
     const alone = project([video("B", 30, 30, { transitionIn: { kind: "push", frames: 10, ease: "linear" } })]);
     expect(only(drawn(alone, 33).onFrame, "translate")).toEqual([["translate", (0.5 + 0.6) * 1080, 960]]);
