@@ -1,5 +1,6 @@
 import type { ResolvedSource } from "@/lib/render/compositor";
 import { noLargerThan, type SizeRule } from "@/lib/render/decode-image";
+import { pairSource, pairsAt, type TimedFrame } from "@/lib/render/frame-pairs";
 
 export { decodeImage } from "@/lib/render/decode-image";
 
@@ -11,7 +12,26 @@ export { decodeImage } from "@/lib/render/decode-image";
 // that one breaks the chunk they share, so everything on the page that reads a video goes through here.
 export const loadMediabunny = () => import("mediabunny");
 
-export async function decodeVideoFrame(blob: Blob, seconds: number, size: number | SizeRule): Promise<ResolvedSource | null> {
+type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+// A sink's canvases, as the walk over a file's frames that frame-pairs.ts mixes from.
+function timedFrames(canvases: AsyncGenerator<{ canvas: PageCanvas; timestamp: number }, void, unknown>): AsyncIterator<TimedFrame<PageCanvas>> {
+  return {
+    async next() {
+      const got = await canvases.next();
+      return got.done ? { done: true, value: undefined } : { done: false, value: { picture: got.value.canvas, timestamp: got.value.timestamp } };
+    },
+    async return() {
+      await canvases.return();
+      return { done: true, value: undefined };
+    },
+  };
+}
+
+// blend: for a clip whose slow motion is smoothed. The picture then comes with the frame after it and how far the
+// moment is from the one to the other (ResolvedSource.next), each on a canvas of its own, for the drawing to mix;
+// alone when the moment is on a frame or nothing follows it.
+export async function decodeVideoFrame(blob: Blob, seconds: number, size: number | SizeRule, blend = false): Promise<ResolvedSource | null> {
   const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await loadMediabunny();
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
   try {
@@ -22,7 +42,18 @@ export async function decodeVideoFrame(blob: Blob, seconds: number, size: number
     const rule = typeof size === "number" ? noLargerThan(size) : size;
     const wanted = rule({ width: shownWidth, height: shownHeight });
     const sized = wanted.width < shownWidth || wanted.height < shownHeight ? { width: wanted.width, height: wanted.height, fit: "fill" as const } : {};
-    const frame = await new CanvasSink(track, sized).getCanvas(Math.max(seconds, await track.getFirstTimestamp()));
+    const at = Math.max(seconds, await track.getFirstTimestamp());
+    if (blend) {
+      // The file's frames from the one shown at the moment: two are decoded, and the walk is let go.
+      const walk = pairsAt(timedFrames(new CanvasSink(track, sized).canvases(at)), [at]);
+      try {
+        const pair = (await walk.next()).value;
+        return pair ? pairSource(pair) : null;
+      } finally {
+        await walk.return();
+      }
+    }
+    const frame = await new CanvasSink(track, sized).getCanvas(at);
     if (!frame) return null;
     return { image: frame.canvas, width: frame.canvas.width, height: frame.canvas.height };
   } finally {

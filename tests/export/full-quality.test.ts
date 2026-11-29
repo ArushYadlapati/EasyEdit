@@ -110,6 +110,55 @@ describe("reading a full-quality export's media", () => {
   });
 });
 
+describe("smooth slow motion from footage with more frames than its copy keeps", () => {
+  // Shot at 120 frames a second; its copy has 30.
+  const FAST = assetView({ fps: 120 });
+  const slowed = (extra: Record<string, unknown> = {}) => {
+    const d = sampleDoc();
+    d.tracks[0].clips[0] = video("c1", 0, 30, { speed: 0.25, frameBlend: true, ...extra });
+    return d;
+  };
+  const plain = { kind: "use", fileId: "prev-a", from: "preview" };
+
+  it("draws that clip from the original with its copy to fall back on, without full quality, and no other clip", () => {
+    const { library } = setup([FAST]);
+    const plan = planExportMedia(slowed(), library, true);
+    expect(plan.clips.c1).toEqual({ kind: "use", fileId: "orig-a", from: "original", fallback: "prev-a" });
+    expect(plan.clips.c2).toEqual(plain); // the same footage at its own speed plays from the copy
+    expect(plan.sounds.c1).toEqual(plain); // and so does the slowed clip's sound
+    expect(plan.fileIds).toEqual(["orig-a", "prev-a"]);
+  });
+
+  it("only when the clip is slowed and smoothed, and the original has at least a frame a second more than its copy", () => {
+    const c1 = (doc = slowed(), asset = FAST) => planExportMedia(doc, setup([asset]).library).clips.c1;
+    expect(c1(slowed({ frameBlend: false }))).toEqual(plain);
+    expect(c1(slowed({ speed: 1 }))).toEqual(plain);
+    expect(c1(slowed({ speed: 2 }))).toEqual(plain);
+    expect(c1(slowed({ in: 60, speed: -0.25 }))).toEqual(plain);
+    for (const fps of [24, 29.97, 30, 30.03, null]) expect(c1(slowed(), assetView({ fps })), String(fps)).toEqual(plain);
+    for (const fps of [31, 48, 50, 59.94, 60, 240]) expect(c1(slowed(), assetView({ fps })), String(fps)).toMatchObject({ from: "original", fallback: "prev-a" });
+  });
+
+  it("a video with no copy is planned as it always was", () => {
+    const direct = assetView({ fps: 120, previewStatus: "none", previewFileId: null });
+    expect(planExportMedia(slowed(), setup([direct]).library).clips.c1).toEqual({ kind: "use", fileId: "orig-a", from: "original" });
+    const pending = assetView({ fps: 120, previewStatus: "pending", previewFileId: null });
+    expect(planExportMedia(slowed(), setup([pending]).library).clips.c1).toEqual({ kind: "wait", why: "preparing" });
+  });
+
+  it("reads the original for it, and exports from the copy when this browser cannot draw the original", async () => {
+    const plainExport = { signal: new AbortController().signal, onReading: () => {}, sound: false };
+    const able = setup([FAST]);
+    const media = await gatherMedia(slowed(), able.deps, plainExport);
+    expect(able.order).toEqual(["read orig-a", "read prev-a"]);
+    expect(media.clips).toEqual({ c1: { fileId: "orig-a" }, c2: { fileId: "prev-a" } });
+    const unable = setup([FAST], { decodable: async () => false });
+    const fallen = await gatherMedia(slowed(), unable.deps, plainExport);
+    expect(fallen.clips).toEqual({ c1: { fileId: "prev-a" }, c2: { fileId: "prev-a" } });
+    expect(Object.keys(fallen.files)).toEqual(["prev-a"]);
+  });
+});
+
 describe("how many bits the picture gets", () => {
   it("is the standard for its size unless more or fewer are asked for, and never past what the format allows", async () => {
     const { EXPORT_QUALITIES, videoSettings } = await import("@/lib/export/presets");

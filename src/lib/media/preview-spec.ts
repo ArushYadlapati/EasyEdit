@@ -25,6 +25,12 @@ export function previewFps(fps: number | null): number {
   return Math.min(fps, PREVIEW.maxFps);
 }
 
+// Whether a video's preview copy has lost frames its original has: the original has at least one frame a second more
+// than the copy keeps. Slow motion from such a copy has already lost what a high-frame-rate recording was shot for.
+export function copyDropsFrames(fps: number | null): boolean {
+  return fps !== null && Number.isFinite(fps) && fps > 0 && fps - previewFps(fps) >= 1;
+}
+
 // The preview's video rate: PREVIEW's, or less for a long video, so the copy stays under 90% of the largest file
 // the library takes (from about 98 minutes on). Never below 300,000.
 export function previewVideoBitrate(durationMs: number): number {

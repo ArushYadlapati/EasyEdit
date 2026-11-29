@@ -53,6 +53,37 @@ describe("saving a frame from the page", () => {
     expect(io.download).not.toHaveBeenCalled();
   });
 
+  it("decodes a clip whose slow motion is smoothed as two frames, and every other clip as one", async () => {
+    const doc = sampleDoc();
+    doc.tracks[0].clips[0] = video("c1", 0, 30, { speed: 0.5, frameBlend: true }) as Clip;
+    const { save, io } = setup();
+    await save(doc, 5, TALL, NAME);
+    expect(io.decodeVideoFrame).toHaveBeenCalledWith(expect.any(Blob), 2.5 / 30, expect.any(Function), true);
+    await save(doc, 45, TALL, NAME);
+    expect(io.decodeVideoFrame).toHaveBeenLastCalledWith(expect.any(Blob), 0.5, expect.any(Function));
+  });
+
+  it("draws smoothed footage with more frames than its copy keeps from the original, or from the copy when the original cannot be drawn here", async () => {
+    const doc = sampleDoc();
+    doc.tracks[0].clips[0] = video("c1", 0, 30, { speed: 0.25, frameBlend: true }) as Clip;
+    const services = pretendMediaServices([assetView({ fps: 120 })]);
+    services.files = { get: async (fileId) => ({ ok: true, blob: new File([fileId], fileId) }), put: async () => {} };
+    // The export asks whether an original can be drawn as it should look (it may be high dynamic range); so does this.
+    const saved = async (drawable: boolean) => {
+      const { io } = setup();
+      const asked: string[] = [];
+      const decodable = async (file: Blob) => {
+        asked.push(await file.text());
+        return drawable;
+      };
+      await savePageFrame({ ...exportMediaDeps(services), decodable }, io)(doc, 5, TALL, NAME);
+      expect(io.download).toHaveBeenCalledTimes(1);
+      return { asked, decoded: await Promise.all(vi.mocked(io.decodeVideoFrame).mock.calls.map(([blob]) => blob.text())) };
+    };
+    expect(await saved(true)).toEqual({ asked: ["orig-a"], decoded: ["orig-a"] });
+    expect(await saved(false)).toEqual({ asked: ["orig-a"], decoded: ["prev-a"] });
+  });
+
   it("refuses while media waits, and when a file or the library cannot be read", async () => {
     await expect(setup([assetView({ status: "uploading" })]).save(sampleDoc(), 45, TALL, NAME)).rejects.toMatchObject({ code: "waiting" });
     const offline = setup([assetView()], {}, async () => ({ ok: false, problem: "offline" }));

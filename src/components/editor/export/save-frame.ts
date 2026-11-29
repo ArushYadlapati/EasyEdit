@@ -18,7 +18,8 @@ import { downloadBlob } from "./download";
 
 // What saving a frame needs from the browser, so tests can pass fakes.
 export type SaveFrameIO = {
-  decodeVideoFrame(blob: Blob, seconds: number, size: SizeRule): Promise<ResolvedSource | null>;
+  // blend: given, and true, only for a clip whose slow motion is smoothed: the frame after comes with the picture.
+  decodeVideoFrame(blob: Blob, seconds: number, size: SizeRule, blend?: boolean): Promise<ResolvedSource | null>;
   decodeImage(blob: Blob, size: SizeRule): Promise<{ image: ImageBitmap; width: number; height: number }>;
   loadFonts(requests: FontRequest[]): Promise<void>; // rejects when a face does not load: nothing is drawn in a substitute
   makeCanvas(width: number, height: number): FrameCanvas;
@@ -58,11 +59,20 @@ export function savePageFrame(media: ExportMediaDeps, io: SaveFrameIO = pageIO):
     const sizeOf = clipSizes(doc, size);
     const ruleFor = (clipId: string | undefined): SizeRule =>
       clipId === undefined ? noLargerThan(Math.max(size.width, size.height)) : (native) => sizeOf(clipId, native);
+    // A clip the export draws from its original (smoothed slow motion of footage with more frames than its copy keeps)
+    // is drawn from it here too. An original this browser cannot draw as it should look counts as one it cannot read,
+    // so that clip is drawn from its copy, as the export draws it.
+    const originals = new Set(Object.values(plan.clips).flatMap((clip) => (clip.kind === "use" && clip.fallback !== undefined ? [clip.fileId] : [])));
+    const readFile = async (fileId: string): Promise<Blob | null> => {
+      const file = await media.readFile(fileId);
+      if (file === null || !originals.has(fileId) || !media.decodable) return file;
+      return (await media.decodable(file)) ? file : null;
+    };
     let result: FrameResult;
     try {
       result = await renderFrame(doc, saveFrameRequest(doc, frame, size, plan), {
-        readFile: media.readFile,
-        decodeVideo: (blob, seconds, clipId) => io.decodeVideoFrame(blob, seconds, ruleFor(clipId)),
+        readFile,
+        decodeVideo: (blob, seconds, clipId, blend) => (blend ? io.decodeVideoFrame(blob, seconds, ruleFor(clipId), true) : io.decodeVideoFrame(blob, seconds, ruleFor(clipId))),
         decodeImage: (blob, clipId) => io.decodeImage(blob, ruleFor(clipId)),
         loadFonts: async (requests) => {
           try {

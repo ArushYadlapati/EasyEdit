@@ -138,6 +138,20 @@ describe("planThumbnail", () => {
     expect(plan).toMatchObject({ kind: "draw", frame: 30, sources: [{ clipId: "A", fileId: "prev-a", seconds: (30 + 29) / 30 }, { clipId: "B", fileId: "prev-b", seconds: 10 / 30 }] });
   });
 
+  it("a clip whose slow motion is smoothed is asked for as two frames, from the file the editor plays", () => {
+    const d = createEmptyDoc("short_9x16");
+    d.tracks[0].clips = [video("c1", 0, 30, { speed: 0.5, frameBlend: true })];
+    // Even of footage shot at 120 frames a second: a thumbnail is small, and never reads an original for it.
+    expect(planThumbnail(d, lib({ a: assetView({ fps: 120 }) }))).toEqual({
+      kind: "draw",
+      frame: 15,
+      sources: [{ clipId: "c1", kind: "video", fileId: "prev-a", seconds: 0.25, stillId: "post-a", blend: true }],
+    });
+    d.tracks[0].clips = [video("c1", 0, 30, { speed: 0.5 })];
+    expect(planThumbnail(d, lib({ a: assetView() }))).toMatchObject({ sources: [{ clipId: "c1", seconds: 0.25 }] });
+    expect((planThumbnail(d, lib({ a: assetView() })) as { sources: object[] }).sources[0]).not.toHaveProperty("blend");
+  });
+
   it("text alone needs no file", () => {
     const d = createEmptyDoc("short_9x16");
     d.tracks[1].clips = [text("x1", 0, 60)];

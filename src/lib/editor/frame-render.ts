@@ -7,12 +7,24 @@ import { drawFrame, drawnClips, type Ctx2D, type ResolvedSource } from "@/lib/re
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
+import { blendsFrames } from "@/lib/timeline/speed";
 
 // One frame of a doc drawn off-screen with real media: the dashboard picture, and Save frame as image.
 
 // One picture the frame needs. fileId: the file to decode, or null to draw the still. stillId: the asset's library
-// still, the fallback when the file cannot be read or decoded.
-export type FrameSource = { clipId: string; kind: "video" | "image"; fileId: string | null; seconds: number; stillId: string | null };
+// still, the fallback when the file cannot be read or decoded. blend: a video whose slow motion is smoothed, decoded as
+// the frame shown at the moment and the one after it, which the drawing mixes; left out for every other clip.
+// fallbackId: for a picture planned from its original, the preview copy to decode instead when the original cannot be
+// read or decoded here, tried before the still.
+export type FrameSource = {
+  clipId: string;
+  kind: "video" | "image";
+  fileId: string | null;
+  seconds: number;
+  stillId: string | null;
+  blend?: true;
+  fallbackId?: string;
+};
 
 // The detached canvas the picture is drawn on. quality is for a JPEG; a PNG has none.
 export type FrameCanvas = {
@@ -24,8 +36,10 @@ export type FrameCanvas = {
 export type FrameDeps = {
   readFile(fileId: string): Promise<Blob | null>; // null: it could not be read
   // clipId: the clip the picture is drawn for, so its size can be chosen; none for a library still. A rejection whose
-  // cause is a file that went away (fileGone) counts as a file that could not be read.
-  decodeVideo(blob: Blob, seconds: number, clipId: string): Promise<ResolvedSource | null>;
+  // cause is a file that went away (fileGone) counts as a file that could not be read. blend: given, and true, only
+  // for a clip whose slow motion is smoothed; the picture then comes with the frame after it and the mix
+  // (ResolvedSource.next) where the moment falls between two frames.
+  decodeVideo(blob: Blob, seconds: number, clipId: string, blend?: boolean): Promise<ResolvedSource | null>;
   decodeImage(blob: Blob, clipId?: string): Promise<ResolvedSource | null>;
   loadFonts(requests: FontRequest[]): Promise<void>;
   resolveFont(family: string): string;
@@ -62,28 +76,31 @@ async function tryDecode(decode: () => Promise<ResolvedSource | null>, toClose: 
   return value.width > 0 && value.height > 0 ? value : null;
 }
 
-// One source's picture: its file, or its still when the file is missing, cannot be read or cannot be decoded. A failure
-// names the last step that failed; STOPPED when the render stopped being current before a read or a decode.
+// One source's picture: its file, then the copy it falls back on when it has one, or its still when no file of its
+// can be read and decoded. A failure names the last step that failed; STOPPED when the render stopped being current
+// before a read or a decode.
 async function decodeSource(
   source: FrameSource,
   deps: FrameDeps,
   isCurrent: () => boolean,
   toClose: ResolvedSource[],
 ): Promise<ResolvedSource | SourceFailure | typeof STOPPED> {
-  const { fileId, stillId } = source;
+  const { stillId } = source;
   let failure: SourceFailure = { failed: "read" };
-  if (fileId !== null) {
+  // A plain clip's decoder is called as it always was, with no word about blending.
+  const decodeVideo = (blob: Blob) => (source.blend ? deps.decodeVideo(blob, source.seconds, source.clipId, true) : deps.decodeVideo(blob, source.seconds, source.clipId));
+  for (const fileId of [source.fileId, source.fallbackId ?? null]) {
+    if (fileId === null) continue;
     if (!isCurrent()) return STOPPED;
     const blob = await deps.readFile(fileId);
-    if (blob) {
-      if (!isCurrent()) return STOPPED;
-      const value = await tryDecode(
-        () => (source.kind === "video" ? deps.decodeVideo(blob, source.seconds, source.clipId) : deps.decodeImage(blob, source.clipId)),
-        toClose,
-      );
-      if (value && value !== "read") return value;
-      failure = { failed: value ?? "decode" };
+    if (!blob) {
+      failure = { failed: "read" };
+      continue;
     }
+    if (!isCurrent()) return STOPPED;
+    const value = await tryDecode(() => (source.kind === "video" ? decodeVideo(blob) : deps.decodeImage(blob, source.clipId)), toClose);
+    if (value && value !== "read") return value;
+    failure = { failed: value ?? "decode" };
   }
   if (stillId === null) return failure;
   if (!isCurrent()) return STOPPED;
@@ -157,7 +174,9 @@ export async function renderFrame(
 
 // Save frame: the frame under the playhead at the export's size, as a PNG, drawn from the export's files with the
 // export's placeholder rule, never a still. Each video or image clip under the frame that shows and whose plan is use
-// is decoded at its moment; every other media clip draws its placeholder.
+// is decoded at its moment; every other media clip draws its placeholder. A clip whose slow motion is smoothed is
+// decoded as two frames, and one the export draws from its original is read from it here too, with the same copy to
+// fall back on.
 export function saveFrameRequest(doc: TimelineDoc, frame: number, size: ExportSize, plan: ExportMediaPlan): FrameRequest {
   const sources: FrameSource[] = [];
   // drawnClips includes a crossfade's outgoing clip, whose moment runs on past its out point.
@@ -166,7 +185,15 @@ export function saveFrameRequest(doc: TimelineDoc, frame: number, size: ExportSi
     if (!mayShow(clip)) continue;
     const media = plan.clips[clip.id];
     if (media?.kind !== "use") continue;
-    sources.push({ clipId: clip.id, kind: clip.type, fileId: media.fileId, seconds: sourceSeconds(clip, frame, doc.fps), stillId: null });
+    sources.push({
+      clipId: clip.id,
+      kind: clip.type,
+      fileId: media.fileId,
+      seconds: sourceSeconds(clip, frame, doc.fps),
+      stillId: null,
+      ...(blendsFrames(clip) && { blend: true as const }),
+      ...(media.fallback !== undefined && { fallbackId: media.fallback }),
+    });
   }
   return {
     frame,

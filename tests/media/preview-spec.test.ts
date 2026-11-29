@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
-import { IMAGE_MAX_SIDE, POSTER, PREVIEW, posterSize, posterTime, previewFps, previewSize, previewVideoBitrate } from "@/lib/media/preview-spec";
+import { IMAGE_MAX_SIDE, POSTER, PREVIEW, copyDropsFrames, posterSize, posterTime, previewFps, previewSize, previewVideoBitrate } from "@/lib/media/preview-spec";
 
 describe("the preview copy's size", () => {
   it("an upright 4K phone clip becomes 720 by 1280", () => {
@@ -24,6 +24,12 @@ describe("the preview copy's size", () => {
     expect(previewFps(60)).toBe(30);
     expect(previewFps(240)).toBe(30);
     expect(previewFps(null)).toBe(30);
+  });
+  it("has lost frames when the source has at least one a second more than it keeps", () => {
+    expect([31, 50, 59.94, 60, 120, 240].map(copyDropsFrames)).toEqual([true, true, true, true, true, true]);
+    // A phone's 30.03 is still thirty: not worth reading the original for.
+    expect([24, 25, 29.97, 30, 30.03, 30.9].map(copyDropsFrames)).toEqual([false, false, false, false, false, false]);
+    expect([null, Number.NaN, 0, -60, Infinity].map(copyDropsFrames)).toEqual([false, false, false, false, false]);
   });
   // The one place these numbers are pinned: the worker that uses the bitrates, key frame interval, audio settings and quality has no unit test.
   it("has the settings the plan fixed", () => {
