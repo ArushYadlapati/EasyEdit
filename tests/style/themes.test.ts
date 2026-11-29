@@ -24,6 +24,16 @@ describe("built-in themes", () => {
     const both = notesWithTheme("We never use emojis.", theme, LIMITS.styleNotesChars);
     expect(both).toBe(`We never use emojis.\n\n${theme.name}: ${theme.notes}`);
     expect(notesWithTheme(both, theme, LIMITS.styleNotesChars)).toBe(both);
-    expect(notesWithTheme("x".repeat(1990), theme, LIMITS.styleNotesChars).length).toBeLessThanOrEqual(LIMITS.styleNotesChars);
+    const long = notesWithTheme(`${"We cut fast. ".repeat(160)}`, theme, LIMITS.styleNotesChars);
+    expect(long.length).toBeLessThanOrEqual(LIMITS.styleNotesChars);
+    expect(long.endsWith(theme.notes)).toBe(true);
+    expect(long.split("\n\n")[0].endsWith("We cut fast.")).toBe(true);
+  });
+
+  it("replace the notes of a theme picked before, rather than pile up", () => {
+    const [first, second] = THEMES;
+    const once = notesWithTheme(notesWithTheme("Our own rule.", first, LIMITS.styleNotesChars), second, LIMITS.styleNotesChars);
+    expect(once).toBe(`Our own rule.\n\n${second.name}: ${second.notes}`);
+    expect(notesWithTheme(first.notes, second, LIMITS.styleNotesChars)).toBe(second.notes);
   });
 });

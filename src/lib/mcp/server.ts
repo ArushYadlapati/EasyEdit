@@ -380,7 +380,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Fetch a project or media",
       description:
-        'Read one search result by its id ("project:<id>" or "asset:<id>"). A project comes back as its timeline in text, like get_project; media as its kind, length, size and event. Returns JSON {"id","title","text","url","metadata"}.',
+        'Read one search result by its id ("project:<id>" or "asset:<id>"). A project comes back as its timeline in text, like get_project; media with its details and what is inside. Returns JSON {"id","title","text","url","metadata"}.',
       inputSchema: z.object({ id: z.string().min(1) }),
       outputSchema: FetchOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },

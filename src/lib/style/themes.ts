@@ -185,11 +185,20 @@ export function themeById(id: string): Theme | undefined {
   return THEMES.find((theme) => theme.id === id);
 }
 
-// The notes a style keeps once a theme is picked: the theme's notes when the space has none, else its own notes with
-// the theme's after them, cut to fit.
+// The notes a style keeps once a theme is picked: the space's own notes, without any theme's notes picked before (so
+// two themes' rules never pile up and disagree), then this theme's, whole. Own notes too long to fit with it are cut
+// at the end of a sentence.
 export function notesWithTheme(current: string, theme: Theme, max: number): string {
-  const own = current.trim();
-  if (own === "") return theme.notes.slice(0, max);
-  if (own.includes(theme.notes)) return own;
-  return `${own}\n\n${theme.name}: ${theme.notes}`.slice(0, max).trim();
+  let own = current;
+  for (const other of THEMES) own = own.replace(`${other.name}: ${other.notes}`, "").replace(other.notes, "");
+  own = own.replace(/\n{3,}/g, "\n\n").trim();
+  const added = own === "" ? theme.notes : `${theme.name}: ${theme.notes}`;
+  const room = max - added.length - 2;
+  if (own === "") return added.slice(0, max);
+  if (own.length > room) {
+    const cut = own.slice(0, Math.max(0, room));
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(".\n"));
+    own = (end > 0 ? cut.slice(0, end + 1) : "").trim();
+  }
+  return own === "" ? added.slice(0, max) : `${own}\n\n${added}`;
 }

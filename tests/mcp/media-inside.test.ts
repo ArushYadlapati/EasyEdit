@@ -62,7 +62,7 @@ describe("what agents read about the inside of media", () => {
     const { ctx, video, song, keep } = await setup();
     expect(fetchedText(await fetchTool(ctx, { id: `asset:${video}` }))).toContain(NOT_MEASURED);
     await keep(song, null, null, "The sound couldn't be read in this browser.");
-    expect(fetchedText(await fetchTool(ctx, { id: `asset:${song}` }))).toContain("It couldn't be measured: The sound couldn't be read in this browser.");
+    expect(fetchedText(await fetchTool(ctx, { id: `asset:${song}` }))).toContain("It couldn't be measured: The sound couldn't be read in this browser. Go by its name");
   });
 
   it("list_assets says how many shots, a song's tempo, or that it isn't measured", async () => {
@@ -86,7 +86,16 @@ describe("what agents read about the inside of media", () => {
     };
     const text = measuredText({ analysis: long, failure: null, sheet: null, measuredAt: NOW }, NOW, false);
     expect(text).toContain("…and 140 more, about every 2.00s");
+    expect(text).not.toContain("kept up to"); // 1200 beats is under the cap
     expect(text).toContain("Loudness every 4 seconds (the loudest second of each), in dB:");
+  });
+
+  it("a video with more cuts than are kept lists cut times, not shots", () => {
+    const cuts = Array.from({ length: 400 }, (_, i) => Math.round((i + 1) * 2.2 * 100) / 100);
+    const busy: MediaAnalysis = { ...VIDEO_ANALYSIS, seconds: 900, picture: { ...VIDEO_ANALYSIS.picture!, seconds: 900, cuts, shots: { ...VIDEO_ANALYSIS.picture!.shots, count: 901 } } };
+    const text = measuredText({ analysis: busy, failure: null, sheet: null, measuredAt: NOW }, NOW, false);
+    expect(text).toContain("these are 400 of its 900 cuts, spread evenly through it");
+    expect(text).not.toContain("  1. 0.00–");
   });
 
   it("a brief for a list line", () => {

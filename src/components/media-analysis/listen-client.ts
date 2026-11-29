@@ -10,11 +10,18 @@ export function listenOffPage(sides: readonly Float32Array[], sampleRate: number
   if (typeof Worker === "undefined") return Promise.resolve({ ok: true, sound: soundProfile(sides, sampleRate), music: musicFacts(sides, sampleRate) });
   return new Promise<Heard>((resolve, reject) => {
     const worker = new Worker(new URL("../../workers/listen.worker.ts", import.meta.url), { type: "module" });
-    const end = () => worker.terminate();
-    signal.addEventListener("abort", () => {
+    // The signal outlives this file (it is the editor's), so its listener goes when the file is heard: kept, it would
+    // keep the file's whole sound in memory.
+    const onAbort = () => {
       end();
       reject(new DOMException("Listening was canceled.", "AbortError"));
-    });
+    };
+    const end = () => {
+      worker.terminate();
+      signal.removeEventListener("abort", onAbort);
+    };
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort);
     worker.onmessage = (event: MessageEvent<FromListen>) => {
       end();
       if (event.data.ok) resolve(event.data);

@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/db";
-import { assetAnalysis } from "@/db/schema";
+import { assetAnalysis, assets } from "@/db/schema";
 import { requireRole, type Actor } from "@/lib/actor";
 import { LIMITS } from "@/lib/limits";
 import { libraryAsset } from "@/lib/media/service";
@@ -31,6 +31,7 @@ export async function saveAnalysis(db: DB, actor: Actor, assetId: string, input:
       .insert(assetAnalysis)
       .values({ ...row, version: ANALYZER_VERSION, analysis: null, sheet: null, failure })
       .onConflictDoUpdate({ target: assetAnalysis.assetId, set: { version: ANALYZER_VERSION, analysis: null, sheet: null, failure, updatedAt: now } });
+    await dropIfRemoved(db, assetId);
     return;
   }
 
@@ -53,6 +54,12 @@ export async function saveAnalysis(db: DB, actor: Actor, assetId: string, input:
     .insert(assetAnalysis)
     .values({ ...row, version: analysis.version, analysis: kept, sheet, failure: null })
     .onConflictDoUpdate({ target: assetAnalysis.assetId, set: { version: analysis.version, analysis: kept, sheet, failure: null, updatedAt: now } });
+  await dropIfRemoved(db, assetId);
+}
+
+// A file removed while its measurements were being saved keeps none: removing it deleted them before the save landed.
+async function dropIfRemoved(db: DB, assetId: string): Promise<void> {
+  await db.delete(assetAnalysis).where(and(eq(assetAnalysis.assetId, assetId), sql`exists (select 1 from ${assets} where ${assets.id} = ${assetId} and ${assets.removedAt} is not null)`));
 }
 
 // The files of the actor's space that are measured by this version of the app (or couldn't be), so a browser knows

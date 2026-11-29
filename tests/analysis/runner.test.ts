@@ -156,3 +156,37 @@ describe("measuring in the background", () => {
     expect(h.saved).toEqual([]);
   });
 });
+
+describe("measuring when the tab gets busy, or another editor measures first", () => {
+  it("puts a file down when the tab gets busy mid-file, and takes it up again", async () => {
+    let busy = false;
+    let tries = 0;
+    const h = harness([asset("a")], {
+      canWork: () => !busy,
+      measure: (_a, signal) =>
+        new Promise<Measured>((resolve, reject) => {
+          tries++;
+          if (tries > 1) return resolve({ analysis: VIDEO_ANALYSIS, sheet: null });
+          busy = true; // playback starts while the first try is reading the file
+          signal.addEventListener("abort", () => reject(new DOMException("put down", "AbortError")));
+        }),
+    });
+    const stop = startMediaAnalysis(h.deps, { startAfterMs: 0, betweenMs: 0, busyRetryMs: 5 });
+    await h.settle();
+    expect(h.saved).toEqual([]);
+    busy = false;
+    await h.settle();
+    stop();
+    expect(tries).toBe(2);
+    expect(h.saved.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("skips a file another editor measured since the runner started", async () => {
+    let calls = 0;
+    const h = harness([asset("a"), asset("b")], { measured: async () => (++calls === 1 ? [] : ["a"]) });
+    const stop = startMediaAnalysis(h.deps, h.timing);
+    await h.settle();
+    stop();
+    expect(h.measuredOrder).toEqual(["b"]);
+  });
+});

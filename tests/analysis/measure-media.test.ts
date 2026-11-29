@@ -121,6 +121,21 @@ describe("measuring one file", () => {
     await expect(measureMedia(asset({}), blind, signal())).rejects.toBeInstanceOf(LastingTrouble);
   });
 
+  it("saves nothing for trouble that may pass: a file that couldn't be read, or a decoder that threw", async () => {
+    const offline = deps({ files: { get: vi.fn(async () => ({ ok: false as const, problem: "offline" as const })), put: async () => {} } });
+    const err = await measureMedia(asset({ kind: "audio" }), offline, signal()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(LastingTrouble);
+    const threw = deps({ decodeSound: vi.fn(async () => Promise.reject(new Error("out of memory"))) });
+    const err2 = await measureMedia(asset({}), threw, signal()).catch((e: unknown) => e);
+    expect(err2).not.toBeInstanceOf(LastingTrouble);
+  });
+
+  it("says a too-long song is too long", async () => {
+    const err = await measureMedia(asset({ kind: "audio", durationMs: (BACKGROUND_LIMITS.soundSeconds + 1) * 1000 }), deps(), signal()).catch((e: unknown) => e);
+    expect(err).toMatchObject({ reason: "The audio is too long to listen to in the background." });
+  });
+
   it("stops when told to", async () => {
     const stop = new AbortController();
     stop.abort();

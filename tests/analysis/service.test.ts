@@ -82,4 +82,14 @@ describe("kept measurements of media", () => {
     await removeAsset(ctx.deps, ctx.ada, video.id);
     expect(await loadAnalysis(ctx.db, ctx.ada.spaceId, video.id, { sheet: false })).toBeNull();
   });
+
+  it("refuses to save for a file already removed (a save that loses the race to a removal is dropped after it lands)", async () => {
+    const ctx = await mediaContext();
+    const video = await readyAsset(ctx);
+    const { assets } = await import("@/db/schema");
+    const { eq } = await import("drizzle-orm");
+    await ctx.db.update(assets).set({ removedAt: new Date(), removedBy: "u1" }).where(eq(assets.id, video.id));
+    await expect(saveAnalysis(ctx.db, ctx.ada, video.id, { analysis: VIDEO_ANALYSIS, sheet: null })).rejects.toMatchObject({ status: 404 });
+    expect(await loadAnalysis(ctx.db, ctx.ada.spaceId, video.id, { sheet: false })).toBeNull();
+  });
 });

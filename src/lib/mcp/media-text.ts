@@ -1,5 +1,6 @@
 import type { AnalysisBrief, KeptAnalysis } from "@/lib/analysis/service";
 import type { MediaAnalysis } from "@/lib/analysis/types";
+import { MUSIC_LIMITS } from "@/lib/analysis/music";
 import { timeAgo } from "@/lib/time-ago";
 
 // What an agent reads about the inside of a video or song, from what the editor measured in it
@@ -25,8 +26,16 @@ export function briefText(kind: "video" | "image" | "audio", brief: AnalysisBrie
   return parts.length > 0 ? parts.join(", ") : "measured";
 }
 
-// The shots from the cut times: each one's start, end and length.
+// The shots from the cut times: each one's start, end and length. A video with more cuts than are kept has only an
+// even sample of them, so its spans aren't shots: they are listed as cut times instead.
 function shotLines(picture: NonNullable<MediaAnalysis["picture"]>): string[] {
+  if (picture.shots.count > picture.cuts.length + 1) {
+    const shown = picture.cuts.slice(0, LIST_MAX.shots * 2).map((t) => t.toFixed(2));
+    return [
+      `  It has more cuts than are kept, so these are ${picture.cuts.length} of its ${picture.shots.count - 1} cuts, spread evenly through it; a stretch between two of them can hold several shots.`,
+      `  Cut times (seconds): ${shown.join(" ")}${picture.cuts.length > shown.length ? " …" : ""}`,
+    ];
+  }
   const bounds = [0, ...picture.cuts, picture.seconds];
   const shots = bounds.slice(1).map((end, i) => ({ start: bounds[i], end }));
   const lines = shots.slice(0, LIST_MAX.shots).map((shot, i) => `  ${i + 1}. ${span(shot.start, shot.end)} (${(shot.end - shot.start).toFixed(2)}s)`);
@@ -66,7 +75,11 @@ function musicLines(music: NonNullable<MediaAnalysis["music"]>): string[] {
   const steady = music.confidence >= 0.4 ? "a steady beat" : music.confidence >= 0.2 ? "a fairly steady beat" : "a loose beat: check by ear";
   const interval = 60 / music.bpm;
   const lines = [`Music: ${music.bpm} BPM, ${steady} (${music.confidence}). A beat every ${s2(interval)}, a bar (4 beats) every ${s2(interval * 4)}.`];
-  if (music.beats.length > 0) lines.push(`First beat ${s2(music.beats[0])}, last ${s2(music.beats[music.beats.length - 1])}; ${music.beats.length} beats.`);
+  const cutShort = music.beats.length >= MUSIC_LIMITS.beats || music.barStarts.length >= MUSIC_LIMITS.bars;
+  if (music.beats.length > 0) {
+    const last = s2(music.beats[music.beats.length - 1]);
+    lines.push(cutShort ? `First beat ${s2(music.beats[0])}. Beats and bars were kept up to ${last} only; past that, keep counting at the same tempo and check by ear.` : `First beat ${s2(music.beats[0])}, last ${last}; ${music.beats.length} beats.`);
+  }
   if (music.barStarts.length > 0) {
     const shown = music.barStarts.slice(0, LIST_MAX.bars).map((t) => t.toFixed(2));
     const more = music.barStarts.length > shown.length ? ` …and ${music.barStarts.length - shown.length} more, about every ${s2(interval * 4)}` : "";
@@ -88,7 +101,7 @@ function musicLines(music: NonNullable<MediaAnalysis["music"]>): string[] {
 // Everything measured in a file, for fetch. sheetShown: whether the sheet of frames follows as a picture.
 export function measuredText(kept: KeptAnalysis | null, now: Date, sheetShown: boolean): string {
   if (!kept) return NOT_MEASURED;
-  if (!kept.analysis) return `It couldn't be measured: ${kept.failure ?? "no reason was kept"}. Go by its name, event and length.`;
+  if (!kept.analysis) return `It couldn't be measured: ${(kept.failure ?? "no reason was kept").replace(/[.\s]+$/, "")}. Go by its name, event and length.`;
   const { picture, sound, music } = kept.analysis;
   const lines = [`What's in it (measured ${timeAgo(kept.measuredAt, now)} by the editor; times are seconds into the file):`];
   if (picture) {

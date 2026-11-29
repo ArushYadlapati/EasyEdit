@@ -54,11 +54,13 @@ export function startMeasuring(spaceId: string, media: MediaServices, store: Edi
     },
     sleep: (ms, signal) =>
       new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, ms);
-        signal.addEventListener("abort", () => {
+        const done = () => {
           clearTimeout(timer);
+          signal.removeEventListener("abort", done);
           resolve();
-        });
+        };
+        const timer = setTimeout(done, ms);
+        signal.addEventListener("abort", done);
       }),
   });
 }
