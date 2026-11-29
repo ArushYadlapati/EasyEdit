@@ -12,18 +12,26 @@ import { TEXT_BOX_WIDTH, lineHeightOf } from "@/lib/render/text-layout";
 import { stretchOf } from "@/lib/timeline";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
 import { useEditor, useEditorStore } from "./context";
+import { useTextMeasure } from "./text-measure";
 import { useTextField } from "./use-field-gesture";
 
 // Type smaller than this is hard to read and to place a caret in, so the box never shows less; it widens in step,
 // so the lines still break where the drawn ones do.
 const MIN_FONT_PX = 13;
 
+// A box for a text that is not wrapped is this many pixels wider than its widest line, so a letter the page draws a
+// hair wider than the canvas measured it never falls outside.
+const UNWRAPPED_SLACK_PX = 2;
+
 // Where the box sits and how its text looks, in the overlay's pixels: its centre is the clip's centre, turned and
-// stretched as the clip is at the playhead, keyframes included.
+// stretched as the clip is at the playhead, keyframes included. wrap: whether its lines wrap at the box's width.
+// along: how far the box is moved along its own lines, for an unwrapped line that runs on past the wrapping box.
 type Place = {
   left: number;
   top: number;
   width: number;
+  wrap: boolean;
+  along: number;
   fontSize: number;
   turn: number;
   stretch: number;
@@ -57,6 +65,7 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
     return clip?.type === "text" ? clip.text : "";
   });
   const text = useTextField(store, clipId, "text", shown, { escapeSaves: true, enterAddsLine: true });
+  const measure = useTextMeasure();
 
   // Worked out whenever the preview draws or its board moves. Until the canvas is measured it is not placed, and a clip
   // that is not there keeps the last place.
@@ -73,10 +82,20 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
       const at = toOverlay(view, overlay.getBoundingClientRect(), { x: t.x * doc.width, y: t.y * doc.height });
       const fontSize = clip.style.fontSize * view.k * t.scale;
       const shownSize = Math.max(fontSize, MIN_FONT_PX);
+      // The box's pixels to a project pixel of the text, at the size the box shows it.
+      const unit = shownSize / clip.style.fontSize;
+      const box = TEXT_BOX_WIDTH * doc.width * unit;
+      // A text that is not wrapped is typed on one line too: the box is as wide as its widest line where that is
+      // wider than the wrapping box, and is moved so the line still starts, or ends, where its alignment draws it.
+      const wrap = clip.style.wrap !== false;
+      const widest = wrap ? 0 : Math.max(0, ...clip.text.split(/\r?\n/).map((line) => measure(clip, line))) * unit + UNWRAPPED_SLACK_PX;
+      const width = Math.max(box, widest);
       const next: Place = {
         left: px(at.x),
         top: px(at.y),
-        width: px((TEXT_BOX_WIDTH * doc.width * view.k * t.scale * shownSize) / fontSize),
+        width: px(width),
+        wrap,
+        along: px(clip.style.align === "left" ? (width - box) / 2 : clip.style.align === "right" ? (box - width) / 2 : 0),
         fontSize: px(shownSize),
         turn: t.rotation,
         stretch: stretchOf(t),
@@ -94,7 +113,7 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
     };
     refresh();
     return surface.onChange(refresh);
-  }, [surface, store, clipId, placed]);
+  }, [surface, store, clipId, placed, measure]);
 
   // Opens with the caret at the end, or with all of it selected for new text from the Text tool, remembering what had
   // focus.
@@ -142,7 +161,9 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
         close(false);
       }}
       className={cx(
-        "absolute m-0 resize-none overflow-hidden border-0 bg-transparent p-0 whitespace-pre-wrap wrap-anywhere select-text",
+        "absolute m-0 resize-none overflow-hidden border-0 bg-transparent p-0 select-text",
+        // A text that is not wrapped keeps each typed line on one line here too.
+        place?.wrap === false ? "whitespace-pre" : "whitespace-pre-wrap wrap-anywhere",
         "outline outline-ed-accent",
         place === null && "opacity-0",
       )}
@@ -161,7 +182,7 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
               lineHeight: place.lineHeight,
               color: place.color,
               textAlign: place.align,
-              transform: `translate(-50%, -50%) rotate(${place.turn}deg) scaleX(${place.stretch})`,
+              transform: `translate(-50%, -50%) rotate(${place.turn}deg) scaleX(${place.stretch})${place.along === 0 ? "" : ` translateX(${place.along}px)`}`,
             }
           : undefined
       }

@@ -1490,6 +1490,64 @@ describe("typing text in place", () => {
     );
   });
 
+  it("a text that is not wrapped is typed on one line: the box does not wrap, and is as wide as its widest line", () => {
+    const unwrapped = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      return doc;
+    };
+    // Forty letters at 64 px are measured 1280 wide, past the 972 the wrapping box has: 640 on the screen at half size.
+    const long = "A".repeat(40);
+    const { store } = show({ over: { doc: unwrapped("center", `${long}\nshort`) } });
+    act(() => editTextInPlace(store, "x1"));
+    const box = textBox()!;
+    expect(box.style.width).toBe("642px");
+    expect(box.style.transform).toBe("translate(-50%, -50%) rotate(0deg) scaleX(1)");
+    const classes = box.className.split(" ");
+    expect(classes).toContain("whitespace-pre");
+    expect(classes).not.toContain("whitespace-pre-wrap");
+    expect(classes).not.toContain("wrap-anywhere");
+  });
+
+  it("an unwrapped line that runs past the box stays anchored where its alignment draws it from", () => {
+    const at = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      const { store } = show({ over: { doc } });
+      act(() => editTextInPlace(store, "x1"));
+      const { width, transform } = textBox()!.style;
+      return [width, transform];
+    };
+    // Left-aligned, the line starts at the wrapping box's left end and runs on: the wider box is moved right by half
+    // of what it gained, (642 - 486) / 2.
+    expect(at("left", "A".repeat(40))).toEqual(["642px", "translate(-50%, -50%) rotate(0deg) scaleX(1) translateX(78px)"]);
+  });
+
+  it("right-aligned, an unwrapped line runs on to the left, and a short one keeps the wrapping box", () => {
+    const at = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      const { store } = show({ over: { doc } });
+      act(() => editTextInPlace(store, "x1"));
+      const { width, transform } = textBox()!.style;
+      return [width, transform];
+    };
+    expect(at("right", "A".repeat(40))).toEqual(["642px", "translate(-50%, -50%) rotate(0deg) scaleX(1) translateX(-78px)"]);
+  });
+
+  it("a short unwrapped line keeps the wrapping box's width and place", () => {
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, align: "left", wrap: false } });
+    const { store } = show({ over: { doc } });
+    act(() => editTextInPlace(store, "x1"));
+    expect([textBox()!.style.width, textBox()!.style.transform]).toEqual(["486px", "translate(-50%, -50%) rotate(0deg) scaleX(1)"]);
+    expect(textBox()!.className.split(" ")).toContain("whitespace-pre");
+  });
+
   it("on a keyframed clip the box opens where the text is drawn at the playhead", () => {
     const doc = sampleDoc();
     const x1 = doc.tracks[1].clips[0];
