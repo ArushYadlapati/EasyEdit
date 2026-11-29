@@ -129,6 +129,7 @@ describe("projects service", () => {
       updatedAt: expect.any(Date),
       thumbnailVersion: null,
       movedAtVersion: null,
+      previewSheetVersion: null,
     });
   });
 
