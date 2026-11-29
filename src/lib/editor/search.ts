@@ -202,7 +202,7 @@ const inspect = (id: string, label: string, keywords: string[], names?: string[]
   ({ id, label, group: "Inspect", side: "right", tab: "inspect", keywords, needsClip: true, ...(names && { names }) });
 
 const PANEL_FEATURES: PanelFeature[] = [
-  inspect("color", "Color", ["looks", "filter", "filters", "lut", "wheels", "curves", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
+  inspect("color", "Color", ["looks", "film look", "teal and orange", "bleach bypass", "day for night", "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight"], ["masks"]),

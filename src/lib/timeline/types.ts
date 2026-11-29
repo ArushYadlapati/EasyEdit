@@ -101,7 +101,8 @@ export type Wheel = z.infer<typeof Wheel>;
 
 // What a grade does to one of the picture's own colours and the hues round it: hue turns them round the colour
 // circle, in degrees (30 takes a red to orange); saturation takes their colour away (−1: all of it) or gives them
-// more (1: twice as much); lightness moves them towards black (−1: half way) or white (1: half way). Absent is 0.
+// more (1: twice as much); lightness moves them towards black (−1: half way) or white (1: half way), a strong colour
+// by all of that and a pale one by less. Absent is 0.
 export const BandChange = z.strictObject({
   hue: z.number().min(-60).max(60).optional(),
   saturation: AdjustShare.optional(),

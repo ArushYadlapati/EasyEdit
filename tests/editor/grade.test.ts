@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { RED_ANGLE } from "@/lib/color/grade";
+import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
+import { BANDS, BAND_AT, RED_ANGLE } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
-import { CURVE_GAP, NO_GRADE, STRAIGHT, addPoint, curveOf, curveOps, importLutOps, isGraded, lutOfClip, movePoint, pickLutOps, puckAt, puckName, readCubeFile, removeLutOps, removePoint, wheelBackground, wheelOps } from "@/lib/editor/grade";
+import { BAND_LIST, CURVE_GAP, NO_GRADE, STRAIGHT, addPoint, bandOf, bandOps, curveOf, curveOps, filmLookOf, filmLookOps, importLutOps, isGraded, lutOfClip, movePoint, pickLutOps, puckAt, puckName, readCubeFile, removeLutOps, removePoint, wheelBackground, wheelOps } from "@/lib/editor/grade";
 import { clipFieldOps, clipFieldValue, fieldContext, type ClipField } from "@/lib/editor/inspector-fields";
 import { findClip } from "@/lib/editor/store";
 import { applyOps, prepareOps, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
@@ -99,6 +100,97 @@ describe("a curve's points", () => {
     expect(curveOps(c1(after), "curveG", c1(after).grade!.curveG!)).toEqual([]);
     expect(curveOps(x1(d), "curve", STRAIGHT)).toBeNull();
     expect(() => run(d, bent)).not.toThrow();
+  });
+});
+
+describe("the eight colours of a picture", () => {
+  it("are offered by name, each with a swatch of its own hue, in the order they sit round the colour circle", () => {
+    expect(BAND_LIST.map((b) => b.key)).toEqual([...BANDS]);
+    expect(BAND_LIST.map((b) => b.label)).toEqual(["Reds", "Oranges", "Yellows", "Greens", "Aquas", "Blues", "Purples", "Magentas"]);
+    expect(BAND_LIST.map((b) => b.color)).toEqual(BAND_AT.map((hue) => `hsl(${hue} 80% 56%)`));
+  });
+  it("each has three numbers, 0 until set", () => {
+    expect(bandOf(undefined, "blue")).toEqual({ hue: 0, saturation: 0, lightness: 0 });
+    expect(bandOf({ colors: { blue: { hue: -20 } } }, "blue")).toEqual({ hue: -20, saturation: 0, lightness: 0 });
+    expect(bandOf({ colors: { blue: { hue: -20 } } }, "red")).toEqual({ hue: 0, saturation: 0, lightness: 0 });
+  });
+  it("one number of one colour is sent with every colour's, as one value", () => {
+    const d = sampleDoc();
+    expect(bandOps(c1(d), "blue", { hue: -20 })).toEqual(patch({ grade: { colors: { blue: { hue: -20 } } } }));
+    const blue = run(d, bandOps(c1(d), "blue", { hue: -20 })!);
+    // The next change keeps what is there, and the colours stay in their own order whatever order they were set in.
+    expect(bandOps(c1(blue), "blue", { saturation: 0.3 })).toEqual(patch({ grade: { colors: { blue: { hue: -20, saturation: 0.3 } } } }));
+    const both = run(blue, bandOps(c1(blue), "orange", { lightness: 0.1, saturation: 0.25 })!);
+    expect(JSON.stringify(c1(both).grade!.colors)).toBe('{"orange":{"saturation":0.25,"lightness":0.1},"blue":{"hue":-20}}');
+    expect(isGraded(c1(both).grade)).toBe(true);
+    expect(() => run(both, bandOps(c1(both), "magenta", { hue: 60, saturation: -1, lightness: 1 })!)).not.toThrow();
+  });
+  it("a number back at 0 is not kept, and a colour with none left is not kept either", () => {
+    const d = run(sampleDoc(), patch({ grade: { colors: { blue: { hue: -20, saturation: 0.3 }, red: { lightness: 0.2 } } } }));
+    expect(bandOps(c1(d), "blue", { saturation: 0 })).toEqual(patch({ grade: { colors: { red: { lightness: 0.2 }, blue: { hue: -20 } } } }));
+    expect(bandOps(c1(d), "red", { lightness: 0 })).toEqual(patch({ grade: { colors: { blue: { hue: -20, saturation: 0.3 } } } }));
+    // All three at 0 takes one colour back to as recorded.
+    expect(bandOps(c1(d), "blue", { hue: 0, saturation: 0, lightness: 0 })).toEqual(patch({ grade: { colors: { red: { lightness: 0.2 } } } }));
+    const none = run(d, [...bandOps(c1(d), "blue", { hue: 0, saturation: 0, lightness: 0 })!]);
+    expect(c1(run(none, bandOps(c1(none), "red", { lightness: 0 })!)).grade!.colors).toEqual({});
+  });
+  it("is nothing when the number is what it was, stays in range, and is kept to three places", () => {
+    const d = run(sampleDoc(), patch({ grade: { colors: { blue: { hue: -20 } } } }));
+    expect(bandOps(c1(d), "blue", { hue: -20 })).toEqual([]);
+    expect(bandOps(c1(d), "green", { hue: 0, saturation: 0 })).toEqual([]);
+    expect(bandOps(c1(sampleDoc()), "green", { lightness: 0 })).toEqual([]);
+    expect(bandOps(c1(d), "blue", { hue: -500 })).toEqual(patch({ grade: { colors: { blue: { hue: -60 } } } }));
+    expect(bandOps(c1(d), "green", { hue: 61, saturation: 3, lightness: -3 })).toEqual(patch({ grade: { colors: { green: { hue: 60, saturation: 1, lightness: -1 }, blue: { hue: -20 } } } }));
+    expect(bandOps(c1(d), "red", { saturation: 0.123456, hue: 12.34567 })).toEqual(patch({ grade: { colors: { red: { hue: 12.346, saturation: 0.123 }, blue: { hue: -20 } } } }));
+    expect(bandOps(x1(d), "blue", { hue: 10 })).toBeNull();
+    // Colours stored with a 0 in them are tidied by the next change, and are no change by themselves.
+    const untidy = run(sampleDoc(), patch({ grade: { colors: { red: { hue: 0 }, blue: { hue: -20, lightness: 0 } } } }));
+    expect(bandOps(c1(untidy), "blue", { hue: -20 })).toEqual([]);
+    expect(bandOps(c1(untidy), "aqua", { hue: 5 })).toEqual(patch({ grade: { colors: { aqua: { hue: 5 }, blue: { hue: -20 } } } }));
+  });
+});
+
+describe("a film look in the editor", () => {
+  const look = (id: string) => FILM_LOOKS.find((l) => l.id === id)!;
+  it("is put on as one change that carries the whole look", () => {
+    const d = sampleDoc();
+    const ops = filmLookOps(c1(d), "teal_orange")!;
+    expect(ops).toEqual(patch(filmLookPatch(look("teal_orange"))));
+    const after = run(d, ops);
+    expect(filmLookOf(c1(after))).toBe("teal_orange");
+    expect(isGraded(c1(after).grade)).toBe(true);
+    // Picked again it is no change; another one takes its place.
+    expect(filmLookOps(c1(after), "teal_orange")).toEqual([]);
+    expect(filmLookOf(c1(run(after, filmLookOps(c1(after), "day_for_night")!)))).toBe("day_for_night");
+  });
+  it("is told apart from no look and from a grade that is no look's", () => {
+    const d = sampleDoc();
+    expect(filmLookOf(c1(d))).toBe("none");
+    expect(filmLookOf(x1(d))).toBe("none");
+    expect(filmLookOf(c1(run(d, patch({ adjust: { saturation: 0.3 }, grade: { lut: "L1" } }))))).toBe("none");
+    expect(filmLookOf(c1(run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } } }))))).toBeNull();
+    const changed = run(run(d, filmLookOps(c1(d), "film_print")!), patch({ adjust: { grain: 0.5 } }));
+    expect(filmLookOf(c1(changed))).toBeNull();
+  });
+  it("None takes the look off: the wheels, curves and colours at rest and the look's numbers at 0, the table kept", () => {
+    const d = run(sampleDoc(), patch({ grade: { lut: "L1", lutAmount: 0.5 }, adjust: { blur: 2 } }));
+    const on = run(d, filmLookOps(c1(d), "warm_film")!);
+    expect(c1(on).adjust?.glow).toBeGreaterThan(0);
+    const off = run(on, filmLookOps(c1(on), null)!);
+    expect(filmLookOf(c1(off))).toBe("none");
+    expect(c1(off).grade).toMatchObject({ lut: "L1", lutAmount: 0.5, colors: {}, curve: [] });
+    expect(c1(off).adjust).toMatchObject({ blur: 2, glow: 0, grain: 0 });
+    // With no look and no grade there is nothing to take off, whatever the picture's own numbers are.
+    expect(filmLookOps(c1(d), null)).toEqual([]);
+    expect(filmLookOps(c1(run(d, patch({ adjust: { saturation: 0.4 } }))), null)).toEqual([]);
+    // A grade made by hand is taken off by None too.
+    const hand = run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } } }));
+    expect(filmLookOf(c1(run(hand, filmLookOps(c1(hand), null)!)))).toBe("none");
+  });
+  it("is refused for a clip with no picture and for a look there is not", () => {
+    const d = sampleDoc();
+    expect(filmLookOps(x1(d), "teal_orange")).toBeNull();
+    expect(filmLookOps(c1(d), "sepia_dream")).toBeNull();
   });
 });
 
