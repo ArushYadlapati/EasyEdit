@@ -396,7 +396,11 @@ describe("drawing a text that is being built", () => {
   });
 
   it("an underline is drawn under each piece, on under the space to the next one, and a gradient is the one gradient for all of them", () => {
-    const calls = draw(titled({ animationOut: { preset: "fade", frames: 10, by: "word", stagger: 0 } }, { underline: true, gradientColor: "#ff0000" }), 24);
+    // Half way out, the two words are each on their way, one further than the other.
+    const calls = draw(titled({ animationOut: { preset: "custom", frames: 10, by: "word", from: { y: 1 } } }, { underline: true, gradientColor: "#ff0000" }), 24);
+    const moves = only(calls, "translate");
+    expect(moves).toHaveLength(2);
+    expect(moves[0][2]).not.toBe(moves[1][2]);
     // "hi" from −80 to where "yo" starts at 16, and "yo" its own 64: together the line's 160.
     expect(only(calls, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-80, 96], [16, 64]]);
     // The text's colour, then its gradient, set once before any piece.
@@ -420,6 +424,20 @@ describe("drawing a text that is being built", () => {
     const spans = [{ from: 3, to: 5, color: "#ff0000" }];
     const coloured = draw(titled({ text: "aa bb cc", spans, animationIn: { preset: "fade", frames: 9, by: "word", stagger: 1 } }, { underline: true }), 6);
     expect(only(coloured, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-128, 96], [-32, 64], [32, 96]]);
+  });
+
+  it("pieces moved alike side by side share one underline too, so it shows no joins between them", () => {
+    // Letter by letter, all together: every letter half faded, so the line is the text's one line, half faded.
+    const together = draw(titled({ text: "abcd", animationOut: { preset: "fade", frames: 10, by: "letter", stagger: 0 } }, { underline: true }), 24);
+    expect(only(together, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-64, 128]]);
+    expect(painted(together).map((p) => p.alpha)).toEqual([0.5, 0.5, 0.5, 0.5]);
+    // Moved up alike, they share it too; turned or scaled, each turns about its own middle, so each keeps its own.
+    const lifted = draw(titled({ text: "abcd", animationOut: { preset: "custom", frames: 10, by: "letter", stagger: 0, from: { y: -1 } } }, { underline: true }), 24);
+    expect(only(lifted, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-64, 128]]);
+    const turned = draw(titled({ text: "abcd", animationOut: { preset: "custom", frames: 10, by: "letter", stagger: 0, from: { rotation: 30 } } }), 24);
+    expect(only(turned, "fillRect")).toEqual([]);
+    const turnedLined = draw(titled({ text: "abcd", animationOut: { preset: "custom", frames: 10, by: "letter", stagger: 0, from: { rotation: 30 } } }, { underline: true }), 24);
+    expect(only(turnedLined, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-64, 32], [-32, 32], [0, 32], [32, 32]]);
   });
 
   it("custom on the whole text moves all of it as one piece, box and all, and fades it as the clip", () => {

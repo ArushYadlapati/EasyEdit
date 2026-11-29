@@ -342,9 +342,14 @@ function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPa
     return paint.over ?? (piece.lit ? (paint.lit ?? own) : own);
   };
   const underlined = (piece: TextPiece) => piece.span?.underline ?? clip.style.underline ?? false;
-  const resting = (piece: TextPiece) => (states[piece.unit] ?? null) === null;
-  // Pieces at rest side by side in one run share one underline, drawn with the first of them, so the line under a
-  // finished stretch is the unbroken line the text has at rest. done: the pieces whose underline is drawn already.
+  const stateOf = (piece: TextPiece) => states[piece.unit] ?? null;
+  // Whether two pieces stand alike: both at rest, of one unit, or moved by the same shift, opacity and blur with no
+  // turn and no scale (which each piece takes about its own middle).
+  const alike = (a: UnitState | null, b: UnitState | null) =>
+    a === b || (a !== null && b !== null && a.scale === 1 && b.scale === 1 && a.rotation === 0 && b.rotation === 0 && a.dx === b.dx && a.dy === b.dy && a.alpha === b.alpha && a.blur === b.blur);
+  // Pieces that stand alike side by side in one run share one underline, drawn with the first of them, so the line
+  // under a finished stretch is the unbroken line the text has at rest, and letters fading together show no joins
+  // in theirs. done: the pieces whose underline is drawn already.
   let done = -1;
   ctx.textAlign = "left";
   let i = 0;
@@ -383,7 +388,7 @@ function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPa
       }
       if (underlined(piece) && n > done) {
         let last = n;
-        if (!state) while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && resting(pieces[last + 1]) && paintOf(pieces[last + 1]) === want) last++;
+        while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && alike(stateOf(pieces[last + 1]), state) && paintOf(pieces[last + 1]) === want) last++;
         underline(ctx, clip, piece.underX, piece.y, pieces[last].underX + pieces[last].under - piece.underX);
         done = last;
       }
