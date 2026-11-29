@@ -2,8 +2,10 @@
 
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
+import { builtInAssets, isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import type { MediaDrop, MediaDropState } from "@/lib/editor/media-drop";
 import { createMediaApi, type MediaApi } from "@/lib/media/api";
+import { withBuiltInSounds } from "@/lib/media/built-in-files";
 import type { SpaceKind } from "@/lib/spaces/types";
 import type { StorageBlock } from "@/lib/storage/messages";
 import { createIngest } from "@/lib/media/ingest-protocol";
@@ -33,19 +35,23 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 // localFolder: whether media may be kept in a folder on this computer, which is so in a Personal space only (the
 // server refuses it elsewhere). Without it the folder this browser may remember for the space is not looked for, and
 // every new file goes to Drive.
+// The built-in sounds are in every space's services: the library finds each by its id, and its file is made in this
+// browser, so they work with no storage set up and nothing is asked of the server for them.
 export function createMediaServices(spaceId: string, options: { localFolder?: boolean } = {}): MediaServices {
   const keepsLocal = options.localFolder === true;
   const api = createMediaApi(spaceId);
-  const library = createLibraryStore({ api });
+  const library = createLibraryStore({ api, builtIn: { assets: builtInAssets(), has: isBuiltInSound } });
   const local = createLocalFolder(keepsLocal ? folderMemory(spaceId) : NO_MEMORY);
   if (keepsLocal) void local.restore();
-  const files = withLocalFiles(
-    createMediaFiles({
-      tokens: createReadTokens({ api }),
-      store: createSettledStore(async () => (await createOpfsStore().catch(() => null)) ?? createMemoryStore()),
-    }),
-    local,
-    (assetId) => library.getState().assets[assetId] ?? null,
+  const files = withBuiltInSounds(
+    withLocalFiles(
+      createMediaFiles({
+        tokens: createReadTokens({ api }),
+        store: createSettledStore(async () => (await createOpfsStore().catch(() => null)) ?? createMemoryStore()),
+      }),
+      local,
+      (assetId) => library.getState().assets[assetId] ?? null,
+    ),
   );
   const ingest = createIngest(() => new Worker(new URL("../../../workers/ingest.worker.ts", import.meta.url), { type: "module" }));
   const queue = createUploadQueue({

@@ -3,12 +3,19 @@ import { LIMITS } from "@/lib/limits";
 import type { TimelineDoc } from "@/lib/timeline";
 import { isMediaClip } from "@/lib/timeline";
 import type { MediaApi, MediaFailure, MediaResult } from "./api";
+import { MEDIA_MESSAGES } from "./messages";
 import type { AssetKind, AssetView, UploadItem } from "./types";
 
 export type RefreshReason = "open" | "tab" | "focus" | "timer";
 
+// What an editor has besides the space's own media, and no server knows of: the built-in sounds. assets: each by its
+// id. has: whether an id is one of theirs by its form, in the list or not.
+export type BuiltIn = { assets: Record<string, AssetView>; has(id: string): boolean };
+
 export type LibraryState = {
-  assets: Record<string, AssetView>; // every asset this editor knows, removed ones included
+  // Every asset this editor knows, removed ones included. A built-in one is found here by its id like any other, and
+  // is no part of the list: counting or listing the assets gives the space's own media only.
+  assets: Record<string, AssetView>;
   loaded: boolean; // the server has sent the library at least once
   setUp: boolean; // false once the server has said uploads are not set up
   problem: MediaFailure["kind"] | null; // why the last fetch of the library failed
@@ -35,9 +42,17 @@ export const FOCUS_REFRESH_MS = 10_000;
 export const PENDING_REFRESH_MS = 30_000;
 
 // What one open editor knows of the media library.
-export function createLibraryStore(deps: { api: MediaApi; now?: () => number }): LibraryStore {
-  const { api } = deps;
+// builtIn: assets every editor has that are no part of the space's library. A clip that names one finds it as it
+// finds any asset, so it plays, trims and exports like any clip. It is never listed (the Media tab, its "no media
+// yet" line and the pickers show the space's own media), never asked of the server, and cannot be renamed or removed.
+export function createLibraryStore(deps: { api: MediaApi; now?: () => number; builtIn?: BuiltIn }): LibraryStore {
+  const { api, builtIn } = deps;
   const now = deps.now ?? Date.now;
+  // The library's own assets with the built-in ones standing behind them: looked up by id they are found, and the
+  // list of what the object holds is the library's own.
+  const over = (own: Record<string, AssetView>): Record<string, AssetView> => (builtIn ? Object.assign(Object.create(builtIn.assets), own) : own);
+  const isBuiltIn = (id: string) => builtIn !== undefined && builtIn.has(id);
+  const notTheLibrarys: MediaFailure = { ok: false, kind: "refused", message: MEDIA_MESSAGES.builtIn };
 
   let fetching: Promise<void> | null = null; // the fetch of the library that is in flight
   let fetchBegan: number | null = null; // when the last one began
@@ -57,7 +72,7 @@ export function createLibraryStore(deps: { api: MediaApi; now?: () => number }):
         changedAt.set(asset.id, changes);
         if (learn) learned.add(asset.id);
       }
-      set((state) => ({ assets: { ...state.assets, ...Object.fromEntries(assets.map((asset) => [asset.id, asset])) } }));
+      set((state) => ({ assets: over({ ...state.assets, ...Object.fromEntries(assets.map((asset) => [asset.id, asset])) }) }));
     }
 
     async function fetchLibrary() {
@@ -70,7 +85,7 @@ export function createLibraryStore(deps: { api: MediaApi; now?: () => number }):
       const kept = Object.entries(get().assets).filter(([id]) => learned.has(id) || newer(id));
       const listed = answer.assets.filter((asset) => !newer(asset.id));
       for (const asset of listed) learned.delete(asset.id); // from here on the list says whether it is still there
-      set({ assets: Object.fromEntries([...kept, ...listed.map((asset) => [asset.id, asset] as const)]), loaded: true, setUp: answer.setUp, problem: null });
+      set({ assets: over(Object.fromEntries([...kept, ...listed.map((asset) => [asset.id, asset] as const)])), loaded: true, setUp: answer.setUp, problem: null });
       // A kept asset shown as ready may have been removed since this editor learned it. A removed one is never listed
       // again, so it is asked for by id, and comes back removed.
       const held = new Set(answer.assets.map((asset) => asset.id));
@@ -84,14 +99,15 @@ export function createLibraryStore(deps: { api: MediaApi; now?: () => number }):
       }
     }
 
-    async function update(id: string, patch: { name?: string; event?: string | null }) {
+    async function update(id: string, patch: { name?: string; event?: string | null }): Promise<MediaResult<{ asset: AssetView }>> {
+      if (isBuiltIn(id)) return notTheLibrarys;
       const answer = await api.update(id, patch);
       if (answer.ok) take([answer.asset], false); // a new name or event does not change where the asset is known from
       return answer;
     }
 
     return {
-      assets: {},
+      assets: over({}),
       loaded: false,
       setUp: true,
       problem: null,
@@ -115,7 +131,7 @@ export function createLibraryStore(deps: { api: MediaApi; now?: () => number }):
 
       async ensure(ids) {
         const known = get().assets;
-        const unknown = [...new Set(ids)].filter((id) => !Object.hasOwn(known, id));
+        const unknown = [...new Set(ids)].filter((id) => !Object.hasOwn(known, id) && !isBuiltIn(id));
         // An id another call is still asking for is waited for, and counts as that request's answer.
         const others = unknown.flatMap((id) => {
           const answered = asked.has(id) ? answering.get(id) : undefined;
@@ -160,6 +176,7 @@ export function createLibraryStore(deps: { api: MediaApi; now?: () => number }):
       setEvent: (id, event) => update(id, { event }),
 
       async remove(id) {
+        if (isBuiltIn(id)) return notTheLibrarys;
         const answer = await api.remove(id);
         const asset = get().assets[id];
         if (answer.ok && asset) take([{ ...asset, removed: true }], true); // kept, for a clip that still names it
