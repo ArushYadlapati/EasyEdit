@@ -72,6 +72,17 @@ describe("where each clip sounds", () => {
   });
 });
 
+describe("the whole mix's volume", () => {
+  it("is carried by the schedule only when the project has set it away from 1", () => {
+    const plain = doc([], [song("m1", 0, 30)]);
+    expect("volume" in soundSchedule(plain, { m1: "song" }, 30, S)).toBe(false);
+    expect("volume" in soundSchedule({ ...plain, mix: { volume: 1 } }, { m1: "song" }, 30, S)).toBe(false);
+    expect(soundSchedule({ ...plain, mix: { volume: 0.5 } }, { m1: "song" }, 30, S).volume).toBe(0.5);
+    // It is the mix's, not a clip's: the voices are as they were.
+    expect(soundSchedule({ ...plain, mix: { volume: 0.5 } }, { m1: "song" }, 30, S).voices).toEqual(soundSchedule(plain, { m1: "song" }, 30, S).voices);
+  });
+});
+
 describe("which clips sound", () => {
   it("follows the preview: a hidden video track is silent, a hidden audio track sounds, an invisible video sounds", () => {
     const d = doc([video("c1", 0, 30, { transform: { ...DEFAULT_TRANSFORM, opacity: 0 } })], [song("m1", 0, 30)]);

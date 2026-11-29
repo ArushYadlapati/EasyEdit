@@ -137,6 +137,33 @@ describe("the limiter on the export's mix", () => {
   });
 });
 
+describe("the whole mix's volume in the export", () => {
+  const exported = async (mix: { volume: number } | undefined, clipVolume = 1) => {
+    const d = sampleDoc();
+    d.tracks[0].clips = [];
+    d.tracks[3].clips = [video("m1", 0, 30, { type: "audio", assetId: "song", volume: clipVolume }) as Clip];
+    const pool = createSoundPool(soundSchedule({ ...d, ...(mix && { mix }) }, { m1: "song" }, 30, 48_000), FILES, fakeSoundIO()); // the fake file is 0.5 everywhere
+    await pool.open();
+    const [block] = audioBlocks(30, 30, 48_000);
+    return pool.block(block);
+  };
+
+  it("turns everything down or up together, and a project that never set it is exactly as before", async () => {
+    const plain = await exported(undefined);
+    expect(plain[20_000]).toBe(0.5);
+    expect(await exported({ volume: 1 })).toEqual(plain);
+    expect((await exported({ volume: 0.5 }))[20_000]).toBe(0.25);
+    expect((await exported({ volume: 1.5 }))[20_000]).toBe(0.75);
+    expect(Math.max(...(await exported({ volume: 0 })))).toBe(0);
+  });
+
+  it("comes before the limiter: a mix turned up past full scale is held under the ceiling, and one turned down is not limited at all", async () => {
+    expect((await exported({ volume: 4 }))[20_000]).toBeCloseTo(LIMIT_CEILING, 5);
+    // A clip at 400% would be held; with the mix at a quarter it is back at 0.5, untouched.
+    expect((await exported({ volume: 0.25 }, 4))[20_000]).toBeCloseTo(0.5, 6);
+  });
+});
+
 describe("Clean up voice", () => {
   it("sets the voice settings on each selected clip that sounds, and skips locked tracks and clips already there", async () => {
     const { VOICE_CLEANUP, cleanUpOps } = await import("@/lib/editor/sound");

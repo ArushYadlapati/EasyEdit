@@ -213,6 +213,18 @@ describe("the newer features", () => {
     expect(found[0]?.label).toBe(label);
   });
 
+  it.each(["mix volume", "master volume", "master", "overall volume", "mix"])("“%s” finds the whole mix's volume first", (query) => {
+    expect(labels(query)[0]).toBe("Mix volume");
+  });
+
+  it("the mix's volume is the project's own: it is there with nothing selected, and with a clip selected it says where it went", () => {
+    expect(item("feature:mix-volume")).toMatchObject({ disabled: false, action: { kind: "panel", side: "right", tab: "inspect" } });
+    expect(item("feature:mix-volume")?.note).toBeUndefined();
+    expect(item("feature:mix-volume", selected)).toMatchObject({ disabled: true, note: "Click an empty part of the timeline first" });
+    // A clip's own volume is still what plain "volume" finds first with a clip selected.
+    expect(labels("volume", selected)[0]).not.toBe("Mix volume");
+  });
+
   it("“speed” still finds Reverse clip and Freeze frame, after Speed", () => {
     const found = labels("speed", selected);
     expect(found.slice(0, 2)).toEqual(["Speed", "Speed ramp"]);

@@ -91,7 +91,7 @@ export function createSoundPool(schedule: SoundSchedule, files: Record<string, B
           }),
         ),
       );
-      const mix = mixParts(block.sampleCount, parts.filter((part): part is VoicePart => part !== null), limiter);
+      const mix = mixParts(block.sampleCount, parts.filter((part): part is VoicePart => part !== null), limiter, schedule.volume ?? 1);
 
       for (const voice of active) {
         if (voice.end > end) continue;

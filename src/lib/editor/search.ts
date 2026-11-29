@@ -186,7 +186,8 @@ const PANEL_WORDS: Record<string, string[]> = {
 };
 
 // The parts of the side panels found by name: each opens the tab that holds it. needsClip: it is set on a selected
-// clip, so without one it is there but greyed, with why. Only what the editor has: a part added to a panel is added here.
+// clip, so without one it is there but greyed, with why. needsNone: it is the project's own and shows while nothing is
+// selected, so with a clip selected it is greyed, with why. Only what the editor has: a part added to a panel is added here.
 type PanelFeature = {
   id: string;
   label: string;
@@ -196,6 +197,7 @@ type PanelFeature = {
   names?: string[];
   keywords: string[];
   needsClip?: boolean;
+  needsNone?: boolean;
 };
 
 const inspect = (id: string, label: string, keywords: string[], names?: string[]): PanelFeature =>
@@ -219,6 +221,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
+  { id: "mix-volume", label: "Mix volume", group: "Inspect", side: "right", tab: "inspect", names: ["master volume", "overall volume"], keywords: ["master", "overall", "whole", "everything", "loudness", "louder", "quieter", "output", "audio", "sound"], needsNone: true },
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title"], needsClip: true },
@@ -411,6 +414,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
   for (const feature of PANEL_FEATURES) {
     if (!tabs.has(`${feature.side}:${feature.tab}`)) continue;
     const noClip = feature.needsClip === true && !input.hasSelection;
+    const taken = feature.needsNone === true && input.hasSelection;
     items.push({
       id: `feature:${feature.id}`,
       label: feature.label,
@@ -418,8 +422,9 @@ export function searchItems(input: SearchInput): SearchItem[] {
       keywords: feature.keywords,
       ...(feature.names && { names: feature.names }),
       action: { kind: "panel", side: feature.side, tab: feature.tab },
-      disabled: input.deleted || noClip,
+      disabled: input.deleted || noClip || taken,
       ...(noClip && !input.deleted && { note: "Select a clip first" }),
+      ...(taken && !input.deleted && { note: "Click an empty part of the timeline first" }),
       findOnly: true,
     });
   }

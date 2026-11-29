@@ -3,6 +3,7 @@ import { clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspect
 import { mediaWants } from "@/lib/editor/media-plan";
 import { findClip } from "@/lib/editor/store";
 import { applyGain } from "@/lib/export/mix";
+import { mixVolumeOps } from "@/lib/editor/sound";
 import { soundSchedule } from "@/lib/export/sound-schedule";
 import { clipSound, gainAt, panGains, panOf, soundGain, trackGain } from "@/lib/render/clip-sound";
 import { applyOps, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
@@ -50,6 +51,25 @@ describe("a track's volume", () => {
     expect(clipSound(keyed.tracks[3], m1(keyed))).toEqual({ gain: 0.5 }); // the keyframes shape it from there
     const silent = run(d, [{ op: "update_track", trackId: "a1", patch: { volume: 0 } }]).doc;
     expect(clipSound(silent.tracks[3], m1(silent))).toBeNull();
+  });
+});
+
+describe("the whole mix's volume, as the inspector sets it", () => {
+  it("is one set_mix, rounded to whole percents and kept within silent and four times", () => {
+    const d = songDoc();
+    expect(mixVolumeOps(d, 0.5)).toEqual([{ op: "set_mix", patch: { volume: 0.5 } }]);
+    expect(mixVolumeOps(d, 0.333333)).toEqual([{ op: "set_mix", patch: { volume: 0.33 } }]);
+    expect(mixVolumeOps(d, 9)).toEqual([{ op: "set_mix", patch: { volume: 4 } }]);
+    expect(mixVolumeOps(d, -1)).toEqual([{ op: "set_mix", patch: { volume: 0 } }]);
+  });
+
+  it("is nothing to do where the mix is already there, a project that never set it being at 1", () => {
+    const d = songDoc();
+    expect(mixVolumeOps(d, 1)).toEqual([]);
+    const quiet = run(d, mixVolumeOps(d, 0.5)).doc;
+    expect(mixVolumeOps(quiet, 0.5)).toEqual([]);
+    expect(mixVolumeOps(quiet, 1)).toEqual([{ op: "set_mix", patch: { volume: 1 } }]);
+    expect(mixVolumeOps(d, Number.NaN)).toEqual([]);
   });
 });
 

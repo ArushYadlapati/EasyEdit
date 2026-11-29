@@ -2,6 +2,7 @@ import type { FxSettings } from "@/lib/audio/clean-dsp";
 import { fadeFrames, fxOf, panOf, soundingClips } from "@/lib/render/clip-sound";
 import type { Ease, KeyframeCurve, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
+import { mixVolume } from "@/lib/timeline/presets";
 
 // Where each clip sounds on the timeline, in samples, and from where in its file. Every position is worked out from
 // whole sample and frame numbers each time, never by adding, so ten minutes in is as exact as the first sample.
@@ -31,6 +32,7 @@ export type SoundSchedule = {
   sampleRate: number;
   voices: Voice[]; // tracks in order, each track's clips in order
   lastBlock: Record<string, number>; // fileId → the last one-second block any voice of it reaches
+  volume?: number; // how loud the project sets the whole mix, when that is not 1 (as mixed)
 };
 
 // How much of the file a voice reads either side of what it plays, per unit of speed above 1: it covers the
@@ -107,7 +109,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
     const block = Math.floor((voice.end - 1) / sampleRate);
     lastBlock[voice.fileId] = Math.max(lastBlock[voice.fileId] ?? block, block);
   }
-  return { fps, sampleRate, voices, lastBlock };
+  return { fps, sampleRate, voices, lastBlock, ...(mixVolume(doc) !== 1 && { volume: mixVolume(doc) }) };
 }
 
 // The voice's place in its file, in frames at the decoded rate, for a timeline sample: the clip's clock made

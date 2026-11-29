@@ -15,7 +15,7 @@ import { probeRequests } from "@/lib/export/fonts";
 import { drawFrame } from "@/lib/render/compositor";
 import { SAFE_AREA_LABEL, safeAreaMargins } from "@/lib/render/safe-zones";
 import { platformView } from "@/lib/editor/platform-views";
-import type { TimelineDoc } from "@/lib/timeline";
+import { mixVolume, type TimelineDoc } from "@/lib/timeline";
 import { CanvasOverlay } from "./canvas-overlay";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { decodeImage } from "./media/frame-decode";
@@ -227,6 +227,8 @@ export function Preview() {
       const doc = viewDoc(s);
       pool.preload(upcomingAssetIds(doc, s.playhead));
       pool.sync(mediaWants(doc, s.playhead, { playing: s.playing, rate: s.rate }), upcomingWants(doc, s.playhead));
+      // The whole mix as loud as the project sets it, one being tried out included.
+      bus?.setMaster(mixVolume(doc));
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       const { scale } = previewSize(doc);
@@ -343,7 +345,7 @@ export function Preview() {
       unsubscribeLibrary();
       stopListening();
     };
-  }, [store, media, pool, surface, backing.width, backing.height]);
+  }, [store, media, pool, bus, surface, backing.width, backing.height]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">

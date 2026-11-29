@@ -185,6 +185,62 @@ describe("once the person has pressed something", () => {
   });
 });
 
+describe("the whole mix's volume", () => {
+  it("is the master's gain, eased to each new value, and said once", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.unlock();
+    const master = p.gains[0].gain;
+    bus.setMaster(1); // where it already is
+    expect(master.setTargetAtTime).not.toHaveBeenCalled();
+    bus.setMaster(0.5);
+    bus.setMaster(0.5);
+    expect(master.setTargetAtTime.mock.calls).toEqual([[0.5, 12, 0.015]]);
+    bus.setMaster(2);
+    expect(master.setTargetAtTime).toHaveBeenLastCalledWith(2, 12, 0.015);
+  });
+
+  it("asked for before the mix exists, is where the master starts", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.setMaster(0.25);
+    bus.unlock();
+    expect(p.gains[0].gain.value).toBe(0.25);
+    expect(p.gains[0].gain.setTargetAtTime).not.toHaveBeenCalled();
+    // And a mix set up again after a close starts there too.
+    bus.close();
+    bus.unlock();
+    expect(p.gains.at(-1)!.gain.value).toBe(0.25);
+  });
+
+  it("without a mix, turns each element down by its own volume, which still stops at 1", () => {
+    const bus = busOver(null);
+    const el = element();
+    const line = bus.line(el);
+    line.setGain(0.8);
+    bus.setMaster(0.5);
+    expect(el.volume).toBeCloseTo(0.4, 12);
+    line.setGain(1);
+    expect(el.volume).toBe(0.5);
+    bus.setMaster(3);
+    expect(el.volume).toBe(1);
+    bus.setMaster(1);
+    line.setGain(0.3);
+    expect(el.volume).toBe(0.3);
+  });
+
+  it("leaves a routed element's own volume alone: the master does the work", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.unlock();
+    const el = element();
+    bus.line(el).setGain(0.8);
+    bus.setMaster(0.5);
+    expect(el.volume).toBe(1);
+    expect(p.gains[1].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.8, 12, 0.015);
+  });
+});
+
 describe("moving a sound left or right", () => {
   it("puts a panner between the line and the mix the first time it is moved, and only then", () => {
     const p = pretendContext();

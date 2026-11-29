@@ -42,6 +42,35 @@ it("shows the project with nothing selected, and switches the format", () => {
   expect(store.getState().queue).toMatchObject([{ label: "format change" }]);
 });
 
+it("with nothing selected, sets how loud the whole mix is: heard while typed, one change when left, undone back to 100%", () => {
+  const store = makeStore();
+  render(<EditorProvider store={store}><Inspector /></EditorProvider>);
+  const field = screen.getByLabelText("Mix volume") as HTMLInputElement;
+  expect(field.value).toBe("100");
+  fireEvent.change(field, { target: { value: "50" } });
+  expect(viewDoc(store.getState()).mix).toEqual({ volume: 0.5 });
+  expect(store.getState().queue).toEqual([]);
+  fireEvent.blur(field);
+  expect(store.getState().queue).toMatchObject([{ label: "mix volume", ops: [{ op: "set_mix", patch: { volume: 0.5 } }] }]);
+  expect(field.value).toBe("50");
+  // Past four times it stops there.
+  fireEvent.change(field, { target: { value: "900" } });
+  fireEvent.blur(field);
+  expect(store.getState().doc.mix).toEqual({ volume: 4 });
+  act(() => void store.getState().undo());
+  act(() => void store.getState().undo());
+  expect(store.getState().doc.mix).toEqual({ volume: 1 });
+  expect(field.value).toBe("100");
+});
+
+it("a viewer sees the mix's volume and cannot change it, and it is not shown beside a selected clip", () => {
+  const store = makeStore({ canEdit: false });
+  render(<EditorProvider store={store}><Inspector /></EditorProvider>);
+  expect((screen.getByLabelText("Mix volume") as HTMLInputElement).disabled).toBe(true);
+  act(() => store.getState().select(["x1"]));
+  expect(screen.queryByLabelText("Mix volume")).toBeNull();
+});
+
 it("with nothing selected a custom project shows its width and height", () => {
   const custom = { ...sampleDoc(), format: "custom" as const, width: 816, height: 1056 };
   const store = makeStore({ doc: custom });

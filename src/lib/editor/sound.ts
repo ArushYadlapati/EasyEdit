@@ -1,6 +1,7 @@
 import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import { DEFAULT_TRANSFORM, VOLUME_MAX, type Clip, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
+import { mixVolume } from "@/lib/timeline/presets";
 import { placeClips } from "./placement";
 
 // Pure builders for the commands that change how clips sound. Each returns ops and never touches the store; an empty
@@ -39,6 +40,14 @@ export function cleanUpOps(doc: TimelineDoc, clipIds: string[], off = false): { 
     ops.push({ op: "update_clip", clipId: clip.id, patch: { sound: { ...want } } });
   }
   return { ops, count: ops.length };
+}
+
+// Sets how loud the whole mix is: 1 as mixed, in whole percents, from silent to VOLUME_MAX. Nothing to do where the
+// mix is already there, or for a value that is no number.
+export function mixVolumeOps(doc: TimelineDoc, volume: number): OpInput[] {
+  if (Number.isNaN(volume)) return [];
+  const next = Math.round(Math.min(VOLUME_MAX, Math.max(0, volume)) * 100) / 100;
+  return next === mixVolume(doc) ? [] : [{ op: "set_mix", patch: { volume: next } }];
 }
 
 // One step louder (1) or quieter (-1) for every selected clip that sounds, on tenths of as recorded, from silent to

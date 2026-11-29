@@ -68,6 +68,24 @@ describe("edges, gain and the sum", () => {
     expect([...mixParts(3, [part(0, [Number.NaN, Infinity, -Infinity], [0, 0, 0])])]).toEqual([0, 0, 1, 0, -1, 0]);
   });
 
+  it("turns the whole sum up or down by the mix's volume, before the limiter and the clamp", () => {
+    const parts = () => [part(0, [0.2, 0.4], [-0.2, 0.1]), part(0, [0.2, 0], [0, 0.1])];
+    expect(rounded(mixParts(2, parts(), undefined, 0.5))).toEqual([0.2, -0.1, 0.2, 0.1]);
+    expect(rounded(mixParts(2, parts(), undefined, 2))).toEqual([0.8, -0.4, 0.8, 0.4]);
+    expect(rounded(mixParts(2, parts(), undefined, 4))).toEqual([1, -0.8, 1, 0.8]); // 1.6 is clamped
+    expect([...mixParts(2, parts(), undefined, 0)]).toEqual([0, -0, 0, 0]);
+    // The limiter sees the mix as loud as its volume makes it: turned up past the ceiling it is held, turned down it is let be.
+    const limit = (seen: number[]) => ({ processInterleaved: (samples: Float32Array) => void seen.push(...samples) });
+    const seen: number[] = [];
+    mixParts(2, parts(), limit(seen), 2);
+    expect(seen.map((x) => +x.toFixed(6))).toEqual([0.8, -0.4, 0.8, 0.4]);
+  });
+
+  it("leaves the sum exactly as it was at a volume of 1", () => {
+    const parts = [part(0, [0.3, 1 / 3], [0.1, -0.7]), part(1, [0.123456], [0.654321])];
+    expect(mixParts(2, parts, undefined, 1)).toEqual(mixParts(2, parts));
+  });
+
   it("gives silence for a block no voice reaches, in a fresh array each time", () => {
     const a = mixParts(3, []);
     expect([...a]).toEqual([0, 0, 0, 0, 0, 0]);

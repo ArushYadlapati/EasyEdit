@@ -43,7 +43,7 @@ import type { CutoutStep } from "@/lib/editor/cutout";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
 import { TRACK_KIND_LABEL } from "@/lib/editor/placement";
-import { soundClipsOf } from "@/lib/editor/sound";
+import { mixVolumeOps, soundClipsOf } from "@/lib/editor/sound";
 import { fxOf } from "@/lib/render/clip-sound";
 import { rateLabel, rateOf, RAMPS, type RampId } from "@/lib/editor/speed";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
@@ -54,7 +54,7 @@ import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
-import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -75,6 +75,7 @@ import { Scopes } from "./scopes";
 import { Timecode } from "./timecode";
 import { fieldOps, useFieldGesture, useTextField, type FieldView } from "./use-field-gesture";
 import { useLevelVolume } from "./use-level-volume";
+import { useLiveEdit } from "./use-live-edit";
 import { useFollow } from "./use-follow";
 import { useSceneSplit } from "./use-scene-split";
 import { useCutout } from "./use-cutout";
@@ -1652,9 +1653,53 @@ function ProjectSection() {
           Length <Timecode frame={length} fps={fps} />
         </p>
       </Section>
+      <MixVolumeSection />
       <MarkersSection />
       <Hint>Select a clip to edit it.</Hint>
     </>
+  );
+}
+
+// How loud the whole mix is, on top of every clip's and every track's own volume: 100% is as mixed. It is heard while
+// it is typed or dragged, and saved as one change.
+function MixVolumeSection() {
+  const store = useEditorStore();
+  const canEdit = useEditor((s) => s.canEdit);
+  const live = useLiveEdit(store, "mix volume");
+  // The ops of this field's own try-out, as the store holds them. While it is trying a value out the field is given
+  // the saved one, so leaving it compares what was typed with what is stored; otherwise it follows what is shown.
+  const [trying, setTrying] = useState<unknown>(null);
+  const volume = useEditor((s) => mixVolume(trying !== null && s.gesture?.ops === trying ? s.doc : viewDoc(s)));
+  // Worked out against the saved project, never the one being tried out.
+  const opsFor = (percent: number) => mixVolumeOps(store.getState().doc, percent / 100);
+  const tryOut = (percent: number | null) => {
+    live.preview(percent === null ? null : opsFor(percent));
+    setTrying(store.getState().gesture?.ops ?? null);
+  };
+  return (
+    <Section title="Mix">
+      <Field label="Mix volume">
+        <NumberInput
+          ariaLabel="Mix volume"
+          data-edit-control
+          disabled={!canEdit}
+          value={Math.round(volume * 100)}
+          suffix="%"
+          min={0}
+          max={VOLUME_MAX * 100}
+          step={10}
+          scrub={1}
+          decimals={0}
+          onPreview={(percent) => tryOut(percent)}
+          onCommit={(percent) => {
+            tryOut(percent);
+            live.finish();
+            setTrying(null);
+          }}
+        />
+      </Field>
+      <Hint>How loud everything is together. Sound that would pass full scale is held just under it.</Hint>
+    </Section>
   );
 }
 
