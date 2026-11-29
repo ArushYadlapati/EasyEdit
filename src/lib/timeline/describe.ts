@@ -43,10 +43,19 @@ function slotSuffix(slot: Slot | undefined): string {
   return ` slot=${slot.name}${slot.hint ? ` "${describeText(slot.hint)}"` : ""}`;
 }
 
-// The words inside these tokens are enum values and hex colours, never user text, so they need no escaping.
+// The words inside these tokens are enum values, hex colours and numbers, never user text, so they need no escaping.
+// After the kind comes what it is set to: a slide's or whip's direction, a dip's or flash's colour, a spin's direction
+// when it turns anticlockwise, and a custom one's far end as the JSON its `from` takes. Then how it travels when that
+// is not the kind's own way, written as a keyframe's is: ~ease, or ~curve(x1 y1 x2 y2) for the four numbers of `curve`.
 function transitionToken(t: Transition): string {
-  const detail = t.kind === "slide" || t.kind === "whip" ? `-${t.direction ?? "left"}` : t.kind === "dip" ? `-${t.color ?? "#000000"}` : "";
-  return `${t.kind}${detail}`;
+  let detail = "";
+  if (t.kind === "slide" || t.kind === "whip") detail = `-${t.direction ?? "left"}`;
+  else if (t.kind === "dip") detail = `-${t.color ?? "#000000"}`;
+  else if (t.kind === "flash") detail = `-${t.color ?? "#ffffff"}`;
+  else if (t.kind === "spin" && t.direction === "left") detail = "-left";
+  else if (t.kind === "custom") detail = JSON.stringify(t.from ?? {});
+  const travel = t.curve ? `~curve(${t.curve.join(" ")})` : t.ease ? `~${t.ease}` : "";
+  return `${t.kind}${detail}${travel}`;
 }
 
 // The preset, then what it is set to apart from its own look: a highlight's colour, or a shake's or pulse's amount and

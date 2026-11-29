@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { mergeSuggestion, suggestStyle } from "@/lib/style/suggest";
-import { ProjectAnalysis, STYLE_PROFILE_KEYS, StyleProfile, type LinkAnalysis, type VideoAnalysis } from "@/lib/style/types";
+import { ProjectAnalysis, STYLE_PROFILE_KEYS, StyleProfile, transitionCounts, type LinkAnalysis, type VideoAnalysis } from "@/lib/style/types";
 
 const shots = (medianSeconds: number, count = 10) => ({ count, averageSeconds: medianSeconds, medianSeconds, firstSeconds: medianSeconds, perMinute: 60 / medianSeconds });
 
@@ -29,7 +29,7 @@ function link(over: Partial<LinkAnalysis> = {}): LinkAnalysis {
   return { kind: "link", provider: "youtube", title: "Match day recap", fetchedAt: "2026-11-25T21:00:00.000Z", ...over };
 }
 
-const NO_TRANSITIONS = { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 };
+const NO_TRANSITIONS = transitionCounts();
 
 // A past project: 60 s of 9:16 cut every 2 s, with no text, captions, transitions, music or looks.
 function project(over: Partial<ProjectAnalysis> = {}): ProjectAnalysis {
@@ -41,7 +41,7 @@ function project(over: Partial<ProjectAnalysis> = {}): ProjectAnalysis {
     shots: { ...shots(2, 30), transitions: NO_TRANSITIONS },
     text: { clips: 0, perMinute: 0, fonts: [], averageWords: 0, sizes: { small: 0, medium: 0, large: 0 } },
     captions: null,
-    transitions: { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 },
+    transitions: transitionCounts(),
     textAnimations: {},
     music: null,
     speedChanges: 0,

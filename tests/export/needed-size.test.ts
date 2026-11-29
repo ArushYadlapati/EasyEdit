@@ -76,6 +76,24 @@ describe("clipSizes", () => {
     expect(sizeOf("fade", UHD)).toEqual({ width: 1707, height: 960 });
   });
 
+  it("a custom transition that starts or ends larger than the clip asks for that much more; one that shrinks, spins or blurs it does not", () => {
+    const doc = docWithCaptions("short_9x16");
+    const small = t({ scale: 0.5 });
+    doc.tracks[0].clips = [
+      video("grow", 0, 10, { transform: small, transitionIn: { kind: "custom", frames: 5, from: { scale: 1.5, opacity: 0 } } }),
+      video("leave", 10, 10, { assetId: "b", transform: small, transitionIn: { kind: "fade", frames: 3 }, transitionOut: { kind: "custom", frames: 5, from: { scale: 1.25 } } }),
+      video("shrink", 20, 10, { assetId: "c", transform: small, transitionIn: { kind: "custom", frames: 5, from: { scale: 0.2, x: 1, blur: 40 } }, transitionOut: { kind: "spin", frames: 5 } }),
+      // A pop: it comes from nothing, passes its own size and settles back.
+      video("pop", 30, 10, { assetId: "d", transform: small, transitionIn: { kind: "custom", frames: 5, from: { scale: 0 }, curve: [0.3, 2.4, 0.6, 1] } }),
+    ];
+    const sizeOf = clipSizes(doc, TALL);
+    expect(sizeOf("grow", UHD)).toEqual({ width: 2560, height: 1440 }); // 1920 × 0.5 × 1.5 = 1440 tall
+    expect(sizeOf("leave", UHD)).toEqual({ width: 2134, height: 1200 }); // × 1.25, as a zoom
+    expect(sizeOf("shrink", UHD)).toEqual({ width: 1707, height: 960 });
+    expect(sizeOf("pop", UHD).height).toBeGreaterThan(1150);
+    expect(sizeOf("pop", UHD).height).toBeLessThan(1540);
+  });
+
   it("a clip the doc does not have keeps the old rule: the output's long side", () => {
     const doc = docWithCaptions("short_9x16");
     expect(clipSizes(doc, TALL)("nope", UHD)).toEqual({ width: 1920, height: 1080 });

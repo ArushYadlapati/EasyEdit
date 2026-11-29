@@ -21,7 +21,7 @@ import {
   type TimelineDoc,
   type Track,
 } from "@/lib/timeline";
-import { ANALYSIS_LIMITS, type ProjectAnalysis } from "./types";
+import { ANALYSIS_LIMITS, transitionCounts, type ProjectAnalysis, type TransitionCounts } from "./types";
 import { shotFactsOf } from "./video-facts";
 
 // What a style learns from one of the space's past projects: how it is cut, its words on screen, its captions,
@@ -131,11 +131,6 @@ function captionFacts(doc: TimelineDoc): ProjectAnalysis["captions"] {
   };
 }
 
-type TransitionCounts = ProjectAnalysis["transitions"];
-
-function noTransitions(): TransitionCounts {
-  return Object.fromEntries(TransitionKind.options.map((kind) => [kind, 0])) as TransitionCounts;
-}
 
 // The kind of a clip's transition in or out, when it has one the editor knows.
 function transitionKind(clip: Clip | undefined, key: "transitionIn" | "transitionOut"): TransitionKind | null {
@@ -146,7 +141,7 @@ function transitionKind(clip: Clip | undefined, key: "transitionIn" | "transitio
 
 // Every transition in and out, by kind, on these clips.
 function transitionFacts(clips: readonly Clip[]): TransitionCounts {
-  const counts = noTransitions();
+  const counts = transitionCounts();
   for (const clip of clips) {
     for (const key of ["transitionIn", "transitionOut"] as const) {
       const kind = transitionKind(clip, key);
@@ -160,7 +155,7 @@ function transitionFacts(clips: readonly Clip[]): TransitionCounts {
 // shot after it where that has one, else the way out of the shot before it. The first shot's way in and the last
 // one's way out aren't between shots, so they don't count.
 function cutTransitions(shots: readonly Clip[]): TransitionCounts {
-  const counts = noTransitions();
+  const counts = transitionCounts();
   for (let i = 1; i < shots.length; i++) {
     const kind = transitionKind(shots[i], "transitionIn") ?? transitionKind(shots[i - 1], "transitionOut");
     if (kind) counts[kind]++;

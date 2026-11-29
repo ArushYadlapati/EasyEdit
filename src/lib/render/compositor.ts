@@ -20,7 +20,7 @@ export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "blur";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -35,8 +35,9 @@ export type DrawOptions = {
   // same one each time for the same use: "tone" for a picture being warmed, cooled or vignetted, "finish" for one on
   // its way to the graphics card, "under" for the copy of the frame an adjustment layer works on, "mask" for a
   // picture being cut to its mask, "nest" for a nest's clips drawn together before the nest is placed, "motion" for a
-  // whipping clip drawn on its own before it is smeared along its move, and "motion-spread" for the other half of each
-  // step of that smear. Default: an OffscreenCanvas; null where there is none.
+  // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
+  // step of that smear, and "blur" for a clip drawn whole before a transition blurs it. Default: an OffscreenCanvas;
+  // null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -775,23 +776,23 @@ let smearing = false;
 // itself moved half a step either way, each copy at half strength, so k steps make 2^k evenly weighted copies from 4k
 // quick draws, close enough together to read as one smear. Adding the copies, not stacking them, keeps what is
 // see-through right: the smear fades out at its ends as a real one does, and the whole is exactly as solid as the
-// clip. It then joins the frame with the clip's own opacity and blend. The preview, a saved frame and the export all
-// draw it here, so they match. False when there is no layer, or the smear is under a canvas pixel: the caller then
-// draws the clip as it is.
-function drawSmeared(ctx: Ctx2D, smear: Smear, alpha: number, composite: GlobalCompositeOperation | null, paint: (target: Ctx2D) => void, options: DrawOptions): boolean {
-  if (smearing) return false;
+// clip. The caller then joins it to the frame with the clip's own opacity and blend. The preview, a saved frame and
+// the export all draw it here, so they match. Hands back the layer the smear ends on, or null when there is no layer
+// or the smear is under a canvas pixel: the caller then draws the clip as it is.
+function drawSmeared(ctx: Ctx2D, smear: Smear, paint: (target: Ctx2D) => void, options: DrawOptions): Ctx2D | null {
+  if (smearing) return null;
   const m = ctx.getTransform();
   // In canvas pixels. A whip moves straight across or straight up and down, and a frame is only ever scaled onto its canvas.
   const across = Math.abs(m.a * smear.dx + m.c * smear.dy);
   const down = Math.abs(m.b * smear.dx + m.d * smear.dy);
   const horizontal = across >= down;
   const length = horizontal ? across : down;
-  if (length < 1) return false;
+  if (length < 1) return null;
   const { width, height } = ctx.canvas;
   // Both layers are asked for before anything is painted: without either, the clip is drawn as it is.
   const first = layerFor(ctx, options, "motion");
   const second = first && layerFor(ctx, options, "motion-spread");
-  if (!first || !second) return false;
+  if (!first || !second) return null;
   paintOn(ctx, first, (layer) => {
     smearing = true;
     try {
@@ -808,8 +809,7 @@ function drawSmeared(ctx: Ctx2D, smear: Smear, alpha: number, composite: GlobalC
     spreadStep(from, to, (gap * 2 ** i) / 2, horizontal, width, height);
     [from, to] = [to, from];
   }
-  joinLayer(ctx, from, { alpha, composite });
-  return true;
+  return from;
 }
 
 // One step of a smear: the picture on `from` added to itself `half` canvas pixels either way along the move, each copy
@@ -837,20 +837,51 @@ function spreadStep(from: Ctx2D, to: Ctx2D, half: number, horizontal: boolean, w
   to.restore();
 }
 
-// One clip at a transform and alpha, smeared along its move when it is whipping.
+// Set while a clip is painted for a transition's blur: a clip inside a nest that is itself being blurred is drawn
+// sharp and blurred with the nest, since the two would need the same layer.
+let blurring = false;
+
+// A transition's blur as a canvas filter, or null when it is too little to see. A filter counts canvas pixels, so the
+// blur, which is in project pixels, is scaled by hand to stay the same share of the picture at any size.
+function blurFilter(ctx: Ctx2D, blur: number | undefined): string | null {
+  if (!blur) return null;
+  const m = ctx.getTransform();
+  const px = blur * Math.hypot(m.a, m.b);
+  return px > 0.01 ? `blur(${Number(px.toFixed(2))}px)` : null;
+}
+
+// One clip at a transform and alpha, smeared along its move when it is whipping, and blurred whole when a transition
+// blurs it.
 function drawClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null },
+  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null; blur?: number },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
   const composite = clip.type === "placeholder" || clip.type === "adjustment" ? null : compositeOf(clip.blend);
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
-  if (draw.smear && drawSmeared(ctx, draw.smear, draw.alpha, composite, own, options)) return;
+  const filter = blurring ? null : blurFilter(ctx, draw.blur);
+  // What moves is smeared first, and the smear is what a blur then blurs.
+  let layer = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : null;
+  if (!layer && filter) {
+    // A blur works on the clip as one picture, whatever it is made of: a shape, text with an outline, a nest.
+    layer = paintOnLayer(ctx, options, "blur", (target) => {
+      blurring = true;
+      try {
+        own(target);
+      } finally {
+        blurring = false;
+      }
+    });
+  }
+  if (layer) {
+    joinLayer(ctx, layer, { alpha: draw.alpha, composite, filter });
+    return;
+  }
   ctx.save();
   ctx.globalAlpha = draw.alpha;
   if (composite) ctx.globalCompositeOperation = composite;
@@ -951,10 +982,12 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     }
     const look = clipLook(asDrawn(track, clip), frame, doc);
     const t = look.transform;
-    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear: look.smear }, options, resolveFont);
+    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear: look.smear, blur: look.blur }, options, resolveFont);
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();
       ctx.globalAlpha = look.dip.alpha;
+      // A flash adds its colour to the frame, as light would.
+      if (look.dip.add) ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = look.dip.color;
       ctx.fillRect(0, 0, doc.width, doc.height);
       ctx.restore();

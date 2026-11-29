@@ -41,6 +41,7 @@ import {
   paceFor,
   storedProfile,
   thumbnailAddress,
+  transitionCounts,
   type StyleProfile as Profile,
 } from "@/lib/style/types";
 
@@ -127,7 +128,7 @@ describe("style profile", () => {
     refused({ captions: { on: true, look: "neon" } });
     refused({ captions: { on: true, position: "left" } });
     refused({ captions: { look: "bar" } });
-    refused({ transitionKinds: ["spin"] });
+    refused({ transitionKinds: ["teleport"] });
     refused({ transitionKinds: ["fade", "fade"] });
     refused({ pace: "slow" });
     refused({ text: "some" });
@@ -299,7 +300,7 @@ describe("reference analyses", () => {
     shots: { count: 20, averageSeconds: 2.1, medianSeconds: 2, firstSeconds: 1.5, perMinute: 28.6 },
     text: { clips: 6, perMinute: 8.6, fonts: ["Geist", "Inter"], averageWords: 3.5, sizes: { small: 1, medium: 2, large: 3 } },
     captions: { look: "karaoke", uppercase: false, y: 0.72 },
-    transitions: { fade: 1, crossfade: 0, slide: 0, zoom: 2, whip: 0, dip: 0 },
+    transitions: transitionCounts({ fade: 1, zoom: 2 }),
     textAnimations: { pop: 4 },
     music: { clips: 1, averageVolume: 0.4 },
     speedChanges: 0,
@@ -355,17 +356,32 @@ describe("reference analyses", () => {
 
   it("a project counts every transition kind, and may have no captions or music", () => {
     expect(ProjectAnalysis.safeParse({ ...project, captions: null, music: null }).success).toBe(true);
-    expect(ProjectAnalysis.safeParse({ ...project, transitions: { fade: 1 } }).success).toBe(false);
+    expect(Object.keys(ProjectAnalysis.parse(project).transitions)).toEqual(TransitionKind.options);
+    expect(ProjectAnalysis.safeParse({ ...project, transitions: { ...project.transitions, teleport: 1 } }).success).toBe(false);
+    expect(ProjectAnalysis.safeParse({ ...project, transitions: { ...project.transitions, fade: 1.5 } }).success).toBe(false);
     expect(ProjectAnalysis.safeParse({ ...project, format: "custom" }).success).toBe(true);
     expect(ProjectAnalysis.safeParse({ ...project, speedChanges: 1.5 }).success).toBe(false);
   });
 
+  it("a project counted before the editor had a kind of transition used none of it: the kind reads as 0", () => {
+    // What a row holds that was counted when there were six kinds, at its cuts and in all.
+    const six = { fade: 1, crossfade: 0, slide: 0, zoom: 2, whip: 0, dip: 0 };
+    const stored = { ...project, transitions: six, shots: { ...project.shots, transitions: six } };
+    const read = ProjectAnalysis.parse(stored);
+    expect(read.transitions).toEqual(transitionCounts({ fade: 1, zoom: 2 }));
+    expect(read.shots.transitions).toEqual(transitionCounts({ fade: 1, zoom: 2 }));
+    for (const kind of ["spin", "blur", "flash", "custom"] as const) expect(read.transitions[kind]).toBe(0);
+    // Any kind left out is none of it.
+    expect(ProjectAnalysis.parse({ ...project, transitions: { fade: 1 } }).transitions).toEqual(transitionCounts({ fade: 1 }));
+    expect(transitionCounts()).toEqual(Object.fromEntries(TransitionKind.options.map((kind) => [kind, 0])));
+  });
+
   it("a project may count the transitions at the cuts between its shots, every kind, and one counted before may not", () => {
-    const cuts = { fade: 0, crossfade: 1, slide: 0, zoom: 1, whip: 0, dip: 0 };
+    const cuts = transitionCounts({ crossfade: 1, zoom: 1 });
     const counted = { ...project, shots: { ...project.shots, transitions: cuts } };
     expect(ProjectAnalysis.parse(counted)).toEqual(counted);
     expect(ProjectAnalysis.parse(project).shots).not.toHaveProperty("transitions"); // a row stored before
-    expect(ProjectAnalysis.safeParse({ ...project, shots: { ...project.shots, transitions: { zoom: 1 } } }).success).toBe(false);
+    expect(ProjectAnalysis.safeParse({ ...project, shots: { ...project.shots, transitions: { ...cuts, teleport: 1 } } }).success).toBe(false);
     expect(ProjectAnalysis.safeParse({ ...project, shots: { ...project.shots, transitions: { ...cuts, zoom: -1 } } }).success).toBe(false);
     expect(ProjectAnalysis.safeParse({ ...project, shots: { ...project.shots, cuts: 3 } }).success).toBe(false); // unknown keys are still refused
   });
@@ -494,7 +510,7 @@ describe("describeProfile", () => {
       pace: odd("slow\nhi"),
       captions: { on: true, look: odd("neon"), position: odd("left") },
       music: odd("loud"),
-      transitionKinds: [odd("spin")],
+      transitionKinds: [odd("teleport")],
       look: odd("sunset"),
     });
     expect(lines).toEqual([
@@ -502,7 +518,7 @@ describe("describeProfile", () => {
       'Pace: "slow\\nhi".',
       'Captions: on, look "neon", position "left".',
       'Music: "loud".',
-      'Transition kinds they use: "spin".',
+      'Transition kinds they use: "teleport".',
       'Color look: "sunset".',
     ]);
     for (const line of lines) expect(line).not.toContain("\n");

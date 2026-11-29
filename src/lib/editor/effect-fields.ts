@@ -1,4 +1,4 @@
-import { DEFAULT_DIP_COLOR, DEFAULT_DIRECTION, DEFAULT_HIGHLIGHT_COLOR } from "@/lib/render/effects";
+import { DEFAULT_DIP_COLOR, DEFAULT_DIRECTION, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR } from "@/lib/render/effects";
 import { LIMITS } from "@/lib/limits";
 import {
   EMPHASIS_AMOUNT,
@@ -10,6 +10,7 @@ import {
   type TextAnimationOut,
   type TextClip,
   type Transition,
+  type TransitionFrom,
   type TransitionKind,
 } from "@/lib/timeline";
 
@@ -22,6 +23,10 @@ export const TRANSITION_KINDS: { value: TransitionKind; label: string; in: boole
   { value: "zoom", label: "Zoom", in: true, out: true },
   { value: "whip", label: "Whip", in: true, out: true },
   { value: "dip", label: "Dip to color", in: true, out: true },
+  { value: "spin", label: "Spin", in: true, out: true },
+  { value: "blur", label: "Blur", in: true, out: true },
+  { value: "flash", label: "Flash", in: true, out: true },
+  { value: "custom", label: "Custom", in: true, out: true },
 ];
 
 export const DIRECTIONS: { value: NonNullable<Transition["direction"]>; label: string }[] = [
@@ -95,12 +100,23 @@ export function clampEffectFrames(frames: number): number {
   return Math.min(LIMITS.effectFramesMax, Math.max(1, Math.round(frames)));
 }
 
-// The whole value of the chosen kind: its own extras, and the length it had if it had one.
+// Where a custom transition starts when it is first chosen: a little smaller and see-through, so there is something
+// to see and to change.
+export const CUSTOM_START: TransitionFrom = { scale: 0.8, opacity: 0 };
+
+// The whole value of the chosen kind: its own extras, and the length and the ease or curve it had if it had them. A
+// dip and a flash each keep only their own colour (a dip's black would make a flash of no light), a spin its own
+// direction, and a custom one its own far end.
 export function pickTransition(prev: Transition | null | undefined, kind: TransitionKind, fps: number): Transition {
   const frames = prev?.frames ?? defaultEffectFrames(fps);
-  if (kind === "slide" || kind === "whip") return { kind, frames, direction: prev?.direction ?? DEFAULT_DIRECTION };
-  if (kind === "dip") return { kind, frames, color: prev?.color ?? DEFAULT_DIP_COLOR };
-  return { kind, frames };
+  const travel: Pick<Transition, "ease" | "curve"> = prev?.curve ? { curve: prev.curve } : prev?.ease ? { ease: prev.ease } : {};
+  const own = prev?.kind === kind ? prev : null;
+  if (kind === "slide" || kind === "whip") return { kind, frames, direction: (prev?.kind === "spin" ? null : prev?.direction) ?? DEFAULT_DIRECTION, ...travel };
+  if (kind === "dip") return { kind, frames, color: (prev?.kind === "flash" ? null : prev?.color) ?? DEFAULT_DIP_COLOR, ...travel };
+  if (kind === "flash") return { kind, frames, color: own?.color ?? DEFAULT_FLASH_COLOR, ...travel };
+  if (kind === "spin") return { kind, frames, ...(own?.direction ? { direction: own.direction } : {}), ...travel };
+  if (kind === "custom") return { kind, frames, from: own?.from ?? { ...CUSTOM_START }, ...travel };
+  return { kind, frames, ...travel };
 }
 
 // A shake turned into a pulse, or back, keeps its amount and speed: both are shares of the preset's own look.

@@ -1,9 +1,10 @@
 import { graphemes } from "@/lib/text";
-import { ease, effectiveTransform } from "@/lib/timeline/keyframes";
-import type { Clip, MediaClip, ShapeClip, TextClip, Transform } from "@/lib/timeline/types";
+import { bezierAt, ease, effectiveTransform } from "@/lib/timeline/keyframes";
+import type { Clip, Ease, MediaClip, ShapeClip, TextClip, Transform } from "@/lib/timeline/types";
 
 export const DEFAULT_DIRECTION = "left" as const;
 export const DEFAULT_DIP_COLOR = "#000000";
+export const DEFAULT_FLASH_COLOR = "#ffffff";
 export const DEFAULT_HIGHLIGHT_COLOR = "#FFD400";
 
 // A whip is smeared along its move the way a camera's shutter smears a fast pan: by as far as the clip travels in
@@ -17,6 +18,15 @@ export const WHIP_SMEAR_MAX = 0.5;
 // A zoom transition draws the clip up to this much larger than its own scale, at the start of a zoom in and the end of
 // a zoom out.
 export const ZOOM_TRANSITION_SCALE = 1.25;
+
+// A spin turns the clip half way round and draws it down to this share of its size, at the start of a spin in and the
+// end of a spin out.
+export const SPIN_TURN = 180;
+export const SPIN_SCALE = 0.5;
+
+// A blur transition is at its most blurred by this share of the frame's shorter side, so it looks the same in a small
+// project and a large one.
+export const BLUR_TRANSITION = 0.04;
 
 // A shake's three wobbles, in radians a second: across, down and turning. They were once radians a frame, which ran a
 // 60 fps project's shake twice as fast as a 30 fps one; these are those numbers at 30 fps, so that one looks the same.
@@ -38,7 +48,10 @@ export type Look = {
   transform: Transform; // keyframes applied, then in/out offsets and scale factors
   alpha: number; // multiplier on transform.opacity, 0..1
   smear: Smear | null; // a whip's motion blur; null when the clip is not moving
-  dip: { color: string; alpha: number } | null; // full-frame fill drawn after the clip
+  // A full-frame fill drawn after the clip. add: a flash, whose colour is added to the picture as light is, where a
+  // dip's covers it.
+  dip: { color: string; alpha: number; add?: true } | null;
+  blur?: number; // a transition's blur of the whole clip, in project pixels; absent when it has none
   reveal: number | null; // typewriter: graphemes to draw, null = all
   litWord: number | null; // highlight_word: index of the lit word among the text's words, null = none
   litColor: string | null;
@@ -74,63 +87,127 @@ function progress(frame: number, from: number, frames: number): number {
   return Math.min(1, Math.max(0, (frame - from + 1) / frames));
 }
 
+// A scale of exactly 0 cannot be drawn, nor turned back into the clip's own pixels; where a clip is this small it shows
+// nothing anyway.
+const SCALE_LEAST = 0.001;
+
 // Back-ease with a ~10% overshoot.
 function easeOutBack(p: number): number {
   const c1 = 1.70158;
   return 1 + (c1 + 1) * (p - 1) ** 3 + c1 * (p - 1) ** 2;
 }
 
-type Pass = { alpha: number; scale: number; dx: number; dy: number; smear: Smear | null; dip: Look["dip"]; reveal: number | null };
+type Pass = { alpha: number; scale: number; dx: number; dy: number; rotation: number; blur: number; smear: Smear | null; dip: Look["dip"]; reveal: number | null };
 
-const neutral = (): Pass => ({ alpha: 1, scale: 1, dx: 0, dy: 0, smear: null, dip: null, reveal: null });
+const neutral = (): Pass => ({ alpha: 1, scale: 1, dx: 0, dy: 0, rotation: 0, blur: 0, smear: null, dip: null, reveal: null });
 
 // How fast ease_in_out is going at share p of its time, in whole travels per its time: 3 at the middle, 0 at each end.
 function easeInOutSlope(p: number): number {
   return p < 0.5 ? 12 * p * p : 3 * (2 - 2 * p) ** 2;
 }
 
+const within = (n: number) => Math.min(1, Math.max(0, n));
+
+type Transitioned = Pick<MediaClip | ShapeClip, "transitionIn" | "transitionOut">;
+
 // frames: the effect's window, as it draws, which p is a share of.
-function mediaEffect(clip: Pick<MediaClip | ShapeClip, "transitionIn" | "transitionOut">, isIn: boolean, p: number, frames: number, doc: Doc): Pass {
+function mediaEffect(clip: Transitioned, isIn: boolean, p: number, frames: number, doc: Doc): Pass {
   const t = isIn ? clip.transitionIn : clip.transitionOut;
   const out = neutral();
   if (!t) return out;
+  // How far along the transition is at share q of its time: by its own curve or ease when it has one, else the way of
+  // its kind. A curve may overshoot, so this can pass 0 or 1; whatever cannot (an opacity, a blur) is held in range.
+  const along = (own: Ease, q = p) => (t.curve ? bezierAt(t.curve, q) : ease(t.ease ?? own, q));
+  // How far the clip is from rest, 1 at the far end of the transition: an in-effect comes from there, an out-effect
+  // goes there.
+  const away = (own: Ease) => (isIn ? 1 - along(own) : along(own));
   // The direction names the way the clip moves. An in-effect starts away on the opposite side and travels to rest; an
   // out-effect travels from rest away along the direction. `a` is the signed distance from rest, in frame sizes.
   const dir = t.direction ?? DEFAULT_DIRECTION;
   const [vx, vy] = VECTORS[dir];
   const sign = isIn ? -1 : 1;
-  const a = (e: number) => sign * (isIn ? 1 - e : e);
+  const a = (own: Ease) => sign * away(own);
   switch (t.kind) {
     case "fade":
-    case "crossfade":
-      out.alpha = isIn ? p : 1 - p;
+    case "crossfade": {
+      const e = along("linear");
+      out.alpha = within(isIn ? e : 1 - e);
       break;
+    }
     case "slide": {
-      const o = a(ease(isIn ? "ease_out" : "ease_in", p));
+      const o = a(isIn ? "ease_out" : "ease_in");
       out.dx = vx * o;
       out.dy = vy * o;
       break;
     }
-    case "zoom":
-      out.scale = isIn ? ZOOM_TRANSITION_SCALE - (ZOOM_TRANSITION_SCALE - 1) * p : 1 + (ZOOM_TRANSITION_SCALE - 1) * p;
-      out.alpha = isIn ? p : 1 - p;
+    case "zoom": {
+      const e = along("linear");
+      out.scale = isIn ? ZOOM_TRANSITION_SCALE - (ZOOM_TRANSITION_SCALE - 1) * e : 1 + (ZOOM_TRANSITION_SCALE - 1) * e;
+      out.alpha = within(isIn ? e : 1 - e);
       break;
+    }
     case "whip": {
-      const o = a(ease("ease_in_out", p));
+      const o = a("ease_in_out");
       out.dx = vx * o;
       out.dy = vy * o;
       // Its speed in frame sizes a second: the move's slope over the effect's length in seconds. The clip always moves
-      // along the direction, so that is the way it smears.
-      const speed = easeInOutSlope(p) * (doc.fps / frames);
-      const length = Math.min(WHIP_SMEAR_MAX, speed * WHIP_SHUTTER);
+      // along the direction, so that is the way it smears. A whip shaped by hand is measured: how far it gets over a
+      // sliver of its time. A hold does not move, it jumps.
+      const shaped = t.curve !== undefined || t.ease !== undefined;
+      const lo = Math.max(0, p - 0.001);
+      const hi = Math.min(1, p + 0.001);
+      const slope = !shaped ? easeInOutSlope(p) : !t.curve && t.ease === "hold" ? 0 : Math.abs(along("ease_in_out", hi) - along("ease_in_out", lo)) / (hi - lo);
+      const length = Math.min(WHIP_SMEAR_MAX, slope * (doc.fps / frames) * WHIP_SHUTTER);
       if (length > 0) out.smear = { dx: vx * length * doc.width, dy: vy * length * doc.height };
       break;
     }
     case "dip":
-      out.dip = { color: t.color ?? DEFAULT_DIP_COLOR, alpha: isIn ? 1 - p : p };
+      out.dip = { color: t.color ?? DEFAULT_DIP_COLOR, alpha: within(away("linear")) };
       break;
+    case "flash":
+      out.dip = { color: t.color ?? DEFAULT_FLASH_COLOR, alpha: within(away("linear")), add: true };
+      break;
+    case "spin": {
+      // It turns one way throughout: in, it arrives from half a turn back; out, it carries on half a turn further.
+      const far = away(isIn ? "ease_out" : "ease_in");
+      const turn = (t.direction === "left" ? -1 : 1) * SPIN_TURN;
+      out.rotation = sign * turn * far;
+      out.scale = Math.max(SCALE_LEAST, 1 + (SPIN_SCALE - 1) * far);
+      out.alpha = within(1 - far);
+      break;
+    }
+    case "blur": {
+      const far = away("linear");
+      out.alpha = within(1 - far);
+      out.blur = Math.max(0, far) * BLUR_TRANSITION * Math.min(doc.width, doc.height);
+      break;
+    }
+    case "custom": {
+      const from = t.from ?? {};
+      const far = away(isIn ? "ease_out" : "ease_in");
+      out.dx = (from.x ?? 0) * far;
+      out.dy = (from.y ?? 0) * far;
+      out.rotation = (from.rotation ?? 0) * far;
+      out.scale = Math.max(SCALE_LEAST, 1 + ((from.scale ?? 1) - 1) * far);
+      out.alpha = within(1 + ((from.opacity ?? 1) - 1) * far);
+      out.blur = Math.max(0, (from.blur ?? 0) * far);
+      break;
+    }
   }
   return out;
+}
+
+// The most a clip's transitions draw it larger than its own scale, as a factor of that scale: 1 when neither does.
+// A zoom starts or ends larger, a custom one may, and a curve that overshoots carries either past its far end. Read
+// at a hundred moments of each, which is close enough to size a picture by.
+export function transitionScalePeak(clip: Transitioned): number {
+  const doc = { width: 1, height: 1, fps: 1 };
+  let peak = 1;
+  for (const isIn of [true, false]) {
+    if (!(isIn ? clip.transitionIn : clip.transitionOut)) continue;
+    for (let i = 0; i <= 100; i++) peak = Math.max(peak, mediaEffect(clip, isIn, i / 100, 1, doc).scale);
+  }
+  return peak;
 }
 
 const SLIDE_PRESETS: Record<string, Dir> = {
@@ -168,8 +245,11 @@ function textEffect(clip: TextClip, isIn: boolean, p: number): Pass {
   return out;
 }
 
-export function clipLook(clip: Clip, frame: number, doc: Doc): Look {
-  const base = effectiveTransform(clip, frame);
+// moment: where in time its keyframes and its way in or out are read, for a clip drawn as it is part of a frame
+// before or after this one (a motion blur's samples). It may fall between frames. Everything that goes by whole frames
+// (a shake, a pulse, the lit word) is still read at the frame.
+export function clipLook(clip: Clip, frame: number, doc: Doc, moment: number = frame): Look {
+  const base = effectiveTransform(clip, moment);
   const look: Look = {
     transform: base,
     alpha: 1,
@@ -187,23 +267,28 @@ export function clipLook(clip: Clip, frame: number, doc: Doc): Look {
   const passes: Pass[] = [];
   const effect = (isIn: boolean, p: number, frames: number) =>
     clip.type === "text" ? textEffect(clip, isIn, p) : mediaEffect(clip, isIn, p, frames, doc);
-  if (inFrames > 0 && frame - clip.start < inFrames) passes.push(effect(true, progress(frame, clip.start, inFrames), inFrames));
+  if (inFrames > 0 && moment - clip.start < inFrames) passes.push(effect(true, progress(moment, clip.start, inFrames), inFrames));
   const outStart = clip.start + clip.duration - outFrames;
-  if (outFrames > 0 && frame >= outStart) passes.push(effect(false, progress(frame, outStart, outFrames), outFrames));
+  // An effect's first frame is one frame's share of the way in, so between frames it has begun a frame before that.
+  if (outFrames > 0 && moment > outStart - 1) passes.push(effect(false, progress(moment, outStart, outFrames), outFrames));
 
   let x = base.x;
   let y = base.y;
   let scale = base.scale;
   let rotation = base.rotation;
+  let blur = 0;
   for (const pass of passes) {
     look.alpha *= pass.alpha;
     scale *= pass.scale;
     x += pass.dx;
     y += pass.dy;
+    rotation += pass.rotation;
+    blur += pass.blur;
     if (pass.smear) look.smear = pass.smear;
     if (pass.dip) look.dip = pass.dip;
     if (pass.reveal !== null) look.reveal = pass.reveal;
   }
+  if (blur > 0) look.blur = blur;
 
   if (clip.type === "text" && clip.emphasis) {
     const e = clip.emphasis;

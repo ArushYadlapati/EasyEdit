@@ -244,16 +244,45 @@ export const CROP_KEY_MAX = 0.95;
 
 const EffectFrames = z.number().int().min(1).max(LIMITS.effectFramesMax);
 
-export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip"]);
+// spin is a half turn with a scale and a fade, blur a fade through a blur, flash a dip that adds its colour's light to
+// the picture instead of covering it, and custom travels between the clip at rest and a state of its own (`from`).
+export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip", "spin", "blur", "flash", "custom"]);
 export type TransitionKind = z.infer<typeof TransitionKind>;
 
-// direction is used by slide and whip (default left), color by dip (default black).
-export const Transition = z.strictObject({
-  kind: TransitionKind,
-  frames: EffectFrames,
-  direction: z.enum(["left", "right", "up", "down"]).optional(),
-  color: HexColor.optional(),
+// The far end of a custom transition: where the clip starts on its way in, and where it ends up on its way out. Each
+// part is how the clip differs there from the clip at rest, and one left out does not differ. x and y move it, in
+// frame widths and heights (−1 is one whole frame to the left or up). scale is a factor of its own size and opacity of
+// its own opacity. rotation is degrees added to its own. blur is in project pixels.
+export const TransitionFrom = z.strictObject({
+  x: z.number().min(-2).max(2).optional(),
+  y: z.number().min(-2).max(2).optional(),
+  scale: z.number().min(0).max(8).optional(),
+  rotation: z.number().min(-720).max(720).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  blur: z.number().min(0).max(200).optional(),
 });
+export type TransitionFrom = z.infer<typeof TransitionFrom>;
+
+// direction is used by slide and whip (default left) and by spin (left turns it anticlockwise; anything else, or
+// absent, clockwise). color is used by dip (default black) and flash (default white).
+// ease is how the transition travels through its length, in place of the kind's own way (a slide, a spin and a custom
+// one slow into rest and speed up out of it, a whip eases in and out, the others run evenly). curve shapes the travel
+// by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
+// from is a custom transition's far end; only a custom one takes it, and it needs one.
+export const Transition = z
+  .strictObject({
+    kind: TransitionKind,
+    frames: EffectFrames,
+    direction: z.enum(["left", "right", "up", "down"]).optional(),
+    color: HexColor.optional(),
+    ease: Ease.optional(),
+    curve: KeyframeCurve.optional(),
+    from: TransitionFrom.optional(),
+  })
+  .superRefine((t, ctx) => {
+    if (t.kind === "custom" && !t.from) ctx.addIssue({ code: "custom", path: ["from"], message: "a custom transition needs from" });
+    if (t.kind !== "custom" && t.from) ctx.addIssue({ code: "custom", path: ["from"], message: "only a custom transition takes from" });
+  });
 export type Transition = z.infer<typeof Transition>;
 
 // A crossfade blends with the clip before this one, so it only makes sense at a clip's start.

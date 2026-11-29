@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANIMATION_IN,
   ANIMATION_OUT,
+  CUSTOM_START,
   EMPHASIS,
   TRANSITION_KINDS,
   animationOps,
@@ -13,7 +14,7 @@ import {
   transitionOps,
   withEmphasisPercent,
 } from "@/lib/editor/effect-fields";
-import type { MediaClip, TextClip } from "@/lib/timeline";
+import { Transition, TransitionKind, type MediaClip, type TextClip } from "@/lib/timeline";
 import { text, video } from "./fixtures";
 
 const v = video("c1", 0, 60) as MediaClip;
@@ -65,6 +66,39 @@ describe("picking a kind", () => {
     expect(pickTransition({ kind: "slide", frames: 9, direction: "up" }, "zoom", 30)).toEqual({ kind: "zoom", frames: 9 });
     expect(pickEmphasis(null, "highlight_word")).toEqual({ preset: "highlight_word", color: "#FFD400" });
     expect(pickEmphasis({ preset: "highlight_word", color: "#ff0000" }, "pulse")).toEqual({ preset: "pulse" });
+  });
+  it("offers the kinds in the order the project knows them, the newer ones after the first six and Custom last", () => {
+    expect(TRANSITION_KINDS.map((k) => k.value)).toEqual(TransitionKind.options);
+    expect(TRANSITION_KINDS.map((k) => k.label)).toEqual(["Fade", "Crossfade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Custom"]);
+    expect(TRANSITION_KINDS.filter((k) => !k.out).map((k) => k.value)).toEqual(["crossfade"]);
+  });
+  it("every kind picked is a transition the project takes, from nothing and from any other kind", () => {
+    const starts = [null, ...TransitionKind.options.map((kind) => pickTransition(null, kind, 30))];
+    for (const prev of starts) for (const kind of TransitionKind.options) expect(Transition.safeParse(pickTransition(prev, kind, 30)).success, `${prev?.kind} to ${kind}`).toBe(true);
+  });
+  it("a custom one starts a little smaller and see-through, and keeps its own far end when picked again", () => {
+    expect(pickTransition(null, "custom", 30)).toEqual({ kind: "custom", frames: 15, from: { scale: 0.8, opacity: 0 } });
+    expect(pickTransition(null, "custom", 30).from).not.toBe(CUSTOM_START);
+    const mine = { kind: "custom" as const, frames: 9, from: { x: -1 } };
+    expect(pickTransition(mine, "custom", 30)).toEqual(mine);
+    // No other kind takes a far end.
+    expect(pickTransition(mine, "fade", 30)).toEqual({ kind: "fade", frames: 9 });
+  });
+  it("a flash starts white and a dip black, each keeping only its own color; a spin keeps only its own direction", () => {
+    expect(pickTransition(null, "flash", 30)).toEqual({ kind: "flash", frames: 15, color: "#ffffff" });
+    expect(pickTransition({ kind: "dip", frames: 9, color: "#000000" }, "flash", 30)).toEqual({ kind: "flash", frames: 9, color: "#ffffff" });
+    expect(pickTransition({ kind: "flash", frames: 9, color: "#ffd9a0" }, "flash", 30)).toEqual({ kind: "flash", frames: 9, color: "#ffd9a0" });
+    expect(pickTransition({ kind: "flash", frames: 9, color: "#ffd9a0" }, "dip", 30)).toEqual({ kind: "dip", frames: 9, color: "#000000" });
+    expect(pickTransition({ kind: "dip", frames: 9, color: "#112233" }, "dip", 30)).toEqual({ kind: "dip", frames: 9, color: "#112233" });
+    expect(pickTransition({ kind: "slide", frames: 9, direction: "left" }, "spin", 30)).toEqual({ kind: "spin", frames: 9 });
+    expect(pickTransition({ kind: "spin", frames: 9, direction: "left" }, "spin", 30)).toEqual({ kind: "spin", frames: 9, direction: "left" });
+    expect(pickTransition({ kind: "spin", frames: 9, direction: "left" }, "slide", 30)).toEqual({ kind: "slide", frames: 9, direction: "left" });
+    expect(pickTransition({ kind: "spin", frames: 9 }, "whip", 30)).toEqual({ kind: "whip", frames: 9, direction: "left" });
+  });
+  it("the ease or the curve goes with it to any kind, the curve alone when it has both", () => {
+    expect(pickTransition({ kind: "slide", frames: 9, direction: "up", ease: "ease_in_out" }, "zoom", 30)).toEqual({ kind: "zoom", frames: 9, ease: "ease_in_out" });
+    expect(pickTransition({ kind: "fade", frames: 9, curve: [0.4, 0, 0.2, 1] }, "custom", 30)).toEqual({ kind: "custom", frames: 9, from: { scale: 0.8, opacity: 0 }, curve: [0.4, 0, 0.2, 1] });
+    expect(pickTransition({ kind: "fade", frames: 9, ease: "ease_in", curve: [0.4, 0, 0.2, 1] }, "dip", 30)).toEqual({ kind: "dip", frames: 9, color: "#000000", curve: [0.4, 0, 0.2, 1] });
   });
   it("keeps an emphasis's amount and speed from shake to pulse, and nothing else", () => {
     expect(pickEmphasis({ preset: "shake", amount: 0.5, speed: 2 }, "pulse")).toStrictEqual({ preset: "pulse", amount: 0.5, speed: 2 });
