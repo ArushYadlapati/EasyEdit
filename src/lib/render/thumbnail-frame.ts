@@ -1,11 +1,16 @@
 import type { Clip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
-import { expandNests } from "@/lib/timeline/nest";
+import { expandNests, nestClips } from "@/lib/timeline/nest";
 
 // A clip that puts something in the picture: a video, image or text clip visible at some point (a fade in from
 // opacity 0 counts), and text that is not blank. A light is not one: a frame of light alone says nothing of a project.
+// Nor is a nest whose pictures are all lights.
 function shows(clip: Clip): boolean {
   if (clip.type === "audio" || clip.type === "placeholder" || clip.type === "light" || !mayShow(clip)) return false;
+  if (clip.type === "nest") {
+    const pictures = nestClips(clip).filter((held) => held.type !== "audio");
+    return pictures.length === 0 || pictures.some((held) => held.type !== "light");
+  }
   return clip.type !== "text" || clip.text.trim() !== "";
 }
 

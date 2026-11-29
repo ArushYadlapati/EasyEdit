@@ -492,6 +492,23 @@ describe("a light on the frame", () => {
     expect(thumbnailFrame(project([flare()], [video("c1", 90, 300)]))).toBe(120);
   });
 
+  it("nor is a nest that holds only lights, while a nest with a picture in it still is", () => {
+    const nestOf = (clips: Clip[]) =>
+      ({
+        id: "n1",
+        type: "nest",
+        start: 0,
+        duration: 90,
+        in: 0,
+        volume: 1,
+        transform: { ...DEFAULT_TRANSFORM },
+        tracks: [{ id: "no", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false, clips }],
+      }) as unknown as Clip;
+    const lights = nestOf([flare({ duration: 90 }), light("snow", { id: "l2", start: 0, duration: 90 })]);
+    expect(thumbnailFrame(project([lights], [video("c1", 300, 90)]))).toBe(330);
+    expect(thumbnailFrame(project([nestOf([flare({ duration: 90 }), video("c9", 0, 90)])], [video("c1", 300, 90)]))).toBe(30);
+  });
+
   it("drawn at no size shows nothing, and hands the canvas no number it cannot take", () => {
     // A curve that dips: the scale is 0.5 at frame 0, exactly 0 at frame 1 and 1 from frame 2.
     const dipping = (x: number, y: number) =>
