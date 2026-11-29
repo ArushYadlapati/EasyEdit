@@ -23,7 +23,7 @@ export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "blur" | "wipe";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "blur" | "wipe" | "seam";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -40,8 +40,9 @@ export type DrawOptions = {
   // picture being cut to its mask, "nest" for a nest's clips drawn together before the nest is placed, "motion" for a
   // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
   // step of that smear (a clip with motion blur uses the same two: one to draw it on, one to add up its copies),
-  // "blur" for a clip drawn whole before a transition blurs it, and "wipe" for one drawn whole before a wipe or an
-  // iris cuts it. Default: an OffscreenCanvas; null where there is none.
+  // "blur" for a clip drawn whole before a transition blurs it, "wipe" for one drawn whole before a wipe or an iris
+  // cuts it, and "seam" for a see-through or blended clip being pushed out, drawn with the floor laid under the line
+  // where the clip pushing in meets it. Default: an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -1182,26 +1183,75 @@ const shutterOpen = (clip: Clip): number => ("motionBlur" in clip ? (clip.motion
 // whatever is under the pair showing, a dim stripe along the line between them. So, with motion blur on either, the
 // old clip is first laid plain under the strip the line crosses while the shutter is open, placed as it was at the
 // moment of that time when it reached across all of the strip: what shows through the two fading edges is then the
-// old clip and not what is under it. Only that strip is drawn, so a clip with see-through parts shows no second copy
-// of itself elsewhere. tail: the outgoing clip. coming: the clip pushing in, as drawn.
-function drawPushFloor(ctx: Ctx2D, doc: TimelineDoc, tail: Clip, coming: Clip, frame: number, options: DrawOptions, resolveFont: (family: string) => string): void {
+// old clip and not what is under it. Only that strip is drawn, so the floor shows nowhere else. Null with no motion
+// blur on either, or when the line does not move while the shutter is open. strip: x, y, width and height on the
+// frame, in project pixels. t: where the old clip is placed for it. tail: the outgoing clip. coming: the clip
+// pushing in, as drawn.
+type Floor = { strip: [x: number, y: number, width: number, height: number]; t: Transform };
+function pushFloor(doc: TimelineDoc, tail: Clip, coming: Clip, frame: number): Floor | null {
   const open = Math.max(shutterOpen(tail), shutterOpen(coming));
-  if (open <= 0) return;
+  if (open <= 0) return null;
   const opening = pushSeam(coming, doc, frame - open / 2);
   const closing = pushSeam(coming, doc, frame + open / 2);
-  if (!opening || !closing || opening.at === closing.at) return;
+  if (!opening || !closing || opening.at === closing.at) return null;
   // The line runs ahead of the new clip, so the old one reaches furthest where the line has gone least far.
   const furthest = (closing.at - opening.at) * opening.toward >= 0 ? frame - open / 2 : frame + open / 2;
   const from = Math.min(opening.at, closing.at);
   const size = Math.abs(closing.at - opening.at);
   const t = tailLook(tail, coming, frame, doc, furthest).transform;
-  ctx.save();
-  ctx.beginPath();
-  if (opening.horizontal) ctx.rect(from, 0, size, doc.height);
-  else ctx.rect(0, from, doc.width, size);
-  ctx.clip();
-  drawClip(ctx, doc, tail, frame, { t, alpha: t.opacity, text: PLAIN_TEXT }, options, resolveFont);
-  ctx.restore();
+  return { strip: opening.horizontal ? [from, 0, size, doc.height] : [0, from, doc.width, size], t };
+}
+
+// Set while an outgoing clip and its floor are painted on the "seam" layer: a push inside a nest that is that clip
+// lays no floor of its own there, since the two would need the one layer.
+let seaming = false;
+
+// The outgoing clip of a push, with its floor laid under it. A clip drawn solid and in the normal blend is drawn
+// straight on the frame, the floor first: where the two overlap the clip covers its own floor exactly. One that is
+// see-through or blended would be drawn twice over in the strip, more solid or blended twice there, so it and its
+// floor are painted solid together on a layer of their own ("seam"), which joins the frame once with the clip's
+// opacity and blend. With no layer to be had, it is drawn without its floor rather than twice.
+function drawFloored(
+  ctx: Ctx2D,
+  doc: TimelineDoc,
+  tail: Clip,
+  frame: number,
+  draw: { t: Transform; alpha: number; text: TextLook; blur?: number; shutter?: Shutter | null },
+  floor: Floor,
+  options: DrawOptions,
+  resolveFont: (family: string) => string,
+): void {
+  const lay = (target: Ctx2D, clip: Clip, alpha: number) => {
+    target.save();
+    target.beginPath();
+    target.rect(...floor.strip);
+    target.clip();
+    drawClip(target, doc, clip, frame, { t: floor.t, alpha, text: PLAIN_TEXT }, options, resolveFont);
+    target.restore();
+  };
+  const composite = tail.type === "placeholder" || tail.type === "adjustment" ? null : compositeOf(tail.blend);
+  if (draw.alpha >= 1 && !composite) {
+    lay(ctx, tail, floor.t.opacity);
+    drawClip(ctx, doc, tail, frame, draw, options, resolveFont);
+    return;
+  }
+  const layer = seaming ? null : layerFor(ctx, options, "seam");
+  if (!layer) {
+    drawClip(ctx, doc, tail, frame, draw, options, resolveFont);
+    return;
+  }
+  // On the layer both are solid and in the normal blend: the join gives them the clip's own, once.
+  const plain = { ...tail, blend: undefined } as Clip;
+  paintOn(ctx, layer, (target) => {
+    seaming = true;
+    try {
+      lay(target, plain, 1);
+      drawClip(target, doc, plain, frame, { ...draw, alpha: 1 }, options, resolveFont);
+    } finally {
+      seaming = false;
+    }
+  });
+  joinLayer(ctx, layer, { alpha: draw.alpha, composite });
 }
 
 // Draws in project pixels and never reads the canvas size: a caller that wants a smaller canvas scales the context first.
@@ -1253,9 +1303,11 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       const coming = into ? asDrawn(track, into) : clip;
       const under = tailLook(clip, coming, frame, doc);
       const t = under.transform;
-      drawPushFloor(ctx, doc, clip, coming, frame, options, resolveFont);
       const shutter = shutterOf(clip, (moment) => tailLook(clip, coming, frame, doc, moment).transform);
-      drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter }, options, resolveFont);
+      const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter };
+      const floor = pushFloor(doc, clip, coming, frame);
+      if (floor) drawFloored(ctx, doc, clip, frame, draw, floor, options, resolveFont);
+      else drawClip(ctx, doc, clip, frame, draw, options, resolveFont);
       continue;
     }
     const shown = asDrawn(track, clip);

@@ -6,7 +6,7 @@ import { DEFAULT_TRANSFORM, TransitionKind, type Clip, type MediaClip, type Nest
 import { video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
-import { landing, placedFrame } from "./placed-ctx";
+import { landing, picturesIn, placedFrame } from "./placed-ctx";
 
 const only = (calls: Call[], ...names: string[]) => calls.filter(([name]) => names.includes(name));
 const PICTURE: ResolvedSource = { image: { tag: "frame" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
@@ -225,6 +225,37 @@ describe("the outgoing clip under a push", () => {
     ]);
     // Then each as its own smear.
     expect(only(onFrame.slice(14), "drawImage")).toEqual([["drawImage", canvasOf("motion-spread"), 0, 0], ["drawImage", canvasOf("motion-spread"), 0, 0]]);
+  });
+
+  it("a see-through or blended old clip is laid with its floor on one layer, and joins the frame once with its own opacity and blend", () => {
+    const A: ResolvedSource = { image: { tag: "A" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
+    const joins = (a: Record<string, unknown>, b: Record<string, unknown>, without: LayerUse | null = null) => {
+      const { frame, layers, makeLayer } = placedFrame(1080, 1920);
+      const d = cut({ kind: "push", ease: "linear" }, a, b);
+      const offered = (w: number, h: number, use: LayerUse) => (use === without ? null : makeLayer(w, h, use));
+      drawFrame(frame.ctx, d, 34, { resolveSource: (clip) => (clip.id === "A" ? A : PICTURE), finish: null, makeLayer: offered });
+      const all = [frame, ...layers.values()];
+      // Each drawing on the frame that puts down any of A, with what it was drawn with and whether the floor is in it.
+      return frame.drawn
+        .filter((d) => picturesIn(all, d).has(A.image))
+        .map((d) => {
+          const layer = all.find((placed) => placed.canvas === d.image);
+          const floored = d.clipped || !!layer?.drawn.some((one) => one.image === A.image && one.clipped);
+          return { alpha: d.alpha, composite: d.composite, floored };
+        });
+    };
+    const half = { transform: { ...DEFAULT_TRANSFORM, opacity: 0.5 } };
+    const once = (alpha: number, composite = "source-over") => [{ alpha, composite, floored: true }];
+    expect(joins({ ...half, motionBlur: 0.5 }, { motionBlur: 0.5 })).toEqual(once(0.5));
+    expect(joins(half, { motionBlur: 0.5 })).toEqual(once(0.5)); // the old clip sharp, the new one blurred
+    expect(joins({ ...half, motionBlur: 0.5 }, {})).toEqual(once(0.5));
+    expect(joins({ blend: "screen", motionBlur: 0.5 }, { motionBlur: 0.5 })).toEqual(once(1, "screen"));
+    expect(joins({ ...half, blend: "multiply" }, { motionBlur: 1 })).toEqual(once(0.5, "multiply"));
+    // With no layer for it, the old clip is drawn once without its floor, rather than twice.
+    expect(joins(half, { motionBlur: 0.5 }, "seam")).toEqual([{ alpha: 0.5, composite: "source-over", floored: false }]);
+    // Only these ask for the layer: a solid old clip in the normal blend is floored on the frame, as it was.
+    expect(drawn(cut({ kind: "push" }, half, { motionBlur: 0.5 }), 34).asked).toEqual(["seam", "motion", "motion-spread"]);
+    expect(drawn(cut({ kind: "push" }, {}, { motionBlur: 0.5 }), 34).asked).toEqual(["motion", "motion-spread"]); // the new clip's own
   });
 
   it("the strip is as wide as the wider shutter of the two, whichever clip has it, and going down it lies across the frame", () => {

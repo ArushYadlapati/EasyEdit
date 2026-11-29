@@ -9,7 +9,8 @@ export type PlacedCanvas = { width: number; height: number; name: string };
 // that shares a clock, since a layer is used again and again in one frame.
 export type Drawn = { image: unknown; args: number[]; m: Matrix; alpha: number; composite: string; clipped: boolean; seq: number };
 
-export type Placed = { ctx: Ctx2D; canvas: PlacedCanvas; drawn: Drawn[] };
+// cleared: when the context was emptied (clearRect), on the same clock.
+export type Placed = { ctx: Ctx2D; canvas: PlacedCanvas; drawn: Drawn[]; cleared: number[] };
 
 type State = { m: Matrix; alpha: number; composite: string; clipped: boolean };
 
@@ -22,6 +23,7 @@ const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 export function placedCtx(width: number, height: number, name: string, start: Matrix = IDENTITY, clock = { n: 0 }): Placed {
   const canvas: PlacedCanvas = { width, height, name };
   const drawn: Drawn[] = [];
+  const cleared: number[] = [];
   let state: State = { m: { ...start }, alpha: 1, composite: "source-over", clipped: false };
   const kept: State[] = [];
   const props: Record<string, unknown> = { font: "10px sans-serif" };
@@ -47,6 +49,7 @@ export function placedCtx(width: number, height: number, name: string, start: Ma
     rotate: (r: number) => then({ a: Math.cos(r), b: Math.sin(r), c: -Math.sin(r), d: Math.cos(r), e: 0, f: 0 }),
     scale: (x: number, y: number) => then({ a: x, b: 0, c: 0, d: y, e: 0, f: 0 }),
     clip: () => (state.clipped = true),
+    clearRect: () => cleared.push(clock.n++),
     drawImage: (image: unknown, ...args: number[]) =>
       drawn.push({ image, args, m: { ...state.m }, alpha: state.alpha, composite: state.composite, clipped: state.clipped, seq: clock.n++ }),
     measureText: (s: string) => ({ width: (s.length * parseFloat(/([\d.]+)px/.exec(String(props.font))![1])) / 2 }),
@@ -70,7 +73,7 @@ export function placedCtx(width: number, height: number, name: string, start: Ma
       return true;
     },
   });
-  return { ctx: ctx as unknown as Ctx2D, canvas, drawn };
+  return { ctx: ctx as unknown as Ctx2D, canvas, drawn, cleared };
 }
 
 // A frame and every layer a drawing asks for, each a placed context the size of the frame's canvas, so a test can
@@ -116,4 +119,18 @@ export function landing(frame: Placed, layers: Iterable<Placed>, image: unknown,
     from = on.canvas;
   }
   return null;
+}
+
+// The pictures a drawing put down: the picture itself, or for a layer, every picture on that layer when it was drawn
+// (since it was last emptied), followed through the layers drawn on it in turn.
+export function picturesIn(all: Placed[], d: Drawn): Set<unknown> {
+  const layer = all.find((placed) => placed.canvas === d.image);
+  if (!layer) return new Set([d.image]);
+  const since = Math.max(-1, ...layer.cleared.filter((seq) => seq < d.seq));
+  const found = new Set<unknown>();
+  for (const one of layer.drawn) {
+    if (one.seq <= since || one.seq >= d.seq || one.image === layer.canvas) continue;
+    for (const picture of picturesIn(all, one)) found.add(picture);
+  }
+  return found;
 }
