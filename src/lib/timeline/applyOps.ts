@@ -284,18 +284,23 @@ function assertSpansFit(clip: Clip, opIndex: number, opName: string) {
   if (problem) throw new OpError("INVALID", `${opName}: clip "${clip.id}" spans are invalid: ${problem}`, opIndex);
 }
 
-// A volume is keyed only on a clip that sounds, and a sound has no picture to key.
+// A volume is keyed only on a clip that sounds, and a sound has no picture to key. A speed is keyed only on a clip
+// that plays a file forward: the keyframes take the place of its own speed, and a curve has one way to run.
 function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   const keys = clip.keyframes;
   if (!keys) return;
   const has = (prop: KeyframeProp) => (keys[prop]?.length ?? 0) > 0;
+  if (has("speed")) {
+    if (clip.type !== "video" && clip.type !== "audio") throw new OpError("INVALID", `${opName}: only a video or audio clip takes speed keyframes`, opIndex);
+    if (clip.speed <= 0) throw new OpError("INVALID", `${opName}: only a clip that plays forward takes speed keyframes: clip "${clip.id}" has speed ${clip.speed}`, opIndex);
+  }
   if (has("volume") && clip.type !== "video" && clip.type !== "audio") {
     throw new OpError("INVALID", `${opName}: only a video or audio clip takes volume keyframes`, opIndex);
   }
   if (clip.type === "audio" && TRANSFORM_PROPS.some(has)) {
-    throw new OpError("INVALID", `${opName}: an audio clip takes only volume keyframes`, opIndex);
+    throw new OpError("INVALID", `${opName}: an audio clip takes only volume and speed keyframes`, opIndex);
   }
-  if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || CROP_PROPS.some(has))) {
+  if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || has("speed") || CROP_PROPS.some(has))) {
     throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity and colour keyframes`, opIndex);
   }
   // A crop is keyed where a crop can be set: a video, an image, text, and the slot one will fill.

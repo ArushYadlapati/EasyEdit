@@ -163,10 +163,13 @@ export type Ease = z.infer<typeof Ease>;
 // The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the rest
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
+// speed is how fast a video or audio clip that plays forward runs at that frame of the clip (1 is as recorded). While
+// it has any keyframes they take the place of the clip's own `speed`, and the clip plays the footage under the curve
+// (time-map.ts): a speed ramp.
 const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs"] as const;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
-export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
+export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, "speed", ...CROP_PROPS]);
 export type KeyframeProp = z.infer<typeof KeyframeProp>;
 
 // `at` counts frames from the clip's start. It may be negative or past the end: a keyframe outside the clip only
@@ -208,6 +211,7 @@ export const Keyframes = z
     split: KeyframeList.optional(),
     glitch: KeyframeList.optional(),
     vhs: KeyframeList.optional(),
+    speed: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),
@@ -222,6 +226,14 @@ export const Keyframes = z
     }
     if (k.scale?.some((f) => f.value <= 0)) {
       ctx.addIssue({ code: "custom", path: ["scale"], message: "scale keyframes must be above 0" });
+    }
+    // A keyed speed stays inside the speeds a clip may play at. Its hand-shaped curves may not overshoot: the speed
+    // between two keyframes stays between their two values, so the clip never stops or turns back along the way.
+    if (k.speed?.some((f) => f.value < SPEED_KEY_MIN || f.value > SPEED_KEY_MAX)) {
+      ctx.addIssue({ code: "custom", path: ["speed"], message: `speed keyframes must be between ${SPEED_KEY_MIN} and ${SPEED_KEY_MAX}` });
+    }
+    if (k.speed?.some((f) => f.curve && (f.curve[1] < 0 || f.curve[1] > 1 || f.curve[3] < 0 || f.curve[3] > 1))) {
+      ctx.addIssue({ code: "custom", path: ["speed"], message: "a speed keyframe's curve must stay between its two keyframes: y1 and y2 between 0 and 1" });
     }
     // A crop side is a share of the picture. Two opposite sides may add up to all of it at some moment: the picture
     // drawn then keeps a sliver (keyframes.ts), so no keyframe has to know of the others.
@@ -241,6 +253,10 @@ export type Keyframes = z.infer<typeof Keyframes>;
 
 // The most one side's keyframe may cut.
 export const CROP_KEY_MAX = 0.95;
+
+// What a keyed speed may be: the speeds the editor's Speed field takes, a tenth of as recorded to sixteen times.
+export const SPEED_KEY_MIN = 0.1;
+export const SPEED_KEY_MAX = 16;
 
 const EffectFrames = z.number().int().min(1).max(LIMITS.effectFramesMax);
 

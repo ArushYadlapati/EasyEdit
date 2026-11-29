@@ -14,7 +14,7 @@ import { KEYFRAME_PROPS } from "@/lib/timeline/keyframes";
 import type { Units } from "@/lib/editor/settings";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import { UNIT_SUFFIX, fromUnit, showUnit } from "@/lib/editor/units";
-import { CROP_KEY_MAX, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
+import { CROP_KEY_MAX, SPEED_KEY_MAX, SPEED_KEY_MIN, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
 import { useEditor, useEditorStore, useSettings } from "./context";
 import { AnimationSection, TransitionsSection } from "./effects-section";
 import { EaseCurve } from "./ease-curve";
@@ -100,6 +100,9 @@ function valueView(prop: KeyframeProp, value: number, units: Units, frame: { wid
       return { shown: round(value * 100, 1), suffix: "%", step: 1, min: 0, max: 100, kept: (typed) => Math.min(1, Math.max(0, round(typed / 100, 4))) };
     case "volume":
       return { shown: Math.round(value * 100), suffix: "%", step: 10, min: 0, max: VOLUME_MAX * 100, kept: (typed) => Math.min(VOLUME_MAX, Math.max(0, Math.round(typed) / 100)) };
+    case "speed":
+      // Whole percents of as recorded, as Inspect's Speed field shows a clip's one speed.
+      return { shown: Math.round(value * 100), suffix: "%", step: 10, min: SPEED_KEY_MIN * 100, max: SPEED_KEY_MAX * 100, kept: (typed) => Math.min(SPEED_KEY_MAX, Math.max(SPEED_KEY_MIN, Math.round(typed) / 100)) };
     case "cropLeft":
     case "cropTop":
     case "cropRight":

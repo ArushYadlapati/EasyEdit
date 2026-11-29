@@ -1,5 +1,5 @@
 import { valueAt } from "./keyframes";
-import type { Keyframe } from "./types";
+import { SPEED_KEY_MAX, SPEED_KEY_MIN, type Keyframe } from "./types";
 
 // The clock of a clip that plays a file: which frame of the file it shows on each frame of the timeline, and back.
 // A clip with one speed runs straight: its in point plus the frames since its start, times its speed. A clip whose
@@ -11,10 +11,10 @@ import type { Keyframe } from "./types";
 // adding frames up), so a place an hour in is as exact as the first frame and a clip of any length costs the same.
 // Per list of keyframes, the footage up to each keyframe is kept, so a question is one search and one sum.
 
-// What a keyed speed may be: the speeds the Speed field takes. A keyframe outside them is refused by the ops; read
-// from anywhere else it counts as the nearest of the two, so a clip never stops or runs backward along its curve.
-export const SPEED_KEY_MIN = 0.1;
-export const SPEED_KEY_MAX = 16;
+// What a keyed speed may be (SPEED_KEY_MIN to SPEED_KEY_MAX, in types.ts). A keyframe outside them is refused by the
+// ops; read from anywhere else it counts as the nearest of the two, so a clip never stops or runs backward along its
+// curve.
+export { SPEED_KEY_MAX, SPEED_KEY_MIN };
 
 type Keys = readonly Keyframe[];
 // The part of a clip the clock reads. `speed` is its one speed; the keyframes take its place when there are any.
