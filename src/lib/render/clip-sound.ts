@@ -1,4 +1,4 @@
-import { NO_FX, isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
+import { NO_FX, isPlainFx, ringSeconds, type FxSettings } from "@/lib/audio/clean-dsp";
 import type { Clip, MediaClip, TimelineDoc, Track } from "@/lib/timeline";
 import { isKeyframed, volumeAt } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
@@ -35,6 +35,15 @@ export function fxOf(clip: Clip): FxSettings | null {
   if ((clip.type !== "video" && clip.type !== "audio") || !clip.sound) return null;
   const fx: FxSettings = { ...NO_FX, ...clip.sound };
   return isPlainFx(fx) ? null : fx;
+}
+
+// How long a clip goes on sounding after its end, in seconds: its echo's repeats and its reverb's room, as long as
+// ringSeconds gives, while the playhead runs on. A clip that fades out has faded its echo and reverb with it, so it
+// rings for none; one with neither rings for none.
+export function ringOf(clip: Clip): number {
+  const fx = fxOf(clip);
+  if (!fx || fadeFrames(clip as MediaClip).out > 0) return 0;
+  return ringSeconds(fx);
 }
 
 // Where a clip's sound sits between left (−1) and right (1); 0 is as recorded.

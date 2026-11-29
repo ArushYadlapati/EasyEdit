@@ -19,6 +19,19 @@ export function edgeGain(index: number, length: number): number {
   return 1;
 }
 
+// Takes a ringing voice's own sound down over the last samples before its `length` ends, as edgeGain's ramp out
+// would, before its echo and reverb hear it: its sound then stops without a click and what rings on is whole. The
+// part's samples at or past `length` are left as they are. first: the part's first sample within its voice.
+export function rampOut(part: VoicePart, first: number, length: number): void {
+  const from = Math.max(0, length - Math.min(EDGE_RAMP_SAMPLES, Math.floor(length / 2)) - first);
+  const to = Math.min(part.left.length, length - first);
+  for (let i = from; i < to; i++) {
+    const g = edgeGain(first + i, length);
+    part.left[i] *= g;
+    part.right[i] *= g;
+  }
+}
+
 // A voice's samples for [at, at + left.length) of a block.
 export type VoicePart = { at: number; left: Float32Array; right: Float32Array };
 
@@ -31,14 +44,16 @@ const NO_FADE: VoiceFade = { in: 0, out: 0 };
 // envelope: the voice's volume keyframes, in samples from its start; the gain follows them from one to the next, by
 // each one's ease or hand-shaped curve, as the preview does.
 // pan: the voice moved towards one side, by the rule the preview's panner follows (panGains).
-export function applyGain(part: VoicePart, gain: number, first: number, length: number, fade: VoiceFade = NO_FADE, envelope?: readonly EnvelopePoint[], pan = 0): void {
+// ring: the samples the voice rings on for after its `length`, its echo or reverb fed silence. The edge ramp falls at
+// the end of those instead, and they keep the gain the voice ends at; the fades are of the `length` alone.
+export function applyGain(part: VoicePart, gain: number, first: number, length: number, fade: VoiceFade = NO_FADE, envelope?: readonly EnvelopePoint[], pan = 0, ring = 0): void {
   const { left, right } = part;
   const sides = pan === 0 ? null : panGains(pan);
   const fades = fade.in > 0 || fade.out > 0;
   const shaped = envelope !== undefined && envelope.length > 0;
   let seg = 0; // the keyframe at or before the sample being written; samples only go forward
   for (let i = 0; i < left.length; i++) {
-    let g = gain * edgeGain(first + i, length);
+    let g = gain * edgeGain(first + i, length + ring);
     if (fades) g *= fadeGain(first + i, length, fade.in, fade.out);
     if (shaped) {
       const at = first + i;

@@ -91,6 +91,22 @@ describe("the worker's sound", () => {
     expect(await mixOf(0.5, 2 ** -25)).toEqual([0.5, 0.5]);
   });
 
+  it("keeps a voice whose echo rings on until its ring is over, past the block its file is let go of in", async () => {
+    const io = fakeSoundIO();
+    // An echo a tenth of a second apart rings for eight of them: 38,400 samples into the second block.
+    const pool = createSoundPool(schedule([], [song("m1", 0, 30, { sound: { echo: 0.5, echoTime: 0.1 } })], { m1: "song" }), FILES, io);
+    await pool.open();
+    const [b0, b1, b2] = blocks(90);
+    await pool.block(b0);
+    expect(io.log).toEqual(["probe song.mp3", "open song.mp3", "packets song.mp3 0.000-1.050", "dispose song.mp3"]);
+    const second = await pool.block(b1);
+    expect(io.log.slice(4)).toEqual(["stop song.mp3"]);
+    expect(Math.abs(second[2 * 100])).toBeGreaterThan(0.05); // the echo of the last tenth of a second
+    expect(second.subarray(2 * 38_400).every((x) => x === 0)).toBe(true);
+    expect((await pool.block(b2)).every((x) => x === 0)).toBe(true);
+    expect(io.log.slice(5)).toEqual([]);
+  });
+
   it("is silent for a file without a sound track, and never opens it", async () => {
     const { io, pool } = oneSong({ probe: () => "none" });
     await pool.open();

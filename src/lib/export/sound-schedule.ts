@@ -1,5 +1,5 @@
 import type { FxSettings } from "@/lib/audio/clean-dsp";
-import { fadeFrames, fxOf, panOf, soundingClips } from "@/lib/render/clip-sound";
+import { fadeFrames, fxOf, panOf, ringOf, soundingClips } from "@/lib/render/clip-sound";
 import type { Ease, KeyframeCurve, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
 import { mixVolume } from "@/lib/timeline/presets";
@@ -22,6 +22,9 @@ export type Voice = {
   envelope?: EnvelopePoint[];
   pan?: number; // where the voice sits between left (−1) and right (1), when it is not where it was recorded
   fx?: FxSettings; // the clip's sound clean-up, when some of it is on
+  // The samples it goes on sounding after `end`, when its echo or reverb rings on: silence is fed through its fx for
+  // that long, under the gain it ends at, and its edge ramp falls at the end of that instead.
+  ring?: number;
 };
 
 // ease and curve are the keyframe's own: how the volume travels from this point to the next.
@@ -68,6 +71,13 @@ function frameCount(frames: number, fps: number, sampleRate: number): number {
   return Math.round((frames * sampleRate) / fps);
 }
 
+// How long a voice rings on after its end: as long as its last clip does, in samples, and no field when not at all.
+function ringFor(voice: Voice, last: MediaClip, sampleRate: number): void {
+  const ring = Math.round(ringOf(last) * sampleRate);
+  if (ring > 0) voice.ring = ring;
+  else delete voice.ring;
+}
+
 // Every clip the export hears that has a file in `sounds` (clipId → fileId), with seamless runs merged into one voice.
 export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, fps: number, sampleRate: number): SoundSchedule {
   const voices: Voice[] = [];
@@ -82,6 +92,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
       open.voice.clipIds.push(clip.id);
       open.voice.end = end;
       open.voice.fadeOut = fadeOut; // the run ends as its last clip does
+      ringFor(open.voice, clip, sampleRate);
       open.last = clip;
       continue;
     }
@@ -101,6 +112,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
         envelope: clip.keyframes!.volume!.map((k) => ({ at: Math.round((k.at * sampleRate) / fps), value: k.value, ...(k.ease && { ease: k.ease }), ...(k.curve && { curve: k.curve }) })),
       }),
     };
+    ringFor(voice, clip, sampleRate);
     voices.push(voice);
     open = { voice, track: track.id, last: clip };
   }
@@ -110,6 +122,11 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
     lastBlock[voice.fileId] = Math.max(lastBlock[voice.fileId] ?? block, block);
   }
   return { fps, sampleRate, voices, lastBlock, ...(mixVolume(doc) !== 1 && { volume: mixVolume(doc) }) };
+}
+
+// The sample after the last one a voice sounds: its end, or the end of its ring.
+export function soundEnd(voice: Voice): number {
+  return voice.end + (voice.ring ?? 0);
 }
 
 // The voice's place in its file, in frames at the decoded rate, for a timeline sample: the clip's clock made

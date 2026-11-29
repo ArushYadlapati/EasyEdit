@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDGE_RAMP_SAMPLES, applyGain, edgeGain, mixParts } from "@/lib/export/mix";
+import { EDGE_RAMP_SAMPLES, applyGain, edgeGain, mixParts, rampOut } from "@/lib/export/mix";
 
 const part = (at: number, left: number[], right: number[]) => ({ at, left: Float32Array.from(left), right: Float32Array.from(right) });
 const rounded = (x: Float32Array) => [...x].map((v) => +v.toFixed(6));
@@ -27,6 +27,39 @@ describe("edges, gain and the sum", () => {
     expect(p.left[0]).toBeCloseTo(0.4, 6);
     expect(p.left[399]).toBe(0);
     expect(p.right[300]).toBeCloseTo(-0.4 * edgeGain(47_900, 48_000), 6);
+  });
+
+  it("puts a ringing voice's ramp out at the end of its ring, and holds its gain over the ring", () => {
+    const p = { at: 0, left: new Float32Array(1_000).fill(1), right: new Float32Array(1_000).fill(1) };
+    applyGain(p, 0.5, 47_600, 48_000, undefined, undefined, 0, 600); // the voice's last 400 samples and 600 of its ring
+    expect(p.left[399]).toBe(0.5); // its own last sample, no ramp there
+    expect(p.left[700]).toBe(0.5);
+    expect(p.left[999]).toBe(0); // the ring's last sample
+    expect(p.left[900]).toBeCloseTo(0.5 * edgeGain(48_500, 48_600), 6);
+    // With no ring it is as before.
+    const plain = { at: 0, left: new Float32Array(400).fill(1), right: new Float32Array(400).fill(1) };
+    const ringless = { at: 0, left: new Float32Array(400).fill(1), right: new Float32Array(400).fill(1) };
+    applyGain(plain, 0.5, 47_600, 48_000);
+    applyGain(ringless, 0.5, 47_600, 48_000, undefined, undefined, 0, 0);
+    expect(ringless.left).toEqual(plain.left);
+  });
+
+  it("eases a ringing voice's own sound out over its last 4 ms, and touches nothing else", () => {
+    const n = 48_000;
+    const p = { at: 0, left: new Float32Array(1_000).fill(1), right: new Float32Array(1_000).fill(-1) };
+    rampOut(p, n - 600, n); // the voice's last 600 samples and 400 after them
+    expect(p.left.subarray(0, 600 - EDGE_RAMP_SAMPLES).every((x) => x === 1)).toBe(true);
+    for (let i = 600 - EDGE_RAMP_SAMPLES; i < 600; i++) expect(p.left[i]).toBe(Math.fround(edgeGain(n - 600 + i, n)));
+    expect(p.right[599]).toBe(-0);
+    expect(p.left.subarray(600).every((x) => x === 1)).toBe(true); // what lies past its end is left as it is
+    // A part that does not reach the last 4 ms is left whole, and a short voice is eased over half its length.
+    const early = { at: 0, left: new Float32Array(100).fill(1), right: new Float32Array(100).fill(1) };
+    rampOut(early, 0, n);
+    expect(early.left.every((x) => x === 1)).toBe(true);
+    const short = { at: 0, left: new Float32Array(100).fill(1), right: new Float32Array(100).fill(1) };
+    rampOut(short, 0, 100);
+    expect(short.left[49]).toBe(1);
+    expect(short.left[74]).toBeCloseTo(0.5, 6);
   });
 
   it("fades a voice by the preview's rule, on top of its gain and its edge ramps", () => {

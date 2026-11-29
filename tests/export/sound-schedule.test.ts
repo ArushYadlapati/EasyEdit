@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { frameCount } from "@/lib/export/schedule";
-import { SOURCE_MARGIN_SECONDS, soundSchedule, sourceAt, voiceWindow } from "@/lib/export/sound-schedule";
+import { NO_FX, ringSeconds } from "@/lib/audio/clean-dsp";
+import { SOURCE_MARGIN_SECONDS, soundEnd, soundSchedule, sourceAt, voiceWindow } from "@/lib/export/sound-schedule";
 import { sourceSeconds } from "@/lib/render/source-time";
 import { DEFAULT_TRANSFORM, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { video } from "../editor/fixtures";
@@ -151,5 +152,45 @@ describe("seamless runs and file lifetimes", () => {
   it("keeps a file to the last block of its latest voice, whatever the voices' order", () => {
     const s = soundSchedule(doc([video("c1", 0, 45)], [song("m1", 0, 30)]), { c1: "f", m1: "f" }, 30, S);
     expect(s.lastBlock).toEqual({ f: 1 });
+  });
+});
+
+describe("a clip's echo and reverb ringing on after it", () => {
+  const voice = (...a1: Clip[]) => soundSchedule(doc([], a1), Object.fromEntries(a1.map((c) => [c.id, "song"])), 30, S).voices;
+
+  it("gives its voice the samples it rings for, as long as the clip's settings ring, and no field for one that does not ring", () => {
+    const echo = { echo: 0.5, echoTime: 0.2 };
+    const [v] = voice(song("m1", 0, 30, { sound: echo }));
+    expect(v.ring).toBe(Math.round(ringSeconds({ ...NO_FX, ...echo }) * S));
+    expect(v.ring).toBe(76_800); // eight repeats of a fifth of a second
+    expect(soundEnd(v)).toBe(48_000 + 76_800);
+    const [room] = voice(song("m1", 0, 30, { sound: { reverb: 0.3, reverbSize: 1 } }));
+    expect(room.ring).toBe(3 * S); // a hall, held to three seconds
+    for (const plain of [song("m1", 0, 30), song("m1", 0, 30, { sound: { compress: 0.5, width: 1 } }), song("m1", 0, 30, { sound: { echoTime: 1, reverbSize: 1 } })]) {
+      const [p] = voice(plain);
+      expect("ring" in p).toBe(false);
+      expect(soundEnd(p)).toBe(p.end);
+    }
+  });
+
+  it("gives none to a clip that fades out, since its fade takes the echo and the reverb down with it", () => {
+    const [v] = voice(song("m1", 0, 30, { sound: { reverb: 0.8 }, fadeOut: 10 }));
+    expect("ring" in v).toBe(false);
+    // A fade in alone leaves it ringing.
+    expect(voice(song("m1", 0, 30, { sound: { reverb: 0.8 }, fadeIn: 10 }))[0].ring).toBeGreaterThan(0);
+  });
+
+  it("rings a seamless run as its last clip does, and reads its file no further for it", () => {
+    const sound = { echo: 0.4, echoTime: 0.1 };
+    const [run] = voice(song("m1", 0, 30, { sound }), song("m2", 30, 30, { in: 30, sound }));
+    expect(run.clipIds).toEqual(["m1", "m2"]);
+    expect(run.ring).toBe(Math.round(0.8 * S));
+    const [faded] = voice(song("m1", 0, 30, { sound }), song("m2", 30, 30, { in: 30, sound, fadeOut: 5 }));
+    expect(faded.clipIds).toEqual(["m1", "m2"]);
+    expect("ring" in faded).toBe(false);
+    // The file is read only as far as the clip goes, and let go of where it was before.
+    const s = soundSchedule(doc([], [song("m1", 0, 30, { sound })]), { m1: "song" }, 30, S);
+    expect(voiceWindow(s, s.voices[0]).to).toBeCloseTo(1 + SOURCE_MARGIN_SECONDS, 9);
+    expect(s.lastBlock).toEqual({ song: 0 });
   });
 });
