@@ -320,6 +320,28 @@ export const TextAnimationOut = z
   .superRefine(animationRules);
 export type TextAnimationOut = z.infer<typeof TextAnimationOut>;
 
+// A band of light that crosses a text's letters from left to right, lighting only the letters.
+// at: the frame it starts crossing, counted from the clip's start as a keyframe's is; it may be negative or past the
+// end, and moves with a start trim and a split as keyframes do.
+// frames: how long one crossing takes.
+// every: the frames from the start of one crossing to the start of the next; absent, it crosses once.
+// angle: how far the band leans off upright, in degrees, its top to the right; absent, 20.
+// width: how wide the band is, as a share of the text's width; absent, 0.25.
+// color: the light's colour; absent, white. strength: how much of it the letters take at the band's middle, 0 to 1;
+// absent, 0.8.
+export const Shine = z
+  .strictObject({
+    at: z.number().int(),
+    frames: EffectFrames,
+    every: z.number().int().min(1).optional(),
+    angle: z.number().min(-80).max(80).optional(),
+    width: z.number().min(0.02).max(1).optional(),
+    color: HexColor.optional(),
+    strength: z.number().min(0).max(1).optional(),
+  })
+  .refine((s) => s.every === undefined || s.every >= s.frames, { path: ["every"], message: "every must be at least frames: one crossing ends before the next starts" });
+export type Shine = z.infer<typeof Shine>;
+
 // How far and how fast a shake or pulse moves, as factors of its own look: 1, or absent, is the look it has always had.
 export const EMPHASIS_AMOUNT = { min: 0.1, max: 3 };
 export const EMPHASIS_SPEED = { min: 0.25, max: 4 };
@@ -459,6 +481,7 @@ export const TextClip = z.object({
   animationOut: TextAnimationOut.nullable().optional(),
   emphasis: Emphasis.nullable().optional(),
   blend: BlendMode.optional(),
+  shine: Shine.nullable().optional(), // null or absent: no band of light crosses it
 });
 export type TextClip = z.infer<typeof TextClip>;
 

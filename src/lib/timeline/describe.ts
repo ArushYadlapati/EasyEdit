@@ -100,6 +100,8 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
     if (clip.animationIn) out += ` anim-in=${animationToken(clip.animationIn, fps)}`;
     if (clip.animationOut) out += ` anim-out=${animationToken(clip.animationOut, fps)}`;
     if (clip.emphasis) out += ` emphasis=${emphasisToken(clip.emphasis)}`;
+    // A band of light across its letters, whole, as update_clip takes it.
+    if (clip.shine) out += ` shine=${JSON.stringify(clip.shine)}`;
     // The stretches of its words with a look of their own, as update_clip takes them.
     if (detail && clip.spans && clip.spans.length > 0) out += ` spans=${JSON.stringify(clip.spans)}`;
   } else if (clip.type !== "adjustment") {

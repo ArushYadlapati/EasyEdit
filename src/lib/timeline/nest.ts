@@ -1,5 +1,5 @@
 import { LIMITS } from "@/lib/limits";
-import { shiftKeyframes } from "./keyframes";
+import { shiftKeyframes, shiftShine } from "./keyframes";
 import { TRACK_ACCEPTS } from "./presets";
 import type { Clip, NestClip, NestedClip, TimelineDoc, Track } from "./types";
 
@@ -93,6 +93,7 @@ export function placedTracks(nest: NestClip): Track[] {
       if (cut > 0) {
         if (clip.type === "video" || clip.type === "audio") copy.in = clip.in + Math.round(cut * clip.speed);
         if ("keyframes" in clip && clip.keyframes) copy.keyframes = shiftKeyframes(clip.keyframes, -cut);
+        if (clip.type === "text" && clip.shine) copy.shine = shiftShine(clip.shine, -cut);
         for (const key of WAY_IN) delete copy[key];
       }
       if (end < clip.start + clip.duration) for (const key of WAY_OUT) delete copy[key];

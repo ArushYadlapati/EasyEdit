@@ -243,6 +243,27 @@ export function gradientBox(clip: TextClip, lines: readonly TextLine[], rect: Lo
   return tight.bottom - tight.top >= 1 ? tight : loose;
 }
 
+// The line across a shine's band, from one soft edge to the other through its bright middle, when the band has come
+// share p of its way across a box. The band leans `angle` degrees off upright, its top to the right, and is `width`
+// of the box wide, measured along the lines of text. It starts wholly off the box's left side and ends wholly off its
+// right, lean and all, so the first and last frames of a crossing show only its edge.
+export function shineLine(box: LocalRect, p: number, angle: number, width: number): { x0: number; y0: number; x1: number; y1: number } {
+  const turn = (angle * Math.PI) / 180;
+  const across = width * (box.right - box.left);
+  // How far the lean carries the band sideways at the box's top and foot.
+  const lean = ((box.bottom - box.top) / 2) * Math.abs(Math.tan(turn));
+  const from = box.left - across / 2 - lean;
+  const to = box.right + across / 2 + lean;
+  const x = from + (to - from) * p;
+  const y = (box.top + box.bottom) / 2;
+  // Its soft edges are half its thickness either side of the middle, straight across the band.
+  const half = (across * Math.cos(turn)) / 2;
+  const dx = Math.cos(turn) * half;
+  const dy = Math.sin(turn) * half;
+  const kept = (v: number) => Math.round(v * 1000) / 1000 + 0;
+  return { x0: kept(x - dx), y0: kept(y - dy), x1: kept(x + dx), y1: kept(y + dy) };
+}
+
 // The line a gradient runs along to cross a box at an angle: through the box's middle, and long enough that the
 // corners furthest along it take the two end colours. 0 runs from left to right and 90 from top to bottom. Kept to a
 // thousandth of a pixel, so a straight angle gives straight numbers.

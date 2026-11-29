@@ -45,7 +45,30 @@ export type Look = {
   // A text being built or taken apart piece by piece at this frame; absent on every other frame, so a text at rest is
   // drawn whole.
   build?: Build;
+  // A band of light crossing a text's letters at this frame; absent on every other frame.
+  shine?: ShineLook;
 };
+
+// A shine as it stands at a frame. p: how far the band has come across the text, above 0 and below 1. The rest is the
+// shine as it was set, with its absent values filled in.
+export type ShineLook = { p: number; angle: number; width: number; color: string; strength: number };
+
+export const SHINE_DEFAULTS = { angle: 20, width: 0.25, color: "#ffffff", strength: 0.8 };
+
+// The band of a text's shine at a frame, or null while none is crossing: before its start, between two crossings,
+// after its one crossing, or when it has no strength. A crossing is on its way in on its first frame and on its way
+// off on its last, so p never sits at 0 or 1.
+export function shineAt(clip: TextClip, frame: number): ShineLook | null {
+  const s = clip.shine;
+  if (!s) return null;
+  let n = frame - clip.start - s.at;
+  if (n < 0) return null;
+  if (s.every !== undefined) n %= s.every;
+  if (n >= s.frames) return null;
+  const strength = s.strength ?? SHINE_DEFAULTS.strength;
+  if (strength <= 0) return null;
+  return { p: (n + 0.5) / s.frames, angle: s.angle ?? SHINE_DEFAULTS.angle, width: s.width ?? SHINE_DEFAULTS.width, color: s.color ?? SHINE_DEFAULTS.color, strength };
+}
 
 // How one piece of a text stands while it is animated, as it differs from where it rests: moved by dx and dy project
 // pixels in the text's own space (so it turns and scales with the clip), scaled and turned (in degrees) about its own
@@ -391,6 +414,11 @@ export function clipLook(clip: Clip, frame: number, doc: Doc): Look {
     if (pass.smear) look.smear = pass.smear;
     if (pass.dip) look.dip = pass.dip;
     if (pass.reveal !== null) look.reveal = pass.reveal;
+  }
+
+  if (clip.type === "text") {
+    const shine = shineAt(clip, frame);
+    if (shine) look.shine = shine;
   }
 
   if (clip.type === "text" && clip.emphasis) {

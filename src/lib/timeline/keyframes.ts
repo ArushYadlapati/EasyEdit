@@ -167,6 +167,12 @@ export function removeKeyframe(list: readonly Keyframe[], at: number): Keyframe[
   return list.filter((k) => k.at !== at);
 }
 
+// A text's shine starts at a frame counted from the clip's start, as a keyframe is, so it moves with them: whatever
+// shifts a clip's keyframes shifts this by as much.
+export function shiftShine<T extends { at: number }>(shine: T, by: number): T {
+  return by === 0 ? shine : { ...shine, at: shine.at + by };
+}
+
 export function shiftKeyframes(k: Keyframes | undefined, by: number): Keyframes | undefined {
   if (!k) return k;
   const out: Keyframes = {};

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
-import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
+import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes, shiftShine } from "./keyframes";
 import type { Op } from "./ops";
 import {
   CUSTOM_SIZE_ONLY,
@@ -46,6 +46,7 @@ const CLIP_FILL: Record<string, () => unknown> = {
   animationIn: () => null,
   animationOut: () => null,
   emphasis: () => null,
+  shine: () => null,
   captions: () => false,
   fadeIn: () => 0,
   fadeOut: () => 0,
@@ -88,7 +89,7 @@ const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string
   video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady"], // only a video has a camera's shake to take out
   image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
-  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans"],
+  text: ["keyframes", "animationIn", "animationOut", "emphasis", "shine", "blend", "spans"],
   shape: [...VISUAL_EFFECTS, "blend"],
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
   nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name"], // one picture: placed, faded, graded and masked whole
@@ -620,6 +621,8 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         // Keyframes count from the clip's start, so they move against a start trim to stay on the same picture.
         // The undo is a start trim back, which moves them back.
         if (target.keyframes && start !== target.start) target.keyframes = shiftKeyframes(target.keyframes, target.start - start);
+        // So does a text's shine, which starts at a frame counted the same way.
+        if (target.type === "text" && target.shine) target.shine = shiftShine(target.shine, target.start - start);
         target.start = start;
         target.duration = duration;
         if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest") && sourceIn !== undefined) target.in = sourceIn;
@@ -673,6 +676,8 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         right.duration = end - op.at;
         // Both pieces keep the whole keyframe lists, so the right one carries on along the same curve.
         if (right.keyframes) right.keyframes = shiftKeyframes(right.keyframes, left.start - op.at);
+        // A shine carries on across the cut the same way: the right piece's is counted from its own start.
+        if (right.type === "text" && right.shine) right.shine = shiftShine(right.shine, left.start - op.at);
         const l = left as Record<string, unknown>;
         const r = right as Record<string, unknown>;
         for (const key of outKeys) if (key in l) l[key] = WAY_NONE[key];
