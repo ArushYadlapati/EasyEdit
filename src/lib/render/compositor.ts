@@ -511,6 +511,23 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   // The box the letters take up, worked out once however many of the looks below need it.
   let rect: LocalRect | null = null;
   const lettersBox = () => (rect ??= fixed ? linesRect(clip, fixed, measure) : textRect(clip, doc.width, measure, styled));
+
+  // An animation that moves the text's pieces on their own is running. A blur is so many project pixels at the
+  // clip's own size, whatever a piece's own scale.
+  const build = look.build;
+  const blurScale = build ? canvasScale(ctx) : 1;
+  if (build?.by === "clip") {
+    // The whole text as one piece: all of it, its crop and its box too, is moved, turned and scaled about the middle
+    // of its letters, as a slide moves it, and blurred, then drawn as it always is. Its opacity is the clip's own
+    // (clipLook).
+    const whole = unitState(build, 0, 1);
+    if (whole) {
+      const r = lettersBox();
+      placeUnit(ctx, whole, (r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (whole.blur > 0) ctx.filter = blurFilter(whole.blur, blurScale);
+    }
+  }
+
   const crop = clip.transform.crop;
   if (crop && isCropped(crop)) {
     const k = cropRect(lettersBox(), crop);
@@ -537,21 +554,6 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   // What fills the letters and their underline: the text's colour, or one gradient across all of them, in the
   // clip's own pixels, so it is scaled, stretched and turned with the clip.
   const fill = hasGradient(extras) ? gradientFill(ctx, color, extras.gradientColor, extras.gradientAngle, gradientBox(clip, lines, lettersBox(), inkReach(ctx)), shift) : color;
-
-  // An animation that moves the text's pieces on their own is running. A blur is so many project pixels at the
-  // clip's own size, whatever a piece's own scale.
-  const build = look.build;
-  const blurScale = build ? canvasScale(ctx) : 1;
-  if (build?.by === "clip") {
-    // The whole text as one piece: all of it, its box too, is moved, turned and scaled about the middle of its
-    // letters, and blurred, then drawn as it always is. Its opacity is the clip's own (clipLook).
-    const whole = unitState(build, 0, 1);
-    if (whole) {
-      const r = lettersBox();
-      placeUnit(ctx, whole, (r.left + r.right) / 2, (r.top + r.bottom) / 2);
-      if (whole.blur > 0) ctx.filter = blurFilter(whole.blur, blurScale);
-    }
-  }
 
   if (boxed) {
     // One box behind all the lines, as much larger than them as its padding, at its own opacity on top of the clip's.

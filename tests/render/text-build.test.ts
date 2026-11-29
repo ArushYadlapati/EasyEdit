@@ -259,6 +259,37 @@ describe("drawing a text that is being built", () => {
     expect(draw(titled({ animationIn: { preset: "custom", frames: 10, from: { scale: 2, rotation: 90 } } }), 9)).toEqual(plain);
   });
 
+  it("at rest, styled words, a lit word, a typed-in way, an outline, a shadow, a glow and an underline are drawn exactly as with no build", () => {
+    const build = {
+      animationIn: { preset: "custom", frames: 10, by: "letter", from: { y: 1, opacity: 0 } },
+      animationOut: { preset: "pop", frames: 10, by: "word", order: "edges" },
+    };
+    const looks: [extra: Record<string, unknown>, style: Record<string, unknown>][] = [
+      [{ spans: [{ from: 0, to: 2, color: "#ff0000", fontWeight: 900, underline: true }] }, {}],
+      [{ emphasis: { preset: "highlight_word", color: "#00ff00" } }, {}],
+      [{}, { outlineColor: "#000000", outlineWidth: 4, shadowColor: "#000000", shadowBlur: 6, glowColor: "#00ffff", glowSize: 12 }],
+      [{}, { underline: true, gradientColor: "#ff0000", letterSpacing: 0.2 }],
+    ];
+    for (const [extra, style] of looks) {
+      for (const frame of [10, 15, 19]) expect(draw(titled({ ...extra, ...build }, style), frame)).toEqual(draw(titled(extra, style), frame));
+    }
+    // A typewriter's way in types as it always did beside a way out that moves letters, and so does the text after it.
+    const typed = { animationIn: { preset: "typewriter", frames: 10 } };
+    for (const frame of [3, 9, 15]) expect(draw(titled({ ...typed, animationOut: { preset: "fade", frames: 10, by: "letter" } }), frame)).toEqual(draw(titled(typed), frame));
+  });
+
+  it("custom on the whole text takes its crop with it, as a slide does, and letters on their own move inside it", () => {
+    const crop = { left: 0.25, top: 0, right: 0, bottom: 0 };
+    const whole = draw(titled({ transform: { ...tf, crop }, animationIn: { preset: "custom", frames: 10, from: { y: 1 } } }), 0).map(([name]) => name);
+    // The text is moved, then cut where it now is.
+    expect(whole.indexOf("translate")).toBeGreaterThan(-1);
+    expect(whole.indexOf("translate")).toBeLessThan(whole.indexOf("clip"));
+    // Letters moving on their own move under the cut, which stays where the text rests.
+    const letters = draw(titled({ transform: { ...tf, crop }, animationIn: { preset: "custom", frames: 10, by: "letter", stagger: 0, from: { y: 1 } } }), 0).map(([name]) => name);
+    expect(letters.indexOf("clip")).toBeGreaterThan(-1);
+    expect(letters.indexOf("clip")).toBeLessThan(letters.indexOf("translate"));
+  });
+
   it("letter by letter: a letter that is in is drawn as it is, one on its way at its own opacity, one not yet begun not at all", () => {
     // One after another over ten frames: on the third, h is in, i is a fifth of the way, y and o have not begun.
     const calls = draw(titled({ animationIn: { preset: "fade", frames: 10, by: "letter", stagger: 1 } }), 2);
