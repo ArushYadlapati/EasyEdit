@@ -321,7 +321,7 @@ function reverseSwell(o: { seed: number; lead: number }): Voice {
       let l = hiss;
       let r = hiss;
       for (const tone of tones) {
-        const x = 0.25 * tone.wave(tone.hz) * rise(t, 0.012) * ring(t, 0.12);
+        const x = 0.1 * tone.wave(tone.hz) * rise(t, 0.012) * ring(t, 0.12);
         l += x * (1 - tone.lean) * 0.5;
         r += x * (1 + tone.lean) * 0.5;
       }
@@ -608,13 +608,15 @@ const stinger: Voice = (left, right) => {
   inRoom(left, right, 0.84, 0.35, 0.16);
 };
 
-// The pitches of a struck bar, and of a second, higher one beside it: no simple multiples, which is what says metal.
+// The pitches of three struck bars of different lengths: none is a simple multiple of another, which is what says
+// metal. The higher a pitch, the sooner it dies, so the clang closes down to a low ring.
 function metalOvertones(): Overtone[] {
   const bar = [1, 2.756, 5.404, 8.933, 13.345];
   const overtones: Overtone[] = [];
   for (const [k, ratio] of bar.entries()) {
-    overtones.push({ hz: 311 * ratio, level: 0.8 / (1 + k * 0.5), seconds: 0.7 / Math.pow(ratio, 0.6), lean: k % 2 === 0 ? -0.5 : 0.5 });
-    overtones.push({ hz: 437 * ratio * 1.003, level: 0.55 / (1 + k * 0.5), seconds: 0.55 / Math.pow(ratio, 0.6), lean: k % 2 === 0 ? 0.6 : -0.6 });
+    overtones.push({ hz: 311 * ratio, level: 0.8 / (1 + k * 0.5), seconds: 0.5 / Math.pow(ratio, 0.6), lean: k % 2 === 0 ? -0.5 : 0.5 });
+    overtones.push({ hz: 437 * ratio * 1.003, level: 0.55 / (1 + k * 0.5), seconds: 0.42 / Math.pow(ratio, 0.6), lean: k % 2 === 0 ? 0.6 : -0.6 });
+    overtones.push({ hz: 587 * ratio * 0.996, level: 0.45 / (1 + k * 0.5), seconds: 0.34 / Math.pow(ratio, 0.6), lean: k % 2 === 0 ? 0.2 : -0.2 });
   }
   return overtones;
 }
