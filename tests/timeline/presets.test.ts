@@ -61,8 +61,8 @@ describe("timeline presets", () => {
 
   it("track accept rules", () => {
     expect(TRACK_ACCEPTS).toEqual({
-      video: ["video", "image", "adjustment", "nest"],
-      overlay: ["image", "video", "adjustment", "nest"],
+      video: ["video", "image", "adjustment", "nest", "light"],
+      overlay: ["image", "video", "adjustment", "nest", "light"],
       text: ["text"],
       caption: ["caption"],
       audio: ["audio"],

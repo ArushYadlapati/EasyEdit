@@ -17,6 +17,7 @@ export const LIMITS = {
   shapeSideMax: 16_384, // a shape's width, height or an arrow's length, in project pixels
   arrowPoints: 12, // the points an arrow's line passes through between its tail and its tip
   arrowPointReach: 10, // how far from an arrow's middle one of them may sit, in arrow lengths
+  lightMotes: 600, // motes one light clip draws on a frame, at its fullest: snow at a density of 1
   effectFramesMax: 600, // one transition or text animation, in frames
   curvePoints: 16, // the points one colour curve passes through
   lutsPerProject: 8, // colour look-up tables kept in one project, about 20 KB each

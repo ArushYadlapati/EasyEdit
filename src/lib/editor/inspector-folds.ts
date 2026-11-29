@@ -41,6 +41,7 @@ export const SECTION_ORDER: Readonly<Record<ClipKind, readonly SectionId[]>> = {
   placeholder: ["position", "timing", "slot"],
   adjustment: ["adjustment", "color", "timing", "stylize", "mask"],
   caption: ["lines", "timing"], // a caption clip has its own short inspector: its lines, the captions' style, then Timing
+  light: ["position", "timing", "blend"],
 };
 
 // The two or three sections open the first time a kind of clip is selected.
@@ -54,6 +55,7 @@ export const OPEN_BY_DEFAULT: Readonly<Record<ClipKind, readonly SectionId[]>> =
   placeholder: ["position", "timing", "slot"],
   adjustment: ["adjustment", "color", "timing"],
   caption: ["lines", "timing"],
+  light: ["position", "timing"],
 };
 
 export const FOLDS_KEY = "easyedit-inspector-folds";

@@ -220,7 +220,8 @@ export function clipMenu(state: EditorState): MenuEntry[] {
     return { id: command, label, command, disabled: (edit && blocked) || unavailable, ...extra, ...(edit && { edit }) };
   };
   const single = selection.clipIds.length === 1 ? (findClip(doc, selection.clipIds[0])?.clip ?? null) : null;
-  const croppable = single !== null && single.type !== "audio" && single.type !== "caption" && !(single.type === "placeholder" && single.accepts === "audio");
+  // A light has no picture to cut the sides off.
+  const croppable = single !== null && single.type !== "audio" && single.type !== "caption" && single.type !== "light" && !(single.type === "placeholder" && single.accepts === "audio");
   const typeable = single !== null && single.type === "text";
   const sounding = soundClipsOf(doc, selection.clipIds);
   const audible = sounding.some(({ clip }) => clip.volume > 0);

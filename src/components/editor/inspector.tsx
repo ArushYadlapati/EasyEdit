@@ -54,7 +54,7 @@ import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
-import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -85,7 +85,7 @@ import { useSyncSound } from "./use-sync-sound";
 const TEXT = "text-[13px] leading-5";
 const CAPTION = "text-xs font-medium text-ed-muted";
 
-const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption">, string> = {
+const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption" | "light">, string> = {
   video: "Video clip",
   image: "Image",
   audio: "Audio clip",
@@ -754,7 +754,8 @@ function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp;
 // changed by keying it there.
 // A shape's Width and Height are its own size (an arrow's is one Length), which never thickens its outline.
 // lengthLabel: an arrow's or line's single size field, named so it is not taken for Timing's Length.
-function PositionSection({ clipId, lengthLabel }: { clipId: string; lengthLabel?: string }) {
+// sized: false for a light, which has no width or height to give: it is sized by its scale.
+function PositionSection({ clipId, lengthLabel, sized = true }: { clipId: string; lengthLabel?: string; sized?: boolean }) {
   const settings = useSettingsStore();
   const units = useSettings((s) => s.units);
   const lockAspect = useSettings((s) => s.lockAspect);
@@ -770,7 +771,7 @@ function PositionSection({ clipId, lengthLabel }: { clipId: string; lengthLabel?
           <NumberField clipId={clipId} field="y" label="Y" {...length} />
         </Keyed>
       </div>
-      {lengthLabel ? (
+      {!sized ? null : lengthLabel ? (
         <NumberField clipId={clipId} field="width" label={lengthLabel} {...length} />
       ) : (
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-1">
@@ -1488,7 +1489,7 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
     case "adjustment":
       return clip.type === "adjustment" ? <AdjustmentSection clip={clip} /> : null;
     case "position":
-      return drawsOnCanvas ? <PositionSection clipId={clip.id} lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined} /> : null;
+      return drawsOnCanvas ? <PositionSection clipId={clip.id} sized={clip.type !== "light"} lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined} /> : null;
     case "crop":
       return clip.type === "video" || clip.type === "image" || clip.type === "text" ? <CropSection clipId={clip.id} /> : null;
     case "color":
@@ -1516,7 +1517,7 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
     case "follow":
       return clip.type === "text" || clip.type === "shape" || clip.type === "image" ? <FollowSection clipId={clip.id} /> : null;
     case "slot":
-      return clip.type === "shape" || clip.type === "adjustment" ? null : (
+      return clip.type === "shape" || clip.type === "adjustment" || clip.type === "light" ? null : (
         <Section title="Template slot" fold="slot">
           <SlotSection clip={clip} bare />
         </Section>
@@ -1534,6 +1535,8 @@ function ClipInspector({ clip }: { clip: Clip }) {
         <h2 className="text-sm leading-5 font-semibold text-ed-text">Slot: {clip.slot.name}</h2>
       ) : clip.type === "nest" ? (
         <h2 className="text-sm leading-5 font-semibold text-ed-text">{nestName(clip)}</h2>
+      ) : clip.type === "light" ? (
+        <h2 className="text-sm leading-5 font-semibold text-ed-text">{lightName(clip.light)}</h2>
       ) : clip.type === "video" || clip.type === "image" || clip.type === "audio" ? (
         <>
           <h2 className="text-sm leading-5 font-semibold text-ed-text">{MEDIA_TITLE[clip.type]}</h2>

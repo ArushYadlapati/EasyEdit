@@ -103,8 +103,8 @@ export function stretchOf(t: { stretch?: number }): number {
 }
 
 export const TRACK_ACCEPTS: Record<TrackKind, Clip["type"][]> = {
-  video: ["video", "image", "adjustment", "nest"],
-  overlay: ["image", "video", "adjustment", "nest"],
+  video: ["video", "image", "adjustment", "nest", "light"],
+  overlay: ["image", "video", "adjustment", "nest", "light"],
   text: ["text"],
   caption: ["caption"],
   audio: ["audio"],

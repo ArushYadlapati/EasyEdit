@@ -14,7 +14,7 @@ import { SNAP_PX, clipEdges } from "@/lib/editor/snap";
 import { speedBadge } from "@/lib/editor/speed";
 import { posterFileFor } from "@/lib/media/playback";
 import type { Clip, MediaClip, TextStyle, Track } from "@/lib/timeline";
-import { isMediaClip, nestName, shapeName } from "@/lib/timeline";
+import { isMediaClip, lightName, nestName, shapeName } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "../context";
 import { useLibrary } from "../media/media-context";
 import { usePosterUrl } from "../media/use-poster";
@@ -33,12 +33,13 @@ const FILL: Record<Clip["type"], string> = {
   adjustment: "bg-ed-clip-adjustment",
   nest: "bg-ed-clip-nest",
   caption: "bg-ed-clip-text",
+  light: "bg-ed-clip-light",
 };
 
 // An empty slot's body: diagonal hatching in the line colour, so it reads as a hole to fill.
 const HATCH = "repeating-linear-gradient(135deg, transparent 0 5px, var(--ed-line-strong) 5px 6px)";
 
-const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions" };
+const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions", light: "Light" };
 
 const ADJUSTMENT_NAME = "Adjustment layer";
 
@@ -78,6 +79,7 @@ function clipLabel(clip: Clip, assetName: string | undefined, track?: Track): st
   if (clip.type === "adjustment") return ADJUSTMENT_NAME;
   if (clip.type === "nest") return nestName(clip);
   if (clip.type === "caption") return track ? `Captions ${captionNumber(track, clip)}` : "Captions";
+  if (clip.type === "light") return lightName(clip.light);
   return assetName ?? KIND[clip.type];
 }
 
@@ -89,6 +91,7 @@ function clipName(clip: Clip, assetName: string | undefined, fps: number, track:
   if (clip.type === "adjustment") return `${ADJUSTMENT_NAME}, ${range}`;
   if (clip.type === "nest") return `${nestName(clip)}, ${range}`;
   if (clip.type === "caption") return `${clipLabel(clip, undefined, track)}, ${range}`;
+  if (clip.type === "light") return `${lightName(clip.light)}, ${range}`;
   return assetName === undefined ? `${KIND[clip.type]} clip, ${range}` : `${KIND[clip.type]} clip "${assetName}", ${range}`;
 }
 

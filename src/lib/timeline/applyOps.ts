@@ -16,11 +16,12 @@ import {
 import { captionStyleOf, captionTrack, defaultCaptionStyle, rewordRun, transcriptOf } from "./captions";
 import { ADJUST_KEYS } from "./adjust";
 import { ARROW_DEFAULTS } from "./shapes";
+import { LIGHT_DEFAULTS } from "./lights";
 import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
-import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
+import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
 // update_clip re-validates strictly so a typo'd or foreign key is rejected, not dropped.
@@ -31,6 +32,7 @@ const StrictShapeClip = ShapeClipFields.extend({ transform: Transform.strict() }
 const StrictAdjustmentClip = AdjustmentClip.extend({ transform: Transform.strict() }).strict();
 const StrictNestClip = NestClip.extend({ transform: Transform.strict() }).strict();
 const StrictCaptionClip = CaptionClip.extend({ transform: Transform.strict() }).strict();
+const StrictLightClip = LightClip.extend({ transform: Transform.strict() }).strict();
 // tracks: what a nest holds is set when it is made, and changed by taking it apart and nesting again.
 const FROZEN_CLIP_KEYS = ["id", "type", "start", "duration", "tracks"];
 // The clip fields whose sub-keys are set, undone and expected one by one. Every other field, a transition or an
@@ -75,6 +77,9 @@ const SHAPE_FILL: Record<string, () => unknown> = {
   points: () => [],
 };
 
+// A light's optional fields, filled the same way.
+const LIGHT_FILL: Record<string, () => unknown> = Object.fromEntries(Object.entries(LIGHT_DEFAULTS).map(([key, value]) => [key, () => value]));
+
 // Which of those fields each kind of clip may carry. Sound has no picture to move or fade, and text animates
 // itself instead of transitioning. A placeholder carries what the clip that fills it would: a visual slot the
 // video and image effects (so a template's fade or move survives the fill), an audio slot none.
@@ -93,6 +98,7 @@ const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
   nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name"], // one picture: placed, faded, graded and masked whole
   caption: [], // its lines take the project's caption style
+  light: [...VISUAL_EFFECTS, "blend"], // it is placed, faded and mixed like a picture; it has no colours but its own
 };
 
 // A clip's ways in and out, each with the value that means it has none. A split takes the way out off the left piece
@@ -296,8 +302,9 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
     throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity and colour keyframes`, opIndex);
   }
   // A crop is keyed where a crop can be set: a video, an image, text, and the slot one will fill.
-  if ((clip.type === "shape" || clip.type === "audio" || clip.type === "nest") && CROP_PROPS.some(has)) {
-    throw new OpError("INVALID", `${opName}: ${clip.type === "shape" ? "a shape" : clip.type === "nest" ? "a nest" : "an audio clip"} takes no crop keyframes`, opIndex);
+  if ((clip.type === "shape" || clip.type === "audio" || clip.type === "nest" || clip.type === "light") && CROP_PROPS.some(has)) {
+    const kind = clip.type === "shape" ? "a shape" : clip.type === "nest" ? "a nest" : clip.type === "light" ? "a light" : "an audio clip";
+    throw new OpError("INVALID", `${opName}: ${kind} takes no crop keyframes`, opIndex);
   }
   // Colours are keyed where colours are set: on a video, an image (and the slot one will fill) or an adjustment layer.
   const pictured = clip.type === "video" || clip.type === "image" || clip.type === "placeholder" || clip.type === "adjustment" || clip.type === "nest";
@@ -556,8 +563,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         const { track, clipIndex } = findClip(doc, op.clipId, opIndex, name);
         assertUnlocked(track, opIndex, name);
         const target = track.clips[clipIndex];
+        // A light that never had an `in` is expected at the value its absence means, as update_clip fills one.
+        if (target.type === "light" && op.expect?.in !== undefined && target.in === undefined) target.in = LIGHT_DEFAULTS.in;
         if (op.expect && !holds(target, op.expect)) throw stale(`clip "${op.clipId}"`);
-        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest"))) {
+        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest" || target.type === "light"))) {
           throw new OpError(
             "INVALID",
             `${name}: "in" is only allowed when trimming the start of a media clip`,
@@ -586,6 +595,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
             // A nest plays its own timeline frame for frame: its start moves through it as far as the trim does.
             sourceIn = target.in + delta;
             if (sourceIn < 0) throw outOfRange("cannot start before the start of what it holds");
+          } else if (target.type === "light") {
+            // A light's motion moves with the trim too, so each frame keeps its picture. It has no start to run out
+            // of: pulled earlier than its motion begins, it starts from the beginning.
+            sourceIn = Math.max(0, (target.in ?? LIGHT_DEFAULTS.in) + delta);
           }
         } else {
           duration = op.to - target.start;
@@ -603,7 +616,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (op.edge === "end") {
           const to = target.start + target.duration;
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "end", to, expect: { start, duration } }]);
-        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest")) {
+        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest" || target.type === "light")) {
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "start", to: target.start, expect: { start } }]);
         } else {
           groups.push([
@@ -612,7 +625,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
               clipId: op.clipId,
               edge: "start",
               to: target.start,
-              in: target.in,
+              in: target.in ?? LIGHT_DEFAULTS.in,
               expect: { start, in: sourceIn },
             },
           ]);
@@ -622,7 +635,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (target.keyframes && start !== target.start) target.keyframes = shiftKeyframes(target.keyframes, target.start - start);
         target.start = start;
         target.duration = duration;
-        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest") && sourceIn !== undefined) target.in = sourceIn;
+        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest" || target.type === "light") && sourceIn !== undefined) target.in = sourceIn;
         sortTrack(track);
         assertNoOverlap(track, opIndex, name);
         break;
@@ -686,6 +699,9 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         } else if (right.type === "nest" && left.type === "nest") {
           // Both halves hold the whole of what the nest held; the right one plays on from where the cut falls in it.
           right.in = left.in + (op.at - left.start);
+        } else if (right.type === "light" && left.type === "light") {
+          // The right piece carries on from where the cut falls in the light's motion.
+          right.in = (left.in ?? LIGHT_DEFAULTS.in) + (op.at - left.start);
         }
         left.duration = op.at - left.start;
         track.clips.push(right);
@@ -718,6 +734,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         for (const key of [...givenKeys(patch), ...givenKeys(op.expect)]) {
           if (clipEffects(current).includes(key) && fields[key] === undefined) fields[key] = CLIP_FILL[key]();
           if (current.type === "shape" && Object.hasOwn(SHAPE_FILL, key) && fields[key] === undefined) fields[key] = SHAPE_FILL[key]();
+          if (current.type === "light" && Object.hasOwn(LIGHT_FILL, key) && fields[key] === undefined) fields[key] = LIGHT_FILL[key]();
         }
         // Colour changes merge one level deep too, and each one named starts from 0.
         const adjust = fields.adjust;
@@ -776,6 +793,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           : current.type === "adjustment" ? StrictAdjustmentClip
           : current.type === "nest" ? StrictNestClip
           : current.type === "caption" ? StrictCaptionClip
+          : current.type === "light" ? StrictLightClip
           : StrictMediaClip;
         const result = schema.safeParse(merged);
         if (!result.success) {

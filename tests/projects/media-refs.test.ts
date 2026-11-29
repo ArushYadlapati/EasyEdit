@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { assetIdsToCheck, assetTrouble, clipTakes, findMediaProblem, mediaProblemMessage, type MediaProblem } from "@/lib/media/refs";
 import { openUpload, removeAsset, type AssetFact } from "@/lib/media/service";
 import { applyProjectOps, createProject, getProject } from "@/lib/projects/service";
-import { applyOps, createEmptyDoc, prepareOps, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { applyOps, createEmptyDoc, isMediaClip, prepareOps, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { AUDIO, CLIP_TRANSFORM as T, IMAGE, VIDEO, insertAsset, mediaClip, mediaContext, readyAsset } from "../media/context";
 
 const clip = (type: string, assetId: string, over: Record<string, unknown> = {}) => mediaClip(assetId, { id: "c1", type, ...over });
@@ -221,7 +221,7 @@ describe("a project's media must exist: more of each rule", () => {
     await made.send([add(clip("video", made.video.id, { duration: 375 }))], 0);
     await made.send([{ op: "trim_clip", clipId: "c1", edge: "end", to: duration }, { op: "update_clip", clipId: "c1", patch: { speed } }], 1); // the whole 375 frames, re-timed
     const clips = async () => (await getProject(made.ctx.db, made.ctx.ada, made.id))!.doc.tracks.flatMap((t) => t.clips);
-    const uses = async () => (await clips()).map((c) => ("speed" in c ? c.in + Math.round(c.duration * c.speed) : 0));
+    const uses = async () => (await clips()).map((c) => (isMediaClip(c) ? c.in + Math.round(c.duration * c.speed) : 0));
     return { ...made, clips, uses };
   };
 
@@ -272,7 +272,7 @@ describe("a project's media must exist: more of each rule", () => {
     expect((await send([{ op: "split_clip", clipId: "c1", at: 10, newClipId: "c2" }], 3)).version).toBe(4);
     const [, right] = await clips();
     expect(right).toMatchObject({ id: "c2", start: 10, duration: 35, in: 350 });
-    expect("speed" in right && right.in + Math.round(right.duration * right.speed)).toBeLessThanOrEqual(375);
+    expect(isMediaClip(right) && right.in + Math.round(right.duration * right.speed)).toBeLessThanOrEqual(375);
     const shorter = await send([{ op: "trim_clip", clipId: "c2", edge: "end", to: 35 }], 4); // in by 10 frames
     expect(shorter.version).toBe(5);
     expect((await send(shorter.inverse, 5)).version).toBe(6);
