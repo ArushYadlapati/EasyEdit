@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { packBytes } from "@/lib/color/cube";
+import { packMoves } from "@/lib/media/steady";
 import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
 import { GLOW_KNEE, GLOW_TAPS } from "@/lib/color/glow";
 import { SMEAR_TAPS } from "@/lib/color/smear";
@@ -177,6 +178,18 @@ describe("a picture that glows or is smeared", () => {
     const { onFrame } = draw(pictured({ rounding: 0.5, adjust: { grain: 0.5, glowSpread: 1 } }), { layers: { finish } });
     expect(onFrame).toEqual([...ROUNDED, ...ON_FRAME(FINISHED)]);
     expect(finish.calls).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["setTransform", expect.anything()], WHOLE, ["restore"]]);
+  });
+  it("a steadied one is held in its own box on the layer, and what is past the box's edge is the glow's alone", () => {
+    const steady = { from: 0, zoom: 1.1, data: packMoves(new Array(30).fill({ dx: 0.01, dy: 0 })) };
+    const finish = layerOf();
+    const { onFrame } = draw(pictured({ steady, adjust: { glow: 0.5 } }), { layers: { finish } });
+    const names = finish.calls.map(([name]) => name);
+    expect(names).toEqual(["save", "setTransform", "clearRect", "setTransform", "save", "beginPath", "rect", "clip", "translate", "scale", "drawImage", "restore", "restore"]);
+    expect(finish.calls[6]).toEqual(["rect", -540, -960, 1080, 1920]);
+    expect(onFrame).toEqual(ON_FRAME(FINISHED));
+    // With no glow, the box is cut on the frame, as it was.
+    const plain = draw(pictured({ steady, adjust: { grain: 0.5 } }), { layers: { finish: layerOf() } });
+    expect(plain.onFrame.map(([name]) => name)).toEqual(["beginPath", "rect", "clip", "translate", "scale", "setTransform", "drawImage", "setTransform"]);
   });
   it("is cut to its mask first and finished after, so the glow passes the mask's edge too", () => {
     const mask = { shape: "ellipse", x: 0.5, y: 0.5, width: 0.5, height: 0.5, feather: 0 };

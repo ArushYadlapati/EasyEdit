@@ -553,9 +553,9 @@ let sharedFinisher: Finisher | undefined;
 
 // What the graphics card is to do to a picture: its grade and its stylised effects. Null when it has neither, which
 // is every picture until one is set, so a plain picture never goes near the card. A number that only shapes an effect
-// (how far a glow reaches, a blur's angle) is not an effect, and alone sends nothing there. middle: the middle of what
-// the clip shows, in its own pixels, which a zoom blur closes in on; without one it is the frame's own middle.
-function finishOf(ctx: Ctx2D, doc: TimelineDoc, clip: { grade?: Grade }, adjust: FullAdjust, frame: number, middle?: { x: number; y: number }): FinishPass | null {
+// (how far a glow reaches, a blur's angle) is not an effect, and alone sends nothing there. shown: what the clip
+// shows, in its own pixels, whose middle a zoom blur closes in on; without it that is the frame's own middle.
+function finishOf(ctx: Ctx2D, doc: TimelineDoc, clip: { grade?: Grade }, adjust: FullAdjust, frame: number, shown?: LocalRect): FinishPass | null {
   const grade = bakeGrade(clip.grade, doc.luts);
   if (!grade && STYLE_KEYS.every((key) => adjust[key] === 0)) return null;
   const { sharpen, grain, pixelate, split, glitch, vhs, glow, glowSpread, glowThreshold, dirBlur, dirBlurAngle, zoomBlur } = adjust;
@@ -566,10 +566,12 @@ function finishOf(ctx: Ctx2D, doc: TimelineDoc, clip: { grade?: Grade }, adjust:
     scale: ctx.canvas.width / doc.width,
     time: frame / doc.fps,
   };
-  if (zoomBlur > 0 && middle) {
-    // Where that point lands on the canvas as the frame stands now, as shares of the canvas.
+  if (zoomBlur > 0 && shown) {
+    // Where its middle lands on the canvas as the frame stands now, as shares of the canvas.
     const m = ctx.getTransform();
-    pass.middle = { x: (m.a * middle.x + m.c * middle.y + m.e) / ctx.canvas.width, y: (m.b * middle.x + m.d * middle.y + m.f) / ctx.canvas.height };
+    const x = (shown.left + shown.right) / 2;
+    const y = (shown.top + shown.bottom) / 2;
+    pass.middle = { x: (m.a * x + m.c * y + m.e) / ctx.canvas.width, y: (m.b * x + m.d * y + m.f) / ctx.canvas.height };
   }
   return pass;
 }
@@ -712,7 +714,7 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
   const k = cropRect(centred(size), crop);
   if (hasPicture(source)) {
     const adjust = adjustAt(clip, frame);
-    const pass = finishOf(ctx, doc, clip, adjust, frame, { x: (k.left + k.right) / 2, y: (k.top + k.bottom) / 2 });
+    const pass = finishOf(ctx, doc, clip, adjust, frame, k);
     const rounding = clip.rounding ?? 0;
     // The clip's own shape and stance, set on whatever it is about to be drawn on.
     const shape = (on: Ctx2D) => {
