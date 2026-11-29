@@ -7,8 +7,9 @@ export { fileGone } from "./messages";
 
 // The worker's decoders, behind MediaIO: each video file is checked once before the first frame, opened as its first
 // clip starts and released after its last use; each clip walks its own moments with its own reader (two frames at a
-// time for a clip whose slow motion is smoothed); each image file is decoded once and shared. Each picture is decoded at the size its clips are drawn at (sizeOf, needed-size.ts). The
-// pool waits only on the IO's promises, never on a timer.
+// time for a clip whose slow motion is smoothed); each image file is decoded once and shared. Each picture is decoded
+// at the size its clips are drawn at (sizeOf, needed-size.ts). The pool waits only on the IO's promises, never on a
+// timer.
 
 export type VideoFile = {
   firstTimestamp: number; // seconds: the file's first video frame
