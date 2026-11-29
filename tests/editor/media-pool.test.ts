@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_IDLE_ELEMENTS, createMediaPool, upcomingWants, type MediaElement, type MediaPool } from "@/components/editor/media/media-pool";
+import { MAX_IDLE_ELEMENTS, createMediaPool, upcomingWants, type MediaElement, type MediaPool, type PairDecoder } from "@/components/editor/media/media-pool";
 import { mediaWants, upcomingAssetIds, type MediaWant } from "@/lib/editor/media-plan";
 import { createMediaFiles, createMemoryStore } from "@/lib/media/media-files";
 import { IMAGE_MAX_SIDE } from "@/lib/media/preview-spec";
 import type { AssetView } from "@/lib/media/types";
-import { drawFrame } from "@/lib/render/compositor";
+import { drawFrame, type ResolvedSource } from "@/lib/render/compositor";
 import { createEmptyDoc, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { assetView } from "../helpers/media-services";
 import { video } from "./fixtures";
@@ -61,6 +61,8 @@ function pretendElement(kind: "video" | "audio", behavior: { refuseRate?: boolea
   return el;
 }
 
+type PretendReader = PairDecoder & { fileId: string; wants: number[]; closed: boolean; give(source: ResolvedSource | null): void; arrive(source: ResolvedSource): void };
+
 // Everything the timers, the reads and the promises started has run.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -80,6 +82,7 @@ async function setup(
     element?: { refuseRate?: boolean; rejectPlay?: boolean };
     decoding?: Promise<void>;
     mix?: boolean; // the pool is given the editor's mix, as in the editor
+    pairs?: boolean; // the pool is given a reader of two frames for smooth slow motion, as in the editor
   } = {},
 ) {
   const assets = new Map((options.assets ?? [videoAsset()]).map((asset) => [asset.id, asset]));
@@ -118,7 +121,29 @@ async function setup(
     made.push(el);
     return el;
   };
+  // Each reader of two frames the pool opened: the file it reads, the moments it was asked for, and whether it was
+  // closed. give() sets what it has to show; arrive() says so, as a reader does when a pair has just been read.
+  const readers: PretendReader[] = [];
+  const openPairs = (blob: Blob, onReady: () => void): PretendReader => {
+    let held: ResolvedSource | null = null;
+    const reader: PretendReader = {
+      fileId: [...blobs].find(([, b]) => b === blob)?.[0] ?? "?",
+      wants: [],
+      closed: false,
+      want: (seconds) => void reader.wants.push(seconds),
+      current: () => held,
+      close: () => void (reader.closed = true),
+      give: (source) => void (held = source),
+      arrive: (source) => {
+        held = source;
+        onReady();
+      },
+    };
+    readers.push(reader);
+    return reader;
+  };
   const pool = createMediaPool({
+    ...(options.pairs && { openPairs }),
     files,
     asset: (id) => assets.get(id),
     loaded: () => state.loaded,
@@ -147,7 +172,7 @@ async function setup(
     await settle();
     pool.sync(wants);
   };
-  return { pool, made, addresses, revoked, decodes, picture, reads, changes, state, assets, put, syncSettled, lines };
+  return { pool, made, addresses, revoked, decodes, picture, reads, changes, state, assets, put, syncSettled, lines, readers };
 }
 
 describe("the media pool", () => {
@@ -668,5 +693,109 @@ describe("the media pool at a cut", () => {
     second.fire("error");
     expect(h.pool.resolveSource(clip("c2"), 30)).toBeNull();
     expect(h.pool.label(clip("c2"))).toBe("Can't load media");
+  });
+});
+
+describe("the media pool and smooth slow motion", () => {
+  const FIRST = { tag: "first" } as unknown as CanvasImageSource;
+  const SECOND = { tag: "second" } as unknown as CanvasImageSource;
+  const PAIR: ResolvedSource = { image: FIRST, width: 1280, height: 720, next: { image: SECOND, mix: 0.5 } };
+  const smooth = (clipId: string, seconds: number, over: Partial<MediaWant> = {}) => want(clipId, "a", { seconds, blend: true, ...over });
+  const loaded = (made: Pretend[]) => made.forEach((el) => Object.assign(el, { readyState: 2 }).fire("loadeddata"));
+
+  it("reads the two frames of a smoothed clip for itself, from the file the element plays, and asks for each moment", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5)]);
+    expect(h.readers).toHaveLength(1);
+    expect(h.readers[0]).toMatchObject({ fileId: "p1", wants: [0.5], closed: false });
+    h.pool.sync([smooth("c1", 0.5 + 1 / 60)]);
+    h.pool.sync([smooth("c1", 0.5 + 2 / 60)]);
+    expect(h.readers).toHaveLength(1);
+    expect(h.readers[0].wants).toEqual([0.5, 0.5 + 1 / 60, 0.5 + 2 / 60]);
+    // The element is still made and still plays: it has the clip's sound, and its picture until the pair is read.
+    expect(h.made).toHaveLength(1);
+  });
+
+  it("draws the playing element until the pair is there, says when it lands, and draws the pair from then on", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5)]);
+    loaded(h.made);
+    const [el] = h.made;
+    expect(h.pool.resolveSource(clip("c1"), 15)).toEqual({ image: el, width: 1280, height: 720 });
+    h.changes.mockClear();
+    h.readers[0].arrive(PAIR);
+    expect(h.changes).toHaveBeenCalledTimes(1);
+    expect(h.pool.resolveSource(clip("c1"), 15)).toBe(PAIR);
+    // A reader that has fallen behind has nothing for this moment: the element again.
+    h.readers[0].give(null);
+    expect(h.pool.resolveSource(clip("c1"), 15)).toEqual({ image: el, width: 1280, height: 720 });
+  });
+
+  it("shows the pair even before the element has a picture of its own", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5)]);
+    expect(h.pool.resolveSource(clip("c1"), 15)).toBeNull();
+    h.readers[0].give(PAIR);
+    expect(h.pool.resolveSource(clip("c1"), 15)).toBe(PAIR);
+  });
+
+  it("opens no reader for a clip that is not smoothed, for an image or for sound, and none without the page's decoder", async () => {
+    const h = await setup({ pairs: true, assets: [videoAsset(), imageAsset()], stored: ["o1", "p1", "img"] });
+    await h.syncSettled([want("c1"), want("i1", "i", { type: "image" }), want("m1", "a", { type: "audio" })]);
+    expect(h.readers).toEqual([]);
+    const plain = await setup();
+    await plain.syncSettled([smooth("c1", 0.5)]);
+    loaded(plain.made);
+    expect(plain.pool.resolveSource(clip("c1"), 15)).toEqual({ image: plain.made[0], width: 1280, height: 720 });
+  });
+
+  it("closes a clip's reader as soon as the clip is no longer smoothed or no longer wanted, and when the pool is let go", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5)]);
+    h.readers[0].give(PAIR);
+    // The switch was turned off: the same clip, wanted plain.
+    h.pool.sync([want("c1", "a", { seconds: 0.5 })]);
+    expect(h.readers[0].closed).toBe(true);
+    loaded(h.made);
+    expect(h.pool.resolveSource(clip("c1"), 15)).toEqual({ image: h.made[0], width: 1280, height: 720 });
+    // On again: a new reader.
+    h.pool.sync([smooth("c1", 0.5)]);
+    expect(h.readers).toHaveLength(2);
+    h.pool.sync([]);
+    expect(h.readers[1].closed).toBe(true);
+    h.pool.sync([smooth("c1", 0.5)]);
+    h.pool.dispose();
+    expect(h.readers[2].closed).toBe(true);
+    // A reader closed already is not heard from again.
+    h.changes.mockClear();
+    h.readers[0].arrive(PAIR);
+    h.readers[2].arrive(PAIR);
+    expect(h.changes).not.toHaveBeenCalled();
+  });
+
+  it("gives two smoothed clips of one file each their own reader, and reads a clip that starts soon ahead of its cut", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5), smooth("c2", 3)]);
+    expect(h.readers.map((r) => [r.fileId, r.wants[0]])).toEqual([["p1", 0.5], ["p1", 3]]);
+    const ahead = await setup({ pairs: true });
+    ahead.pool.sync([], [smooth("c5", 2)]);
+    await settle();
+    ahead.pool.sync([], [smooth("c5", 2)]);
+    expect(ahead.readers.map((r) => r.wants.at(-1))).toEqual([2]);
+    // At the cut the same reader goes on, with its frames already read.
+    ahead.pool.sync([smooth("c5", 2, { rate: 0.5, volume: 1 })]);
+    expect(ahead.readers).toHaveLength(1);
+    expect(ahead.readers[0].closed).toBe(false);
+  });
+
+  it("opens a new reader when the clip's file changes, and shows nothing of the old file's frames", async () => {
+    const h = await setup({ pairs: true });
+    await h.syncSettled([smooth("c1", 0.5)]);
+    h.readers[0].give(PAIR);
+    h.assets.set("a", videoAsset({ previewFileId: "p2" }));
+    await h.put("p2");
+    expect(h.pool.resolveSource(clip("c1"), 15)).toBeNull(); // the asset plays another file now
+    await h.syncSettled([smooth("c1", 0.5)]);
+    expect(h.readers.map((r) => [r.fileId, r.closed])).toEqual([["p1", true], ["p2", false]]);
   });
 });

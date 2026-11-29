@@ -15,7 +15,7 @@ export type FramePair<T> = { first: T; second: T | null; mix: number };
 
 // A moment this near a frame's start is on it: the moment and the frame's time are worked out in different ways, and
 // may differ in their last digits.
-const ON_FRAME_SECONDS = 1e-6;
+export const ON_FRAME_SECONDS = 1e-6;
 
 // The pair for a moment, from the frame shown at it and the frame after (null: there is none).
 export function pairOf<T>(shown: TimedFrame<T>, after: TimedFrame<T> | null, seconds: number): FramePair<T> {
