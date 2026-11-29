@@ -1,4 +1,5 @@
 import { LIMITS } from "@/lib/limits";
+import { copyDropsFrames } from "./preview-spec";
 import { isLocalFile, type AssetView } from "./types";
 
 // The file a clip plays in the editor, or why it has none to play.
@@ -19,6 +20,14 @@ export function playbackFileFor(asset: AssetView | undefined): PlaybackFile {
   if (asset.previewStatus === "pending") return { fileId: null, why: "preparing" };
   // No preview copy was made. A small original plays well enough as it is.
   return asset.sizeBytes <= LIMITS.mediaDirectPlayBytes ? original : { fileId: null, why: "no-preview" };
+}
+
+// Whether the editor plays a preview copy of this video that has fewer frames a second than its original
+// (preview-spec.ts). Slow motion of such footage has more to draw from in the original than in what the editor plays.
+export function copyHasFewerFrames(asset: AssetView | undefined): boolean {
+  if (!asset) return false;
+  const file = playbackFileFor(asset);
+  return file.fileId !== null && file.from === "preview" && copyDropsFrames(asset.fps);
 }
 
 // The still picture a clip on the timeline shows: null for audio, an unknown asset, a removed one (its file is in the

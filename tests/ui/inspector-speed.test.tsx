@@ -4,6 +4,7 @@ import { EditorProvider } from "@/components/editor/context";
 import { Inspector } from "@/components/editor/inspector";
 import { MediaProvider } from "@/components/editor/media/media-context";
 import { findClip } from "@/lib/editor/store";
+import type { AssetView } from "@/lib/media/types";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc, video } from "../editor/fixtures";
 import { cleanup, fireEvent, render, screen } from "../helpers/dom";
@@ -19,12 +20,12 @@ function withClip(extra: Record<string, unknown>): TimelineDoc {
   d.tracks[0].clips[0] = video("c1", 0, 30, extra);
   return d;
 }
-function show(doc: TimelineDoc, options: { canEdit?: boolean; fps?: number | null; select?: string } = {}) {
+function show(doc: TimelineDoc, options: { canEdit?: boolean; fps?: number | null; select?: string; asset?: Partial<AssetView> } = {}) {
   const store = makeStore({ doc, canEdit: options.canEdit ?? true });
   store.getState().select([options.select ?? "c1"]);
   render(
     <EditorProvider store={store}>
-      <MediaProvider services={pretendMediaServices([assetView({ fps: options.fps === undefined ? 30 : options.fps })])}>
+      <MediaProvider services={pretendMediaServices([assetView({ fps: options.fps === undefined ? 30 : options.fps, ...options.asset })])}>
         <Inspector />
       </MediaProvider>
     </EditorProvider>,
@@ -94,6 +95,10 @@ describe("Smooth slow motion in the Speed section", () => {
     expect(screen.queryByText(words)).toBeNull();
     cleanup();
     show(withClip({ speed: 0.25, frameBlend: true }), { fps: 30 });
+    expect(screen.queryByText(/frames a second/)).toBeNull();
+    cleanup();
+    // A video with no copy plays its original in the editor too: there is no copy to speak of.
+    show(withClip({ speed: 0.25, frameBlend: true }), { fps: 120, asset: { previewStatus: "none", previewFileId: null } });
     expect(screen.queryByText(/frames a second/)).toBeNull();
   });
 });

@@ -1,5 +1,4 @@
-import { PLACEHOLDER_LABELS, playbackFileFor } from "@/lib/media/playback";
-import { copyDropsFrames } from "@/lib/media/preview-spec";
+import { PLACEHOLDER_LABELS, copyHasFewerFrames, playbackFileFor } from "@/lib/media/playback";
 import type { LibraryState } from "@/lib/media/library-store";
 import { soundingClips } from "@/lib/render/clip-sound";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
@@ -54,7 +53,7 @@ export function exportAssetIds(doc: TimelineDoc, sound = false): string[] {
 // clip that is slowed and smoothed draws its picture from the original, whose extra frames are what make it smooth,
 // whether or not full quality was asked for.
 function smoothFromOriginal(clip: MediaClip, library: Library): boolean {
-  return blendsFrames(clip) && copyDropsFrames(library.assets[clip.assetId]?.fps ?? null);
+  return blendsFrames(clip) && copyHasFewerFrames(library.assets[clip.assetId]);
 }
 
 // originals: a video's picture comes from its original file, where it has a preview copy to fall back on. Without a

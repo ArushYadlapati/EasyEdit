@@ -53,8 +53,8 @@ import { LIMITS } from "@/lib/limits";
 import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
-import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
-import { PREVIEW, copyDropsFrames } from "@/lib/media/preview-spec";
+import { PLACEHOLDER_LABELS, copyHasFewerFrames } from "@/lib/media/playback";
+import { PREVIEW } from "@/lib/media/preview-spec";
 import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
@@ -1330,13 +1330,14 @@ function SpeedSection({ clip }: { clip: MediaClip }) {
 // frames a second than its preview copy keeps is exported from its original, and the section says that too.
 function SmoothSlowMotion({ clip, canEdit }: { clip: MediaClip; canEdit: boolean }) {
   const store = useEditorStore();
-  const shotAt = useLibrary((s) => s.assets[clip.assetId]?.fps ?? null);
+  // The frames a second the file was shot at, when the copy the editor plays has fewer.
+  const shotAt = useLibrary((s) => (copyHasFewerFrames(s.assets[clip.assetId]) ? (s.assets[clip.assetId]?.fps ?? null) : null));
   const on = clip.frameBlend ?? false;
   return (
     <div className="flex flex-col gap-1">
       <Toggle label="Smooth slow motion" data-edit-control checked={on} disabled={!canEdit} onChange={(next) => editField(store, clip.id, "frameBlend", next ? "on" : "off")} />
       <Hint>Fades each frame into the next, so slowed footage moves evenly. It blends frames and makes no new ones, so fast movement can show a faint double image.</Hint>
-      {on && shotAt !== null && copyDropsFrames(shotAt) && (
+      {on && shotAt !== null && (
         <Hint>
           This was shot at {Math.round(shotAt)} frames a second. The export draws it from the original file to use them all, where this browser can read it. The preview plays a copy with {PREVIEW.maxFps}.
         </Hint>
