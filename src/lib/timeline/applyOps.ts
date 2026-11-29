@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
 import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
@@ -111,8 +112,9 @@ function clipEffects(clip: EffectsHolder): readonly string[] {
 // expected, so the first change records an undo that goes back to the neutral value.
 const TRANSFORM_FILL: Record<string, () => unknown> = { crop: () => ({ ...NO_CROP }), stretch: () => NO_STRETCH, flipH: () => false, flipV: () => false };
 
-// A sound's clean-up with every part off.
-const SOUND_OFF: Record<string, unknown> = { lowCut: false, gate: 0, bass: 0, mid: 0, treble: 0, compress: 0, denoise: 0 };
+// A sound's clean-up, echo, reverb and width with every part off: the very values the preview and the export take for
+// a part never set (an echo's time and a room's size at their usual values).
+const SOUND_OFF: Record<string, unknown> = { ...NO_FX };
 
 // The whole mix's settings, each with its neutral value. set_mix fills a missing one before it is set or expected, so
 // the first change records an undo that goes back to the neutral value.

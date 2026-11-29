@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MAX_IDLE_ELEMENTS, createMediaPool, upcomingWants, type MediaElement, type MediaPool } from "@/components/editor/media/media-pool";
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { mediaWants, upcomingAssetIds, type MediaWant } from "@/lib/editor/media-plan";
 import { createMediaFiles, createMemoryStore } from "@/lib/media/media-files";
 import { IMAGE_MAX_SIDE } from "@/lib/media/preview-spec";
@@ -191,7 +192,7 @@ describe("the media pool", () => {
 
   it("with a mix, gives each element's line its clip's sound clean-up, and none where the clip has none", async () => {
     const h = await setup({ mix: true });
-    const fx = { lowCut: true, gate: 0, bass: 2, mid: 0, treble: 0, compress: 0, denoise: 0 };
+    const fx = { ...NO_FX, lowCut: true, bass: 2 };
     await h.syncSettled([want("c1", "a", { rate: 1, volume: 1, fx })]);
     const kept = h.lines.get(h.made[0])!;
     expect(kept.fx.at(-1)).toEqual(fx);

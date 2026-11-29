@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ECHO_SECONDS_MAX, ECHO_SECONDS_MIN } from "@/lib/audio/clean-dsp";
 import { LIMITS } from "@/lib/limits";
 import { UNSTORABLE_TEXT, isStorableText } from "@/lib/text";
 
@@ -140,6 +141,14 @@ export type Mask = z.infer<typeof Mask>;
 
 // A video's or audio clip's sound clean-up. Each is off, or 0, when absent: a rumble filter, a noise gate, a
 // compressor and noise reduction by how much (0 to 1), and three tone bands in decibels.
+// Then where the sound is put, after the clean-up:
+// echo: how much of the sound comes back as an echo, 0 (none, or absent) to 1 (the first repeat as loud as the sound).
+// echoTime: the seconds between the echo's repeats; absent 0.3. Alone it switches nothing on.
+// reverb: how much of a room's ringing is added, 0 (none, or absent) to 1 (about as loud as the sound).
+// reverbSize: the room, 0 a small one that dies in a third of a second to 1 a hall that takes three; absent 0.5.
+// Alone it switches nothing on.
+// width: how far apart the two sides are: 0, or absent, as recorded, −1 one channel, 1 wide.
+// An echo or a reverb rings on after the clip ends, for at most three seconds, unless the clip fades out.
 const ToneDb = z.number().min(-12).max(12);
 export const SoundFx = z.strictObject({
   lowCut: z.boolean().optional(),
@@ -149,6 +158,11 @@ export const SoundFx = z.strictObject({
   treble: ToneDb.optional(),
   compress: z.number().min(0).max(1).optional(),
   denoise: z.number().min(0).max(1).optional(),
+  echo: z.number().min(0).max(1).optional(),
+  echoTime: z.number().min(ECHO_SECONDS_MIN).max(ECHO_SECONDS_MAX).optional(),
+  reverb: z.number().min(0).max(1).optional(),
+  reverbSize: z.number().min(0).max(1).optional(),
+  width: z.number().min(-1).max(1).optional(),
 });
 export type SoundFx = z.infer<typeof SoundFx>;
 

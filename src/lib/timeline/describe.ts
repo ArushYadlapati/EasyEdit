@@ -1,3 +1,4 @@
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { docCues } from "@/lib/captions/cues";
 import { graphemes } from "@/lib/text";
 import { ADJUST_KEYS, isAdjusted } from "./adjust";
@@ -99,7 +100,8 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   }
   if ((clip.type === "video" || clip.type === "audio") && clip.pan) out += ` pan=${clip.pan}`;
   if ((clip.type === "video" || clip.type === "audio") && clip.sound) {
-    const set = Object.entries(clip.sound).filter(([, value]) => value !== 0 && value !== false).map(([key, value]) => `"${key}":${value}`);
+    // A part at the value it has when never set says nothing: off, or an echo's time and a room's size as usual.
+    const set = Object.entries(clip.sound).filter(([key, value]) => value !== NO_FX[key as keyof typeof NO_FX]).map(([key, value]) => `"${key}":${value}`);
     if (set.length > 0) out += ` sound={${set.join(",")}}`;
   }
   if (isColorClip(clip) && isAdjusted(clip.adjust)) {
