@@ -10,8 +10,8 @@ export type PaceClock = { now(): number; turn(): Promise<void> };
 
 // One turn of the event loop: a message to itself, which waits its turn behind whatever else is due (a press, a
 // timer, a drawing of the page) and no longer. A timer would do, but a browser holds a timer back four thousandths
-// of a second each time, which adds up over a long video. (The browser's own way to step aside, scheduler.yield,
-// comes back ahead of timers: measured in Edge, the page's timers then ran 90 ms late for as long as the job ran.)
+// of a second each time, which adds up over a long video. The browser's own way to step aside, scheduler.yield, is
+// not used: it is made to come back ahead of other work that is waiting, and here the other work is the point.
 const CLOCK: PaceClock = {
   now: () => performance.now(),
   turn: () =>
