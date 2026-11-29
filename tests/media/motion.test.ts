@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WALK_FAR, alike, cameraWalk, find, follow, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
+import { WALK_FAR, alike, cameraWalk, find, follow, grip, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
 
 const [W, H] = [160, 90];
 // A textured background (the same on every run), shifted by (sx, sy), with a bright patterned square at (bx, by).
@@ -37,6 +37,36 @@ describe("how alike two squares are", () => {
     const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
     expect(alike(flat, 60, 40, flat, 60, 40, 10)).toBeNull();
     expect(alike(scene(0, 0), -8, -8, scene(0, 0), -8, -8, 10)).toBeNull();
+  });
+});
+
+describe("how much a place has to hold on to", () => {
+  // A flat grey frame with something painted on it.
+  const painted = (paint: (x: number, y: number) => number | null): Gray => {
+    const data = new Uint8Array(W * H).fill(128);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = paint(x, y) ?? 128;
+    return { data, width: W, height: H };
+  };
+  const checker = painted((x, y) => (Math.abs(x - 80) <= 8 && Math.abs(y - 45) <= 8 ? ((Math.floor(x / 3) + Math.floor(y / 3)) % 2 === 0 ? 230 : 40) : null));
+  it("is nothing on a flat patch, and next to nothing along a single edge, however sharp", () => {
+    expect(grip(painted(() => null), 80, 45, 10)).toBe(0);
+    const edge = painted((x) => (x < 80 ? 30 : 230)); // a square can slide up and down it unnoticed
+    expect(grip(edge, 80, 45, 10)).toBeLessThan(0.01);
+    const shading = painted((x, y) => 60 + x * 0.5 + y * 0.3);
+    expect(grip(shading, 80, 45, 10)).toBeLessThan(0.2);
+  });
+  it("is high on a pattern or a corner, where the picture changes both across and down", () => {
+    expect(grip(checker, 80, 45, 10)).toBeGreaterThan(500);
+    const corner = painted((x, y) => (x >= 80 && y >= 45 ? 230 : 30));
+    expect(grip(corner, 80, 45, 10)).toBeGreaterThan(50);
+  });
+  it("is more where the pattern is in the middle of the square than where it is at its side", () => {
+    expect(grip(checker, 80, 45, 10)).toBeGreaterThan(grip(checker, 74, 45, 10));
+    expect(grip(checker, 74, 45, 10)).toBeGreaterThan(grip(checker, 66, 45, 10));
+  });
+  it("is nothing for a square mostly off the frame", () => {
+    expect(grip(scene(0, 0), -8, -8, 10)).toBe(0);
+    expect(grip(scene(0, 0), 60, 40, 10)).toBeGreaterThan(1);
   });
 });
 

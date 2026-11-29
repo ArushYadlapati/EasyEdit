@@ -7,12 +7,16 @@ import { MESSAGES } from "@/lib/editor/messages";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, sampleDoc } from "../editor/fixtures";
 import { FRAME, wall } from "../editor/follow-scene";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
+import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
 
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
+
+// The pretend video is painted and looked at frame by frame: on a busy machine that takes longer than the second a
+// wait allows by itself.
+const waitFor = (check: () => void) => waitBriefly(check, { timeout: 15_000 });
 
 // The video the scanner "reads", thirty frames a second: a patterned square crossing a textured wall. held: the
 // reading waits there, at a frame of the file, until let go.

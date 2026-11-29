@@ -960,7 +960,8 @@ function FollowSection({ clipId }: { clipId: string }) {
         Follow what is under it
       </Button>
       <Hint>Or let it move as the camera moves, so it looks like part of the scene. There is no point to pick. Depth 100% is fixed to the background; less lags behind it like something far off, more runs ahead of it like something near.</Hint>
-      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+      {/* The button's words do not fit beside a field at the panel's narrowest, so it sits under it. */}
+      <div className="grid grid-cols-2 gap-2">
         <Field label="Depth">
           <NumberInput
             ariaLabel="Depth"
@@ -974,10 +975,10 @@ function FollowSection({ clipId }: { clipId: string }) {
             onCommit={(percent) => setDepth(percent / 100)}
           />
         </Field>
-        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void stick(depth)}>
-          Stick to the background
-        </Button>
       </div>
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void stick(depth)}>
+        Stick to the background
+      </Button>
       {doing && <ScanProgress step={doing.step} looking={doing.kind === "follow" ? "Following" : "Looking at the camera's move"} onCancel={cancel} />}
     </Section>
   );

@@ -7,13 +7,17 @@ import { MESSAGES } from "@/lib/editor/messages";
 import { DEFAULT_TRANSFORM, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, text, video } from "../editor/fixtures";
 import { FRAME, plateFrame, share, wall } from "../editor/follow-scene";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
+import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
 import { docWithCaptions } from "../helpers/docs";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
 
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
+
+// The pretend video is painted and followed frame by frame: on a busy machine that takes longer than the second a
+// wait allows by itself.
+const waitFor = (check: () => void) => waitBriefly(check, { timeout: 15_000 });
 
 // The video the scanner "reads", thirty frames a second: a patterned square on a textured wall. where: its place at a
 // second of the file, or null once it is gone. held: the reading waits there, at a frame of the file, until let go.
@@ -185,7 +189,7 @@ it("with Also follow size and turn on, the clip grows and turns with what is und
   expect(screen.getByText(/Its two ends are followed as well/)).toBeTruthy();
   fireEvent.click(followButton());
   expect((toggle as HTMLButtonElement).disabled).toBe(true); // it waits with the button
-  await waitFor(() => expect(notices).toEqual([MESSAGES.followedTurning]), { timeout: 15_000 }); // three things followed through sixty painted frames
+  await waitFor(() => expect(notices).toEqual([MESSAGES.followedTurning]));
   const { x, scale, rotation } = keys()!;
   expect([x![0].at, scale![0].at, scale!.at(-1)!.at]).toEqual([0, 0, 59]);
   expect(Math.abs(scale![0].value - 1 / 1.1)).toBeLessThan(0.03);

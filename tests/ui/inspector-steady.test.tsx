@@ -7,7 +7,7 @@ import { MESSAGES } from "@/lib/editor/messages";
 import { moveAt } from "@/lib/media/steady";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, video } from "../editor/fixtures";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
+import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
 import { docWithCaptions } from "../helpers/docs";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
@@ -17,6 +17,10 @@ const stabilizeButton = () => screen.getAllByRole("button", { name: "Stabilize" 
 
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
+
+// The pretend video is painted and looked at frame by frame: on a busy machine that takes longer than the second a
+// wait allows by itself.
+const waitFor = (check: () => void) => waitBriefly(check, { timeout: 15_000 });
 
 // The video the scanner "reads", 160 × 90 at 30 frames a second: a textured wall seen by a camera that is `camera`
 // pixels off at each second of the file.
