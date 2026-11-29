@@ -336,6 +336,16 @@ function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPa
   const ownFont = paint.fontOf ? paint.fontOf(null) : null;
   let font = ownFont;
   let filled = base;
+  // What a piece is filled with.
+  const paintOf = (piece: TextPiece): Fill => {
+    const own = piece.span?.color ?? paint.fill;
+    return paint.over ?? (piece.lit ? (paint.lit ?? own) : own);
+  };
+  const underlined = (piece: TextPiece) => piece.span?.underline ?? clip.style.underline ?? false;
+  const resting = (piece: TextPiece) => (states[piece.unit] ?? null) === null;
+  // Pieces at rest side by side in one run share one underline, drawn with the first of them, so the line under a
+  // finished stretch is the unbroken line the text has at rest. done: the pieces whose underline is drawn already.
+  let done = -1;
   ctx.textAlign = "left";
   let i = 0;
   while (i < pieces.length) {
@@ -366,13 +376,17 @@ function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPa
         ctx.strokeText(piece.text, piece.x, piece.y);
         continue;
       }
-      const own = piece.span?.color ?? paint.fill;
-      const want = paint.over ?? (piece.lit ? (paint.lit ?? own) : own);
+      const want = paintOf(piece);
       if (want !== filled) {
         ctx.fillStyle = want;
         filled = want;
       }
-      if (piece.span?.underline ?? clip.style.underline) underline(ctx, clip, piece.x, piece.y, piece.width);
+      if (underlined(piece) && n > done) {
+        let last = n;
+        if (!state) while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && resting(pieces[last + 1]) && paintOf(pieces[last + 1]) === want) last++;
+        underline(ctx, clip, piece.underX, piece.y, pieces[last].underX + pieces[last].under - piece.underX);
+        done = last;
+      }
       ctx.fillText(piece.text, piece.x, piece.y);
     }
     if (state) {

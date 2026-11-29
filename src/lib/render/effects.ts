@@ -387,19 +387,19 @@ export function clipLook(clip: Clip, frame: number, doc: Doc): Look {
   const passes: Pass[] = [];
   const effect = (isIn: boolean, p: number, frames: number) =>
     clip.type === "text" ? textEffect(clip, isIn, p) : mediaEffect(clip, isIn, p, frames, doc);
-  // The two never run on the same frame (effectWindows), so a text has at most one build at a time.
-  const building = (isIn: boolean, p: number) => {
-    const build = clip.type === "text" ? textBuild(clip, isIn, p, doc) : null;
-    if (build) look.build = build;
-  };
-  if (inFrames > 0 && frame - clip.start < inFrames) {
-    passes.push(effect(true, progress(frame, clip.start, inFrames), inFrames));
-    building(true, progress(frame, clip.start, inFrames));
-  }
+  if (inFrames > 0 && frame - clip.start < inFrames) passes.push(effect(true, progress(frame, clip.start, inFrames), inFrames));
   const outStart = clip.start + clip.duration - outFrames;
-  if (outFrames > 0 && frame >= outStart) {
-    passes.push(effect(false, progress(frame, outStart, outFrames), outFrames));
-    building(false, progress(frame, outStart, outFrames));
+  if (outFrames > 0 && frame >= outStart) passes.push(effect(false, progress(frame, outStart, outFrames), outFrames));
+  // A text's way in or out may move its pieces on their own. The two never run on the same frame (effectWindows), so
+  // a text has at most one build at a time.
+  if (clip.type === "text") {
+    const build =
+      inFrames > 0 && frame - clip.start < inFrames
+        ? textBuild(clip, true, progress(frame, clip.start, inFrames), doc)
+        : outFrames > 0 && frame >= outStart
+          ? textBuild(clip, false, progress(frame, outStart, outFrames), doc)
+          : null;
+    if (build) look.build = build;
   }
 
   let x = base.x;

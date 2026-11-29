@@ -364,14 +364,31 @@ describe("drawing a text that is being built", () => {
     expect(painted(half).map((p) => [p.text, p.x, p.fill, p.alpha])).toEqual([["hi ", -80, "#ffffff", 0.5], ["yo", 16, "#00ff00", 0.5]]);
   });
 
-  it("an underline is drawn under each piece, and a gradient is the one gradient for all of them", () => {
+  it("an underline is drawn under each piece, on under the space to the next one, and a gradient is the one gradient for all of them", () => {
     const calls = draw(titled({ animationOut: { preset: "fade", frames: 10, by: "word", stagger: 0 } }, { underline: true, gradientColor: "#ff0000" }), 24);
-    expect(only(calls, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-80, 64], [16, 64]]);
+    // "hi" from −80 to where "yo" starts at 16, and "yo" its own 64: together the line's 160.
+    expect(only(calls, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-80, 96], [16, 64]]);
     // The text's colour, then its gradient, set once before any piece.
     const fills = only(calls, "set fillStyle");
     expect(fills).toHaveLength(2);
     expect((fills[1][1] as FakeGradient).stops).toEqual([[0, "#ffffff"], [1, "#ff0000"]]);
     expect(calls.indexOf(fills[1])).toBeLessThan(calls.findIndex(([name]) => name === "save"));
+  });
+
+  it("pieces at rest side by side share one unbroken underline, as the text has at rest", () => {
+    // Three words in over nine frames, one after another: on the seventh the first two are in and the third is on its way.
+    const clip = titled({ text: "aa bb cc", animationIn: { preset: "fade", frames: 9, by: "word", stagger: 1 } }, { underline: true });
+    const calls = draw(clip, 6);
+    // "aa bb cc" is 256 wide and starts at −128: one line under "aa bb " (192), then the third word's own.
+    expect(only(calls, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-128, 192], [64, 64]]);
+    expect(only(calls, "fillText").map((call) => call[1])).toEqual(["aa", "bb", "cc"]);
+    // Letter by letter, the letters that are in share theirs too.
+    const letters = draw(titled({ text: "abcd", animationIn: { preset: "fade", frames: 8, by: "letter", stagger: 1 } }, { underline: true }), 4);
+    expect(only(letters, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-64, 64], [0, 32]]);
+    // A word in another colour ends the shared line, as it does when the text is drawn whole.
+    const spans = [{ from: 3, to: 5, color: "#ff0000" }];
+    const coloured = draw(titled({ text: "aa bb cc", spans, animationIn: { preset: "fade", frames: 9, by: "word", stagger: 1 } }, { underline: true }), 6);
+    expect(only(coloured, "fillRect").map((call) => [call[1], call[3]])).toEqual([[-128, 96], [-32, 64], [32, 96]]);
   });
 
   it("custom on the whole text moves all of it as one piece, box and all, and fades it as the clip", () => {

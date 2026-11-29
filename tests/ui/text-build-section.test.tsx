@@ -45,7 +45,7 @@ it("an animation says what it moves: the whole text until told otherwise", () =>
   expect(store.getState().queue).toMatchObject([{ label: "text animation", ops: [{ op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "fade", frames: 15, by: "letter" } } }] }]);
   expect(clip().animationIn).toEqual({ preset: "fade", frames: 15, by: "letter" });
   expect(shown("In overlap")).toBe("50");
-  expect(options("In order")).toEqual(["First to last", "Last to first", "From the middle", "From the ends", "Shuffled"]);
+  expect(options("In order")).toEqual(["First to last", "Last to first", "Middle out", "Ends in", "Shuffled"]);
   expect(shown("In order")).toBe("forward");
 });
 

@@ -45,8 +45,8 @@ describe("the menus of a text animation", () => {
     expect(ANIMATION_ORDER.map((o) => [o.value, o.label])).toEqual([
       ["forward", "First to last"],
       ["backward", "Last to first"],
-      ["center", "From the middle"],
-      ["edges", "From the ends"],
+      ["center", "Middle out"],
+      ["edges", "Ends in"],
       ["random", "Shuffled"],
     ]);
   });

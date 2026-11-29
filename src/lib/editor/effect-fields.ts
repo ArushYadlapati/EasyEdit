@@ -62,8 +62,8 @@ export const ANIMATION_BY: { value: AnimationBy; label: string }[] = [
 export const ANIMATION_ORDER: { value: AnimationOrder; label: string }[] = [
   { value: "forward", label: "First to last" },
   { value: "backward", label: "Last to first" },
-  { value: "center", label: "From the middle" },
-  { value: "edges", label: "From the ends" },
+  { value: "center", label: "Middle out" },
+  { value: "edges", label: "Ends in" },
   { value: "random", label: "Shuffled" },
 ];
 

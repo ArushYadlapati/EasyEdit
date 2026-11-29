@@ -16,8 +16,25 @@ export type PieceCell = { g: string; word: number; span?: TextSpan | null };
 // after a spaced line's last letter). width: its letters' own width. lit: it is in the word an emphasis lights.
 // unit: which piece of the build it belongs to, counted from 0 in reading order. group: the pieces of one unit on one
 // line turn and scale together, about (cx, cy), the middle of what they cover; a word cut across two lines is one
-// unit in two groups.
-export type TextPiece = { text: string; x: number; y: number; width: number; span: TextSpan | null; lit: boolean; unit: number; group: number; cx: number; cy: number };
+// unit in two groups. run: the stretch of its line that shares a span, which it is cut from. underX, under: where its
+// underline starts and how far it runs, when it has one: from the piece (the run's first, from the run's start) on to
+// where the next piece of its run starts, under the spaces between them, so the pieces' underlines together are the
+// run's own.
+export type TextPiece = {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  span: TextSpan | null;
+  lit: boolean;
+  unit: number;
+  group: number;
+  cx: number;
+  cy: number;
+  run: number;
+  underX: number;
+  under: number;
+};
 
 const textOf = (cells: readonly PieceCell[]) => cells.map((cell) => cell.g).join("");
 
@@ -45,6 +62,7 @@ export function unitPieces(
   };
   let letters = 0;
   let group = -1;
+  let runs = 0;
   lines.forEach((line, n) => {
     const all = cells[n] ?? [];
     const width = line.width ?? measure(line.text, null);
@@ -57,6 +75,9 @@ export function unitPieces(
       let end = i + 1;
       while (end < all.length && (all[end].span ?? null) === span) end++;
       const run = all.slice(i, end);
+      const first = pieces.length;
+      // Where each piece of this run starts in it, to end the last one's underline with the run.
+      const starts: number[] = [];
       let k = 0;
       while (k < run.length) {
         const cell = run[k];
@@ -75,9 +96,21 @@ export function unitPieces(
         lastUnit = unit;
         const own = measure(text, span);
         const before = k === 0 ? 0 : measure(textOf(run.slice(0, to)), span) - own;
-        pieces.push({ text, x: x + before, y: line.y, width: lettersWidth(clip.style, text, own), span, lit, unit, group, cx: 0, cy: line.y });
+        const px = x + before;
+        // The run's first piece carries the line under any spaces the run starts with.
+        pieces.push({ text, x: px, y: line.y, width: lettersWidth(clip.style, text, own), span, lit, unit, group, cx: 0, cy: line.y, run: runs, underX: pieces.length === first ? x : px, under: 0 });
+        starts.push(k);
         k = to;
       }
+      for (let p = first; p < pieces.length; p++) {
+        if (p + 1 < pieces.length) pieces[p].under = pieces[p + 1].x - pieces[p].underX;
+        else {
+          // The run's last piece: to the end of the run, as a whole run is underlined.
+          const rest = textOf(run.slice(starts[p - first]));
+          pieces[p].under = pieces[p].x - pieces[p].underX + lettersWidth(clip.style, rest, measure(rest, span));
+        }
+      }
+      runs++;
       x += measure(textOf(run), span);
       i = end;
     }
