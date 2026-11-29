@@ -20,7 +20,7 @@ import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
-import { AdjustmentClip, CaptionStyle, CaptionWords, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
+import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
 // update_clip re-validates strictly so a typo'd or foreign key is rejected, not dropped.
@@ -30,6 +30,7 @@ const StrictPlaceholderClip = PlaceholderClip.extend({ transform: Transform.stri
 const StrictShapeClip = ShapeClipFields.extend({ transform: Transform.strict() }).strict().superRefine(shapeRules);
 const StrictAdjustmentClip = AdjustmentClip.extend({ transform: Transform.strict() }).strict();
 const StrictNestClip = NestClip.extend({ transform: Transform.strict() }).strict();
+const StrictCaptionClip = CaptionClip.extend({ transform: Transform.strict() }).strict();
 // tracks: what a nest holds is set when it is made, and changed by taking it apart and nesting again.
 const FROZEN_CLIP_KEYS = ["id", "type", "start", "duration", "tracks"];
 // The clip fields whose sub-keys are set, undone and expected one by one. Every other field, a transition or an
@@ -774,6 +775,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           : current.type === "shape" ? StrictShapeClip
           : current.type === "adjustment" ? StrictAdjustmentClip
           : current.type === "nest" ? StrictNestClip
+          : current.type === "caption" ? StrictCaptionClip
           : StrictMediaClip;
         const result = schema.safeParse(merged);
         if (!result.success) {
