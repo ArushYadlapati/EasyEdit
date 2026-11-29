@@ -7,6 +7,7 @@ import { timeAgo } from "@/lib/time-ago";
 import { DEFAULT_FPS, escapeQuoted } from "@/lib/timeline";
 import { assetReason, notFoundText } from "../errors";
 import { oneLine } from "../one-line";
+import { withPictureLine } from "../picture";
 import { projectPage } from "../project-text";
 import { actorInSpace, projectContext } from "../actors";
 import { spaceLabel, spaceNames } from "../space-label";
@@ -41,7 +42,8 @@ export async function fetchTool(ctx: ToolContext, input: { id: string }): Promis
   return found ? assetResult(ctx, input.id, found) : fail(unknownItemText(input.id));
 }
 
-// The same text as get_project's first page. A longer project ends with how to read on with get_project.
+// The same text as get_project's first page, its closing line about the picture included. A longer project ends with
+// how to read on with get_project.
 async function fetchProject(ctx: ToolContext, id: string): Promise<ToolResult | null> {
   const pc = await projectContext(ctx, id);
   const project = pc && (await getProject(pc.db, pc.actor, id));
@@ -49,7 +51,7 @@ async function fetchProject(ctx: ToolContext, id: string): Promise<ToolResult | 
   return answer({
     id: projectItemId(project.id),
     title: oneLine(project.name),
-    text: projectPage(project, { maxChars: ctx.limits.connectorReadChars }).text,
+    text: withPictureLine(project, projectPage(project, { maxChars: ctx.limits.connectorReadChars })),
     url: projectUrl(ctx, project.id),
     metadata: { kind: "project", space: spaceNames(ctx).get(pc!.actor.spaceId) ?? "", version: project.version, format: project.format, updatedAt: project.updatedAt.toISOString() },
   });
