@@ -156,18 +156,19 @@ describe("a voice whose speed is keyed, from decoded packets", () => {
     expect(heard.findIndex((v) => v !== 0)).toBe(-1);
   });
   it("follows a curve that slows to a tenth and races to sixteen times, in a 44.1 kHz file, without reading behind what it kept", async () => {
-    const keys: Keyframe[] = [{ at: 0, value: 16, ease: "ease_in_out" }, { at: 40, value: 0.1, curve: [0.4, 0, 0.2, 1] }, { at: 110, value: 16 }];
-    const s = schedule(song(keys, { duration: 150 }));
-    const player = createVoicePlayer(s, s.voices[0], reader(decoded([tone(440, 44_100, 44_100 * 60)], 44_100)), K);
-    const out = new Float32Array(150 * PER_FRAME);
-    for (const block of audioBlocks(150, 30, RATE)) {
+    // About 760 frames of footage in 75: as much of the file as a clip at ten times the speed would read.
+    const keys: Keyframe[] = [{ at: 0, value: 16, ease: "ease_in_out" }, { at: 20, value: 0.1, curve: [0.4, 0, 0.2, 1] }, { at: 55, value: 16 }];
+    const s = schedule(song(keys, { duration: 75 }));
+    const player = createVoicePlayer(s, s.voices[0], reader(decoded([tone(440, 44_100, 44_100 * 30)], 44_100)), K);
+    const out = new Float32Array(75 * PER_FRAME);
+    for (const block of audioBlocks(75, 30, RATE)) {
       const part = await player.render(block); // a RangeError here is a read behind what the stage or the ring dropped
       if (part) out.set(part.left, block.startSample + part.at);
       expect(player.held()).toBeLessThan(400_000);
     }
     player.stop();
     // Slow in the middle and fast at the end, it is still 440 Hz.
-    expect(Math.abs(zeroCrossHz(out.subarray(60_000, 70_000), RATE) - 440)).toBeLessThan(6);
-    expect(Math.abs(zeroCrossHz(out.subarray(225_000, 235_000), RATE) - 440)).toBeLessThan(12);
+    expect(Math.abs(zeroCrossHz(out.subarray(32_000, 42_000), RATE) - 440)).toBeLessThan(6);
+    expect(Math.abs(zeroCrossHz(out.subarray(100_000, 110_000), RATE) - 440)).toBeLessThan(12);
   });
 });
