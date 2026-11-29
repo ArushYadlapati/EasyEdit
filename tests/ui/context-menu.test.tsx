@@ -356,7 +356,7 @@ describe("the timeline's right-click menus", () => {
     const { clip } = setup();
     expect(fireEvent.contextMenu(clip("x2"), { clientX: 300, clientY: 200, button: 2 })).toBe(false);
     const menu = screen.getByRole("menu", { name: "Clip actions" });
-    expect(labels()).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Edit text", "Crop", "Reset crop", "Nest", "Delete"]);
+    expect(labels()).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Edit text", "Crop", "Reset crop", "Add impact here", "Add whoosh here", "Add riser here", "Nest", "Delete"]);
     expect(document.activeElement).toBe(screen.getAllByRole("menuitem")[0]);
     // Hints follow the keys.
     expect(menu.querySelector("[data-shortcut]")?.textContent).toBe("Ctrl+X");
@@ -403,6 +403,18 @@ describe("the timeline's right-click menus", () => {
     rightClick(clip("x2"), x(100), y(1));
     pick("Duplicate");
     expect(st().queue.map((e) => e.label)).toEqual(["split", "duplicate"]);
+  });
+
+  it("Add whoosh here from a clip's right-click menu puts a built-in whoosh on the clip's cut", () => {
+    const { st, clip, rightClick } = setup();
+    rightClick(clip("x2"), x(100), y(1));
+    pick("Add whoosh here");
+    expect(st().queue.map((e) => e.label)).toEqual(["add sound"]);
+    // x2 starts at frame 90, and the whoosh passes 8 frames after it begins.
+    const [id] = st().selection.clipIds;
+    expect(findClip(st().doc, id)).toMatchObject({ track: { id: "a1" }, clip: { type: "audio", assetId: "sfx:whoosh-short", start: 82, duration: 15 } });
+    expect(findClip(st().doc, "x2")!.clip.group).toBeUndefined();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("Reset crop from a clip's right-click menu removes its crop", () => {
