@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FOLLOW_MAX_SECONDS, followOps, followPlan, frameToPicture, pictureToFrame } from "@/lib/editor/follow";
+import { FOLLOW_MAX_SECONDS, filePlace, followOps, followPlan, frameToPicture, pictureToFrame, shownPlace } from "@/lib/editor/follow";
+import { packMoves } from "@/lib/media/steady";
 import { applyOps, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "./fixtures";
 import { docWithCaptions } from "../helpers/docs";
@@ -36,6 +37,27 @@ describe("a place in a video's picture and on the frame", () => {
     const square = { width: 1000, height: 1000 };
     expect(pictureToFrame(doc(), c1(doc()), square, 0.5, 0)).toMatchObject({ x: 0.5 });
     expect(pictureToFrame(doc(), c1(doc()), square, 0.5, 0).y).toBeLessThan(0);
+  });
+});
+
+describe("a place in a video's file and in its picture as drawn", () => {
+  it("are the same place for a video drawn as recorded", () => {
+    expect(shownPlace(c1(doc()), 90, 30, 0.3, 0.4)).toEqual({ u: 0.3, v: 0.4 });
+    expect(filePlace(c1(doc()), 90, 30, 0.3, 0.4)).toEqual({ u: 0.3, v: 0.4 });
+  });
+  it("differ for a stabilized video by that frame's move and the enlargement, about the middle, and come back the way they went", () => {
+    // The file's frames 40 to 49 are moved 3% across; the ten after, 2% up. The clip starts ten frames into its file.
+    const moves = Array.from({ length: 20 }, (_, i) => (i < 10 ? { dx: 0.03, dy: 0 } : { dx: 0, dy: -0.02 }));
+    const steadied = doc((d) => Object.assign(d.tracks[0].clips[0], { in: 10, steady: { from: 40, zoom: 1.2, data: packMoves(moves) } }));
+    const close = (place: { u: number; v: number }) => [place.u, place.v].map((n) => Number(n.toFixed(6)));
+    // Frame 30 of the project shows the file's frame 40: the middle goes 3% across, and a place off the middle 20% further off.
+    expect(close(shownPlace(c1(steadied), 30, 30, 0.5, 0.5))).toEqual([0.53, 0.5]);
+    expect(close(shownPlace(c1(steadied), 30, 30, 0.75, 0.25))).toEqual([0.83, 0.2]);
+    expect(close(shownPlace(c1(steadied), 45, 30, 0.5, 0.5))).toEqual([0.5, 0.48]);
+    // A frame the moves do not reach is only enlarged.
+    expect(close(shownPlace(c1(steadied), 200, 30, 0.75, 0.5))).toEqual([0.8, 0.5]);
+    const there = shownPlace(c1(steadied), 45, 30, 0.2, 0.9);
+    expect(close(filePlace(c1(steadied), 45, 30, there.u, there.v))).toEqual([0.2, 0.9]);
   });
 });
 

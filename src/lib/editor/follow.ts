@@ -1,6 +1,8 @@
 import { LIMITS } from "@/lib/limits";
 import { thinTo } from "@/lib/media/motion";
+import { moveAt } from "@/lib/media/steady";
 import { mediaSize } from "@/lib/render/compositor";
+import { sourceSeconds } from "@/lib/render/source-time";
 import { effectiveTransform, type Clip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
 // Follow: a text, a shape or an image kept on something in the video under it. Put it where the thing is at the
@@ -35,6 +37,20 @@ export function pictureToFrame(doc: TimelineDoc, video: Video, source: { width: 
 export function frameToPicture(doc: TimelineDoc, video: Video, source: { width: number; height: number } | null, x: number, y: number): { u: number; v: number } {
   const box = pictureBox(doc, video, source);
   return { u: (x * doc.width - box.cx) / box.width + 0.5, v: (y * doc.height - box.cy) / box.height + 0.5 };
+}
+
+// A place in a video's own file picture (0 to 1 each way) as the place it is drawn at within the video's picture at a
+// frame of the project, and back. They are one and the same but for a stabilized video, whose picture is moved frame
+// by frame and drawn larger about its middle (as the compositor draws it).
+export function shownPlace(video: Video, frame: number, fps: number, u: number, v: number): { u: number; v: number } {
+  if (!video.steady) return { u, v };
+  const move = moveAt(video.steady, sourceSeconds(video, frame, fps) * fps);
+  return { u: 0.5 + move.dx + (u - 0.5) * video.steady.zoom, v: 0.5 + move.dy + (v - 0.5) * video.steady.zoom };
+}
+export function filePlace(video: Video, frame: number, fps: number, u: number, v: number): { u: number; v: number } {
+  if (!video.steady) return { u, v };
+  const move = moveAt(video.steady, sourceSeconds(video, frame, fps) * fps);
+  return { u: 0.5 + (u - 0.5 - move.dx) / video.steady.zoom, v: 0.5 + (v - 0.5 - move.dy) / video.steady.zoom };
 }
 
 // What following `followerId` at the playhead comes to. The video is the nearest one under the follower's track that
