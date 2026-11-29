@@ -32,9 +32,10 @@ export const LEFT_TABS = [
 const TAB_ICON: Record<string, ReactNode> = { text: <Type />, media: <Clapperboard />, builtin: <Blocks />, captions: <Captions />, brand: <Palette /> };
 const TABS = LEFT_TABS.map((tab) => ({ ...tab, icon: TAB_ICON[tab.id] }));
 // The five tabs' names need about 268 px in one row. Where the row is narrower they show as icons, sharing the row,
-// each still named for a screen reader; the row never wraps or cuts a name off.
+// each still named for a screen reader; the row never wraps or cuts a name off. An icon tab may be as narrow as 24 px,
+// so the five and the gaps between them fit the 140 px the row has when the panel is at its narrowest.
 const TAB_ROW = cx(
-  "w-full [&_[role=tab]]:flex [&_[role=tab]]:min-w-7 [&_[role=tab]]:flex-1 [&_[role=tab]]:items-center [&_[role=tab]]:justify-center [&_[data-tab-label]]:hidden",
+  "w-full [&_[role=tab]]:flex [&_[role=tab]]:min-w-6 [&_[role=tab]]:flex-1 [&_[role=tab]]:items-center [&_[role=tab]]:justify-center [&_[data-tab-label]]:hidden",
   "@min-[17.5rem]:[&_[role=tab]]:flex-none @min-[17.5rem]:[&_[data-tab-icon]]:hidden @min-[17.5rem]:[&_[data-tab-label]]:inline",
 );
 

@@ -5,6 +5,8 @@ import { EditorProvider } from "@/components/editor/context";
 import { ContextMenuProvider } from "@/components/ui/context-menu";
 import { LeftPanel } from "@/components/editor/left-panel";
 import { MediaProvider } from "@/components/editor/media/media-context";
+import { RAIL_PX } from "@/components/editor/tool-rail";
+import { PANEL } from "@/lib/editor/layout";
 import { createMediaDrop } from "@/lib/editor/media-drop";
 import { DEFAULT_PREFS, createSettingsStore } from "@/lib/editor/settings";
 import { findClip } from "@/lib/editor/store";
@@ -217,4 +219,10 @@ it("keeps its five tabs on one row: their names where there is room, else their 
     expect(tab.querySelector("[data-tab-icon] svg"), tab.textContent ?? "").not.toBeNull();
     expect(tab.querySelector("[data-tab-label]")!.textContent).toBe(tab.getAttribute("aria-label"));
   }
+  // The icons fit the row at the panel's narrowest, where the row has the panel's least width less the tool rail and
+  // its own 8 px sides: a tab may be as narrow as 24 px, with 2 px between two.
+  expect(list.parentElement!.className).toMatch(/\bpx-2\b/);
+  expect(list.className).toMatch(/\bgap-0\.5\b/);
+  expect(list.className).toMatch(/\[&_\[role=tab\]\]:min-w-6\b/);
+  expect(tabs.length * 24 + (tabs.length - 1) * 2).toBeLessThanOrEqual(PANEL.left.min - RAIL_PX - 16);
 });
