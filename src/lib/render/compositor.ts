@@ -978,10 +978,6 @@ function drawMoved(
   return sum;
 }
 
-// Set while a clip is painted for a transition's blur: a clip inside a nest that is itself being blurred is drawn
-// sharp and blurred with the nest, since the two would need the same layer.
-let blurring = false;
-
 // A transition's blur in canvas pixels, or 0 when it is too little to see. A filter counts canvas pixels, so the blur,
 // which is in project pixels, is scaled by hand to stay the same share of the picture at any size.
 function blurOnCanvas(ctx: Ctx2D, blur: number | undefined): number {
@@ -1077,12 +1073,16 @@ function drawClip(
   const composite = clip.type === "placeholder" || clip.type === "adjustment" ? null : compositeOf(clip.blend);
   // On its own layer the clip is drawn whole and plain: the layer takes its opacity and blend as it joins the frame.
   const own = (target: Ctx2D) => placeClip(target, doc, clip, frame, draw, options, resolveFont);
-  const blur = blurring ? 0 : blurOnCanvas(ctx, draw.blur);
+  const blur = blurOnCanvas(ctx, draw.blur);
   const filter = blur > 0 ? `blur(${blur}px)` : null;
   // What moves is smeared first; the smear is what a wipe then cuts, and what is left is what a blur then blurs.
   const smeared = draw.smear ? drawSmeared(ctx, draw.smear, own, options) : draw.shutter ? drawMoved(ctx, doc, clip, frame, draw, draw.shutter, options, resolveFont) : null;
   const moved = (draw.wipe ? drawWiped(ctx, doc, clip, frame, draw, draw.wipe, smeared, options, resolveFont) : null) ?? smeared;
   if (filter) {
+    // A nest's clips are drawn where they sit on the frame before the blur's layer is in use, as for a wipe or a
+    // motion blur. On that layer the frame stands smaller, and the nest's picture would be made smaller twice: once
+    // as its clips are drawn, again as it is placed. Drawn first, a clip blurring inside it keeps its own blur too.
+    const nest = !moved && clip.type === "nest" ? nestPicture(ctx, doc, clip, frame, options, ctx.getTransform()) : undefined;
     // A blur works on the clip as one picture, whatever it is made of: a shape, text with an outline, a nest, or the
     // smear or the cut of any of them, which is a picture the size of the canvas already.
     const blurred = paintForBlur(ctx, options, blur, (target, shrink) => {
@@ -1091,12 +1091,7 @@ function drawClip(
         target.drawImage(moved.canvas, 0, 0);
         return;
       }
-      blurring = true;
-      try {
-        own(target);
-      } finally {
-        blurring = false;
-      }
+      placeClip(target, doc, clip, frame, { t: draw.t, text: draw.text, nest }, options, resolveFont);
     });
     if (blurred) {
       // Joined as joinLayer joins a layer, but drawn back at its true size.

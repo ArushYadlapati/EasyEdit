@@ -6,6 +6,7 @@ import { DEFAULT_TRANSFORM, type Clip, type NestClip, type TimelineDoc } from "@
 import { text, video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
+import { landing, placedFrame } from "./placed-ctx";
 
 const doc = { width: 1000, height: 500, fps: 30 };
 const tf = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" as const };
@@ -404,22 +405,51 @@ describe("a transition's blur on the frame", () => {
     expect(drawn(project([both]), 7).asked).toEqual(["blur"]);
   });
 
-  it("a clip blurring inside a nest that is blurring too is drawn sharp on the nest, which is blurred whole", () => {
+  it("a clip blurring inside a nest that is blurring too keeps its own blur, drawn on the nest before the nest is blurred whole", () => {
     const inner = video("a", 0, 30, { transitionIn: { kind: "blur", frames: 10 } });
     const nest: NestClip = {
       id: "n1", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
       transitionIn: { kind: "blur", frames: 10 },
       tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [inner] as never }],
     };
-    const { asked, layers, onFrame } = drawn(project([nest]), 3);
-    expect(asked).toEqual(["blur", "nest"]);
-    expect(only(layers.get("nest")!.calls, "set filter")).toEqual([]);
-    expect(only(layers.get("nest")!.calls, "drawImage")).toEqual([["drawImage", PICTURE.image, -540, -960, 1080, 1920]]);
-    expect(only(onFrame, "set filter")).toHaveLength(1);
-    // A nest that is not blurring lets its clip blur on its own.
+    const { asked, layers, onFrame, canvasOf } = drawn(project([nest]), 3);
+    // The nest's clips first, the inner one through the blur's layer and onto the nest's; then the nest through it.
+    expect(asked).toEqual(["nest", "blur", "blur"]);
+    expect(only(layers.get("nest")!.calls, "set filter")).toEqual([["set filter", `blur(${Number((most * 0.6).toFixed(2))}px)`]]);
+    expect(only(layers.get("nest")!.calls, "drawImage")).toEqual([["drawImage", canvasOf("blur"), 0, 0]]);
+    expect(only(onFrame, "set filter")).toEqual([["set filter", `blur(${Number((most * 0.6).toFixed(2))}px)`]]);
+    // A nest that is not blurring lets its clip blur on its own, as before.
     const alone = drawn(project([{ ...nest, transitionIn: null }]), 3);
     expect(alone.asked).toEqual(["nest", "blur"]);
     expect(only(alone.layers.get("nest")!.calls, "set filter")).toHaveLength(1);
+  });
+});
+
+describe("a nest under a transition's blur", () => {
+  const nestOf = (transitionIn: Record<string, unknown> | null, inner: Record<string, unknown> = {}): NestClip => ({
+    id: "n1", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+    transitionIn: transitionIn as never,
+    tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("a", 0, 30, inner)] as never }],
+  });
+  // Where the corners of the picture inside land on the frame, drawn k times the project's size.
+  const corners = (clip: Clip, frame: number, k = 1) => {
+    const { frame: onFrame, layers, makeLayer } = placedFrame(1080, 1920, k);
+    drawFrame(onFrame.ctx, project([clip]), frame, { resolveSource: () => PICTURE, finish: null, makeLayer });
+    const at = (x: number, y: number) => landing(onFrame, layers.values(), PICTURE.image, PICTURE, x, y);
+    return [at(0, 0), at(1080, 1920)];
+  };
+  const whole = (k = 1) => [{ x: expect.closeTo(0, 6), y: expect.closeTo(0, 6) }, { x: expect.closeTo(1080 * k, 6), y: expect.closeTo(1920 * k, 6) }];
+
+  it("is drawn where it sits, at its own size, as a video under the same blur is", () => {
+    // The plain video under the same blur, followed the same way, as the measure of right.
+    expect(corners(video("a", 0, 30, { transitionIn: { kind: "blur", frames: 10 } }), 3)).toEqual(whole());
+    expect(corners(nestOf({ kind: "blur", frames: 10 }), 3)).toEqual(whole());
+    expect(corners(nestOf({ kind: "custom", frames: 10, from: { blur: 30 }, ease: "hold" }), 3)).toEqual(whole());
+    // At half size too, and as the blur ends.
+    expect(corners(nestOf({ kind: "blur", frames: 10 }), 3, 0.5)).toEqual(whole(0.5));
+    expect(corners(nestOf({ kind: "blur", frames: 10 }), 9)).toEqual(whole());
+    // And with a clip blurring inside it, which is drawn before the nest's own blur.
+    expect(corners(nestOf({ kind: "blur", frames: 10 }, { transitionIn: { kind: "blur", frames: 10 } }), 3)).toEqual(whole());
   });
 });
 

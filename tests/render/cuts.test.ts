@@ -6,6 +6,7 @@ import { DEFAULT_TRANSFORM, TransitionKind, type Clip, type MediaClip, type Nest
 import { video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
+import { landing, placedFrame } from "./placed-ctx";
 
 const only = (calls: Call[], ...names: string[]) => calls.filter(([name]) => names.includes(name));
 const PICTURE: ResolvedSource = { image: { tag: "frame" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
@@ -291,6 +292,22 @@ describe("the outgoing clip under a blur", () => {
       ["set filter", `blur(${Number((most * 0.6).toFixed(2))}px)`],
       ["drawImage", canvasOf("blur"), 0, 0],
     ]);
+  });
+
+  it("a nest as the outgoing clip is drawn where it sits, at its own size, while it blurs", () => {
+    // A nest whose clip runs on past the nest's own end, so it still has something to show under the cut.
+    const nest: NestClip = {
+      id: "A", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+      tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("a", 0, 60)] as never }],
+    };
+    const B: ResolvedSource = { image: { tag: "B" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
+    for (const k of [1, 0.5]) {
+      const d = project([nest, video("B", 30, 30, { assetId: "b", transitionIn: { kind: "blur", frames: 10 } })]);
+      const { frame, layers, makeLayer } = placedFrame(1080, 1920, k);
+      drawFrame(frame.ctx, d, 34, { resolveSource: (clip) => (clip.id === "B" ? B : PICTURE), finish: null, makeLayer });
+      const at = (x: number, y: number) => landing(frame, layers.values(), PICTURE.image, PICTURE, x, y);
+      expect([at(0, 0), at(1080, 1920)], `at ${k}`).toEqual([{ x: expect.closeTo(0, 6), y: expect.closeTo(0, 6) }, { x: expect.closeTo(1080 * k, 6), y: expect.closeTo(1920 * k, 6) }]);
+    }
   });
 
   it("a crossfade's is drawn as it always was: whole, sharp and plain, call for call", () => {
