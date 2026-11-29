@@ -114,7 +114,7 @@ it("sets each stylised effect and takes them all off without touching the colour
   expect(screen.getByRole("heading", { name: "Stylize" })).toBeTruthy();
   const reset = screen.getByRole("button", { name: "Reset effects" }) as HTMLButtonElement;
   expect(reset.disabled).toBe(true);
-  expect((["Sharpen", "Film grain", "Pixelate"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
+  expect((["Sharpen", "Film grain", "Pixelate", "Glow", "Zoom blur", "Directional blur"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0", "0", "0", "0"]);
   fireEvent.click(screen.getByRole("button", { name: "More effects" }));
   expect((["Color split", "Glitch", "VHS"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
   type("Film grain", "40");
@@ -150,6 +150,83 @@ it("opens More effects by itself while one of them has keyframes, even at 0", ()
   show({ doc: withClip((c) => void (c.keyframes = { split: [{ at: 0, value: 0 }, { at: 20, value: 0.6 }] })) });
   expect(screen.getByRole("button", { name: "Hide more effects" }).getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByLabelText("Color split")).toBeTruthy();
+});
+
+it("Glow, Zoom blur and Directional blur sit with the everyday effects, not under More effects", () => {
+  const { store, clip, field, type } = show();
+  expect(screen.getByRole("button", { name: "More effects" }).getAttribute("aria-expanded")).toBe("false");
+  expect((["Glow", "Zoom blur", "Directional blur"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
+  type("Glow", "60");
+  type("Zoom blur", "20");
+  type("Directional blur", "80");
+  expect(clip().adjust).toEqual({ glow: 0.6, zoomBlur: 0.2, dirBlur: 80 });
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "effect change", ops: [{ op: "update_clip", clipId: "c1", patch: { adjust: { dirBlur: 80 } } }] });
+  // Each stays in its range: a glow and a zoom blur stop at 100%, a blur along a line at 400 pixels.
+  type("Glow", "150");
+  type("Directional blur", "900");
+  expect(clip().adjust).toMatchObject({ glow: 1, dirBlur: 400 });
+  expect((screen.getByRole("button", { name: "More effects" }) as HTMLButtonElement).getAttribute("aria-expanded")).toBe("false");
+});
+
+it("shows a glow's Spread and Threshold only while the glow is on, and keeps what they were set to", () => {
+  const { clip, field, type } = show();
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold")]).toEqual([null, null]);
+  type("Glow", "50");
+  expect([field("Spread").value, field("Threshold").value]).toEqual(["0", "0"]);
+  expect(screen.getByText(/how bright a part must be to glow/)).toBeTruthy();
+  type("Spread", "40");
+  type("Threshold", "70");
+  expect(clip().adjust).toEqual({ glow: 0.5, glowSpread: 0.4, glowThreshold: 0.7 });
+  type("Glow", "0");
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold")]).toEqual([null, null]);
+  expect(screen.queryByText(/how bright a part must be to glow/)).toBeNull();
+  expect(clip().adjust).toEqual({ glow: 0, glowSpread: 0.4, glowThreshold: 0.7 });
+  // The glow comes back the shape it was.
+  type("Glow", "30");
+  expect([field("Spread").value, field("Threshold").value]).toEqual(["40", "70"]);
+});
+
+it("shows a directional blur's Direction only while the blur is on, in degrees either way round", () => {
+  const { clip, field, type } = show();
+  expect(screen.queryByLabelText("Direction")).toBeNull();
+  type("Directional blur", "40");
+  expect(field("Direction").value).toBe("0");
+  type("Direction", "-45");
+  expect(clip().adjust).toEqual({ dirBlur: 40, dirBlurAngle: -45 });
+  type("Direction", "270");
+  expect(clip().adjust!.dirBlurAngle).toBe(180);
+  type("Directional blur", "0");
+  expect(screen.queryByLabelText("Direction")).toBeNull();
+});
+
+it("a clip that already glows or is blurred opens with the numbers that shape it showing, keyed ones too", () => {
+  const first = show({ doc: withClip((c) => void (c.adjust = { glow: 0.4, glowSpread: 0.25, dirBlur: 12, dirBlurAngle: 90 })) });
+  expect([first.field("Spread").value, first.field("Threshold").value, first.field("Direction").value]).toEqual(["25", "0", "90"]);
+  first.store.getState().select([]);
+  // A glow keyed up from nothing is 0 at its first frame, and its Spread is there to set all the same.
+  const keyed = show({ doc: withClip((c) => void (c.keyframes = { glow: [{ at: 0, value: 0 }, { at: 20, value: 1 }], dirBlurAngle: [{ at: 0, value: 0 }, { at: 20, value: 90 }] })) });
+  expect(keyed.field("Glow").value).toBe("0");
+  expect(screen.getAllByLabelText("Spread").length).toBeGreaterThan(0);
+  expect(screen.getAllByLabelText("Direction").length).toBeGreaterThan(0);
+});
+
+it("the glow and the blurs each have a keyframe diamond, and Reset effects takes them off with the numbers that shape them", () => {
+  const { clip, type } = show({ doc: withClip((c) => void (c.adjust = { brightness: 0.2, glow: 0.5, glowSpread: 0.4, glowThreshold: 0.7, dirBlur: 30, dirBlurAngle: 45, zoomBlur: 0.1 })) });
+  for (const name of ["Glow", "Glow spread", "Glow threshold", "Directional blur", "Blur direction", "Zoom blur"]) expect(screen.getByRole("button", { name: `Add ${name} keyframe` })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add Glow spread keyframe" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Zoom blur keyframe" }));
+  expect(clip().keyframes).toEqual({ glowSpread: [{ at: 0, value: 0.4 }], zoomBlur: [{ at: 0, value: 0.1 }] });
+  type("Threshold", "50");
+  fireEvent.click(screen.getByRole("button", { name: "Reset effects" }));
+  expect(clip().adjust).toMatchObject({ brightness: 0.2, glow: 0, glowSpread: 0, glowThreshold: 0, dirBlur: 0, dirBlurAngle: 0, zoomBlur: 0 });
+  expect(clip().keyframes).toEqual({ glowSpread: [], zoomBlur: [] });
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Direction")]).toEqual([null, null]);
+});
+
+it("Reset effects stays off for a picture with only a number that shapes an effect set", () => {
+  show({ doc: withClip((c) => void (c.adjust = { glowSpread: 0.5, glowThreshold: 0.7, dirBlurAngle: 30 })) });
+  expect((screen.getByRole("button", { name: "Reset effects" }) as HTMLButtonElement).disabled).toBe(true);
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold"), screen.queryByLabelText("Direction")]).toEqual([null, null, null]);
 });
 
 it("keeps the grade folded away until asked for, and open for a picture that has one", () => {
