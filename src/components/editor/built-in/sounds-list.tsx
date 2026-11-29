@@ -78,7 +78,7 @@ export function SoundsList() {
     <BuiltInSection title="Sounds">
       <p className="text-[13px] leading-5 text-ed-muted">Each one adds at the playhead, on an audio track with room. Play it first to hear it.</p>
       {SOUND_GROUPS.map((group) => (
-        <div key={group.id} role="group" aria-label={group.name} className="flex flex-col gap-1">
+        <div key={group.id} role="group" aria-label={group.name} className="@container flex flex-col gap-1">
           <h4 className="text-xs font-medium text-ed-muted">{group.name}</h4>
           <ul className="flex flex-col gap-1">
             {BUILT_IN_SOUNDS.filter((sound) => sound.group === group.id).map((sound) => (
@@ -86,15 +86,17 @@ export function SoundsList() {
                 <IconButton label={`${playing === sound.id ? "Stop" : "Play"} ${sound.name}`} pressed={playing === sound.id} onClick={() => toggle(sound.id)}>
                   {playing === sound.id ? <Square aria-hidden /> : <Play aria-hidden />}
                 </IconButton>
+                {/* The name starts at the left and is never cut for the length's sake: in a narrow panel the length is
+                    left out, and it shows once the row is 12rem wide, where the longest name fits beside it. */}
                 <Button
                   data-edit-control
                   disabled={!canEdit}
                   aria-label={`Add ${sound.name}`}
-                  className="min-w-0 flex-1 justify-between gap-2"
+                  className="min-w-0 flex-1 justify-start gap-2 px-2"
                   onClick={() => addMedia(store, builtInAsset(sound))}
                 >
-                  <span className="truncate">{sound.name}</span>
-                  <span className="shrink-0 text-ed-muted tabular-nums">{lengthOf(sound)}</span>
+                  <span className="min-w-0 flex-1 truncate text-left">{sound.name}</span>
+                  <span className="hidden shrink-0 text-ed-muted tabular-nums @min-[12rem]:inline">{lengthOf(sound)}</span>
                 </Button>
               </li>
             ))}
