@@ -23,3 +23,15 @@ it("a fake canvas makes a gradient of each kind: the making is recorded, and the
   expect(stopsOf(conic)).toEqual([[0.5, "#ffffff"]]);
   expect(stopsOf(radial)).toEqual([]);
 });
+
+it("two gradients with the same stops are equal, so two drawings that set one can be compared whole", () => {
+  const drawn = (color: string) => {
+    const { ctx, calls } = fakeCtx();
+    const fill = ctx.createLinearGradient(0, 0, 100, 0);
+    fill.addColorStop(0, color);
+    ctx.fillStyle = fill;
+    return calls;
+  };
+  expect(drawn("#ff0000")).toEqual(drawn("#ff0000"));
+  expect(drawn("#ff0000")).not.toEqual(drawn("#0000ff"));
+});

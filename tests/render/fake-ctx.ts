@@ -9,9 +9,14 @@ const GRADIENT_MAKERS = new Set(["createRadialGradient", "createLinearGradient",
 // read (from the fillStyle or strokeStyle it was set as, say). The stops are not among the context's calls.
 export type FakeGradient = { stops: [offset: number, color: string][]; addColorStop(offset: number, color: string): void };
 
+// One function for every gradient, so two gradients with the same stops are equal to a test, and two drawings that
+// each set one can be compared whole.
+function addColorStop(this: FakeGradient, offset: number, color: string): void {
+  this.stops.push([offset, color]);
+}
+
 function fakeGradient(): FakeGradient {
-  const stops: FakeGradient["stops"] = [];
-  return { stops, addColorStop: (offset, color) => void stops.push([offset, color]) };
+  return { stops: [], addColorStop };
 }
 
 // Records every method call and every property write. Text measures half its font size per character.
