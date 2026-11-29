@@ -29,6 +29,7 @@ export const PROP_LABEL: Record<KeyframeProp, string> = {
   split: "Color split",
   glitch: "Glitch",
   vhs: "VHS",
+  letterSpacing: "Letter spacing",
   cropLeft: "Crop left",
   cropTop: "Crop top",
   cropRight: "Crop right",

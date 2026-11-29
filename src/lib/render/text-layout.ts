@@ -199,10 +199,30 @@ export function layoutText(clip: TextClip, docWidth: number, measure: (s: string
 // A box in project pixels from the clip's centre, before scale, stretch and rotation.
 export type LocalRect = { left: number; top: number; right: number; bottom: number };
 
+// How text is measured for a clip: a line in its own font, and some of it in a styled span's look.
+export type TextMeasures = { measure: (s: string) => number; styled?: StyledMeasure };
+
+// A text's lines when the room between its letters is keyed: broken once, where they break at the widest room its
+// keyframes reach (`widest`, a share of the font size), and measured as the text stands now. So a title that opens
+// out never has a word drop to the next line half way, and a centred one grows from its middle. measures: how text
+// is measured for a clip of a given style. It is asked for the widest text first and then for the clip itself, and
+// what it hands back is used up before it is asked again, so a canvas may be set for one and then the other.
+export function fixedLines(clip: TextClip, widest: number, docWidth: number, measures: (clip: TextClip) => TextMeasures): TextLine[] {
+  const wide = { ...clip, style: { ...clip.style, letterSpacing: widest } };
+  const loose = measures(wide);
+  const broken = layoutText(wide, docWidth, loose.measure, loose.styled);
+  const now = measures(clip).styled;
+  return now ? broken.map((line) => (line.cells ? { ...line, width: widthOf(line.cells, now) } : line)) : broken;
+}
+
 // The box the text's lines take up, as measured. Text with no width is half its font size wide around the anchor.
 export function textRect(clip: TextClip, docWidth: number, measure: (s: string) => number, styled?: StyledMeasure): LocalRect {
+  return linesRect(clip, layoutText(clip, docWidth, measure, styled), measure);
+}
+
+// The same box for lines that are laid out already.
+export function linesRect(clip: TextClip, lines: readonly TextLine[], measure: (s: string) => number): LocalRect {
   const { fontSize, align } = clip.style;
-  const lines = layoutText(clip, docWidth, measure, styled);
   const half = (fontSize * lineHeightOf(clip.style)) / 2;
   let left = Infinity;
   let right = -Infinity;

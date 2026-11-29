@@ -5,7 +5,7 @@ import { drawShape } from "./shapes";
 import type { AdjustmentClip, Clip, Crop, Grade, Mask, MediaClip, NestClip, TextClip, TextSpan, TimelineDoc, Track, Transform } from "@/lib/timeline";
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { moveAt } from "@/lib/media/steady";
-import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, textAt, widestSpacing } from "@/lib/timeline/keyframes";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
@@ -14,7 +14,7 @@ import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { clipLook, effectWindows, unitState, type Build, type ShineLook, type Smear, type UnitState } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
-import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
 import { unitPieces, type TextPiece } from "./text-units";
 
 export type { LocalRect };
@@ -484,9 +484,19 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
           return width;
         }
       : undefined;
+  // A text whose letter spacing is keyed has its lines broken once, at the widest its keyframes reach, and drawn at
+  // the spacing it has now (placeClip): the canvas is set to the widest for the breaking and back again.
+  const widest = clip.style.wrap === false ? null : widestSpacing(clip);
+  const fixed =
+    widest === null
+      ? null
+      : fixedLines(clip, widest, doc.width, (as) => {
+          ctx.letterSpacing = letterSpacingOf(as.style) ?? "0px";
+          return { measure, styled };
+        });
   // The box the letters take up, worked out once however many of the looks below need it.
   let rect: LocalRect | null = null;
-  const lettersBox = () => (rect ??= textRect(clip, doc.width, measure, styled));
+  const lettersBox = () => (rect ??= fixed ? linesRect(clip, fixed, measure) : textRect(clip, doc.width, measure, styled));
   const crop = clip.transform.crop;
   if (crop && isCropped(crop)) {
     const k = cropRect(lettersBox(), crop);
@@ -506,7 +516,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.rect(k.left, k.top, k.right - k.left, k.bottom - k.top);
     ctx.clip();
   }
-  const lines = layoutText(clip, doc.width, measure, styled);
+  const lines = fixed ?? layoutText(clip, doc.width, measure, styled);
   // With room between its letters, a line is measured wider than its letters by the room after the last one, and a
   // canvas centres or right-aligns that whole width: the letters are moved back to where the alignment means them.
   const shift = spacing === null ? 0 : alignShift(clip.style);
@@ -1100,8 +1110,10 @@ function placeClip(
   const { t } = draw;
   // A nest's clips are drawn where they sit on the frame, before the nest itself is placed.
   const frameTransform = clip.type === "nest" ? ctx.getTransform() : null;
-  // A keyed crop is part of the transform at this frame: the clip is drawn as if it were its own.
-  const shown = t.crop === clip.transform.crop ? clip : ({ ...clip, transform: { ...clip.transform, crop: t.crop } } as Clip);
+  // A keyed crop is part of the transform at this frame: the clip is drawn as if it were its own. So is the keyed
+  // room between a text's letters.
+  const spaced = clip.type === "text" ? textAt(clip, frame) : clip;
+  const shown = t.crop === clip.transform.crop ? spaced : ({ ...spaced, transform: { ...spaced.transform, crop: t.crop } } as Clip);
   ctx.translate(t.x * doc.width, t.y * doc.height);
   ctx.rotate((t.rotation * Math.PI) / 180);
   // A stretch widens text glyphs too. Wrapping happens in local units, so it does not change.

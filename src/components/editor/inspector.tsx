@@ -612,8 +612,11 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
           onChange={(align) => editField(store, clip.id, "align", align)}
         />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField clipId={clip.id} field="letterSpacing" label="Letter spacing" suffix="%" min={-20} max={200} />
+      {/* Lined up by their boxes: beside its keyframe diamond, Letter spacing's name may take two lines in a narrow panel. */}
+      <div className="grid grid-cols-2 items-end gap-2">
+        <Keyed clipId={clip.id} prop="letterSpacing">
+          <NumberField clipId={clip.id} field="letterSpacing" label="Letter spacing" suffix="%" min={-20} max={200} />
+        </Keyed>
         <NumberField clipId={clip.id} field="lineHeight" label="Line height" suffix="×" min={0.5} max={4} step={0.1} />
       </div>
       <Toggle label="Wrap lines" data-edit-control checked={look.wrap} disabled={!canEdit} onChange={(on) => toggle("wrap", on)} />

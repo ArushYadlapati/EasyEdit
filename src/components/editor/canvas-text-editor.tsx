@@ -10,7 +10,7 @@ import { findClip, viewDoc } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import { TEXT_BOX_WIDTH, lineHeightOf } from "@/lib/render/text-layout";
 import { stretchOf } from "@/lib/timeline";
-import { effectiveTransform } from "@/lib/timeline/keyframes";
+import { effectiveTransform, textAt } from "@/lib/timeline/keyframes";
 import { useEditor, useEditorStore } from "./context";
 import { useTextMeasure } from "./text-measure";
 import { useTextField } from "./use-field-gesture";
@@ -76,8 +76,10 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
       const view = surface.view();
       const state = store.getState();
       const doc = viewDoc(state);
-      const clip = findClip(doc, clipId)?.clip;
-      if (!overlay || !view || clip?.type !== "text") return;
+      const saved = findClip(doc, clipId)?.clip;
+      if (!overlay || !view || saved?.type !== "text") return;
+      // As it stands at the playhead: its keyed place, and the keyed room between its letters.
+      const clip = textAt(saved, state.playhead);
       const t = effectiveTransform(clip, state.playhead);
       const at = toOverlay(view, overlay.getBoundingClientRect(), { x: t.x * doc.width, y: t.y * doc.height });
       const fontSize = clip.style.fontSize * view.k * t.scale;

@@ -160,13 +160,14 @@ export type BlendMode = z.infer<typeof BlendMode>;
 export const Ease = z.enum(["linear", "ease_in", "ease_out", "ease_in_out", "hold"]);
 export type Ease = z.infer<typeof Ease>;
 
-// The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the rest
+// The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the next
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
 const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs"] as const;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
-export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
+// And the room between a text's letters (its style's letterSpacing), so a title can open out or close up as it plays.
+export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, "letterSpacing", ...CROP_PROPS]);
 export type KeyframeProp = z.infer<typeof KeyframeProp>;
 
 // `at` counts frames from the clip's start. It may be negative or past the end: a keyframe outside the clip only
@@ -180,6 +181,10 @@ export const KeyframeCurve = z.tuple([BezierX, BezierY, BezierX, BezierY]);
 export type KeyframeCurve = z.infer<typeof KeyframeCurve>;
 export const Keyframe = z.strictObject({ at: z.number().int(), value: z.number(), ease: Ease.optional(), curve: KeyframeCurve.optional() });
 export type Keyframe = z.infer<typeof Keyframe>;
+
+// The room a text adds after each of its characters, as a share of its font size: what its style takes, and what a
+// keyframe of it takes.
+const LetterSpacing = z.number().min(-0.2).max(2);
 
 const KeyframeList = z
   .array(Keyframe)
@@ -208,6 +213,7 @@ export const Keyframes = z
     split: KeyframeList.optional(),
     glitch: KeyframeList.optional(),
     vhs: KeyframeList.optional(),
+    letterSpacing: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),
@@ -229,6 +235,9 @@ export const Keyframes = z
       if (k[key]?.some((f) => f.value < 0 || f.value > CROP_KEY_MAX)) {
         ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be between 0 and ${CROP_KEY_MAX}` });
       }
+    }
+    if (k.letterSpacing?.some((f) => !LetterSpacing.safeParse(f.value).success)) {
+      ctx.addIssue({ code: "custom", path: ["letterSpacing"], message: "letterSpacing keyframes must be between -0.2 and 2" });
     }
     // A colour keyframe takes what the colour itself takes.
     for (const key of ADJUST_PROPS) {
@@ -428,7 +437,7 @@ export const TextStyle = z.object({
   align: z.enum(["left", "center", "right"]),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
-  letterSpacing: z.number().min(-0.2).max(2).optional(),
+  letterSpacing: LetterSpacing.optional(),
   lineHeight: z.number().min(0.5).max(4).optional(),
   // False keeps each typed line on one line, as it was typed: it is never broken at 90% of the frame's width, a word
   // wider than that is never cut, and the spaces typed inside it all stay. Absent or true: wrapped, as a text always was.

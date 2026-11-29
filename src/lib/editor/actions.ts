@@ -535,6 +535,8 @@ export function toggleKeyframe(store: EditorStore, clipId: string, prop: Keyfram
   // Only a clip that sounds has a volume to key, and an audio clip has nothing else.
   const sounds = clip.type === "video" || clip.type === "audio";
   if (prop === "volume" ? !sounds : clip.type === "audio") return;
+  // And only a text has room between its letters.
+  if (prop === "letterSpacing" && clip.type !== "text") return;
   state.edit(toggleKeyframeOps(clip, prop, clipFrame(clip, state.playhead)), "keyframe");
 }
 

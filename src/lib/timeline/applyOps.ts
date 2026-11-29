@@ -296,6 +296,10 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || CROP_PROPS.some(has))) {
     throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity and colour keyframes`, opIndex);
   }
+  // The room between letters is a text's alone.
+  if (has("letterSpacing") && clip.type !== "text") {
+    throw new OpError("INVALID", `${opName}: only a text takes letterSpacing keyframes`, opIndex);
+  }
   // A crop is keyed where a crop can be set: a video, an image, text, and the slot one will fill.
   if ((clip.type === "shape" || clip.type === "audio" || clip.type === "nest") && CROP_PROPS.some(has)) {
     throw new OpError("INVALID", `${opName}: ${clip.type === "shape" ? "a shape" : clip.type === "nest" ? "a nest" : "an audio clip"} takes no crop keyframes`, opIndex);

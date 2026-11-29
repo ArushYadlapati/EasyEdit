@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { isColorClip, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
+import { isColorClip, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -10,9 +10,9 @@ export type CropProp = "cropLeft" | "cropTop" | "cropRight" | "cropBottom";
 export const CROP_PROPS: readonly CropProp[] = ["cropLeft", "cropTop", "cropRight", "cropBottom"];
 export const CROP_SIDE: Record<CropProp, keyof Crop> = { cropLeft: "left", cropTop: "top", cropRight: "right", cropBottom: "bottom" };
 
-// Every property a clip can key: those, a video's or audio clip's volume, and a picture's colour changes and
-// stylised effects.
-export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...CROP_PROPS];
+// Every property a clip can key: those, a video's or audio clip's volume, a picture's colour changes and stylised
+// effects, and the room between a text's letters.
+export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, "letterSpacing", ...CROP_PROPS];
 
 export function isCropProp(prop: KeyframeProp): prop is CropProp {
   return (CROP_PROPS as readonly string[]).includes(prop);
@@ -130,18 +130,41 @@ export function adjustAt(clip: Clip, frame: number): FullAdjust {
   return out;
 }
 
+// The room between a text's letters at a timeline frame, as a share of its font size: its keyframed value there, else
+// its style's own. 0 for a clip that is not a text.
+export function letterSpacingAt(clip: Clip, frame: number): number {
+  if (clip.type !== "text") return 0;
+  return isKeyframed(clip, "letterSpacing") ? valueAt(clip.keyframes!.letterSpacing!, frame - clip.start) : (clip.style.letterSpacing ?? 0);
+}
+
+// A text as it stands at a timeline frame: with the room between its letters that its keyframes give there. Hands
+// back the clip's own object when that room is not keyed.
+export function textAt(clip: TextClip, frame: number): TextClip {
+  if (!isKeyframed(clip, "letterSpacing")) return clip;
+  return { ...clip, style: { ...clip.style, letterSpacing: letterSpacingAt(clip, frame) } };
+}
+
+// The widest room between letters a text's keyframes reach, or null when that room is not keyed. A text's lines are
+// broken once, as if it were this wide all along, so no line breaks differently half way through an opening title.
+export function widestSpacing(clip: TextClip): number | null {
+  const list = clip.keyframes?.letterSpacing;
+  return list && list.length > 0 ? Math.max(...list.map((k) => k.value)) : null;
+}
+
 // A property's value at a timeline frame, keyframes counted in.
 export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number {
   if (prop === "volume") return volumeAt(clip, frame);
+  if (prop === "letterSpacing") return letterSpacingAt(clip, frame);
   if (isAdjustProp(prop)) return adjustAt(clip, frame)[prop];
   const t = effectiveTransform(clip, frame);
   return isCropProp(prop) ? (t.crop?.[CROP_SIDE[prop]] ?? 0) : t[prop];
 }
 
-// The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, or
-// the colour changes. A crop is one value in the transform, so a side is set with the clip's other three.
+// The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, the
+// colour changes, or a text's style. A crop is one value in the transform, so a side is set with the clip's other three.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
+  if (prop === "letterSpacing") return { style: { letterSpacing: value } };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };
   return { transform: { [prop]: value } };

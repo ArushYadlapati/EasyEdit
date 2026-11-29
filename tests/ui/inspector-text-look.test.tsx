@@ -5,7 +5,7 @@ import { Inspector } from "@/components/editor/inspector";
 import { findClip } from "@/lib/editor/store";
 import type { TextClip } from "@/lib/timeline";
 import { makeStore } from "../editor/fixtures";
-import { fireEvent, render, screen } from "../helpers/dom";
+import { act, fireEvent, render, screen } from "../helpers/dom";
 import { openEverySection } from "../helpers/folds";
 
 beforeEach(openEverySection);
@@ -83,4 +83,28 @@ it("a viewer sees the switches and cannot flip them", () => {
     flip(name);
   }
   expect(store.getState().queue).toEqual([]);
+});
+
+it("Letter spacing has a keyframe diamond: it keys the spacing at the playhead, and the field then edits that keyframe", () => {
+  const { store } = show();
+  const clip = () => findClip(store.getState().doc, "x1")!.clip as TextClip;
+  type("Letter spacing", "20");
+  act(() => store.getState().seek(12));
+  fireEvent.click(screen.getByRole("button", { name: "Add Letter spacing keyframe" }));
+  expect(clip().keyframes!.letterSpacing).toEqual([{ at: 12, value: 0.2 }]);
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "keyframe" });
+  expect(screen.getByRole("button", { name: "Remove Letter spacing keyframe" })).toBeTruthy();
+  // A value typed further on makes a second keyframe there; the style's own spacing stays as it was.
+  act(() => store.getState().seek(30));
+  type("Letter spacing", "60");
+  expect(clip().keyframes!.letterSpacing).toEqual([{ at: 12, value: 0.2 }, { at: 30, value: 0.6 }]);
+  expect(clip().style.letterSpacing).toBe(0.2);
+  // Between the two it shows what the text has there.
+  act(() => store.getState().seek(21));
+  expect((screen.getByLabelText("Letter spacing") as HTMLInputElement).value).toBe("40");
+});
+
+it("a viewer sees the diamond and cannot use it", () => {
+  show(false);
+  expect((screen.getByRole("button", { name: "Add Letter spacing keyframe" }) as HTMLButtonElement).disabled).toBe(true);
 });

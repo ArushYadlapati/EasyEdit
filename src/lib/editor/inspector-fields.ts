@@ -7,10 +7,10 @@ import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, isKeyframed, letterSpacingAt, textAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
-import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
+import { clipFrame, writeAdjustOps, writeLetterSpacingOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { trimBounds } from "./media-clips";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
 import type { Units } from "./settings";
@@ -363,7 +363,9 @@ const PX_LOCKED: FieldPrefs = { units: "px", lockAspect: true };
 
 // The context of a clip in this document. Without prefs, pixels and locked; without a sizer, no box.
 export function fieldContext(doc: TimelineDoc, clip: Clip, prefs: FieldPrefs = PX_LOCKED, sizer: Sizer | null = null, playhead?: number): FieldContext {
-  const kept = sizer ? clipRects(doc, clip, sizer)?.kept : undefined;
+  // A text is measured with the room between its letters at the playhead, where that is keyed.
+  const measured = clip.type === "text" && playhead !== undefined ? textAt(clip, clipFrame(clip, playhead)) : clip;
+  const kept = sizer ? clipRects(doc, measured, sizer)?.kept : undefined;
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
   return {
     fps: doc.fps,
@@ -533,6 +535,9 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return clip.style.color.toLowerCase();
     case "align":
       return clip.style.align;
+    case "letterSpacing":
+      // A keyframed one shows what it is at the playhead.
+      return oneDecimal((ctx.playhead === undefined ? textExtras(clip.style).letterSpacing : letterSpacingAt(saved, clipFrame(saved, ctx.playhead))) * 100);
     default:
       return textLookValue(clip, field);
   }
@@ -1093,6 +1098,16 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
     case "align": {
       const align = ALIGNS.find((a) => a === raw);
       return align ? update({ style: { align } }) : null;
+    }
+    case "letterSpacing": {
+      // Keyframed, it is keyed at the playhead, as a keyframed position is; else it is the style's own.
+      if (playhead === undefined || saved.type !== "text" || !isKeyframed(saved, "letterSpacing")) return textLookOps(clip, field, raw);
+      const n = parseNumber(raw);
+      if (n === null) return null;
+      const range = LOOK_NUMBERS.letterSpacing;
+      const value = round(clamp(n, range.min, range.max) / range.per, range.places);
+      const frame = clipFrame(saved, playhead);
+      return value === round(letterSpacingAt(saved, frame), range.places) ? [] : writeLetterSpacingOps(saved, frame, value);
     }
     default:
       return textLookOps(clip, field, raw);

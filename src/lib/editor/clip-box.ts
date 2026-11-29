@@ -1,5 +1,6 @@
 import { cropRect, mediaSize, type LocalRect } from "@/lib/render/compositor";
-import { textRect } from "@/lib/render/text-layout";
+import { fixedLines, linesRect, textRect, type TextMeasures } from "@/lib/render/text-layout";
+import { widestSpacing } from "@/lib/timeline/keyframes";
 import type { TextSpan } from "@/lib/timeline";
 import { stretchOf } from "@/lib/timeline/presets";
 import { shapeBox } from "@/lib/timeline/shapes";
@@ -28,13 +29,25 @@ export function clipRects(doc: TimelineDoc, clip: Clip, sizer: Sizer): { full: L
   if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) return null;
   const full =
     clip.type === "text"
-      ? textRect(clip, doc.width, (s) => sizer.measure(clip, s), sizer.measureSpan ? (s, span) => sizer.measureSpan!(clip, s, span) : undefined)
+      ? textBox(doc, clip, sizer)
       : clip.type === "placeholder" || clip.type === "nest"
         ? centred(doc) // an empty slot, and a nest's picture, is as large as the frame before its transform
         : clip.type === "shape"
           ? shapeBox(clip) // a shape takes no crop
           : centred(mediaSize(doc, clip, sizer.source(clip)));
   return { full, kept: clip.type === "shape" ? full : cropRect(full, clip.transform.crop) };
+}
+
+// A text's box as it is drawn. A text whose letter spacing is keyed has its lines broken once, at the widest its
+// keyframes reach, and is measured as it stands (the clip handed in carries the spacing of the frame it is shown at).
+function textBox(doc: TimelineDoc, clip: TextClip, sizer: Sizer): LocalRect {
+  const measures = (as: TextClip): TextMeasures => ({
+    measure: (s) => sizer.measure(as, s),
+    styled: sizer.measureSpan ? (s, span) => sizer.measureSpan!(as, s, span) : undefined,
+  });
+  const now = measures(clip);
+  const widest = clip.style.wrap === false ? null : widestSpacing(clip);
+  return widest === null ? textRect(clip, doc.width, now.measure, now.styled) : linesRect(clip, fixedLines(clip, widest, doc.width, measures), now.measure);
 }
 
 const centred = ({ width, height }: { width: number; height: number }): LocalRect => ({

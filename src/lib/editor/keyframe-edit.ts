@@ -1,4 +1,4 @@
-import { CROP_KEY_MAX, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Transform } from "@/lib/timeline";
+import { CROP_KEY_MAX, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type TextClip, type Transform } from "@/lib/timeline";
 import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe } from "@/lib/timeline/keyframes";
 
 // Making and changing a clip's keyframes from the editor. Frames given here are timeline frames; a keyframe's `at`
@@ -49,6 +49,12 @@ export function writeVolumeOps(clip: MediaClip, frame: number, volume: number): 
 export function writeAdjustOps(clip: ColorClip, frame: number, key: AdjustKey, value: number): OpInput[] {
   if (!isKeyframed(clip, key)) return [{ op: "update_clip", clipId: clip.id, patch: { adjust: { [key]: value } } }];
   return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [key]: setKeyframe(clip.keyframes![key]!, frame - clip.start, value) } } }];
+}
+
+// The room between a text's letters set at a frame: a keyframe there when it is keyframed, else the style's own.
+export function writeLetterSpacingOps(clip: TextClip, frame: number, value: number): OpInput[] {
+  if (!isKeyframed(clip, "letterSpacing")) return [{ op: "update_clip", clipId: clip.id, patch: { style: { letterSpacing: value } } }];
+  return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { letterSpacing: setKeyframe(clip.keyframes!.letterSpacing!, frame - clip.start, value) } } }];
 }
 
 // A change to the clip's transform made at a frame: each keyframed property gets a keyframe there, and everything

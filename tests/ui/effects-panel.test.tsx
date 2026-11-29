@@ -124,6 +124,22 @@ describe("the keyframe list", () => {
     expect(box(row("Opacity keyframe at 1.00s"), "Value").value).toBe("25");
   });
 
+  it("a text's letter spacing keyframes show in percent of the font size, and a typed one is kept in the style's own range", () => {
+    const store = storeWith({ x1: { keyframes: { letterSpacing: [{ at: 0, value: 0 }, { at: 30, value: 0.45 }] } } });
+    openEffects(store, ["x1"]);
+    expect(screen.getByRole("heading", { name: "Letter spacing" })).toBeTruthy();
+    const last = row("Letter spacing keyframe at 1.00s");
+    expect(box(last, "Value").value).toBe("45");
+    expect(within(last).getByText("%")).toBeTruthy();
+    fireEvent.change(box(last, "Value"), { target: { value: "120" } });
+    fireEvent.blur(box(last, "Value"));
+    expect(clipOf(store, "x1").keyframes!.letterSpacing).toEqual([{ at: 0, value: 0 }, { at: 30, value: 1.2 }]);
+    fireEvent.change(box(row("Letter spacing keyframe at 1.00s"), "Value"), { target: { value: "500" } });
+    fireEvent.blur(box(row("Letter spacing keyframe at 1.00s"), "Value"));
+    expect(clipOf(store, "x1").keyframes!.letterSpacing![1].value).toBe(2);
+    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["keyframe", "keyframe"]);
+  });
+
   it("X and Y show in the unit Inspect uses", () => {
     const store = storeWith({ x1: { keyframes: { x: [{ at: 0, value: 0.25 }] } } });
     const settings = createSettingsStore({ prefs: { ...DEFAULT_PREFS, units: "in" } });
