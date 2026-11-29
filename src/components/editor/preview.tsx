@@ -23,6 +23,7 @@ import { useMedia, type MediaServices } from "./media/media-context";
 import type { SoundBus } from "@/lib/audio/sound-bus";
 import { createMediaPool, upcomingWants, type PoolDeps } from "./media/media-pool";
 import { pageFontResolver } from "./page-fonts";
+import { measureLine } from "./text-measure";
 import { useBoardDrop } from "./use-board-drop";
 import { useSoundBus } from "./sound-context";
 import { usePlayback } from "./use-playback";
@@ -272,10 +273,11 @@ export function Preview() {
             const source = pool.resolveSource(clip, s.playhead);
             return source ? { width: source.width, height: source.height } : null;
           },
+          // Measured as the draw measures: slanted when the text is, with the room between its letters, so the box
+          // is as wide as the letters and its lines break where the drawn ones do.
           measure(clip, text) {
             ctx.save();
-            ctx.font = `${clip.style.fontWeight} ${clip.style.fontSize}px ${resolveFont(clip.style.fontFamily)}`;
-            const width = ctx.measureText(text).width;
+            const width = measureLine(ctx, clip, resolveFont(clip.style.fontFamily), text);
             ctx.restore();
             return width;
           },
@@ -289,8 +291,7 @@ export function Preview() {
           resolveFont,
           measureSpan(clip, text, span) {
             ctx.save();
-            ctx.font = `${(span?.italic ?? clip.style.italic) ? "italic " : ""}${span?.fontWeight ?? clip.style.fontWeight} ${clip.style.fontSize}px ${resolveFont(clip.style.fontFamily)}`;
-            const width = ctx.measureText(text).width;
+            const width = measureLine(ctx, clip, resolveFont(clip.style.fontFamily), text, span);
             ctx.restore();
             return width;
           },

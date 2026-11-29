@@ -446,6 +446,55 @@ describe("the selection outline", () => {
     expect(svg.getAttribute("class")).toContain("overflow-visible");
   });
 
+  it("the outline is as wide as a spaced text's letters, and slanted text is measured slanted", () => {
+    // A canvas that adds the room between letters to what it measures, as a real one does.
+    const { ctx, calls } = fakeCtx();
+    const spacing = new Proxy(ctx as object, {
+      get(target, key) {
+        if (key !== "measureText") return Reflect.get(target, key);
+        return (s: string) => {
+          const room: unknown = Reflect.get(target, "letterSpacing");
+          const size = parseFloat(/([\d.]+)px/.exec(String(Reflect.get(target, "font")))![1]);
+          return { width: s.length * (size / 2 + (typeof room === "string" ? parseFloat(room) : 0)) };
+        };
+      },
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(spacing as never);
+    const spaced = (extra: Record<string, unknown> = {}) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, letterSpacing: 0.25, italic: true }, ...extra });
+      return doc;
+    };
+    show({ over: { doc: spaced() }, selected: ["x1"] });
+    // "hi" at 64 px with 16 px after each letter is measured 96 wide, and its letters take 80 of that: 40 on the screen.
+    expect(outlines()).toEqual(["266,476.8 306,476.8 306,515.2 266,515.2"]);
+    expect(calls).toContainEqual(["set font", 'italic 700 64px "Geist", sans-serif']);
+    expect(calls).toContainEqual(["set letterSpacing", "16px"]);
+  });
+
+  it("the outline of a spaced text with styled words is as wide as its letters too", () => {
+    const { ctx } = fakeCtx();
+    const spacing = new Proxy(ctx as object, {
+      get(target, key) {
+        if (key !== "measureText") return Reflect.get(target, key);
+        return (s: string) => {
+          const room: unknown = Reflect.get(target, "letterSpacing");
+          const size = parseFloat(/([\d.]+)px/.exec(String(Reflect.get(target, "font")))![1]);
+          return { width: s.length * (size / 2 + (typeof room === "string" ? parseFloat(room) : 0)) };
+        };
+      },
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(spacing as never);
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, letterSpacing: 0.25 }, spans: [{ from: 0, to: 1, fontWeight: 900 }] });
+    show({ over: { doc }, selected: ["x1"] });
+    expect(outlines()).toEqual(["266,476.8 306,476.8 306,515.2 266,515.2"]);
+  });
+
   it("under StrictMode the outline is drawn and a press still selects", () => {
     const { st } = show({ selected: ["x1"], strict: true });
     expect(outlines()).toEqual(["270,476.8 302,476.8 302,515.2 270,515.2"]);
