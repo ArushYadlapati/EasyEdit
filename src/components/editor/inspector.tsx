@@ -54,6 +54,7 @@ import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
+import { PREVIEW, copyDropsFrames } from "@/lib/media/preview-spec";
 import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
@@ -61,6 +62,7 @@ import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from 
 import type { SteadyStrength } from "@/lib/media/steady";
 import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/lib/timeline/shapes";
 import { CROP_PROPS, volumeAt } from "@/lib/timeline/keyframes";
+import { isSlowed } from "@/lib/timeline/speed";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { FontSelect } from "./font-select";
@@ -1286,7 +1288,7 @@ function MixSection({ clip }: { clip: Exclude<Clip, { type: "placeholder" | "adj
 // How fast a video or audio clip plays, in percent of as recorded: its length follows, so twice as fast is half as
 // long. A video can also be turned round to play backward, the frame under the playhead held as a freeze frame, and
 // its speed ramped; a clip that is turned or held plays without sound, and a held frame has no speed to set. A ramp is
-// for pictures, so an audio clip has none here.
+// for pictures, so an audio clip has none here. A video slower than recorded can have its slow motion smoothed.
 function SpeedSection({ clip }: { clip: MediaClip }) {
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
@@ -1303,6 +1305,7 @@ function SpeedSection({ clip }: { clip: MediaClip }) {
           <p className={cx(TEXT, "pb-1 text-ed-muted tabular-nums")}>{rateLabel(rateOf(clip))}</p>
         </div>
       )}
+      {clip.type === "video" && isSlowed(clip) && <SmoothSlowMotion clip={clip} canEdit={canEdit} />}
       {clip.type === "video" && !held && (
         <>
           <div className="flex flex-wrap gap-2">
@@ -1318,6 +1321,27 @@ function SpeedSection({ clip }: { clip: MediaClip }) {
       )}
       {clip.type === "video" && !held && !backward && <SpeedRamp canEdit={canEdit} />}
     </Section>
+  );
+}
+
+// Smooth slow motion, offered while a video plays forward slower than recorded. A slowed clip shows each frame of its
+// file for more than one frame of the project, which reads as stutter; on, each frame is mixed into the next, in the
+// preview and the export alike. It is frame blending and says so: no new pictures are made. Footage shot with more
+// frames a second than its preview copy keeps is exported from its original, and the section says that too.
+function SmoothSlowMotion({ clip, canEdit }: { clip: MediaClip; canEdit: boolean }) {
+  const store = useEditorStore();
+  const shotAt = useLibrary((s) => s.assets[clip.assetId]?.fps ?? null);
+  const on = clip.frameBlend ?? false;
+  return (
+    <div className="flex flex-col gap-1">
+      <Toggle label="Smooth slow motion" data-edit-control checked={on} disabled={!canEdit} onChange={(next) => editField(store, clip.id, "frameBlend", next ? "on" : "off")} />
+      <Hint>Fades each frame into the next, so slowed footage moves evenly. It blends frames and makes no new ones, so fast movement can show a faint double image.</Hint>
+      {on && shotAt !== null && copyDropsFrames(shotAt) && (
+        <Hint>
+          This was shot at {Math.round(shotAt)} frames a second. The export draws it from the original file to use them all, where this browser can read it. The preview plays a copy with {PREVIEW.maxFps}.
+        </Hint>
+      )}
+    </div>
   );
 }
 

@@ -79,6 +79,8 @@ export type ClipField =
   | "soundTreble"
   // How fast a video or audio clip plays, in percent of as recorded, whichever way it runs.
   | "speed"
+  // A video's smooth slow motion, "on" or "off": each frame mixed into the next while the clip is slowed down.
+  | "frameBlend"
   // Where in its file a video or audio clip starts, in seconds: changing it slips the footage under the clip, which
   // keeps its place and length.
   | "sourceIn"
@@ -193,6 +195,7 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   soundMid: "sound clean-up",
   soundTreble: "sound clean-up",
   speed: "speed change",
+  frameBlend: "smooth slow motion",
   sourceIn: "slip",
   brightness: "color change",
   contrast: "color change",
@@ -447,6 +450,8 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return hasSpeed(clip) ? oneDecimal(clip.sound?.[SOUND_PART[field]] ?? 0) : "";
     case "speed":
       return hasSpeed(clip) ? String(Math.round(rateOf(clip) * 100)) : "";
+    case "frameBlend":
+      return clip.type === "video" ? (clip.frameBlend ? "on" : "off") : "";
     case "sourceIn":
       return hasSpeed(clip) ? (clip.in / fps).toFixed(2) : "";
     case "brightness":
@@ -817,6 +822,10 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       const percent = parseNumber(raw);
       if (percent === null || !hasSpeed(clip)) return null;
       return speedOps(clip, Math.round(percent) / 100, ctx.room ?? Infinity, lengthFrames);
+    }
+    case "frameBlend": {
+      if ((raw !== "on" && raw !== "off") || clip.type !== "video") return null;
+      return (raw === "on") === (clip.frameBlend ?? false) ? [] : update({ frameBlend: raw === "on" });
     }
     case "pan": {
       const percent = parseNumber(raw);

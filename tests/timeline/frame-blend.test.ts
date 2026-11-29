@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { FIELD_LABEL, clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspector-fields";
+import { sectionChanges } from "@/lib/editor/inspector-folds";
 import { findClip } from "@/lib/editor/store";
 import { applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
@@ -93,5 +95,43 @@ describe("whether a clip's frames are blended", () => {
     expect(blendsFrames(clip({ frameBlend: false, speed: 0.5 }))).toBe(false);
     expect(blendsFrames(clip({ speed: 0.5 }))).toBe(false);
     expect(blendsFrames(clip({ type: "image", frameBlend: true, speed: 0.5 }))).toBe(false);
+  });
+});
+
+describe("smooth slow motion as an inspector field", () => {
+  const slowed = (extra: Record<string, unknown> = {}) => {
+    const d = sampleDoc();
+    d.tracks[0].clips[0] = video("c1", 0, 30, { speed: 0.5, ...extra });
+    return d;
+  };
+  const field = (d: TimelineDoc, raw: string, id = "c1") => clipFieldOps(findClip(d, id)!.clip, "frameBlend", raw, fieldContext(d, findClip(d, id)!.clip));
+  const shown = (d: TimelineDoc, id = "c1") => clipFieldValue(findClip(d, id)!.clip, "frameBlend", fieldContext(d, findClip(d, id)!.clip));
+
+  it("reads on or off on a video, and nothing on any other clip", () => {
+    expect(shown(slowed())).toBe("off");
+    expect(shown(slowed({ frameBlend: true }))).toBe("on");
+    expect(shown(slowed({ frameBlend: false }))).toBe("off");
+    expect(shown(sampleDoc(), "x1")).toBe("");
+    expect(shown(slowed({ type: "image" }))).toBe("");
+  });
+
+  it("is switched by one update, changes nothing when it is already so, and refuses anything else", () => {
+    expect(field(slowed(), "on")).toEqual([{ op: "update_clip", clipId: "c1", patch: { frameBlend: true } }]);
+    expect(field(slowed({ frameBlend: true }), "off")).toEqual([{ op: "update_clip", clipId: "c1", patch: { frameBlend: false } }]);
+    expect(field(slowed(), "off")).toEqual([]);
+    expect(field(slowed({ frameBlend: true }), "on")).toEqual([]);
+    expect(field(slowed(), "yes")).toBeNull();
+    expect(field(sampleDoc(), "on", "x1")).toBeNull();
+    expect(field(slowed({ type: "image" }), "on")).toBeNull();
+    const on = run(slowed(), field(slowed(), "on")!).doc;
+    expect(c1(on).frameBlend).toBe(true);
+    expect(FIELD_LABEL.frameBlend).toBe("smooth slow motion");
+  });
+
+  it("is named on a folded Speed section while it is at work, beside the speed itself", () => {
+    expect(sectionChanges(c1(slowed({ frameBlend: true })), "speed")).toEqual(["Speed", "Smooth slow motion"]);
+    expect(sectionChanges(c1(slowed()), "speed")).toEqual(["Speed"]);
+    // On, but waiting at full speed: nothing in the picture is changed.
+    expect(sectionChanges(c1(slowed({ speed: 1, frameBlend: true })), "speed")).toEqual([]);
   });
 });
