@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { EditorProvider } from "@/components/editor/context";
 import { EffectsPanel } from "@/components/editor/effects-panel";
 import { Inspector } from "@/components/editor/inspector";
@@ -8,8 +8,9 @@ import { findClip } from "@/lib/editor/store";
 import type { EditorStore } from "@/lib/editor/store";
 import { applyOps, newLightClip, prepareOps, type Clip, type LightClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc } from "../editor/fixtures";
-import { fireEvent, render, screen } from "../helpers/dom";
+import { act, fireEvent, render, screen } from "../helpers/dom";
 import { openEverySection } from "../helpers/folds";
+import { installTimelineStubs, renderTimeline } from "../helpers/timeline-harness";
 
 // A light clip in the editor as it stands: named for its kind, with the sections every placed clip has.
 
@@ -168,4 +169,41 @@ it("on the timeline it is named for its kind and has its own colour", () => {
   const box = screen.getByRole("button", { name: "Lens flare, 0:00:00 to 0:02:00" });
   expect(box.textContent).toBe("Lens flare");
   expect(box.className).toContain("bg-ed-clip-light");
+});
+
+describe("a light clip's swatch on the timeline", () => {
+  installTimelineStubs();
+  const swatch = (clip: HTMLElement) => clip.querySelector<HTMLElement>("[data-clip-sample]");
+  const glow = (clip: HTMLElement) => (swatch(clip)!.firstElementChild as HTMLElement).style.backgroundImage;
+
+  it("a clip wide enough shows a soft dot of its two colours before its name, and a narrow one only its name", () => {
+    const { st, clip } = renderTimeline(makeStore({ doc: lit() }));
+    act(() => st().setZoom(4)); // two seconds are 240 px
+    const sample = clip("l1").firstElementChild as HTMLElement;
+    expect(sample.hasAttribute("data-clip-sample")).toBe(true);
+    expect(sample.getAttribute("aria-hidden")).toBe("true");
+    expect(sample.className).toContain("bg-ed-bg");
+    expect(glow(clip("l1"))).toBe("radial-gradient(circle, #ffe2b8 0 22%, #7fb4ff 48%, transparent 72%)");
+    expect(sample.nextElementSibling!.textContent).toBe("Lens flare");
+    act(() => st().setZoom(1.9)); // 114 px: the swatch goes, the name stays
+    expect(swatch(clip("l1"))).toBeNull();
+    expect(clip("l1").textContent).toBe("Lens flare");
+  });
+
+  it("a colour change redraws it, and a light of one colour is a dot of that colour alone", () => {
+    const { st, clip } = renderTimeline(makeStore({ doc: lit() }));
+    act(() => st().setZoom(4));
+    act(() => void st().edit([{ op: "update_clip", clipId: "l1", patch: { color: "#ff0000" } }], "light change"));
+    expect(glow(clip("l1"))).toBe("radial-gradient(circle, #ff0000 0 22%, #7fb4ff 48%, transparent 72%)");
+    act(() => void st().edit([{ op: "update_clip", clipId: "l1", patch: { color2: null } }], "light change"));
+    expect(glow(clip("l1"))).toBe("radial-gradient(circle, #ff0000 0 22%, transparent 72%)");
+  });
+
+  it("a kind change renames the clip", () => {
+    const { st, clip } = renderTimeline(makeStore({ doc: lit() }));
+    act(() => st().setZoom(4));
+    act(() => void st().edit([{ op: "update_clip", clipId: "l1", patch: { light: "bokeh" } }], "light change"));
+    expect(clip("l1").textContent).toBe("Bokeh");
+    expect(clip("l1").getAttribute("aria-label")).toBe("Bokeh, 0:00:00 to 0:02:00");
+  });
 });

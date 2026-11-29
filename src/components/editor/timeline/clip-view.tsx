@@ -234,6 +234,7 @@ export const ClipView = memo(function ClipView({ clip, track, zoom, fps, selecte
       {showLook && pictured && !look && <ClipStill fileId={stillFileId} removed={removed} />}
       {showLook && clip.type === "text" && <TextSample style={clip.style} />}
       {showLook && clip.type === "shape" && <ShapeSample color={clip.stroke ?? clip.fill ?? "#000000"} round={clip.shape === "ellipse"} line={clip.shape === "arrow"} />}
+      {showLook && clip.type === "light" && <LightSample color={clip.color} color2={clip.color2 ?? null} />}
       {clip.group && width >= MIN_LABEL_PX && <Link2 size={11} aria-hidden data-clip-linked className="relative ml-1.5 shrink-0 text-ed-text" />}
       {width >= MIN_LABEL_PX && <span className="relative min-w-0 truncate px-1.5 text-xs leading-4 text-ed-text">{clipLabel(clip, assetName, track)}</span>}
       {marks.speed !== null && width >= MIN_VOLUME_PX && <SpeedBadge speed={marks.speed} last={marks.volume === null} />}
@@ -338,6 +339,16 @@ function ShapeSample({ color, round, line }: { color: string; round: boolean; li
   );
 }
 
+// A light clip's swatch: a soft dot of its colour on black, its second colour glowing round it when it has one.
+function LightSample({ color, color2 }: { color: string; color2: string | null }) {
+  const glow = color2 === null ? `radial-gradient(circle, ${color} 0 22%, transparent 72%)` : `radial-gradient(circle, ${color} 0 22%, ${color2} 48%, transparent 72%)`;
+  return (
+    <span data-clip-sample aria-hidden className="ml-2 flex size-6 shrink-0 items-center justify-center rounded-[2px] bg-ed-bg">
+      <span className="size-5 rounded-full" style={{ backgroundImage: glow }} />
+    </span>
+  );
+}
+
 function TextSample({ style }: { style: TextStyle }) {
   return (
     <span
@@ -390,6 +401,7 @@ function sameMarks(a: ClipViewProps, b: ClipViewProps): boolean {
 }
 
 function sameSample(a: Clip, b: Clip): boolean {
+  if (a.type === "light" && b.type === "light") return a.color === b.color && (a.color2 ?? null) === (b.color2 ?? null);
   if (a.type !== "text" || b.type !== "text") return true;
   return a.style.fontFamily === b.style.fontFamily && a.style.fontWeight === b.style.fontWeight && a.style.color === b.style.color;
 }
