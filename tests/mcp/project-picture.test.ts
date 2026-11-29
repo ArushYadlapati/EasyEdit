@@ -36,7 +36,7 @@ describe("get_project's picture", () => {
       isError: false,
       text: [
         `No picture of project "Qualifier \\"recap\\"" (id ${id}) yet.`,
-        `The editor draws it, not this connector: while a person has the project open in the editor, a sheet of small frames is drawn a few seconds after each saved change. Ask the person to open https://studio.test/editor/${id} and leave it open, then ask again.`,
+        `The editor draws it, not this connector: while a person has the project open in the editor and showing on their screen, a sheet of small frames is drawn a few seconds after each saved change. Ask the person to open https://studio.test/editor/${id} and keep it in view, then ask again.`,
         "Until then, go by the project's text: get_project without a cursor.",
       ].join("\n"),
     });
@@ -70,7 +70,7 @@ describe("get_project's picture", () => {
     const one = (await picture()).text.split("\n");
     expect(one[0]).toBe(`Picture of project "Qualifier \\"recap\\"" (id ${id}): one sheet of 4 small frames, drawn by the editor at version 1.`);
     expect(one[1]).toBe(
-      `The project has changed since: it is now at version 2, 1 change later, so the sheet does not show that change. A new sheet is drawn a few seconds after a change while a person has the project open in the editor (https://studio.test/editor/${id}); ask again then.`,
+      `The project has changed since: it is now at version 2, 1 change later, so the sheet does not show that change. A new sheet is drawn a few seconds after a change, but only while a person has the project open in the editor and showing on their screen: a tab in the background, or one left untouched for some minutes, does not hear of a change until the person comes back to it. Ask again shortly; if the sheet stays behind, ask the person to bring the editor to the front (https://studio.test/editor/${id}).`,
     );
     await applyProjectOps(db, grace, { projectId: id, baseVersion: 2, ops: [{ op: "update_clip", clipId: "x1", patch: { text: "FINALS!" } }] });
     const two = await picture();

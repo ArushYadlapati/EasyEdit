@@ -31,11 +31,12 @@ export function withPictureLine(project: Parameters<typeof pictureLine>[0], page
   return page.next === null ? `${page.text}\n${pictureLine(project)}` : page.text;
 }
 
-// With no picture: why, and how a person gets one drawn.
+// With no picture: why, and how a person gets one drawn. The editor has to be on the person's screen: a tab in the
+// background does not check for changes (sync.ts), so it draws nothing new.
 export function noPictureText(project: Named, editorUrl: string): string {
   return [
     `No picture of project ${quoted(project)} yet.`,
-    `The editor draws it, not this connector: while a person has the project open in the editor, a sheet of small frames is drawn a few seconds after each saved change. Ask the person to open ${editorUrl} and leave it open, then ask again.`,
+    `The editor draws it, not this connector: while a person has the project open in the editor and showing on their screen, a sheet of small frames is drawn a few seconds after each saved change. Ask the person to open ${editorUrl} and keep it in view, then ask again.`,
     "Until then, go by the project's text: get_project without a cursor.",
   ].join("\n");
 }
@@ -62,7 +63,9 @@ export function pictureText(
   else {
     const missed = behind === 1 ? "that change" : "those changes";
     lines.push(
-      `The project has changed since: it is now at version ${project.version}, ${plural(behind, "change", "changes")} later, so the sheet does not show ${missed}. A new sheet is drawn a few seconds after a change while a person has the project open in the editor (${editorUrl}); ask again then.`,
+      // An open editor hears of an agent's change only while its tab is showing and has been used lately (sync.ts
+      // stops checking in a hidden tab, and in one left alone for POLL_IDLE_LIMIT_MS), so a sheet can stay behind.
+      `The project has changed since: it is now at version ${project.version}, ${plural(behind, "change", "changes")} later, so the sheet does not show ${missed}. A new sheet is drawn a few seconds after a change, but only while a person has the project open in the editor and showing on their screen: a tab in the background, or one left untouched for some minutes, does not hear of a change until the person comes back to it. Ask again shortly; if the sheet stays behind, ask the person to bring the editor to the front (${editorUrl}).`,
     );
   }
   if (!plan) lines.push("Each frame has its time printed on it; the list of times was not kept.");
