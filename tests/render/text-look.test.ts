@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawFrame } from "@/lib/render/compositor";
-import { alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect } from "@/lib/render/text-layout";
+import { alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect, type StyledMeasure } from "@/lib/render/text-layout";
 import { DEFAULT_TRANSFORM, type Clip, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
@@ -42,6 +42,53 @@ describe("a text's font, spacing and line height", () => {
   });
 });
 
+describe("a text that is not wrapped", () => {
+  // Ten letters with a space between each two, at 100 px: 19 characters, 950 wide where a character is 50.
+  const spaced = (style: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => styled({ fontSize: 100, ...style }, { text: "C O M I N G S O O N", ...extra });
+  const fifty = (s: string) => s.length * 50;
+
+  it("breaks between two words once a line passes 90% of the frame, as it always did", () => {
+    // A frame 800 wide has a box of 720: fourteen characters of the line fit.
+    expect(layoutText(spaced(), 800, fifty).map((l) => l.text)).toEqual(["C O M I N G S", "O O N"]);
+    expect(layoutText(spaced({ wrap: true }), 800, fifty)).toEqual(layoutText(spaced(), 800, fifty));
+  });
+
+  it("keeps each typed line on one line, however wide, and still breaks where a line was typed", () => {
+    expect(layoutText(spaced({ wrap: false }), 800, fifty)).toEqual([{ text: "C O M I N G S O O N", x: 0, y: 0 }]);
+    const two = spaced({ wrap: false }, { text: "C O M I N G S O O N\nT H I S S U M M E R" });
+    expect(layoutText(two, 800, fifty).map((l) => l.text)).toEqual(["C O M I N G S O O N", "T H I S S U M M E R"]);
+    expect(layoutText(two, 800, fifty).map((l) => l.y)).toEqual([-60, 60]);
+  });
+
+  it("never cuts a word that is wider than the box", () => {
+    const long = (style: Record<string, unknown>) => styled({ fontSize: 100, ...style }, { text: "SUPERCALIFRAGILISTIC" });
+    expect(layoutText(long({}), 800, fifty).map((l) => l.text)).toEqual(["SUPERCALIFRAGI", "LISTIC"]);
+    expect(layoutText(long({ wrap: false }), 800, fifty).map((l) => l.text)).toEqual(["SUPERCALIFRAGILISTIC"]);
+  });
+
+  it("stays anchored where its alignment puts it, and its box grows with the line", () => {
+    expect(layoutText(spaced({ wrap: false, align: "left" }), 800, fifty)[0].x).toBe(-360);
+    expect(layoutText(spaced({ wrap: false, align: "right" }), 800, fifty)[0].x).toBe(360);
+    const rect = textRect(spaced({ wrap: false }), 800, fifty);
+    expect([rect.left, rect.right]).toEqual([-475, 475]);
+  });
+
+  it("holds for a text with styled spans too", () => {
+    const bold = spaced({}, { spans: [{ from: 0, to: 1, fontWeight: 900 }] });
+    const each: StyledMeasure = (s) => fifty(s);
+    expect(layoutText(bold, 800, fifty, each).map((l) => l.text)).toEqual(["C O M I N G S", "O O N"]);
+    const whole = layoutText({ ...bold, style: { ...bold.style, wrap: false } }, 800, fifty, each);
+    expect(whole.map((l) => l.text)).toEqual(["C O M I N G S O O N"]);
+    expect(whole[0].width).toBe(950);
+  });
+
+  it("is drawn as one line", () => {
+    const calls = draw(spaced({ wrap: false, fontSize: 200 }));
+    expect(calls.filter(([name]) => name === "fillText")).toEqual([["fillText", "C O M I N G S O O N", 0, 0]]);
+    expect(calls.filter(([name]) => name === "fillText").length).toBeLessThan(draw(spaced({ fontSize: 200 })).filter(([name]) => name === "fillText").length);
+  });
+});
+
 describe("drawing a text's look", () => {
   it("plain text draws exactly as it always did", () => {
     expect(draw(styled({}))).toEqual([
@@ -50,7 +97,7 @@ describe("drawing a text's look", () => {
       ["restore"],
     ]);
     // A look that is switched off, as a style keeps it once it was touched, draws the same.
-    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
+    expect(draw(styled({ italic: false, underline: false, letterSpacing: 0, wrap: true, outlineColor: null, outlineWidth: 5, shadowColor: null, backgroundColor: null }))).toEqual(draw(styled({})));
   });
 
   it("italic and letter spacing go into the font and the context", () => {

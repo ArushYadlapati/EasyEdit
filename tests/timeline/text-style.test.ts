@@ -68,6 +68,38 @@ describe("a text's optional style", () => {
   });
 });
 
+describe("a text that keeps its lines whole", () => {
+  it("wraps until it is told not to, and the first change is undone to wrapping", () => {
+    const before = sampleDoc();
+    expect(textExtras(x1(before).style).wrap).toBe(true);
+    const set = run(before, style({ wrap: false }));
+    expect(x1(set.doc).style.wrap).toBe(false);
+    const undone = applyOps(set.doc, roundTrip(set.inverse));
+    expect(x1(undone.doc).style.wrap).toBe(true);
+    expect(textExtras(x1(undone.doc).style)).toEqual(TEXT_STYLE_DEFAULTS);
+    const redone = applyOps(undone.doc, roundTrip(undone.inverse));
+    expect(x1(redone.doc).style.wrap).toBe(false);
+  });
+
+  it("is a switch, on a text only, guarded by an expect", () => {
+    const d = sampleDoc();
+    expect(() => run(d, style({ wrap: "no" }))).toThrow(/wrap/);
+    expect(() => run(d, style({ wrap: 0 }))).toThrow(/wrap/);
+    // A video has no style to carry it.
+    expect(() => run(d, [{ op: "update_clip", clipId: "c1", patch: { style: { wrap: false } } }])).toThrow(/style/);
+    const guarded = (expectWrap: boolean): OpInput[] => [{ op: "update_clip", clipId: "x1", patch: { style: { wrap: false } }, expect: { style: { wrap: expectWrap } } }];
+    expect(x1(run(d, guarded(true)).doc).style.wrap).toBe(false);
+    expect(() => run(d, guarded(false))).toThrow();
+  });
+
+  it("is listed for agents once it is off", () => {
+    expect(describeDoc(sampleDoc(), { detail: true })).not.toMatch(/wrap/);
+    const d = run(sampleDoc(), style({ wrap: false })).doc;
+    expect(describeDoc(d, { detail: true })).toContain("wrap=false");
+    expect(describeDoc(run(d, style({ wrap: true })).doc, { detail: true })).not.toMatch(/wrap/);
+  });
+});
+
 describe("the inspector's fields for a text's look", () => {
   it("show what the text has, in percents, multiples and pixels", () => {
     const d = run(sampleDoc(), style({ letterSpacing: 0.125, lineHeight: 1.5, outlineColor: "#AA0000", outlineWidth: 3, backgroundColor: "#000000", backgroundOpacity: 0.8 })).doc;

@@ -347,7 +347,7 @@ export type MediaClip = z.infer<typeof MediaClip>;
 
 // The first five are always there. The rest are optional, and absent means the value in TEXT_STYLE_DEFAULTS
 // (text-style.ts): slanted and underlined letters, the room between letters and between lines (as shares of the font
-// size), an outline around the letters, a shadow under them and a box behind the lines.
+// size), whether a long line is wrapped, an outline around the letters, a shadow under them and a box behind the lines.
 export const TextStyle = z.object({
   fontFamily: z.string(),
   fontSize: z.number().positive(),
@@ -358,6 +358,9 @@ export const TextStyle = z.object({
   underline: z.boolean().optional(),
   letterSpacing: z.number().min(-0.2).max(2).optional(),
   lineHeight: z.number().min(0.5).max(4).optional(),
+  // False keeps each typed line on one line: it is never broken at 90% of the frame's width, and a word wider than
+  // that is never cut. Absent or true: wrapped, as a text always was.
+  wrap: z.boolean().optional(),
   outlineColor: HexColor.nullable().optional(),
   outlineWidth: z.number().min(0).max(200).optional(), // project pixels
   shadowColor: HexColor.nullable().optional(),

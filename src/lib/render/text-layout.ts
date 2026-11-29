@@ -167,13 +167,16 @@ function wrapStyled(clip: TextClip, maxWidth: number, styled: StyledMeasure): Te
 // for a text of one look, every line is measured in the clip's own font, as it always was.
 export function layoutText(clip: TextClip, docWidth: number, measure: (s: string) => number, styled?: StyledMeasure): TextLine[] {
   const box = TEXT_BOX_WIDTH * docWidth;
+  // A text that is not wrapped has all the room it wants: each typed line stays whole. It is still anchored to the
+  // box's sides, so a left-aligned line starts where it did and runs on to the right.
+  const room = clip.style.wrap === false ? Infinity : box;
   const x = clip.style.align === "left" ? -box / 2 : clip.style.align === "right" ? box / 2 : 0;
   const lineY = (i: number, count: number) => (i - (count - 1) / 2) * clip.style.fontSize * lineHeightOf(clip.style);
   if (styled && clip.spans && clip.spans.length > 0) {
-    const wrapped = wrapStyled(clip, box, styled);
+    const wrapped = wrapStyled(clip, room, styled);
     return wrapped.map((cells, i) => ({ text: textOf(cells), x, y: lineY(i, wrapped.length), cells, width: widthOf(cells, styled) }));
   }
-  const lines = wrapLines(clip.text, box, measure);
+  const lines = wrapLines(clip.text, room, measure);
   return lines.map((text, i) => ({ text, x, y: lineY(i, lines.length) }));
 }
 

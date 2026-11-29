@@ -8,6 +8,7 @@ export const TEXT_STYLE_DEFAULTS = {
   underline: false,
   letterSpacing: 0, // × font size, added after each character
   lineHeight: 1.2, // × font size, from one line to the next
+  wrap: true, // a line too wide for 90% of the frame is broken; false keeps every typed line whole
   outlineColor: null as string | null, // null: no outline
   outlineWidth: 0, // how far the outline reaches out from the letters
   shadowColor: null as string | null, // null: no shadow
