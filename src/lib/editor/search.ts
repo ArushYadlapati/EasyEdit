@@ -174,16 +174,17 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
   { kind: "caption", label: "Add captions track" },
 ];
 
-// The words people use for each kind of light.
+// The words people use for each kind of light. None is a word for another part of the editor (glow, blur, shine,
+// effect), so a search for one of those still finds that part first.
 const LIGHT_WORDS: Record<LightKind, string[]> = {
-  flare: ["sun", "glare", "anamorphic", "streak", "shine"],
-  leak: ["film burn", "glow", "warm", "vintage", "wash"],
+  flare: ["sun", "glare", "anamorphic", "streak"],
+  leak: ["film burn", "warm", "vintage", "wash"],
   rays: ["beams", "sunbeams", "god rays", "shafts", "sun", "volumetric"],
   dust: ["particles", "motes", "specks", "floating"],
   sparks: ["particles", "fire", "welding", "fireworks"],
-  embers: ["particles", "fire", "ash", "campfire", "glow"],
+  embers: ["particles", "fire", "ash", "campfire"],
   snow: ["particles", "snowfall", "flakes", "winter", "falling"],
-  bokeh: ["particles", "discs", "circles", "out of focus", "blurred"],
+  bokeh: ["particles", "discs", "circles", "out of focus", "defocus"],
 };
 
 // The panels' tabs by id. A tab not named here (a new one) is still found by its label.
@@ -232,7 +233,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
-  inspect("light", "Light", ["lens flare", "leak", "rays", "particles", "dust", "sparks", "embers", "snow", "bokeh", "kind", "amount", "direction", "shuffle"]),
+  inspect("light", "Light", ["lens flare", "leak", "rays", "particles", "dust", "sparks", "embers", "snow", "bokeh", "shuffle"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
@@ -392,7 +393,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
           id: `light:${kind}`,
           label: `Add ${lightName(kind).toLowerCase()}`,
           group: "Add",
-          keywords: ["light", "overlay", "effect", ...LIGHT_WORDS[kind]],
+          keywords: ["light", "overlay", ...LIGHT_WORDS[kind]],
           action: { kind: "light", light: kind },
           disabled: editBlocked,
           ...(FOLDED_LIGHTS.includes(kind) && { findOnly: true }),

@@ -327,6 +327,12 @@ describe("adding a light", () => {
       expect(labels("")).not.toContain("Add snow");
     });
 
+    it("a light is never ahead of another part of the editor for that part's own words", () => {
+      // Glow, blur, shine and effect belong to Stylize, text and the Effects tab: no light answers to them.
+      for (const query of ["glow", "blur", "shine", "effect", "effects"]) expect(labels(query, { hasSelection: true }).filter((label) => label.startsWith("Add ") && /flare|leak|rays|dust|sparks|embers|snow|bokeh/.test(label)), query).toEqual([]);
+      expect(labels("overlay")[0]).toBe("Add overlay track");
+    });
+
     it("none can be added by a viewer, during a drag or in a deleted project", () => {
       for (const over of [{ canEdit: false }, { busy: true }, { deleted: true }]) expect(item("light:flare", over)?.disabled, JSON.stringify(over)).toBe(true);
       expect(item("light:flare")?.disabled).toBe(false);
