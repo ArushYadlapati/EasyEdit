@@ -9,6 +9,7 @@ import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
 import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
+import { footage } from "@/lib/timeline/time-map";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { trimBounds } from "./media-clips";
@@ -290,7 +291,7 @@ export const ADJUST_RANGE: Record<AdjustKey, { min: number; max: number; per: nu
 // media's length, any frame from 0.
 export function slipRange(clip: MediaClip, lengthFrames?: number): { min: number; max: number } {
   if (lengthFrames === undefined) return { min: 0, max: Infinity };
-  const used = Math.abs(Math.round(clip.duration * clip.speed));
+  const used = Math.abs(Math.round(footage(clip, 0, clip.duration)));
   if (clip.speed > 0) return { min: 0, max: Math.max(0, lengthFrames - used) };
   if (clip.speed < 0) return { min: Math.max(0, used - 1), max: Math.max(0, lengthFrames - 1) };
   return { min: 0, max: Math.max(0, lengthFrames - 1) };

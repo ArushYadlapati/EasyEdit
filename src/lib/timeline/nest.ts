@@ -1,6 +1,7 @@
 import { LIMITS } from "@/lib/limits";
 import { shiftKeyframes } from "./keyframes";
 import { TRACK_ACCEPTS } from "./presets";
+import { footage } from "./time-map";
 import type { Clip, NestClip, NestedClip, TimelineDoc, Track } from "./types";
 
 // Nests: several clips made into one. This file has what the rest needs to know about them: how long a nest's own
@@ -91,7 +92,7 @@ export function placedTracks(nest: NestClip): Track[] {
       const cut = start - clip.start; // frames taken off its start
       const copy: Record<string, unknown> = { ...clip, start: nest.start + (start - from), duration: end - start };
       if (cut > 0) {
-        if (clip.type === "video" || clip.type === "audio") copy.in = clip.in + Math.round(cut * clip.speed);
+        if (clip.type === "video" || clip.type === "audio") copy.in = clip.in + Math.round(footage(clip, 0, cut));
         if ("keyframes" in clip && clip.keyframes) copy.keyframes = shiftKeyframes(clip.keyframes, -cut);
         for (const key of WAY_IN) delete copy[key];
       }

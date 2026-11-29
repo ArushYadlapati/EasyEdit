@@ -1,6 +1,7 @@
-import type { Peaks } from "@/lib/audio/peaks";
+import { waveColumns, type Peaks } from "@/lib/audio/peaks";
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip } from "@/lib/timeline";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import type { MediaFiles } from "./media-files";
 
 // What the timeline draws inside a clip, made from its file in this browser and shared by every clip of that file: a
@@ -130,4 +131,16 @@ export function stripTiles(clip: MediaClip, fps: number, perPx: number, width: n
 // The moments of its file a clip starts and ends on, for reading its peaks: start after end when it plays backward.
 export function clipSpanSeconds(clip: MediaClip, fps: number): { from: number; to: number } {
   return { from: sourceSeconds(clip, clip.start, fps), to: sourceSeconds(clip, clip.start + clip.duration, fps) };
+}
+
+// A sound's shape across a clip drawn `columns` wide: one bar per column, each the loudest of the file that column
+// plays. A clip with one speed spreads its span evenly; one whose speed is keyed gives each column the stretch of the
+// file it really plays, so the shape is squeezed where the clip runs fast and drawn out where it runs slow.
+export function clipWave(clip: MediaClip, fps: number, peaks: Peaks, columns: number): number[] {
+  if (!isSpeedKeyed(clip)) {
+    const { from, to } = clipSpanSeconds(clip, fps);
+    return waveColumns(peaks, from, to, columns);
+  }
+  const at = (column: number) => sourceSeconds(clip, clip.start + (clip.duration * column) / Math.max(1, columns), fps);
+  return Array.from({ length: columns }, (_, c) => waveColumns(peaks, at(c), at(c + 1), 1)[0]);
 }

@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { waveColumns, type Peaks } from "@/lib/audio/peaks";
-import { clipSpanSeconds, createClipLooks, stripTiles, type ClipLooks, type LookKind, type Strip, stripGone } from "@/lib/media/clip-looks";
+import type { Peaks } from "@/lib/audio/peaks";
+import { clipWave, createClipLooks, stripTiles, type ClipLooks, type LookKind, type Strip, stripGone } from "@/lib/media/clip-looks";
 import type { MediaFiles } from "@/lib/media/media-files";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { MediaClip } from "@/lib/timeline";
+import { speedKeys } from "@/lib/timeline/time-map";
 import { dropStrip, makePeaks, makeStrip } from "../media/make-looks";
 import { useLibrary, useMedia } from "../media/media-context";
 
@@ -47,11 +48,15 @@ export function useClipLook(clip: MediaClip, show: boolean): Strip | Peaks | nul
 const isStrip = (look: Strip | Peaks): look is Strip => "tiles" in look;
 
 // The look drawn across the whole clip, under its name and marks: a video's frames side by side, each the frame its
-// left edge plays, or a sound's shape. It follows the clip's trim, speed and way round, and the timeline's zoom.
+// left edge plays, or a sound's shape. It follows the clip's trim, speed and way round, and the timeline's zoom; a
+// clip whose speed is keyed shows its frames and its sound where its speed curve plays them.
 export function ClipLook({ clip, look, fps, width, height }: { clip: MediaClip; look: Strip | Peaks; fps: number; width: number; height: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { start, duration, speed, volume, type } = clip;
   const sourceIn = clip.in;
+  // The speed keyframes as text: a drag gives the clip new lists that say the same, and those must not redraw it.
+  const keys = speedKeys(clip);
+  const ramp = keys ? JSON.stringify(keys) : "";
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
@@ -61,7 +66,7 @@ export function ClipLook({ clip, look, fps, width, height }: { clip: MediaClip; 
     canvas.height = Math.max(1, Math.round(height * dpr));
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const timing = { start, duration, speed, in: sourceIn, type } as MediaClip;
+    const timing = { start, duration, speed, in: sourceIn, type, ...(ramp && { keyframes: { speed: JSON.parse(ramp) } }) } as MediaClip;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (isStrip(look)) {
       // A strip freed a moment ago draws nothing: the clip is plain until its own strip comes (stripGone).
@@ -77,14 +82,13 @@ export function ClipLook({ clip, look, fps, width, height }: { clip: MediaClip; 
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       return;
     }
-    const { from, to } = clipSpanSeconds(timing, fps);
-    const bars = waveColumns(look, from, to, canvas.width);
+    const bars = clipWave(timing, fps, look, canvas.width);
     const loud = Math.min(1, volume); // a clip turned down draws smaller; one turned up is already as tall as it gets
     ctx.fillStyle = WAVE;
     bars.forEach((bar, x) => {
       const h = Math.max(dpr, bar * loud * canvas.height);
       ctx.fillRect(x, (canvas.height - h) / 2, 1, h);
     });
-  }, [look, fps, width, height, start, duration, speed, sourceIn, volume, type]);
+  }, [look, fps, width, height, start, duration, speed, sourceIn, volume, type, ramp]);
   return <canvas ref={ref} aria-hidden data-clip-look={isStrip(look) ? "strip" : "peaks"} className="pointer-events-none absolute inset-0 size-full" />;
 }

@@ -6,6 +6,7 @@ import type { AdjustmentClip, Clip, Crop, Grade, Mask, MediaClip, NestClip, Text
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { moveAt } from "@/lib/media/steady";
 import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
+import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
@@ -751,7 +752,7 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
     if (clip.type === "video" && clip.steady) {
       // Steadied: the picture is moved back by this frame's share of the camera's shake, and drawn a little larger
       // so that never shows an edge. What is shown stays where it is: the move happens inside the picture's own box.
-      const move = moveAt(clip.steady, clip.in + (frame - clip.start) * clip.speed);
+      const move = moveAt(clip.steady, sourceFrameAt(clip, frame));
       ctx.beginPath();
       ctx.rect(k.left, k.top, k.right - k.left, k.bottom - k.top);
       ctx.clip();

@@ -34,6 +34,9 @@ export function speedBadge(speed: number): string {
   return speed === -1 ? "Reverse" : `Reverse ${times}`;
 }
 
+// What a clip whose speed changes as it plays says on the timeline, where a clip with one speed says how fast.
+export const RAMP_BADGE = "Ramp";
+
 // The frames between a clip's start and the next clip on its track: how long it can get. Infinity with none after it.
 export function roomAfter(track: Track, clip: { id: string; start: number }): number {
   const next = Math.min(Infinity, ...track.clips.filter((c) => c.id !== clip.id && c.start > clip.start).map((c) => c.start));

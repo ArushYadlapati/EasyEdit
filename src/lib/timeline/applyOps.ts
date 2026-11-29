@@ -20,6 +20,7 @@ import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
+import { footage } from "./time-map";
 import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
@@ -580,9 +581,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           if (op.in !== undefined) {
             sourceIn = op.in;
           } else if (target.type === "video" || target.type === "audio") {
-            // Counted back from where the clip ends in its source, so that end does not move.
-            const sourceEnd = target.in + Math.round(target.duration * target.speed);
-            sourceIn = sourceEnd - Math.round(duration * target.speed);
+            // Counted back from where the clip ends in its source, so that end does not move. Its keyframes stay on
+            // the footage they sit on, so a keyed speed's new first frames are those of its curve from the new start.
+            const sourceEnd = target.in + Math.round(footage(target, 0, target.duration));
+            sourceIn = sourceEnd - Math.round(footage(target, delta, target.duration));
             if (sourceIn < 0) throw outOfRange("cannot start before the start of its source");
           } else if (target.type === "nest") {
             // A nest plays its own timeline frame for frame: its start moves through it as far as the trim does.
@@ -597,7 +599,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           throw outOfRange("cannot play past the end of what it holds");
         }
         // A clip that plays backward runs towards the start of its source, so a longer one can run out of it.
-        if (target.type === "video" && target.speed < 0 && (sourceIn ?? target.in) + Math.round(duration * target.speed) < -1) {
+        if (target.type === "video" && target.speed < 0 && (sourceIn ?? target.in) + Math.round(footage(target, 0, duration)) < -1) {
           throw outOfRange("cannot run back past the start of its source");
         }
         // An end-trim undo sets the end, so it needs start and duration unchanged. A
@@ -680,9 +682,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         for (const key of outKeys) if (key in l) l[key] = WAY_NONE[key];
         for (const key of ["transitionIn", "animationIn", "fadeIn"]) if (key in r) r[key] = WAY_NONE[key];
         if ((right.type === "video" && left.type === "video") || (right.type === "audio" && left.type === "audio")) {
-          // Counted back from where the clip ends in its source, so the right piece ends there too.
-          const sourceEnd = left.in + Math.round(left.duration * left.speed);
-          right.in = sourceEnd - Math.round(right.duration * left.speed);
+          // Counted back from where the clip ends in its source, so the right piece ends there too. It carries on
+          // along the same speed curve, from the cut.
+          const sourceEnd = left.in + Math.round(footage(left, 0, left.duration));
+          right.in = sourceEnd - Math.round(footage(left, op.at - left.start, left.duration));
         } else if (right.type === "image" && left.type === "image") {
           right.in = left.in + Math.floor((op.at - left.start) * left.speed);
         } else if (right.type === "nest" && left.type === "nest") {
