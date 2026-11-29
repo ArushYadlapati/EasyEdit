@@ -219,7 +219,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
-  { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },
+  { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross", "spin", "flash", "custom", "ease", "easing"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },

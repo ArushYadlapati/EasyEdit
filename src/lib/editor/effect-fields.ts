@@ -3,7 +3,9 @@ import { LIMITS } from "@/lib/limits";
 import {
   EMPHASIS_AMOUNT,
   EMPHASIS_SPEED,
+  type Ease,
   type Emphasis,
+  type KeyframeCurve,
   type MediaClip,
   type OpInput,
   type TextAnimationIn,
@@ -35,6 +37,72 @@ export const DIRECTIONS: { value: NonNullable<Transition["direction"]>; label: s
   { value: "up", label: "Up" },
   { value: "down", label: "Down" },
 ];
+
+// A spin's two ways round, as the direction it keeps: clockwise unless it is "left".
+export const SPIN_WAYS: { value: "right" | "left"; label: string }[] = [
+  { value: "right", label: "Clockwise" },
+  { value: "left", label: "Counterclockwise" },
+];
+
+// The eases a menu offers, for a keyframe's travel and a transition's. "hold" is not offered, but an agent may set it.
+export const EASES: { value: Ease; label: string }[] = [
+  { value: "linear", label: "Linear" },
+  { value: "ease_in", label: "Ease in" },
+  { value: "ease_out", label: "Ease out" },
+  { value: "ease_in_out", label: "Ease in-out" },
+];
+
+// An Ease menu's value for a curve shaped by hand, and the curve it starts as (a gentle ease in and out).
+export const CUSTOM_CURVE = "custom";
+export const START_CURVE: KeyframeCurve = [0.4, 0, 0.2, 1];
+
+// What a transition's Ease menu shows: "" while it travels its kind's own way, "custom" for a curve shaped by hand
+// (which wins over an ease), else its ease.
+export function transitionEase(t: Transition): string {
+  return t.curve ? CUSTOM_CURVE : (t.ease ?? "");
+}
+
+// The transition with the Ease menu's choice: one of an ease, a curve to shape, or neither.
+export function withTransitionEase(t: Transition, choice: string): Transition {
+  const rest: Transition = { ...t };
+  delete rest.ease;
+  delete rest.curve;
+  if (choice === "") return rest;
+  if (choice === CUSTOM_CURVE) return { ...rest, curve: t.curve ?? START_CURVE };
+  return { ...rest, ease: choice as Ease };
+}
+
+// The parts of a custom transition's far end, as its fields show them. X and Y are percents of the frame's width and
+// height, scale and opacity percents of the clip's own, rotation degrees and blur project pixels. rest: the value of
+// a part that is left out, where the far end is no different from the clip at rest.
+export const FROM_FIELDS = [
+  { key: "x", label: "X", suffix: "%", per: 100, min: -200, max: 200, step: 5, rest: 0 },
+  { key: "y", label: "Y", suffix: "%", per: 100, min: -200, max: 200, step: 5, rest: 0 },
+  { key: "scale", label: "Scale", suffix: "%", per: 100, min: 0, max: 800, step: 5, rest: 1 },
+  { key: "rotation", label: "Rotation", suffix: "°", per: 1, min: -720, max: 720, step: 5, rest: 0 },
+  { key: "opacity", label: "Opacity", suffix: "%", per: 100, min: 0, max: 100, step: 5, rest: 1 },
+  { key: "blur", label: "Blur", suffix: "px", per: 1, min: 0, max: 200, step: 1, rest: 0 },
+] as const;
+export type FromField = (typeof FROM_FIELDS)[number]["key"];
+
+const fromField = (key: FromField) => FROM_FIELDS.find((f) => f.key === key)!;
+
+// One part of a custom transition's far end, as its field shows it.
+export function fromShown(t: Transition, key: FromField): number {
+  const field = fromField(key);
+  return Number((((t.from?.[key] ?? field.rest) as number) * field.per).toFixed(1));
+}
+
+// The transition with one part of its far end set from what was typed, kept in range. A part at rest is left out, as
+// one never set is.
+export function withFrom(t: Transition, key: FromField, typed: number): Transition {
+  const field = fromField(key);
+  const value = Number((Math.min(field.max, Math.max(field.min, typed)) / field.per).toFixed(4));
+  const from: TransitionFrom = { ...t.from };
+  delete from[key];
+  if (value !== field.rest) from[key] = value;
+  return { ...t, from };
+}
 
 export const ANIMATION_IN: { value: TextAnimationIn["preset"]; label: string }[] = [
   { value: "fade", label: "Fade" },

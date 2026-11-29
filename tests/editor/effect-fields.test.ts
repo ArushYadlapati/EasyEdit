@@ -2,17 +2,25 @@ import { describe, expect, it } from "vitest";
 import {
   ANIMATION_IN,
   ANIMATION_OUT,
+  CUSTOM_CURVE,
   CUSTOM_START,
+  EASES,
   EMPHASIS,
+  FROM_FIELDS,
+  START_CURVE,
   TRANSITION_KINDS,
   animationOps,
   emphasisOps,
   emphasisOptions,
   emphasisPercent,
+  fromShown,
   pickEmphasis,
   pickTransition,
+  transitionEase,
   transitionOps,
   withEmphasisPercent,
+  withFrom,
+  withTransitionEase,
 } from "@/lib/editor/effect-fields";
 import { Transition, TransitionKind, type MediaClip, type TextClip } from "@/lib/timeline";
 import { text, video } from "./fixtures";
@@ -104,6 +112,59 @@ describe("picking a kind", () => {
     expect(pickEmphasis({ preset: "shake", amount: 0.5, speed: 2 }, "pulse")).toStrictEqual({ preset: "pulse", amount: 0.5, speed: 2 });
     expect(pickEmphasis({ preset: "pulse", speed: 0.5 }, "shake")).toStrictEqual({ preset: "shake", speed: 0.5 });
     expect(pickEmphasis({ preset: "highlight_word", color: "#ff0000", amount: 2 }, "shake")).toStrictEqual({ preset: "shake" });
+  });
+});
+
+describe("a transition's ease", () => {
+  it("shows as nothing while the kind travels its own way, as its ease, or as a custom curve, which wins", () => {
+    expect(transitionEase({ kind: "fade", frames: 9 })).toBe("");
+    expect(transitionEase({ kind: "fade", frames: 9, ease: "ease_out" })).toBe("ease_out");
+    expect(transitionEase({ kind: "fade", frames: 9, ease: "hold" })).toBe("hold");
+    expect(transitionEase({ kind: "fade", frames: 9, ease: "ease_out", curve: [0.4, 0, 0.2, 1] })).toBe(CUSTOM_CURVE);
+  });
+  it("is one of an ease, a curve, or neither: choosing one takes the other off and keeps the rest", () => {
+    const slide = { kind: "slide" as const, frames: 9, direction: "up" as const };
+    expect(withTransitionEase(slide, "ease_in")).toStrictEqual({ ...slide, ease: "ease_in" });
+    expect(withTransitionEase({ ...slide, ease: "ease_in" }, CUSTOM_CURVE)).toStrictEqual({ ...slide, curve: START_CURVE });
+    expect(withTransitionEase({ ...slide, curve: [0.1, 0.2, 0.3, 0.4] }, CUSTOM_CURVE)).toStrictEqual({ ...slide, curve: [0.1, 0.2, 0.3, 0.4] });
+    expect(withTransitionEase({ ...slide, curve: [0.1, 0.2, 0.3, 0.4] }, "linear")).toStrictEqual({ ...slide, ease: "linear" });
+    expect(withTransitionEase({ ...slide, ease: "ease_in", curve: [0.1, 0.2, 0.3, 0.4] }, "")).toStrictEqual(slide);
+    const custom = { kind: "custom" as const, frames: 9, from: { x: 1 } };
+    expect(withTransitionEase(custom, "ease_out")).toStrictEqual({ ...custom, ease: "ease_out" });
+    expect(EASES.map((e) => e.value)).toEqual(["linear", "ease_in", "ease_out", "ease_in_out"]);
+  });
+});
+
+describe("a custom transition's far end", () => {
+  const custom = (from: Record<string, number>) => ({ kind: "custom" as const, frames: 9, from });
+  it("is shown in percents of the frame and of the clip, degrees and pixels, each part at rest when left out", () => {
+    const t = custom({ x: -0.25, scale: 1.4, rotation: -90, opacity: 0.2, blur: 30 });
+    expect(FROM_FIELDS.map((f) => [f.label, fromShown(t, f.key), f.suffix])).toEqual([
+      ["X", -25, "%"],
+      ["Y", 0, "%"],
+      ["Scale", 140, "%"],
+      ["Rotation", -90, "°"],
+      ["Opacity", 20, "%"],
+      ["Blur", 30, "px"],
+    ]);
+    expect(FROM_FIELDS.map((f) => fromShown(custom({}), f.key))).toEqual([0, 0, 100, 0, 100, 0]);
+    expect(fromShown(custom({ x: 1 / 3 }), "x")).toBe(33.3);
+  });
+  it("takes one part from what was typed, held to what the project takes, and leaves a part at rest out", () => {
+    expect(withFrom(custom({ opacity: 0 }), "x", 50)).toStrictEqual(custom({ opacity: 0, x: 0.5 }));
+    expect(withFrom(custom({ opacity: 0 }), "opacity", 100)).toStrictEqual(custom({}));
+    expect(withFrom(custom({ x: 0.5 }), "x", 0)).toStrictEqual(custom({}));
+    expect(withFrom(custom({}), "scale", 100)).toStrictEqual(custom({}));
+    expect(withFrom(custom({}), "scale", 12.5)).toStrictEqual(custom({ scale: 0.125 }));
+    for (const field of FROM_FIELDS) {
+      for (const typed of [-1e6, field.min, field.max, 1e6, 33.333]) expect(Transition.safeParse(withFrom(custom({}), field.key, typed)).success, `${field.key} ${typed}`).toBe(true);
+    }
+    expect(withFrom(custom({}), "rotation", 9999).from).toEqual({ rotation: 720 });
+    expect(withFrom(custom({}), "y", -9999).from).toEqual({ y: -2 });
+    // What it is set from is left as it was.
+    const before = custom({ x: 1 });
+    withFrom(before, "x", 0);
+    expect(before.from).toEqual({ x: 1 });
   });
 });
 

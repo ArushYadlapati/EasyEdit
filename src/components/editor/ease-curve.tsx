@@ -15,12 +15,20 @@ const yTo = (y: number) => (1 + OVER - y) * (SIDE / (1 + 2 * OVER));
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
-// A keyframe's hand-shaped travel to the next one: time runs left to right and the value bottom to top, from this
-// keyframe (bottom left) to the next (top right). Its two handles are dragged, or nudged with the arrow keys; a
-// handle pulled past the top or under the bottom overshoots and comes back.
-export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string; prop: KeyframeProp; at: number; curve: KeyframeCurve; canEdit: boolean }) {
-  const store = useEditorStore();
-  const live = useLiveEdit(store, "keyframe");
+type EaseCurveProps = {
+  curve: KeyframeCurve;
+  canEdit: boolean;
+  label?: string; // what the drawing is called, where a panel shows more than one
+  onPreview(next: KeyframeCurve): void; // the curve as a drag has it now: shown, not yet saved
+  onEnd(): void; // the drag is over: what it showed is saved as one change
+  onCommit(next: KeyframeCurve): void; // a nudge with the arrow keys: saved at once
+};
+
+// A travel shaped by hand: time runs left to right and the value bottom to top, from where the travel starts (bottom
+// left) to where it ends (top right). Its two handles are dragged, or nudged with the arrow keys; a handle pulled
+// past the top or under the bottom overshoots and comes back. It holds no value of its own: whoever shows it says what
+// a curve is saved to (a keyframe's travel to the next one, a transition's travel through its length).
+export function EaseCurve({ curve, canEdit, label = "Ease curve", onPreview, onEnd, onCommit }: EaseCurveProps) {
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef<0 | 1 | null>(null);
   const [x1, y1, x2, y2] = curve;
@@ -30,10 +38,6 @@ export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string
     next[which * 2] = clamp(x, 0, 1);
     next[which * 2 + 1] = clamp(y, -OVER, 1 + OVER);
     return next;
-  };
-  const opsFor = (next: KeyframeCurve) => {
-    const clip = findClip(store.getState().doc, clipId)?.clip;
-    return clip ? editKeyframeOps(clip, prop, at, { curve: next }) : null;
   };
   function where(event: { clientX: number; clientY: number }) {
     const box = svg.current!.getBoundingClientRect();
@@ -47,24 +51,23 @@ export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string
     // The nearer handle is the one taken.
     dragging.current = Math.hypot(p.x - x1, p.y - y1) <= Math.hypot(p.x - x2, p.y - y2) ? 0 : 1;
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    live.preview(opsFor(withHandle(dragging.current, p.x, p.y)));
+    onPreview(withHandle(dragging.current, p.x, p.y));
   }
   function onPointerMove(event: PointerEvent<SVGSVGElement>) {
     if (dragging.current === null) return;
     const p = where(event);
-    live.preview(opsFor(withHandle(dragging.current, p.x, p.y)));
+    onPreview(withHandle(dragging.current, p.x, p.y));
   }
   function end() {
     dragging.current = null;
-    live.finish();
+    onEnd();
   }
   function onKey(event: KeyboardEvent, which: 0 | 1) {
     const by = NUDGE[event.key];
     if (!canEdit || !by) return;
     event.preventDefault();
     const step = event.shiftKey ? 0.1 : 0.02;
-    const ops = opsFor(withHandle(which, curve[which * 2] + by[0] * step, curve[which * 2 + 1] + by[1] * step));
-    if (ops && ops.length > 0) store.getState().edit(ops, "keyframe");
+    onCommit(withHandle(which, curve[which * 2] + by[0] * step, curve[which * 2 + 1] + by[1] * step));
   }
 
   const px = (x: number) => x * SIDE;
@@ -97,7 +100,7 @@ export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string
     <svg
       ref={svg}
       role="group"
-      aria-label="Ease curve"
+      aria-label={label}
       viewBox={`0 0 ${SIDE} ${SIDE}`}
       preserveAspectRatio="none"
       className={cx("h-28 w-full touch-none overflow-visible rounded-md border border-ed-line bg-ed-raised", canEdit ? "cursor-crosshair" : "opacity-40")}
@@ -112,5 +115,28 @@ export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string
       {handle(0, x1, y1, 0, 0)}
       {handle(1, x2, y2, 1, 1)}
     </svg>
+  );
+}
+
+// A keyframe's hand-shaped travel to the next one. A drag is shown as it goes and saved as one change when let go,
+// always against the clip as saved now.
+export function KeyframeEaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string; prop: KeyframeProp; at: number; curve: KeyframeCurve; canEdit: boolean }) {
+  const store = useEditorStore();
+  const live = useLiveEdit(store, "keyframe");
+  const opsFor = (next: KeyframeCurve) => {
+    const clip = findClip(store.getState().doc, clipId)?.clip;
+    return clip ? editKeyframeOps(clip, prop, at, { curve: next }) : null;
+  };
+  return (
+    <EaseCurve
+      curve={curve}
+      canEdit={canEdit}
+      onPreview={(next) => live.preview(opsFor(next))}
+      onEnd={live.finish}
+      onCommit={(next) => {
+        const ops = opsFor(next);
+        if (ops && ops.length > 0) store.getState().edit(ops, "keyframe");
+      }}
+    />
   );
 }
