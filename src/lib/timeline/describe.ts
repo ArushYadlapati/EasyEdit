@@ -1,4 +1,5 @@
 import { docCues } from "@/lib/captions/cues";
+import { BANDS } from "@/lib/color/grade";
 import { graphemes } from "@/lib/text";
 import { ADJUST_KEYS, isAdjusted } from "./adjust";
 import { captionStyleOf } from "./captions";
@@ -8,7 +9,7 @@ import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { isColorClip } from "./types";
-import type { Clip, Emphasis, Grade, Keyframe, KeyframeProp, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
+import type { Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
 
 const TEXT_PREVIEW_CHARS = 40;
 
@@ -68,8 +69,19 @@ function keyframeList(clip: Clip, prop: KeyframeProp): string {
   return keys.map((k) => `${k.at}:${Number(k.value.toFixed(4))}${shape(k)}`).join(",");
 }
 
+// The eight colours' changes that change the picture, as a patch gives them: each colour that has a number off 0,
+// with those numbers. Null when there is none.
+function colorsSet(colors: ColorBands | undefined): ColorBands | null {
+  const set: ColorBands = {};
+  for (const band of BANDS) {
+    const change = Object.entries(colors?.[band] ?? {}).filter(([, value]) => value !== 0);
+    if (change.length > 0) set[band] = Object.fromEntries(change);
+  }
+  return Object.keys(set).length > 0 ? set : null;
+}
+
 // A grade's parts that change the picture, as the JSON an update_clip patch takes: a wheel off its rest, a curve with
-// points, a look-up table's id and how much of it when that is not all.
+// points, the colours of the eight that are changed, a look-up table's id and how much of it when that is not all.
 function gradeToken(grade: Grade | undefined): string {
   if (!grade) return "";
   const set: Record<string, unknown> = {};
@@ -78,6 +90,8 @@ function gradeToken(grade: Grade | undefined): string {
     if (wheel && (wheel.x !== 0 || wheel.y !== 0 || wheel.level !== 0)) set[key] = wheel;
   }
   for (const key of ["curve", "curveR", "curveG", "curveB"] as const) if ((grade[key]?.length ?? 0) > 0) set[key] = grade[key];
+  const colors = colorsSet(grade.colors);
+  if (colors) set.colors = colors;
   if (grade.lut != null) {
     set.lut = grade.lut;
     if ((grade.lutAmount ?? 1) !== 1) set.lutAmount = grade.lutAmount;

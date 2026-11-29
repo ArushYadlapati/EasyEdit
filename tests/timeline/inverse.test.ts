@@ -39,7 +39,7 @@ function richGraded(): TimelineDoc {
   const d = richLuts();
   Object.assign(d.tracks[0].clips[1], {
     adjust: { grain: 0.1 },
-    grade: { lift: { x: 0, y: 0, level: 0.3 }, curve: [{ x: 0, y: 0 }, { x: 0.5, y: 0.6 }, { x: 1, y: 1 }], lut: "l2", lutAmount: 1 },
+    grade: { lift: { x: 0, y: 0, level: 0.3 }, curve: [{ x: 0, y: 0 }, { x: 0.5, y: 0.6 }, { x: 1, y: 1 }], colors: { green: { saturation: -0.2 } }, lut: "l2", lutAmount: 1 },
     keyframes: { blur: [{ at: 5, value: 1 }] },
   });
   return d;
@@ -97,7 +97,7 @@ const CASES: [string, Op, (() => TimelineDoc)?][] = [
   ["add_lut", { op: "add_lut", lut: { id: "l9", name: "Film", size: 2, data: "A".repeat(32) } }],
   ["add_lut between two", { op: "add_lut", lut: { id: "l9", name: "Film", size: 2, data: "A".repeat(32) }, index: 1 }, richLuts],
   ["remove_lut", { op: "remove_lut", lutId: "l1" }, richLuts],
-  ["update_clip grade and effects on a graded clip", { op: "update_clip", clipId: "c2", patch: { grade: { lift: { x: 0.2, y: 0.1, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], lut: "l1", lutAmount: 0.5 }, adjust: { grain: 0.3 }, keyframes: { blur: [{ at: 0, value: 4 }] } } }, richGraded],
+  ["update_clip grade and effects on a graded clip", { op: "update_clip", clipId: "c2", patch: { grade: { lift: { x: 0.2, y: 0.1, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], colors: { blue: { hue: -20, saturation: 0.3 }, orange: { lightness: 0.1 } }, lut: "l1", lutAmount: 0.5 }, adjust: { grain: 0.3 }, keyframes: { blur: [{ at: 0, value: 4 }] } } }, richGraded],
   ["set_caption_style", { op: "set_caption_style", patch: { preset: "word", fontSize: 90 } }, richCaptions],
   ["set_caption_style on a doc with no style", { op: "set_caption_style", patch: { preset: "word" } }],
   ["set_caption_style clear", { op: "set_caption_style", clear: true }, richCaptions],

@@ -1,10 +1,10 @@
 import type { Baked } from "@/lib/color/grade";
-import { CURVE_STEPS } from "@/lib/color/grade";
+import { BANDS, BAND_AT, CURVE_STEPS, GREY_FROM, GREY_TO, LIGHT_REACH } from "@/lib/color/grade";
 import { GLOW_GAIN, GLOW_KNEE, GLOW_TAPS, gaussWeights, glowPlan, type Size } from "@/lib/color/glow";
 import { SMEAR_TAPS, ZOOM_REACH, smearVector } from "@/lib/color/smear";
 
-// The last step of drawing a picture, done on the graphics card (WebGL 2): the colour grade (wheels, curves, look-up
-// table) and the stylised effects (sharpen, grain, pixelate, colour split, glitch, VHS, glow, a blur along a line and
+// The last step of drawing a picture, done on the graphics card (WebGL 2): the colour grade (wheels, curves, a change
+// for each of eight colours, look-up table) and the stylised effects (sharpen, grain, pixelate, colour split, glitch, VHS, glow, a blur along a line and
 // a blur towards the middle). A 2D canvas can do none of these. The picture comes in as a canvas the size of the
 // frame, with everything else already drawn into it, and goes out as another canvas of the same size. The preview,
 // the export worker and a thumbnail all run this same shader.
@@ -47,6 +47,16 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+// A number as the shader's text wants it: always with a decimal point.
+const dotted = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+
+// The change a hue takes from the eight colours, as the plain code works it out (color/grade.ts bandChange): red's
+// change, plus each step to the next colour round the circle, taken as far as the hue has gone between the two.
+const BAND_STEPS = BANDS.map((_, i) => {
+  const next = (i + 1) % BANDS.length;
+  return `change += (uBands[${next}] - uBands[${i}]) * smoothstep(${dotted(BAND_AT[i])}, ${dotted(next === 0 ? 360 : BAND_AT[next])}, hue);`;
+}).join("\n      ");
+
 export const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler3D;
@@ -72,6 +82,8 @@ uniform vec3 uLift;
 uniform vec3 uGamma;
 uniform vec3 uGain;
 uniform float uHasCurves;
+uniform float uHasBands;
+uniform vec3 uBands[${BANDS.length}]; // what each of the eight colours does to the hues round it: hue in degrees, saturation, lightness
 uniform float uLutAmount;
 uniform float uLutSize;
 uniform sampler2D uGlowMap; // the glow's light, gathered and blurred beforehand; its rows run from the bottom up
@@ -196,6 +208,28 @@ void main() {
     vec3 at = (rgb * ${CURVE_STEPS - 1}.0 + 0.5) / ${CURVE_STEPS}.0;
     rgb = vec3(texture(uCurves, vec2(at.r, 0.5)).r, texture(uCurves, vec2(at.g, 0.5)).g, texture(uCurves, vec2(at.b, 0.5)).b);
   }
+  if (uHasBands > 0.5) {
+    // The eight colours' changes, step for step as the plain code makes them (color/grade.ts bandValue). The colour
+    // is read as a hue, how much colour it has and how light it is; its hue picks its change, less of it the nearer
+    // the colour is to grey, and none at all for a grey, which has no hue to go by.
+    float high = max(rgb.r, max(rgb.g, rgb.b));
+    float low = min(rgb.r, min(rgb.g, rgb.b));
+    float chroma = high - low;
+    float fade = smoothstep(${dotted(GREY_FROM)}, ${dotted(GREY_TO)}, chroma);
+    if (fade > 0.0) {
+      float hue = 60.0 * (high == rgb.r ? mod((rgb.g - rgb.b) / chroma, 6.0) : high == rgb.g ? (rgb.b - rgb.r) / chroma + 2.0 : (rgb.r - rgb.g) / chroma + 4.0);
+      vec3 change = uBands[0];
+      ${BAND_STEPS}
+      change *= fade;
+      float light = (high + low) * 0.5;
+      float colour = chroma / (1.0 - abs(2.0 * light - 1.0));
+      hue += change.x;
+      colour = clamp(colour * (1.0 + change.y), 0.0, 1.0);
+      light += change.z * ${dotted(LIGHT_REACH)} * (change.z > 0.0 ? 1.0 - light : light);
+      vec3 k = mod(vec3(0.0, 8.0, 4.0) + hue / 30.0, 12.0);
+      rgb = light - colour * min(light, 1.0 - light) * clamp(min(k - 3.0, 9.0 - k), -1.0, 1.0);
+    }
+  }
   if (uLutAmount > 0.0) {
     vec3 at = (rgb * (uLutSize - 1.0) + 0.5) / uLutSize;
     rgb = mix(rgb, texture(uLut, at).rgb, uLutAmount);
@@ -222,9 +256,6 @@ void main() {
   rgb = clamp(rgb, 0.0, 1.0);
   outColor = vec4(rgb * a, a);
 }`;
-
-// A number as the shader's text wants it: always with a decimal point.
-const dotted = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
 
 // The glow's own small program, run before the one above when a picture glows (color/glow.ts has every number it
 // works from). First it gathers the picture's bright parts into a smaller picture; then, run twice more, it blurs
@@ -293,7 +324,7 @@ type State = {
 
 export const UNIFORMS = [
   "uSource", "uCurves", "uLut", "uRes", "uProject", "uScale", "uTime", "uTick", "uGrainTick", "uSharpen", "uGrain", "uPixelate", "uSplit", "uGlitch", "uVhs",
-  "uWheels", "uLift", "uGamma", "uGain", "uHasCurves", "uLutAmount", "uLutSize", "uGlowMap", "uGlow", "uSmear", "uZoom", "uMiddle",
+  "uWheels", "uLift", "uGamma", "uGain", "uHasCurves", "uHasBands", "uBands", "uLutAmount", "uLutSize", "uGlowMap", "uGlow", "uSmear", "uZoom", "uMiddle",
 ] as const;
 export const GLOW_UNIFORMS = ["uMap", "uMode", "uThreshold", "uStep", "uLod", "uWeights"] as const;
 
@@ -532,6 +563,9 @@ export function createFinisher(makeCanvas: (width: number, height: number) => Gl
       gl.uniform3f(at.uGain, ...wheels.gain);
     }
     gl.uniform1f(at.uHasCurves, grade?.curves ? 1 : 0);
+    const bands = grade?.bands ?? null;
+    gl.uniform1f(at.uHasBands, bands ? 1 : 0);
+    if (bands) gl.uniform3fv(at.uBands, bands);
     gl.uniform1f(at.uLutAmount, lut ? grade!.lutAmount : 0);
     gl.uniform1f(at.uLutSize, lut ? lut.size : 2);
     gl.uniform1f(at.uGlow, style.glow * GLOW_GAIN);

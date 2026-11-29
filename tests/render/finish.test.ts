@@ -3,6 +3,7 @@ import { packBytes } from "@/lib/color/cube";
 import { packMoves } from "@/lib/media/steady";
 import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
 import { GLOW_KNEE, GLOW_TAPS } from "@/lib/color/glow";
+import { BANDS, BAND_AT, GREY_FROM, GREY_TO, LIGHT_REACH } from "@/lib/color/grade";
 import { SMEAR_TAPS } from "@/lib/color/smear";
 import { FRAGMENT, GLOW_FRAGMENT, GLOW_UNIFORMS, UNIFORMS, createFinisher, type FinishPass } from "@/lib/render/finish-gl";
 import { bakeGrade, lutOf } from "@/lib/render/grade";
@@ -57,7 +58,7 @@ const ON_FRAME = (what: unknown) => [["setTransform", 1, 0, 0, 1, 0, 0], ["drawI
 
 describe("a picture with nothing for the graphics card", () => {
   it("is drawn straight onto the frame: no layer, no finisher", () => {
-    for (const extra of [{}, { adjust: { grain: 0, vhs: 0 } }, { grade: {} }, { grade: { lift: { x: 0, y: 0, level: 0 }, curve: [], lut: null } }, { grade: { lut: "gone" } }]) {
+    for (const extra of [{}, { adjust: { grain: 0, vhs: 0 } }, { grade: {} }, { grade: { lift: { x: 0, y: 0, level: 0 }, curve: [], lut: null } }, { grade: { lut: "gone" } }, { grade: { colors: {} } }, { grade: { colors: { red: { hue: 0 }, blue: {} } } }]) {
       const { onFrame, passes, asked } = draw(pictured(extra), { layers: { finish: layerOf() } });
       expect(onFrame).toEqual([WHOLE]);
       expect(passes).toEqual([]);
@@ -104,13 +105,23 @@ describe("a stylised or graded picture", () => {
     expect(finish.calls.slice(4, -1)).toEqual([["setTransform", 1, 0, 0, 1, 0, 0], ["drawImage", (tone.ctx as unknown as { canvas: unknown }).canvas, 0, 0], ["setTransform", expect.anything()]]);
     expect(onFrame).toEqual(ON_FRAME(FINISHED));
   });
+  it("goes to the finisher for its colours alone, with no wheel, curve or table", () => {
+    const { passes, onFrame, asked } = draw(pictured({ grade: { colors: { green: { saturation: -0.4 } } } }), { layers: { finish: layerOf() } });
+    expect(asked).toEqual(["finish"]);
+    expect(onFrame).toEqual(ON_FRAME(FINISHED));
+    expect(passes[0].pass.style).toEqual(OFF);
+    expect(passes[0].pass.grade).toMatchObject({ wheels: null, curves: null, lut: null, lutAmount: 0 });
+    expect(passes[0].pass.grade!.bands![10]).toBeCloseTo(-0.4, 6);
+  });
   it("carries its grade, with the project's table unpacked", () => {
-    const grade = { gain: { x: 0, y: 0, level: 0.5 }, curve: [{ x: 0, y: 0.2 }, { x: 1, y: 1 }], lut: "L1", lutAmount: 0.6 };
+    const grade = { gain: { x: 0, y: 0, level: 0.5 }, curve: [{ x: 0, y: 0.2 }, { x: 1, y: 1 }], colors: { orange: { hue: 12, saturation: 0.25 }, blue: { lightness: -0.5 } }, lut: "L1", lutAmount: 0.6 };
     const { passes } = draw(pictured({ grade }), { layers: { finish: layerOf() }, change: (d) => void (d.luts = [lut("L1")]) });
     const baked = passes[0].pass.grade!;
     expect(baked.wheels!.gain).toEqual([1.25, 1.25, 1.25]);
     expect(baked.curves!.length).toBe(1024);
     expect(baked.curves![0]).toBe(51); // 0.2 of 255
+    // The eight colours, three numbers each: orange is the second, blue the sixth.
+    expect([...baked.bands!]).toEqual([0, 0, 0, 12, 0.25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.5, 0, 0, 0, 0, 0, 0]);
     expect(baked.lut).toMatchObject({ size: 2 });
     expect([...baked.lut!.data]).toEqual(new Array(24).fill(9));
     expect(baked.lutAmount).toBe(0.6);
@@ -278,6 +289,21 @@ describe("the shader", () => {
     expect(GLOW_FRAGMENT).toContain(`uThreshold * ${1 - GLOW_KNEE}`);
     expect(GLOW_FRAGMENT).toContain(`uThreshold * ${1 + GLOW_KNEE}`);
     expect(GLOW_FRAGMENT.startsWith("#version 300 es")).toBe(true);
+  });
+  it("takes the eight colours' places, the edge of grey and how far a lightness reaches from the plain code", () => {
+    // One step for each colour to the next one round the circle, the last one back to red at a full turn.
+    BANDS.forEach((_, i) => {
+      const next = (i + 1) % BANDS.length;
+      expect(FRAGMENT).toContain(`(uBands[${next}] - uBands[${i}]) * smoothstep(${BAND_AT[i]}.0, ${next === 0 ? 360 : BAND_AT[next]}.0, hue)`);
+    });
+    expect(FRAGMENT.match(/smoothstep\([\d.]+, [\d.]+, hue\)/g)).toHaveLength(BANDS.length);
+    expect(FRAGMENT).toContain(`uniform vec3 uBands[${BANDS.length}]`);
+    expect(FRAGMENT).toContain(`smoothstep(${GREY_FROM}, ${GREY_TO}, chroma)`);
+    expect(FRAGMENT).toContain(`change.z * ${LIGHT_REACH} * `);
+    // Worked after the curves and before the table, as the plain code works them.
+    const order = ["uHasCurves > 0.5", "uHasBands > 0.5", "uLutAmount > 0.0"].map((text) => FRAGMENT.indexOf(text));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
   it("names every number it is handed, so none is left without a place to go", () => {
     for (const [text, names] of [[FRAGMENT, UNIFORMS], [GLOW_FRAGMENT, GLOW_UNIFORMS]] as const) {

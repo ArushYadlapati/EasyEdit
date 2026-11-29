@@ -114,7 +114,8 @@ const TRANSFORM_FILL: Record<string, () => unknown> = { crop: () => ({ ...NO_CRO
 // A sound's clean-up with every part off.
 const SOUND_OFF: Record<string, unknown> = { lowCut: false, gate: 0, bass: 0, mid: 0, treble: 0, compress: 0, denoise: 0 };
 
-// A grade with every part off: wheels at rest, straight curves, no look-up table and, for one, all of it.
+// A grade with every part off: wheels at rest, straight curves, none of the eight colours changed, no look-up table
+// and, for one, all of it.
 const GRADE_OFF: Record<string, () => unknown> = {
   lift: () => ({ x: 0, y: 0, level: 0 }),
   gamma: () => ({ x: 0, y: 0, level: 0 }),
@@ -123,6 +124,7 @@ const GRADE_OFF: Record<string, () => unknown> = {
   curveR: () => [],
   curveG: () => [],
   curveB: () => [],
+  colors: () => ({}),
   lut: () => null,
   lutAmount: () => 1,
 };

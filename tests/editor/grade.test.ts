@@ -173,13 +173,18 @@ describe("a look-up table from a file", () => {
 });
 
 describe("a whole grade", () => {
-  it("is on when a wheel is moved, a curve bent or a table named, and off after NO_GRADE", () => {
-    expect([isGraded(undefined), isGraded({}), isGraded({ lift: { x: 0, y: 0, level: 0 }, curve: [], lut: null, lutAmount: 0.3 })]).toEqual([false, false, false]);
-    const d = run(sampleDoc(), patch({ grade: { gain: { x: 0.1, y: 0, level: 0 }, curveB: [{ x: 0, y: 0.3 }, { x: 1, y: 1 }], lut: "gone", lutAmount: 0.4 } }));
+  it("is on when a wheel is moved, a curve bent, a colour of the eight changed or a table named, and off after NO_GRADE", () => {
+    expect([isGraded(undefined), isGraded({}), isGraded({ lift: { x: 0, y: 0, level: 0 }, curve: [], colors: { red: { hue: 0 }, blue: {} }, lut: null, lutAmount: 0.3 })]).toEqual([false, false, false]);
+    expect([isGraded({ colors: { aqua: { lightness: -0.1 } } }), isGraded({ colors: {} })]).toEqual([true, false]);
+    const d = run(sampleDoc(), patch({ grade: { gain: { x: 0.1, y: 0, level: 0 }, curveB: [{ x: 0, y: 0.3 }, { x: 1, y: 1 }], colors: { blue: { hue: -20 } }, lut: "gone", lutAmount: 0.4 } }));
     expect(isGraded(c1(d).grade)).toBe(true);
     const reset = run(d, patch({ grade: { ...NO_GRADE } }));
     expect(isGraded(c1(reset).grade)).toBe(false);
     expect(c1(reset).grade?.lutAmount).toBe(1);
+    expect(c1(reset).grade?.colors).toEqual({});
+    // Colours alone are a grade to reset too.
+    const tinted = run(sampleDoc(), patch({ grade: { colors: { green: { saturation: -0.5 } } } }));
+    expect(isGraded(c1(run(tinted, patch({ grade: { ...NO_GRADE } }))).grade)).toBe(false);
   });
   it("the effect fields show percents and pixels and stay in range", () => {
     const d = sampleDoc();

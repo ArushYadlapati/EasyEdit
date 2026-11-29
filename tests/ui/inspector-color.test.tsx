@@ -361,12 +361,22 @@ it("says what is wrong with a file that is not a table, and changes nothing", as
 it("Reset color takes the colours and the whole grade off, and leaves the effects", () => {
   const { clip } = show({ doc: withClip((c) => {
     c.adjust = { saturation: 0.5, blur: 3, grain: 0.3 };
-    c.grade = { lift: { x: 0.2, y: 0, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], lut: "gone", lutAmount: 0.5 };
+    c.grade = { lift: { x: 0.2, y: 0, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], colors: { blue: { hue: -20, saturation: 0.3 } }, lut: "gone", lutAmount: 0.5 };
   }) });
   fireEvent.click(screen.getByRole("button", { name: "Reset color" }));
   expect(clip().adjust).toMatchObject({ saturation: 0, blur: 0, grain: 0.3 });
-  expect(clip().grade).toEqual({ lift: { x: 0, y: 0, level: 0 }, gamma: { x: 0, y: 0, level: 0 }, gain: { x: 0, y: 0, level: 0 }, curve: [], curveR: [], curveG: [], curveB: [], lut: null, lutAmount: 1 });
+  expect(clip().grade).toEqual({ lift: { x: 0, y: 0, level: 0 }, gamma: { x: 0, y: 0, level: 0 }, gain: { x: 0, y: 0, level: 0 }, curve: [], curveR: [], curveG: [], curveB: [], colors: {}, lut: null, lutAmount: 1 });
   expect((screen.getByRole("button", { name: "Reset color" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("a picture with only a colour of its own changed counts as graded: the grade opens, and Reset color takes it off", () => {
+  const { clip } = show({ doc: withClip((c) => void (c.grade = { colors: { green: { saturation: -0.4 } } })) });
+  expect(screen.getByRole("slider", { name: "Shadows color" })).toBeTruthy();
+  const reset = screen.getByRole("button", { name: "Reset color" }) as HTMLButtonElement;
+  expect(reset.disabled).toBe(false);
+  fireEvent.click(reset);
+  expect(clip().grade?.colors).toEqual({});
+  expect(reset.disabled).toBe(true);
 });
 
 it("a viewer sees the grade but can change none of it", () => {

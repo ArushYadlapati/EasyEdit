@@ -1,5 +1,5 @@
 import { CUBE_BYTES_MAX, CUBE_MESSAGE, lutName, packBytes, parseCube, shrinkCube } from "@/lib/color/cube";
-import { NO_WHEEL, RED_ANGLE, isCurveSet, isWheelSet, type CurvePoint, type Wheel } from "@/lib/color/grade";
+import { NO_WHEEL, RED_ANGLE, areBandsSet, isCurveSet, isWheelSet, type CurvePoint, type Wheel } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { isStorableText } from "@/lib/text";
 import { isColorClip, type Clip, type Grade, type Lut, type OpInput, type TimelineDoc } from "@/lib/timeline";
@@ -26,11 +26,11 @@ export const CURVES: readonly { key: CurveKey; label: string; color: string }[] 
 // project still has it, so Reset can always take the name off.
 export function isGraded(grade: Grade | undefined): boolean {
   if (!grade) return false;
-  return [grade.lift, grade.gamma, grade.gain].some(isWheelSet) || [grade.curve, grade.curveR, grade.curveG, grade.curveB].some(isCurveSet) || grade.lut != null;
+  return [grade.lift, grade.gamma, grade.gain].some(isWheelSet) || [grade.curve, grade.curveR, grade.curveG, grade.curveB].some(isCurveSet) || areBandsSet(grade.colors) || grade.lut != null;
 }
 
 // The update_clip patch that takes a whole grade off.
-export const NO_GRADE: Grade = { lift: { ...NO_WHEEL }, gamma: { ...NO_WHEEL }, gain: { ...NO_WHEEL }, curve: [], curveR: [], curveG: [], curveB: [], lut: null, lutAmount: 1 };
+export const NO_GRADE: Grade = { lift: { ...NO_WHEEL }, gamma: { ...NO_WHEEL }, gain: { ...NO_WHEEL }, curve: [], curveR: [], curveG: [], curveB: [], colors: {}, lut: null, lutAmount: 1 };
 
 const places = (n: number) => Number(n.toFixed(3));
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
