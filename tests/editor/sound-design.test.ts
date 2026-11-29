@@ -37,10 +37,11 @@ describe("a built-in sound put on the cut where a clip starts", () => {
     expect(clip).toMatchObject({ type: "audio", assetId: "sfx:impact-hard", start: 30, duration: 36, in: 0, speed: 1, volume: 1 });
   });
 
-  it("a whoosh has its pass on the cut: it starts its anchor before it", () => {
-    // 0.26 s to the pass is 8 frames; the sound is 15 frames long.
-    expect(added(sampleDoc(), "c2", "whoosh").clip).toMatchObject({ assetId: "sfx:whoosh-short", start: 22, duration: 15, in: 0 });
-    expect(added(sampleDoc(), "x2", "whoosh").clip).toMatchObject({ start: 82, duration: 15, in: 0 });
+  it("a whoosh has its pass on the cut: it starts its anchor's whole frames before it", () => {
+    // 0.26 s to the pass is 7.8 frames, so 7: the pass falls inside the cut's own frame, never before the cut. The
+    // sound is 15 frames long.
+    expect(added(sampleDoc(), "c2", "whoosh").clip).toMatchObject({ assetId: "sfx:whoosh-short", start: 23, duration: 15, in: 0 });
+    expect(added(sampleDoc(), "x2", "whoosh").clip).toMatchObject({ start: 83, duration: 15, in: 0 });
   });
 
   it("a riser reaches its top on the cut and is let go just after it", () => {
@@ -70,8 +71,10 @@ describe("a built-in sound put on the cut where a clip starts", () => {
 
   it("counts the anchor in the project's own frames", () => {
     const doc = { ...sampleDoc(), fps: 60 };
-    // 0.26 s is 16 frames at 60 a second, and half a second is 30.
-    expect(added(doc, "c2", "whoosh").clip).toMatchObject({ start: 14, duration: 30, in: 0 });
+    // 0.26 s is 15 whole frames at 60 a second, and half a second is 30.
+    expect(added(doc, "c2", "whoosh").clip).toMatchObject({ start: 15, duration: 30, in: 0 });
+    // An impact's hit is a few milliseconds into its sound, under a frame at any rate, so it starts on the cut.
+    expect(added(doc, "c2", "impact").clip).toMatchObject({ start: 30, in: 0 });
   });
 
   it("goes on an audio track with room, or a new one, and is not linked to the clip", () => {
@@ -103,7 +106,7 @@ describe("Add sound here, from a clip's menu", () => {
     const before = findClip(store.getState().doc, "x2")!.clip;
     expect(addSoundAtCut(store, "x2", "whoosh")).toBe(true);
     const [id] = store.getState().selection.clipIds;
-    expect(findClip(store.getState().doc, id)).toMatchObject({ track: { id: "a1" }, clip: { type: "audio", assetId: "sfx:whoosh-short", start: 82 } });
+    expect(findClip(store.getState().doc, id)).toMatchObject({ track: { id: "a1" }, clip: { type: "audio", assetId: "sfx:whoosh-short", start: 83 } });
     expect(findClip(store.getState().doc, "x2")!.clip).toEqual(before);
     expect(store.getState().queue.map((edit) => edit.label)).toEqual(["add sound"]);
     store.getState().undo();

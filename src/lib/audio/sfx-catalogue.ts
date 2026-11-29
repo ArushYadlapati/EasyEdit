@@ -21,7 +21,8 @@ export const SOUND_GROUPS = [
 export type SoundGroup = (typeof SOUND_GROUPS)[number]["id"];
 
 // seconds: how long the sound is. anchor: the seconds from its start to its hit, the moment to put on a cut: a
-// whoosh's pass, an impact's first instant, the top of a riser just before it stops. A sound with no hit (a drone)
+// whoosh's pass, an impact's first instant, the top of a riser just before it stops. A sound that hits at once still
+// has a few milliseconds of nothing before the hit, so its anchor is small and not 0. A sound with no hit (a drone)
 // has 0: it starts on the cut.
 const sound = <Id extends string>(id: Id, name: string, group: SoundGroup, seconds: number, anchor: number) => ({ id, name, group, seconds, anchor });
 
@@ -30,27 +31,27 @@ export const BUILT_IN_SOUNDS = [
   sound("sfx:whoosh-long", "Whoosh, long", "whoosh", 1.2, 0.75),
   sound("sfx:whoosh-deep", "Whoosh, deep", "whoosh", 0.9, 0.5),
   sound("sfx:swish", "Swish", "whoosh", 0.25, 0.11),
-  sound("sfx:impact-hard", "Impact, hard", "impact", 1.2, 0.01),
-  sound("sfx:impact-deep", "Impact, deep", "impact", 2.8, 0.01),
-  sound("sfx:impact-metal", "Impact, metal", "impact", 2.2, 0.01),
-  sound("sfx:boom", "Boom", "impact", 3, 0.015),
-  sound("sfx:sub-drop", "Sub drop", "impact", 2.2, 0.015),
+  sound("sfx:impact-hard", "Impact, hard", "impact", 1.2, 0.016),
+  sound("sfx:impact-deep", "Impact, deep", "impact", 2.8, 0.016),
+  sound("sfx:impact-metal", "Impact, metal", "impact", 2.2, 0.017),
+  sound("sfx:boom", "Boom", "impact", 3, 0.02),
+  sound("sfx:sub-drop", "Sub drop", "impact", 2.2, 0.019),
   sound("sfx:stinger", "Stinger", "impact", 1.8, 0.31),
   sound("sfx:riser-short", "Riser, short", "riser", 1.5, 1.44),
   sound("sfx:riser-long", "Riser, long", "riser", 4, 3.94),
   sound("sfx:riser-tonal", "Riser, tonal", "riser", 3, 2.94),
   sound("sfx:reverse-swell", "Reverse swell", "riser", 2, 1.96),
-  sound("sfx:braam-high", "Horn blast, high", "tension", 2.5, 0.03),
-  sound("sfx:braam-low", "Horn blast, low", "tension", 3, 0.04),
-  sound("sfx:heartbeat", "Heartbeat", "tension", 1.9, 0.013),
-  sound("sfx:pulse", "Pulse", "tension", 2, 0.012),
-  sound("sfx:clock", "Clock", "tension", 4, 0.005),
+  sound("sfx:braam-high", "Horn blast, high", "tension", 2.5, 0.033),
+  sound("sfx:braam-low", "Horn blast, low", "tension", 3, 0.046),
+  sound("sfx:heartbeat", "Heartbeat", "tension", 1.9, 0.018),
+  sound("sfx:pulse", "Pulse", "tension", 2, 0.018),
+  sound("sfx:clock", "Clock", "tension", 4, 0.012),
   sound("sfx:drone-dark", "Drone, dark", "tension", 8, 0),
   sound("sfx:drone-tense", "Drone, tense", "tension", 8, 0),
-  sound("sfx:tick", "Tick", "small", 0.1, 0.005),
-  sound("sfx:glitch-short", "Glitch, short", "small", 0.3, 0.01),
-  sound("sfx:glitch-long", "Glitch, long", "small", 0.8, 0.01),
-  sound("sfx:shimmer", "Shimmer", "small", 2.5, 0.01),
+  sound("sfx:tick", "Tick", "small", 0.1, 0.012),
+  sound("sfx:glitch-short", "Glitch, short", "small", 0.3, 0.017),
+  sound("sfx:glitch-long", "Glitch, long", "small", 0.8, 0.02),
+  sound("sfx:shimmer", "Shimmer", "small", 2.5, 0.017),
 ] as const;
 
 export type SoundId = (typeof BUILT_IN_SOUNDS)[number]["id"];

@@ -410,9 +410,9 @@ describe("the timeline's right-click menus", () => {
     rightClick(clip("x2"), x(100), y(1));
     pick("Add whoosh here");
     expect(st().queue.map((e) => e.label)).toEqual(["add sound"]);
-    // x2 starts at frame 90, and the whoosh passes 8 frames after it begins.
+    // x2 starts at frame 90, and the whoosh passes 7 whole frames after it begins.
     const [id] = st().selection.clipIds;
-    expect(findClip(st().doc, id)).toMatchObject({ track: { id: "a1" }, clip: { type: "audio", assetId: "sfx:whoosh-short", start: 82, duration: 15 } });
+    expect(findClip(st().doc, id)).toMatchObject({ track: { id: "a1" }, clip: { type: "audio", assetId: "sfx:whoosh-short", start: 83, duration: 15 } });
     expect(findClip(st().doc, "x2")!.clip.group).toBeUndefined();
     expect(screen.queryByRole("menu")).toBeNull();
   });

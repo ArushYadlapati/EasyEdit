@@ -619,10 +619,15 @@ function metalOvertones(): Overtone[] {
   return overtones;
 }
 
+// A sound that hits at once waits this long first, in silence. The export eases every clip in over its first 4 ms, so
+// a hit on the very first sample would lose its edge there; after the wait it is whole.
+const LEAD_SECONDS = 0.005;
+
 // level: how loud the sound's loudest sample is, 1 being full scale. They are set against each other, so a tick is
 // quiet beside an impact and a drone sits under both, and all are under the mix's ceiling. out: how long the way
-// out at the very end is, in seconds, on top of the sound's own dying away.
-const VOICES: Record<SoundId, { voice: Voice; level: number; out: number }> = {
+// out at the very end is, in seconds, on top of the sound's own dying away. struck: it hits at once, so it waits
+// LEAD_SECONDS before it starts.
+const VOICES: Record<SoundId, { voice: Voice; level: number; out: number; struck?: boolean }> = {
   "sfx:whoosh-short": { voice: whoosh({ seed: 11, anchor: 0.26, from: 320, top: 2600, to: 520, q: 1.3, up: 2.4, down: 1.9 }), level: 0.7, out: 0.02 },
   "sfx:whoosh-long": { voice: whoosh({ seed: 12, anchor: 0.75, from: 220, top: 2100, to: 320, q: 1.2, up: 3, down: 2.1 }), level: 0.7, out: 0.03 },
   "sfx:whoosh-deep": { voice: whoosh({ seed: 13, anchor: 0.5, from: 90, top: 640, to: 120, q: 1, up: 2.5, down: 1.7, rumble: 0.9 }), level: 0.78, out: 0.03 },
@@ -638,6 +643,7 @@ const VOICES: Record<SoundId, { voice: Voice; level: number; out: number }> = {
     }),
     level: 0.85,
     out: 0.15,
+    struck: true,
   },
   "sfx:impact-deep": {
     voice: hit({
@@ -650,12 +656,13 @@ const VOICES: Record<SoundId, { voice: Voice; level: number; out: number }> = {
     }),
     level: 0.86,
     out: 0.3,
+    struck: true,
   },
   "sfx:impact-metal": {
     voice: hit({
       seed: 23,
-      thump: { from: 150, to: 62, fall: 0.03, seconds: 0.1, level: 0.3 },
-      body: { hz: 1200, seconds: 0.06, level: 0.4 },
+      thump: { from: 150, to: 62, fall: 0.03, seconds: 0.1, level: 0.2 },
+      body: { hz: 1200, seconds: 0.06, level: 0.25 },
       crack: { hz: 5200, q: 1, seconds: 0.03, level: 0.7 },
       overtones: metalOvertones(),
       press: 1.6,
@@ -663,25 +670,26 @@ const VOICES: Record<SoundId, { voice: Voice; level: number; out: number }> = {
     }),
     level: 0.82,
     out: 0.25,
+    struck: true,
   },
-  "sfx:boom": { voice: low({ seed: 24, from: 72, to: 31, fall: 0.11, seconds: 0.7, accent: 0.7, knock: 0.5, rumble: 0.3, press: 2.4 }), level: 0.86, out: 0.4 },
-  "sfx:sub-drop": { voice: low({ seed: 25, from: 112, to: 30, fall: 0.42, seconds: 0.75, accent: 0.5, knock: 0, rumble: 0, press: 1.6 }), level: 0.84, out: 0.3 },
+  "sfx:boom": { voice: low({ seed: 24, from: 72, to: 31, fall: 0.11, seconds: 0.7, accent: 0.7, knock: 0.5, rumble: 0.3, press: 2.4 }), level: 0.86, out: 0.4, struck: true },
+  "sfx:sub-drop": { voice: low({ seed: 25, from: 112, to: 30, fall: 0.42, seconds: 0.75, accent: 0.5, knock: 0, rumble: 0, press: 1.6 }), level: 0.84, out: 0.3, struck: true },
   "sfx:stinger": { voice: stinger, level: 0.85, out: 0.2 },
   "sfx:riser-short": { voice: riser({ seed: 31, anchor: 1.44, from: 260, to: 6500, grow: 2.2, shake: 0 }), level: 0.78, out: 0.004 },
   "sfx:riser-long": { voice: riser({ seed: 32, anchor: 3.94, from: 150, to: 9000, grow: 2.6, shake: 0.45 }), level: 0.8, out: 0.004 },
   "sfx:riser-tonal": { voice: riser({ seed: 33, anchor: 2.94, from: 300, to: 7000, grow: 2, shake: 0, tone: { from: 110, to: 440, level: 0.5 } }), level: 0.78, out: 0.004 },
   "sfx:reverse-swell": { voice: reverseSwell({ seed: 34, lead: 0.06 }), level: 0.75, out: 0.03 },
-  "sfx:braam-high": { voice: horn({ seed: 41, root: 98, open: 3400, hold: 1.1, press: 3 }), level: 0.84, out: 0.25 },
-  "sfx:braam-low": { voice: horn({ seed: 42, root: 49, open: 1700, hold: 1.4, press: 3.4 }), level: 0.86, out: 0.3 },
-  "sfx:heartbeat": { voice: heartbeat, level: 0.8, out: 0.1 },
-  "sfx:pulse": { voice: pulse, level: 0.7, out: 0.05 },
-  "sfx:clock": { voice: clock, level: 0.5, out: 0.1 },
+  "sfx:braam-high": { voice: horn({ seed: 41, root: 98, open: 3400, hold: 1.1, press: 3 }), level: 0.84, out: 0.25, struck: true },
+  "sfx:braam-low": { voice: horn({ seed: 42, root: 49, open: 1700, hold: 1.4, press: 3.4 }), level: 0.86, out: 0.3, struck: true },
+  "sfx:heartbeat": { voice: heartbeat, level: 0.8, out: 0.1, struck: true },
+  "sfx:pulse": { voice: pulse, level: 0.7, out: 0.05, struck: true },
+  "sfx:clock": { voice: clock, level: 0.5, out: 0.1, struck: true },
   "sfx:drone-dark": { voice: droneDark, level: 0.42, out: 0.2 },
   "sfx:drone-tense": { voice: droneTense, level: 0.38, out: 0.2 },
-  "sfx:tick": { voice: tick, level: 0.5, out: 0.01 },
-  "sfx:glitch-short": { voice: glitch({ seed: 51 }), level: 0.42, out: 0.004 },
-  "sfx:glitch-long": { voice: glitch({ seed: 52 }), level: 0.42, out: 0.004 },
-  "sfx:shimmer": { voice: shimmer, level: 0.5, out: 0.4 },
+  "sfx:tick": { voice: tick, level: 0.5, out: 0.01, struck: true },
+  "sfx:glitch-short": { voice: glitch({ seed: 51 }), level: 0.42, out: 0.004, struck: true },
+  "sfx:glitch-long": { voice: glitch({ seed: 52 }), level: 0.42, out: 0.004, struck: true },
+  "sfx:shimmer": { voice: shimmer, level: 0.5, out: 0.4, struck: true },
 };
 
 const IN_SECONDS = 0.001; // every sound comes in over a millisecond, from exactly nothing
@@ -718,8 +726,9 @@ export function renderSound(id: string): RenderedSound | null {
   const length = soundSamples(sound);
   const left = new Float32Array(length);
   const right = new Float32Array(length);
-  const { voice, level, out } = VOICES[sound.id];
-  voice(left, right);
+  const { voice, level, out, struck } = VOICES[sound.id];
+  const lead = struck ? Math.round(LEAD_SECONDS * RATE) : 0;
+  voice(left.subarray(lead), right.subarray(lead));
   finish(left, right, level, out);
   return { sides: [left, right], sampleRate: RATE };
 }

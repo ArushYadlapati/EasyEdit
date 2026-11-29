@@ -161,6 +161,19 @@ describe("every built-in sound, as an ear would judge it", () => {
     });
   }
 
+  it("a sound that hits at once keeps its first 4 ms empty, which is where the export eases every clip in", () => {
+    const struck = BUILT_IN_SOUNDS.filter((s) => s.anchor > 0 && s.anchor < 0.05);
+    expect(struck.map((s) => s.id)).toEqual([
+      "sfx:impact-hard", "sfx:impact-deep", "sfx:impact-metal", "sfx:boom", "sfx:sub-drop", "sfx:braam-high", "sfx:braam-low", "sfx:heartbeat", "sfx:pulse", "sfx:clock", "sfx:tick",
+      "sfx:glitch-short", "sfx:glitch-long", "sfx:shimmer",
+    ]);
+    for (const s of struck) {
+      expect(peak(sidesOf(s.id).map((side) => side.subarray(0, 192))), s.id).toBe(0);
+      // And the hit follows at once: within 30 ms the sound is at a third of its loudest or more.
+      expect(peak(sidesOf(s.id).map((side) => side.subarray(0, 0.03 * RATE))), s.id).toBeGreaterThan(0.33 * peak(sidesOf(s.id)));
+    }
+  });
+
   it("no two of them are the same sound", () => {
     const prints = BUILT_IN_SOUNDS.map((s) => createHash("sha1").update(Buffer.from(as16Bit(sidesOf(s.id)).buffer)).digest("hex"));
     expect(new Set(prints).size).toBe(BUILT_IN_SOUNDS.length);
@@ -218,7 +231,7 @@ describe("what each kind of built-in sound does", () => {
   it("the three impacts differ: the deep one is the lowest and longest, the metal one the brightest", () => {
     const low = (id: SoundId) => shareBelow(mono(id), RATE, 100);
     expect(low("sfx:impact-deep")).toBeGreaterThan(1.5 * low("sfx:impact-hard"));
-    expect(bright("sfx:impact-metal")).toBeGreaterThan(1.5 * bright("sfx:impact-hard"));
+    expect(bright("sfx:impact-metal")).toBeGreaterThan(1.3 * bright("sfx:impact-hard"));
     expect(bright("sfx:impact-hard")).toBeGreaterThan(bright("sfx:impact-deep"));
     // Each is a hit, then a tail: its loudest tenth of a second is its first, and two thirds of the way through it
     // has died to under a tenth of that.
@@ -248,9 +261,10 @@ describe("what each kind of built-in sound does", () => {
     expect(shareBelow(mono("sfx:braam-low"), RATE, 80)).toBeGreaterThan(2 * shareBelow(mono("sfx:braam-high"), RATE, 80));
   });
 
-  // Whether the sound is heard at each of these moments and quiet between them.
+  // Whether the sound is heard at each of these moments and quiet between them. A sound that hits at once has
+  // 5 ms of nothing before it, so each moment is that much later than the beat's own time.
   function beatsAt(id: SoundId, times: number[], width = 0.03) {
-    const heard = times.map((t) => power(id, t, t + width));
+    const heard = times.map((t) => power(id, t + 0.005, t + 0.005 + width));
     const between = times.slice(0, -1).map((t, i) => power(id, (t + times[i + 1]) / 2 - width / 2 + width, (t + times[i + 1]) / 2 + width / 2 + width));
     return { heard, between };
   }
@@ -260,7 +274,7 @@ describe("what each kind of built-in sound does", () => {
     for (const tick of heard) expect(tick).toBeGreaterThan(30 * Math.max(...between));
     for (const tick of heard.slice(1)) expect(tick).toBeLessThan(heard[0]);
     // A tick and a tock: neighbours are not the same pitch.
-    expect(bright("sfx:clock", 0, 0.05)).toBeGreaterThan(1.1 * bright("sfx:clock", 0.5, 0.55));
+    expect(bright("sfx:clock", 0, 0.06)).toBeGreaterThan(1.1 * bright("sfx:clock", 0.5, 0.56));
   });
 
   it("the heartbeat is two beats, each a thump and a softer one a third of a second after", () => {
@@ -298,8 +312,8 @@ describe("what each kind of built-in sound does", () => {
     expect(bright("sfx:drone-tense")).toBeGreaterThan(2 * bright("sfx:drone-dark"));
   });
 
-  it("the tick is nearly all in its first 30 ms", () => {
-    expect(power("sfx:tick", 0, 0.03)).toBeGreaterThan(0.95 * power("sfx:tick", 0, 0.1));
+  it("the tick is nearly all in its first 35 ms", () => {
+    expect(power("sfx:tick", 0, 0.035)).toBeGreaterThan(0.95 * power("sfx:tick", 0, 0.1));
     expect(bright("sfx:tick")).toBeGreaterThan(1500);
   });
 

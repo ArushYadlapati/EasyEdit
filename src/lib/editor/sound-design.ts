@@ -23,8 +23,8 @@ const LEAST_LEAD = 1 / 3;
 export type CutSoundPlan = { ok: true; ops: OpInput[]; clipIds: string[] } | { ok: false; why: "nothing" | "early" | "room" };
 
 // Puts a built-in sound on the cut where a clip starts, by the sound's anchor: an impact's hit falls on the clip's
-// first frame, a whoosh passes on the cut, a riser reaches its top on it. The sound starts its anchor before the
-// cut; where the project starts sooner than that, the sound loses its beginning and keeps its place. It goes on an
+// first frame, a whoosh passes on the cut, a riser reaches its top on it. The sound starts its anchor's whole frames
+// before the cut; where the project starts sooner than that, the sound loses its beginning and keeps its place. It goes on an
 // audio track with room (a new one when none has) and is not linked to the clip. Not ok for a clip that is not
 // there or is itself sound ("nothing"), when too little of the way to the hit would fit before the cut ("early"), or
 // when no track has room and the project can hold no more ("room").
@@ -34,7 +34,9 @@ export function cutSoundOps(doc: TimelineDoc, clipId: string, kind: CutSound, ge
   const sound = builtInSound(CUT_SOUNDS.find((s) => s.kind === kind)!.sound)!;
   const fact = builtInFact(sound.id)!;
   const cut = clip.start;
-  const lead = Math.round(sound.anchor * doc.fps); // the frames from the sound's start to its hit
+  // The whole frames from the sound's start to its hit, counted down: the hit falls within the cut's own frame, and
+  // is never heard before the cut.
+  const lead = Math.floor(sound.anchor * doc.fps);
   if (lead > 0 && cut < lead * LEAST_LEAD) return { ok: false, why: "early" };
   const lost = Math.max(0, lead - cut); // the frames of its beginning that would fall before the project's start
   const length = mediaLengthFrames(fact, doc.fps)!;
