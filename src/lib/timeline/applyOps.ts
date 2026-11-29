@@ -16,7 +16,7 @@ import {
 import { captionStyleOf, captionTrack, defaultCaptionStyle, rewordRun, transcriptOf } from "./captions";
 import { ADJUST_KEYS } from "./adjust";
 import { ARROW_DEFAULTS } from "./shapes";
-import { LIGHT_DEFAULTS } from "./lights";
+import { LIGHT_DEFAULTS, lightFramesOver } from "./lights";
 import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
@@ -596,9 +596,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
             sourceIn = target.in + delta;
             if (sourceIn < 0) throw outOfRange("cannot start before the start of what it holds");
           } else if (target.type === "light") {
-            // A light's motion moves with the trim too, so each frame keeps its picture. It has no start to run out
-            // of: pulled earlier than its motion begins, it starts from the beginning.
-            sourceIn = Math.max(0, (target.in ?? LIGHT_DEFAULTS.in) + delta);
+            // A light's motion moves with the trim too, as far as it runs over those frames, so each frame keeps its
+            // picture. It has no start to run out of: pulled earlier than its motion begins, it starts from the
+            // beginning.
+            sourceIn = Math.max(0, (target.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(target, delta));
           }
         } else {
           duration = op.to - target.start;
@@ -701,7 +702,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           right.in = left.in + (op.at - left.start);
         } else if (right.type === "light" && left.type === "light") {
           // The right piece carries on from where the cut falls in the light's motion.
-          right.in = (left.in ?? LIGHT_DEFAULTS.in) + (op.at - left.start);
+          right.in = (left.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(left, op.at - left.start);
         }
         left.duration = op.at - left.start;
         track.clips.push(right);

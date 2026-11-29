@@ -98,9 +98,17 @@ export function lightMotes(clip: Pick<LightClip, "light"> & { density?: number }
   return Math.min(LIMITS.lightMotes, Math.round(density * MOTES_MOST[clip.light]));
 }
 
-// How far a light is into its own motion at a frame of the project, in seconds: the frames since its start, further
-// in by its `in`, as fast as its speed. Counted in seconds so it runs at the same rate at any frame rate. A speed of 0
-// holds it at its first moment.
+// How far a light is into its own motion at a frame of the project, in seconds: its `in` frames of motion at its
+// start, then on from there as fast as its speed. So `in` is where its motion is at its first frame whatever its
+// speed, a change of speed never moves that, and a light held still at a speed of 0 holds the moment its `in` names.
+// Counted in seconds so it runs at the same rate at any frame rate.
 export function lightTime(clip: Pick<LightClip, "start"> & { in?: number; speed?: number }, frame: number, fps: number): number {
-  return ((frame - clip.start + (clip.in ?? LIGHT_DEFAULTS.in)) / fps) * (clip.speed ?? LIGHT_DEFAULTS.speed);
+  return ((clip.in ?? LIGHT_DEFAULTS.in) + (frame - clip.start) * (clip.speed ?? LIGHT_DEFAULTS.speed)) / fps;
+}
+
+// How many frames of a light's own motion go by over that many frames of the project: that many times its speed, to
+// the nearest whole frame, as `in` is counted. A split, a start trim and a nest's cut move `in` on by this much, so
+// the picture at the cut stays as it was (exactly at whole speeds, else within half a frame of its motion).
+export function lightFramesOver(clip: { speed?: number }, frames: number): number {
+  return Math.round(frames * (clip.speed ?? LIGHT_DEFAULTS.speed));
 }

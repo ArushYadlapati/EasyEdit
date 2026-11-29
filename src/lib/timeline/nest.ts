@@ -1,5 +1,6 @@
 import { LIMITS } from "@/lib/limits";
 import { shiftKeyframes } from "./keyframes";
+import { lightFramesOver } from "./lights";
 import { TRACK_ACCEPTS } from "./presets";
 import type { Clip, NestClip, NestedClip, TimelineDoc, Track } from "./types";
 
@@ -92,8 +93,8 @@ export function placedTracks(nest: NestClip): Track[] {
       const copy: Record<string, unknown> = { ...clip, start: nest.start + (start - from), duration: end - start };
       if (cut > 0) {
         if (clip.type === "video" || clip.type === "audio") copy.in = clip.in + Math.round(cut * clip.speed);
-        // A light starts that much further into its own motion.
-        if (clip.type === "light") copy.in = (clip.in ?? 0) + cut;
+        // A light starts as much further into its own motion as it runs over those frames.
+        if (clip.type === "light") copy.in = (clip.in ?? 0) + lightFramesOver(clip, cut);
         if ("keyframes" in clip && clip.keyframes) copy.keyframes = shiftKeyframes(clip.keyframes, -cut);
         for (const key of WAY_IN) delete copy[key];
       }

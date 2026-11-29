@@ -522,7 +522,9 @@ export const LightClip = z.object({
   // Degrees, turning clockwise away from the kind's own way: motes drift, rays point, a leak travels and a flare's
   // streak lies that much turned. Absent = 0.
   angle: z.number().min(LIGHT_RANGE.angle.min).max(LIGHT_RANGE.angle.max).optional(),
-  in: z.number().int().min(0).optional(), // frames into its own motion at the clip's start; a split and a start trim carry it; absent = 0
+  // How far into its own motion it is at the clip's start, in frames of that motion (as many as go by in a frame at a
+  // speed of 1), so a change of speed never moves it. A split and a start trim carry it on. Absent = 0.
+  in: z.number().int().min(0).optional(),
   keyframes: Keyframes.optional(), // its place, size, turn and opacity only (checked in the ops)
   transitionIn: TransitionOut.nullable().optional(), // no crossfade: a light has nothing to blend from
   transitionOut: TransitionOut.nullable().optional(),

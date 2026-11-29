@@ -227,17 +227,51 @@ describe("a light's motion through a cut", () => {
     expect(lightTime({ start: 60 }, 120, 60)).toBe(lightTime({ start: 30 }, 60, 30));
   });
 
+  it("counts `in` in its own motion, before its speed: at its first frame it is that far in at any speed, and held still it holds there", () => {
+    for (const speed of [0, 0.5, 1, 3]) expect(lightTime({ start: 30, in: 45, speed }, 30, 30), `speed ${speed}`).toBe(1.5);
+    expect(lightTime({ start: 30, in: 45, speed: 0 }, 90, 30)).toBe(1.5);
+    expect(lightTime({ start: 30, in: 45, speed: 0.5 }, 90, 30)).toBe(2.5);
+  });
+
   it("a split hands the right piece the motion at the cut, and both pieces keep the whole keyframe curve", () => {
     const d = lit({ in: 5, speed: 2, keyframes: { opacity: [{ at: 0, value: 0 }, { at: 40, value: 1 }] }, transitionIn: { kind: "fade", frames: 6 }, transitionOut: { kind: "fade", frames: 6 } });
     const split = run(d, [{ op: "split_clip", clipId: "l1", at: 25, newClipId: "l2" }]);
     const left = find(split.doc, "l1");
     const right = find(split.doc, "l2");
     expect(left).toMatchObject({ start: 0, duration: 25, in: 5, transitionIn: { kind: "fade" }, transitionOut: null });
-    expect(right).toMatchObject({ type: "light", start: 25, duration: 35, in: 30, speed: 2, seed: 7, transitionIn: null, transitionOut: { kind: "fade" } });
+    // 25 frames at twice the speed is 50 frames further into its motion.
+    expect(right).toMatchObject({ type: "light", start: 25, duration: 35, in: 55, speed: 2, seed: 7, transitionIn: null, transitionOut: { kind: "fade" } });
     expect(right.keyframes).toEqual({ opacity: [{ at: -25, value: 0 }, { at: 15, value: 1 }] });
     // The motion at any frame is what it was before the cut.
     for (const frame of [25, 26, 40, 59]) expect(lightTime(right, frame, 30)).toBe(lightTime(find(d, "l1"), frame, 30));
     expect(find(applyOps(split.doc, prepareOps(roundTrip(split.inverse))).doc, "l1")).toEqual(find(d, "l1"));
+  });
+
+  it("a piece of a split whose speed is then changed carries on from where the cut fell, as a video does", () => {
+    const whole = find(lit({ light: "snow" }), "l1");
+    const split = run(lit({ light: "snow" }), [{ op: "split_clip", clipId: "l1", at: 30, newClipId: "l2" }]).doc;
+    for (const speed of [0.5, 0, 3]) {
+      const right = find(run(split, patch("l2", { speed })).doc, "l2");
+      expect(lightTime(right, 30, 30), `speed ${speed}`).toBe(lightTime(whole, 30, 30));
+      expect(lightTime(right, 40, 30), `speed ${speed}`).toBeCloseTo(lightTime(whole, 30, 30) + (10 / 30) * speed);
+    }
+  });
+
+  it("at a speed other than 1, a split and a start trim carry the motion as far as it went, to the nearest of its frames", () => {
+    const slow = lit({ speed: 0.5 });
+    const split = find(run(slow, [{ op: "split_clip", clipId: "l1", at: 25, newClipId: "l2" }]).doc, "l2");
+    // 12.5 frames of its motion, to the nearest whole one.
+    expect(split.in).toBe(13);
+    for (let frame = 25; frame < 60; frame++) expect(Math.abs(lightTime(split, frame, 30) - lightTime(find(slow, "l1"), frame, 30))).toBeLessThanOrEqual(0.5 / 30 + 1e-12);
+    const quick = lit({ speed: 2 });
+    const trimmed = run(quick, [{ op: "trim_clip", clipId: "l1", edge: "start", to: 10 }]);
+    expect(find(trimmed.doc, "l1")).toMatchObject({ start: 10, in: 20 });
+    for (const frame of [10, 30, 59]) expect(lightTime(find(trimmed.doc, "l1"), frame, 30)).toBe(lightTime(find(quick, "l1"), frame, 30));
+    expect(trimmed.inverse).toEqual([{ op: "trim_clip", clipId: "l1", edge: "start", to: 0, in: 0, expect: { start: 10, in: 20 } }]);
+    // Held still, it holds the same moment however it is cut.
+    const still = lit({ speed: 0, in: 9 });
+    expect(find(run(still, [{ op: "trim_clip", clipId: "l1", edge: "start", to: 10 }]).doc, "l1").in).toBe(9);
+    expect(find(run(still, [{ op: "split_clip", clipId: "l1", at: 25, newClipId: "l2" }]).doc, "l2").in).toBe(9);
   });
 
   it("a split of a light that never had an `in` gives the right piece one", () => {
@@ -300,6 +334,10 @@ describe("a light in a nest", () => {
     const held = d.tracks.flatMap((t) => t.clips).find((c) => c.id === "n1") as NestClip;
     const placed = placedTracks(held).flatMap((t) => t.clips).find((c) => c.type === "light") as LightClip;
     expect(placed).toMatchObject({ start: 100, duration: 40, in: 23, keyframes: { opacity: [{ at: -20, value: 0 }, { at: 10, value: 1 }] } });
+    // At twice the speed the cut is twice as far into its motion.
+    const quick = run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: nest(light("l1", 0, 60, { in: 3, speed: 2 }), { in: 20, duration: 40 }) as never }]).doc;
+    const quickNest = quick.tracks.flatMap((t) => t.clips).find((c) => c.id === "n1") as NestClip;
+    expect(placedTracks(quickNest).flatMap((t) => t.clips).find((c) => c.type === "light")).toMatchObject({ in: 43 });
   });
 });
 
@@ -392,8 +430,8 @@ describe("the examples in the lane's notes", () => {
     expect(lights.map((c) => [c.id, c.light, c.start, c.duration])).toEqual([["flare1", "flare", 0, 90], ["leak1", "leak", 90, 60], ["snow1", "snow", 150, 60], ["snow2", "embers", 210, 90]]);
     expect(find(done.doc, "flare1")).toMatchObject({ transitionIn: { kind: "fade", frames: 12 }, keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] } });
     expect(find(done.doc, "snow1")).toMatchObject({ density: 0.3, size: 1.5, speed: 0.6, angle: 15 });
-    // The right piece of the split carries on from the cut.
-    expect(find(done.doc, "snow2")).toMatchObject({ in: 60, density: 0.3, blend: "add", color2: "#ffb347" });
+    // The right piece of the split carries on from the cut: 60 frames at 60% is 36 frames into its motion.
+    expect(find(done.doc, "snow2")).toMatchObject({ in: 36, density: 0.3, blend: "add", color2: "#ffb347" });
     expect(applyOps(done.doc, prepareOps(roundTrip(done.inverse))).doc).toEqual(start);
   });
 
@@ -402,6 +440,6 @@ describe("the examples in the lane's notes", () => {
     expect(text).toContain('Track lights [overlay] "Lights"');
     expect(text).toContain('  flare1  light  0.00–3.00s  frames 0–90  light="flare" seed=7 color="#ffe2b8" color2="#7fb4ff"  x=0.28 y=0.3 in=fade 0.40s out=fade 0.40s blend=screen kf.x=0:0.2,90:0.8~ease_in_out');
     expect(text).toContain('  leak1  light  3.00–5.00s  frames 90–150  light="leak" seed=21 color="#ff7a2f" color2="#ffc46b" size=1.2 speed=1.5 angle=180  x=0.5 y=0.5 opacity=0.8 blend=screen');
-    expect(text).toContain('  snow2  light  7.00–10.00s  frames 210–300  light="embers" seed=3 color="#ff7a2a" color2="#ffb347" size=1.5 density=0.3 speed=0.6 angle=15 in=60  x=0.5 y=0.5 blend=add');
+    expect(text).toContain('  snow2  light  7.00–10.00s  frames 210–300  light="embers" seed=3 color="#ff7a2a" color2="#ffb347" size=1.5 density=0.3 speed=0.6 angle=15 in=36  x=0.5 y=0.5 blend=add');
   });
 });

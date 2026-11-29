@@ -58,7 +58,8 @@ describe("a light's drawing", () => {
   it("starts further into its motion by its `in`, so the halves of a split draw what the whole did", () => {
     for (const kind of LIGHT_KINDS) {
       const whole = light(kind, { speed: 1.5 });
-      const right = light(kind, { speed: 1.5, start: 40, duration: 260, in: 40 });
+      // 40 frames at 150% is 60 frames into its motion.
+      const right = light(kind, { speed: 1.5, start: 40, duration: 260, in: 60 });
       expect(drawn(right, 40), kind).toEqual(drawn(whole, 40));
       expect(drawn(right, 97), kind).toEqual(drawn(whole, 97));
     }
