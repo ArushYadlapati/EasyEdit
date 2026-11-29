@@ -19,15 +19,20 @@ async function setup() {
   return { db, ctx, id, sounds };
 }
 
-// The ops the notes for this work show, word for word. Frames are at 30 a second.
-// An impact starts on its frame; a whoosh starts its anchor before the cut; a riser ends on the cut, and a shorter
-// build is the same riser with its start cut off.
+// The ops the notes for this work show, word for word. Frames are at 30 a second, and a sound starts
+// floor(anchor × fps) frames before the cut it is for.
+// - hit: an impact (anchor 0.016 s, under a frame) starts on its cut, frame 120.
+// - pass: a whoosh (anchor 0.26 s, 7 frames) for a cut at frame 90 starts at 83.
+// - build: a long riser (anchor 3.94 s, 118 frames) for a cut at frame 300 starts at 182 and is let go by 302.
+// - short-build: the same riser's last two seconds for a cut at frame 480: its first 60 frames are left off (in 60),
+//   so it starts at 480 - (118 - 60) = 422.
+// - bed: a drone has no hit and starts on its cut; it is turned down and faded out like any music.
 export const EXAMPLE_SOUND_OPS = [
   { op: "add_clip", trackId: "a1", clip: { id: "hit", type: "audio", assetId: "sfx:impact-deep", start: 120, duration: 84, in: 0, speed: 1, volume: 1, transform } },
   { op: "add_track", track: { id: "a2", kind: "audio", name: "Audio 2" } },
-  { op: "add_clip", trackId: "a2", clip: { id: "pass", type: "audio", assetId: "sfx:whoosh-short", start: 82, duration: 15, in: 0, speed: 1, volume: 0.8, transform } },
-  { op: "add_clip", trackId: "a2", clip: { id: "build", type: "audio", assetId: "sfx:riser-long", start: 180, duration: 120, in: 0, speed: 1, volume: 0.7, transform } },
-  { op: "add_clip", trackId: "a2", clip: { id: "short-build", type: "audio", assetId: "sfx:riser-long", start: 420, duration: 60, in: 60, speed: 1, volume: 0.7, transform } },
+  { op: "add_clip", trackId: "a2", clip: { id: "pass", type: "audio", assetId: "sfx:whoosh-short", start: 83, duration: 15, in: 0, speed: 1, volume: 0.8, transform } },
+  { op: "add_clip", trackId: "a2", clip: { id: "build", type: "audio", assetId: "sfx:riser-long", start: 182, duration: 120, in: 0, speed: 1, volume: 0.7, transform } },
+  { op: "add_clip", trackId: "a2", clip: { id: "short-build", type: "audio", assetId: "sfx:riser-long", start: 422, duration: 60, in: 60, speed: 1, volume: 0.7, transform } },
   { op: "add_clip", trackId: "a1", clip: { id: "bed", type: "audio", assetId: "sfx:drone-dark", start: 300, duration: 240, in: 0, speed: 1, volume: 0.5, fadeOut: 30, transform } },
   { op: "update_clip", clipId: "hit", patch: { volume: 0.9, pan: -0.2, sound: { bass: 3 } } },
 ];
@@ -91,9 +96,9 @@ describe("built-in sounds on the server", () => {
     expect((await sounds()).map((c) => [c.id, c.assetId, c.start, c.duration, c.in])).toEqual([
       ["hit", "sfx:impact-deep", 120, 84, 0],
       ["bed", "sfx:drone-dark", 300, 240, 0],
-      ["pass", "sfx:whoosh-short", 82, 15, 0],
-      ["build", "sfx:riser-long", 180, 120, 0],
-      ["short-build", "sfx:riser-long", 420, 60, 60],
+      ["pass", "sfx:whoosh-short", 83, 15, 0],
+      ["build", "sfx:riser-long", 182, 120, 0],
+      ["short-build", "sfx:riser-long", 422, 60, 60],
     ]);
     const line = (clipId: string) => result.text.split("\n").find((l) => l.startsWith(`  ${clipId}  audio`))!;
     expect(line("hit")).toContain('asset="sfx:impact-deep"');
@@ -101,6 +106,9 @@ describe("built-in sounds on the server", () => {
     expect(line("hit")).toContain('pan=-0.2 sound={"bass":3}');
     expect(line("bed")).toContain('asset="sfx:drone-dark"');
     expect(line("short-build")).toContain("in=2.00s");
+    // Each start is the rule's: the cut, less the whole frames to the sound's anchor, plus what was left off its start.
+    const lead = (id: string) => Math.floor(BUILT_IN_SOUNDS.find((s) => s.id === id)!.anchor * 30);
+    expect([120 - lead("sfx:impact-deep"), 90 - lead("sfx:whoosh-short"), 300 - lead("sfx:riser-long"), 480 - lead("sfx:riser-long") + 60]).toEqual([120, 83, 182, 422]);
   });
 
   it("a clip may not run past the end of its sound, or play it as a picture", async () => {
