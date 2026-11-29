@@ -259,16 +259,65 @@ export type Transition = z.infer<typeof Transition>;
 // A crossfade blends with the clip before this one, so it only makes sense at a clip's start.
 const TransitionOut = Transition.refine((t) => t.kind !== "crossfade", "crossfade is only an in-transition");
 
-export const TextAnimationIn = z.strictObject({
-  preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch"]),
-  frames: EffectFrames,
+// What a text animation moves on its own: the whole text at once ("clip"), or each line, each word or each letter
+// in turn.
+export const AnimationBy = z.enum(["clip", "line", "word", "letter"]);
+export type AnimationBy = z.infer<typeof AnimationBy>;
+
+// The order the lines, words or letters go in: as they are read, the last one first, from the middle outwards, from
+// both ends inwards, or shuffled (the same shuffle every time, for the same number of them).
+export const AnimationOrder = z.enum(["forward", "backward", "center", "edges", "random"]);
+export type AnimationOrder = z.infer<typeof AnimationOrder>;
+
+// Where a custom animation starts from on the way in, and ends at on the way out; a part left out is as the text is
+// at rest. x and y are in font sizes (x to the right, y down), scale is a factor of the text's own size, rotation is
+// in degrees, opacity a share, and blur is in project pixels.
+export const AnimationFrom = z.strictObject({
+  x: z.number().min(-4).max(4).optional(),
+  y: z.number().min(-4).max(4).optional(),
+  scale: z.number().min(0).max(4).optional(),
+  rotation: z.number().min(-360).max(360).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  blur: z.number().min(0).max(100).optional(),
 });
+export type AnimationFrom = z.infer<typeof AnimationFrom>;
+
+// What every text animation may also say. frames is the whole of it, however many pieces it moves.
+// by: what moves on its own; absent, the whole text ("clip"). A typewriter always types letter by letter.
+// stagger: how far apart the pieces start, from 0 (all together) to 1 (one after another, no two moving at once);
+// absent, 0.5 when `by` is not the whole text.
+// order: which piece goes first; absent, "forward".
+// ease: how each piece travels through its own share of the time. Absent, a preset keeps its own look, and custom
+// eases out on the way in and eases in on the way out.
+// from: custom's own, and custom must have it.
+const animationKeys = {
+  frames: EffectFrames,
+  by: AnimationBy.optional(),
+  stagger: z.number().min(0).max(1).optional(),
+  order: AnimationOrder.optional(),
+  ease: Ease.optional(),
+  from: AnimationFrom.optional(),
+};
+
+function animationRules(a: { preset: string; from?: AnimationFrom }, ctx: z.RefinementCtx) {
+  if (a.preset === "custom" && !a.from) ctx.addIssue({ code: "custom", message: 'custom needs "from", the state it travels from' });
+  if (a.preset !== "custom" && a.from) ctx.addIssue({ code: "custom", message: 'only custom takes "from"' });
+}
+
+export const TextAnimationIn = z
+  .strictObject({
+    preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch", "custom"]),
+    ...animationKeys,
+  })
+  .superRefine(animationRules);
 export type TextAnimationIn = z.infer<typeof TextAnimationIn>;
 
-export const TextAnimationOut = z.strictObject({
-  preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right"]),
-  frames: EffectFrames,
-});
+export const TextAnimationOut = z
+  .strictObject({
+    preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "custom"]),
+    ...animationKeys,
+  })
+  .superRefine(animationRules);
 export type TextAnimationOut = z.infer<typeof TextAnimationOut>;
 
 // How far and how fast a shake or pulse moves, as factors of its own look: 1, or absent, is the look it has always had.
