@@ -37,7 +37,7 @@ describe("a picture's colours in the ops", () => {
     d.tracks[3].clips = [video("m1", 0, 30, { type: "audio" })];
     expect(() => run(d, patch("c1", { adjust: { brightness: 2 } }))).toThrow(/brightness/);
     expect(() => run(d, patch("c1", { adjust: { blur: -1 } }))).toThrow(/blur/);
-    expect(() => run(d, patch("c1", { adjust: { glow: 1 } }))).toThrow();
+    expect(() => run(d, patch("c1", { adjust: { wobble: 1 } }))).toThrow();
     expect(() => run(d, patch("m1", { adjust: { brightness: 0.1 } }))).toThrow(/"adjust" is not allowed on an audio clip/);
     expect(() => run(d, patch("x1", { adjust: { brightness: 0.1 } }))).toThrow(/"adjust" is not allowed on a text clip/);
   });

@@ -284,19 +284,19 @@ describe("every topic file", () => {
       "Use `get_style` first.",
       "Set `fadeDuration` on the clip.",
       'Send {"op":"zoom_clip","clipId":"c1"}.',
-      'Send `{"op":"update_clip","clipId":"c1","patch":{"glow":1}}`.',
+      'Send `{"op":"update_clip","clipId":"c1","patch":{"wobble":1}}`.',
     ].join("\n");
     expect(unknownNames("made.md", made, known).unknown).toEqual([
       "made.md: export_video",
       "made.md: `get_style`",
       "made.md: `fadeDuration`",
-      'made.md: `{"op":"update_clip","clipId":"c1","patch":{"glow":1}}`',
+      'made.md: `{"op":"update_clip","clipId":"c1","patch":{"wobble":1}}`',
       'made.md: op "zoom_clip"',
     ]);
     const real = 'Call get_project, then `update_clip` with `transitionIn`, or `{"op":"set_caption_style","clear":true}`.';
     expect(unknownNames("real.md", real, known).unknown).toEqual([]);
-    expect(opProblems({ op: "remove_clip", clipId: "c1", glow: 1 })).toEqual([".glow: not a field of remove_clip"]);
-    expect(opProblems({ op: "update_clip", clipId: "c1", patch: { volume: 0.5, glow: 1 } })).toEqual([".patch.glow: no clip has it"]);
+    expect(opProblems({ op: "remove_clip", clipId: "c1", wobble: 1 })).toEqual([".wobble: not a field of remove_clip"]);
+    expect(opProblems({ op: "update_clip", clipId: "c1", patch: { volume: 0.5, wobble: 1 } })).toEqual([".patch.wobble: no clip has it"]);
     expect(opProblems({ op: "update_clip", clipId: "c1", patch: { transitionIn: null, volume: 0.5 } })).toEqual([]);
   });
 

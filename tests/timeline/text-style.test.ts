@@ -41,7 +41,7 @@ describe("a text's optional style", () => {
     expect(() => run(d, style({ letterSpacing: 5 }))).toThrow(/letterSpacing/);
     expect(() => run(d, style({ outlineColor: "black" }))).toThrow(/outlineColor/);
     expect(() => run(d, style({ shadowOpacity: 2 }))).toThrow(/shadowOpacity/);
-    expect(() => run(d, style({ glow: true }))).toThrow();
+    expect(() => run(d, style({ wobble: true }))).toThrow();
   });
 
   it("an expect guards one field of the look", () => {
