@@ -4,7 +4,7 @@ import { maskFollowOps, maskFollowPlan, maskPlace } from "@/lib/editor/mask-foll
 import { MESSAGES } from "@/lib/editor/messages";
 import type { ScanStep } from "@/lib/editor/scan-step";
 import { packMoves } from "@/lib/media/steady";
-import { DEFAULT_TRANSFORM, applyOps, maskAt, prepareOps, type Clip, type Keyframe, type Mask, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, maskAt, prepareOps, type Clip, type Keyframe, type Mask, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { assetView } from "../helpers/media-services";
 import { docWithCaptions } from "../helpers/docs";
 import { makeStore, noticesOf, text, video } from "./fixtures";
@@ -265,5 +265,54 @@ describe("a mask following what is under its middle", () => {
     change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch: { mask: null } }], "mask");
     await made.run();
     expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["mask"], []]);
+  });
+});
+
+describe("a moving mask, as ops anyone could write", () => {
+  const SLIDE: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [{ at: 0, value: 0.2 }, { at: 60, value: 0.8, ease: "ease_in_out" }] } } };
+  const GROW: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskWidth: [{ at: 0, value: 0.2 }, { at: 60, value: 0.6 }], maskHeight: [{ at: 0, value: 0.3 }, { at: 60, value: 0.9 }] } } };
+  const BLUR_A_FACE: OpInput = {
+    op: "add_clip",
+    trackId: "o1",
+    clip: {
+      id: "blur1", type: "adjustment", start: 0, duration: 180, transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" }, adjust: { blur: 24 },
+      mask: { shape: "ellipse", x: 0.43, y: 0.27, width: 0.12, height: 0.26, feather: 0.3 },
+      keyframes: { maskX: [{ at: 0, value: 0.41 }, { at: 45, value: 0.43 }, { at: 89, value: 0.46 }], maskY: [{ at: 0, value: 0.28 }, { at: 89, value: 0.26 }] },
+    } as never,
+  };
+  // What Follow in the Mask section wrote over the real footage (friends, 6 s, a blurred face; the first and last of
+  // its 41 keyframes).
+  const FOLLOWED: OpInput = { op: "update_clip", clipId: "blur1", patch: { keyframes: { maskX: [{ at: 0, value: 0.4421 }, { at: 179, value: 0.4383 }], maskY: [{ at: 0, value: 0.2767 }, { at: 179, value: 0.2433 }] } } };
+  const STOP: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [], maskY: [], maskWidth: [], maskHeight: [] } } };
+  const OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { mask: null, keyframes: { maskX: [], maskY: [] } } };
+  const run = (d: TimelineDoc, op: OpInput) => applyOps(d, prepareOps([op]));
+  const c1 = (d: TimelineDoc) => d.tracks[0].clips[0];
+
+  it("keys the middle and the size, each counted from the clip's own first frame and travelling by its ease", () => {
+    const after = run(run(doc({}), SLIDE).doc, GROW).doc;
+    expect(maskAt(c1(after), 0)).toEqual({ ...MASK, x: 0.2, width: 0.2, height: 0.3 });
+    expect(maskAt(c1(after), 30)).toEqual({ ...MASK, x: expect.closeTo(0.5, 9), width: expect.closeTo(0.4, 9), height: expect.closeTo(0.6, 9) });
+    expect(maskAt(c1(after), 89)).toEqual({ ...MASK, x: 0.8, width: 0.6, height: 0.9 });
+  });
+  it("adds an adjustment layer whose blurred patch moves with a face", () => {
+    const after = run(doc(null), BLUR_A_FACE).doc;
+    const blur = after.tracks[1].clips[0];
+    expect([maskAt(blur, 0)!.x, maskAt(blur, 45)!.x, maskAt(blur, 89)!.y]).toEqual([0.41, 0.43, 0.26]);
+    // Following it again puts what was found in place of the hand-made moves, and one undo brings those back.
+    const followed = run(after, FOLLOWED);
+    expect([maskAt(followed.doc.tracks[1].clips[0], 0)!.x, maskAt(followed.doc.tracks[1].clips[0], 179)!.y]).toEqual([0.4421, 0.2433]);
+    const undone = applyOps(followed.doc, prepareOps(JSON.parse(JSON.stringify(followed.inverse)))).doc;
+    expect(maskAt(undone.tracks[1].clips[0], 45)!.x).toBe(0.43);
+  });
+  it("empty lists take the moves off, the mask switched off takes its keyframes too, and each undoes to what was there", () => {
+    const moved = run(run(doc({}), SLIDE).doc, GROW);
+    const stopped = run(moved.doc, STOP);
+    expect(maskAt(c1(stopped.doc), 30)).toBe((c1(stopped.doc) as MediaClip).mask);
+    const back = applyOps(stopped.doc, prepareOps(JSON.parse(JSON.stringify(stopped.inverse)))).doc;
+    expect(maskAt(c1(back), 89)!.width).toBe(0.6);
+    const off = run(run(doc({}), SLIDE).doc, OFF);
+    expect([(c1(off.doc) as MediaClip).mask, maskAt(c1(off.doc), 30)]).toEqual([null, null]);
+    const on = applyOps(off.doc, prepareOps(JSON.parse(JSON.stringify(off.inverse)))).doc;
+    expect(maskAt(c1(on), 89)!.x).toBe(0.8);
   });
 });
