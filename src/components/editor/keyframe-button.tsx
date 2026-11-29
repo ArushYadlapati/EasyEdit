@@ -6,6 +6,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { kenBurns, toggleKeyframe } from "@/lib/editor/actions";
 import { clipFrame, keyState, neighbourKeyframe, type KeyState } from "@/lib/editor/keyframe-edit";
 import { findClip, viewDoc, type EditorState } from "@/lib/editor/store";
+import { useSpeedFit } from "./use-speed-fit";
 import type { KeyframeProp } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "./context";
 
@@ -56,6 +57,7 @@ export function KeyframeButton({ clipId, prop }: { clipId: string; prop: Keyfram
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
   const state = useEditor((s) => stateOf(s, clipId, prop));
+  const fit = useSpeedFit();
   return (
     <IconButton
       label={`${state === "here" ? "Remove" : "Add"} ${PROP_LABEL[prop]} keyframe`}
@@ -64,7 +66,7 @@ export function KeyframeButton({ clipId, prop }: { clipId: string; prop: Keyfram
       data-edit-control
       disabled={!canEdit}
       className={state === "elsewhere" ? "text-ed-text" : undefined}
-      onClick={() => toggleKeyframe(store, clipId, prop)}
+      onClick={() => toggleKeyframe(store, clipId, prop, fit)}
     >
       <Diamond state={state} />
     </IconButton>

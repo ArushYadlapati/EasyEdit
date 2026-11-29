@@ -106,3 +106,58 @@ it("each side of a crop has a keyframe diamond, and Reset crop clears keyed side
   expect(clip.keyframes).toEqual({ cropLeft: [] });
   expect((screen.getByRole("button", { name: "Reset crop" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+const RAMP = { speed: [{ at: 0, value: 1, curve: [0.4, 0, 0.2, 1] }, { at: 30, value: 3 }] };
+function showRamp(durationMs = 12_500) {
+  const store = storeWith({ keyframes: RAMP });
+  render(
+    <EditorProvider store={store}>
+      <MediaProvider services={pretendMediaServices([assetView({ durationMs })])}>
+        <EffectsPanel />
+      </MediaProvider>
+    </EditorProvider>,
+  );
+  return store;
+}
+
+it("a clip's speed keyframes are listed with their speed in percent, and a typed speed is kept inside what a speed may be", () => {
+  const store = showRamp();
+  const row = screen.getByRole("group", { name: "Speed keyframe at 1.00s" });
+  const value = within(row).getByLabelText("Value") as HTMLInputElement;
+  expect(value.value).toBe("300");
+  fireEvent.change(value, { target: { value: "50" } });
+  fireEvent.blur(value);
+  expect(first(store, "speed")).toEqual({ at: 0, value: 1, curve: [0.4, 0, 0.2, 1] });
+  expect((findClip(store.getState().doc, "c1")!.clip.keyframes as Record<string, { value: number }[]>).speed[1].value).toBe(0.5);
+  fireEvent.change(value, { target: { value: "5000" } });
+  fireEvent.blur(value);
+  expect((findClip(store.getState().doc, "c1")!.clip.keyframes as Record<string, { value: number }[]>).speed[1].value).toBe(16);
+  expect(findClip(store.getState().doc, "c1")!.clip.duration).toBe(30); // the file is long enough: the clip keeps its length
+});
+
+it("a speed's curve stays inside the box: a handle pulled past the top stops at it", () => {
+  const store = showRamp();
+  const svg = boxed(screen.getByRole("group", { name: "Ease curve" }));
+  // The second handle (20% across, at the top of the box) pulled up into the room a scale's curve may overshoot into.
+  fireEvent.pointerDown(svg, { button: 0, clientX: 40, clientY: 52, pointerId: 1 });
+  fireEvent.pointerMove(svg, { clientX: 60, clientY: 10, pointerId: 1 });
+  fireEvent.pointerUp(svg, { pointerId: 1 });
+  expect(first(store, "speed").curve).toEqual([0.4, 0, 0.3, 1]);
+  fireEvent.pointerDown(svg, { button: 0, clientX: 80, clientY: 148, pointerId: 2 });
+  fireEvent.pointerMove(svg, { clientX: 80, clientY: 195, pointerId: 2 });
+  fireEvent.pointerUp(svg, { pointerId: 2 });
+  expect(first(store, "speed").curve).toEqual([0.4, 0, 0.3, 1]); // already at the bottom: nothing to save
+});
+
+it("a speed keyframe made faster than the file has footage for cuts the clip back to end with the file", () => {
+  // c1 lasts 30 frames and its ramp plays about 60 frames of a file exactly two seconds long.
+  const store = showRamp(2000);
+  const row = screen.getByRole("group", { name: "Speed keyframe at 1.00s" });
+  const value = within(row).getByLabelText("Value") as HTMLInputElement;
+  fireEvent.change(value, { target: { value: "600" } });
+  fireEvent.blur(value);
+  const clip = findClip(store.getState().doc, "c1")!.clip;
+  expect((clip.keyframes as Record<string, { value: number }[]>).speed[1].value).toBe(6);
+  expect(clip.duration).toBeLessThan(30);
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "keyframe" });
+});

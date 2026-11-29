@@ -96,7 +96,6 @@ export const MESSAGES = {
   rampRefused: {
     "not-a-clip": "A speed ramp needs a video clip that plays forward, on an unlocked track.",
     "too-short": "That clip is too short to ramp: it needs a few frames for each change of speed.",
-    "no-room": "That track holds as many clips as it can. A speed ramp cuts a clip into several.",
   },
   noRoomForLayer: "This project has as many tracks as it can hold. Remove one, or clear room on the top video track, to add an adjustment layer.",
   lutTooLarge: "That file is too large to read as a look-up table.",

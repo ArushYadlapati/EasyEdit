@@ -2,6 +2,7 @@ import { fxOf } from "@/lib/render/clip-sound";
 import { isGraded } from "@/lib/editor/grade";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { blendsFrames } from "@/lib/timeline/speed";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import { STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
 
 // The inspector's sections for one clip: which come first, which are open until a person says otherwise, and the
@@ -190,7 +191,9 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       break;
     case "speed":
       if (clip.type !== "video" && clip.type !== "audio") break;
-      add(clip.speed !== 1, "Speed");
+      // A keyed speed takes the place of the clip's own, which waits and says nothing meanwhile.
+      add(clip.speed !== 1 && !isSpeedKeyed(clip), "Speed");
+      add(isSpeedKeyed(clip), "Speed ramp");
       add(blendsFrames(clip), "Smooth slow motion"); // only while it is at work: at full speed the switch waits
       break;
     case "stabilize":

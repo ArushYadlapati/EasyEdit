@@ -7,13 +7,13 @@ import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, speedValueAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
-import { footage } from "@/lib/timeline/time-map";
+import { footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { trimBounds } from "./media-clips";
-import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
+import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedKeyOps, speedOps } from "./speed";
 import type { Units } from "./settings";
 import { fromUnit, showUnit } from "./units";
 
@@ -450,7 +450,9 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
     case "soundTreble":
       return hasSpeed(clip) ? oneDecimal(clip.sound?.[SOUND_PART[field]] ?? 0) : "";
     case "speed":
-      return hasSpeed(clip) ? String(Math.round(rateOf(clip) * 100)) : "";
+      // A keyed speed shows as it is under the playhead, as every keyed field does.
+      if (!hasSpeed(clip)) return "";
+      return String(Math.round((isSpeedKeyed(clip) ? speedValueAt(clip, clipFrame(clip, ctx.playhead ?? clip.start)) : rateOf(clip)) * 100));
     case "frameBlend":
       return clip.type === "video" ? (clip.frameBlend ? "on" : "off") : "";
     case "sourceIn":
@@ -819,9 +821,11 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       return frames === (clip[field] ?? 0) ? [] : update({ [field]: frames });
     }
     case "speed": {
-      // Whole percents. The clip's length follows, up to the clip after it and the end of its media.
+      // Whole percents. The clip's length follows, up to the clip after it and the end of its media. A keyed speed
+      // is set where the playhead is instead, by a keyframe there, and the clip keeps its length.
       const percent = parseNumber(raw);
       if (percent === null || !hasSpeed(clip)) return null;
+      if (isSpeedKeyed(clip)) return speedKeyOps(clip, clipFrame(clip, ctx.playhead ?? clip.start), Math.round(percent) / 100, lengthFrames);
       return speedOps(clip, Math.round(percent) / 100, ctx.room ?? Infinity, lengthFrames);
     }
     case "frameBlend": {

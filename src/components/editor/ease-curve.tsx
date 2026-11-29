@@ -7,6 +7,7 @@ import { findClip } from "@/lib/editor/store";
 import type { KeyframeCurve, KeyframeProp } from "@/lib/timeline";
 import { useEditorStore } from "./context";
 import { useLiveEdit } from "./use-live-edit";
+import { useSpeedFit } from "./use-speed-fit";
 
 const SIDE = 100; // the drawing's own units
 // Room above and below the box, as a share of it, for a curve that overshoots.
@@ -17,10 +18,13 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 // A keyframe's hand-shaped travel to the next one: time runs left to right and the value bottom to top, from this
 // keyframe (bottom left) to the next (top right). Its two handles are dragged, or nudged with the arrow keys; a
-// handle pulled past the top or under the bottom overshoots and comes back.
+// handle pulled past the top or under the bottom overshoots and comes back. A speed's curve stays inside the box: a
+// speed that overshot could stop the clip or turn it back.
 export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string; prop: KeyframeProp; at: number; curve: KeyframeCurve; canEdit: boolean }) {
   const store = useEditorStore();
   const live = useLiveEdit(store, "keyframe");
+  const fit = useSpeedFit();
+  const over = prop === "speed" ? 0 : OVER;
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef<0 | 1 | null>(null);
   const [x1, y1, x2, y2] = curve;
@@ -28,12 +32,12 @@ export function EaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string
   const withHandle = (which: 0 | 1, x: number, y: number): KeyframeCurve => {
     const next: KeyframeCurve = [...curve];
     next[which * 2] = clamp(x, 0, 1);
-    next[which * 2 + 1] = clamp(y, -OVER, 1 + OVER);
+    next[which * 2 + 1] = clamp(y, -over, 1 + over);
     return next;
   };
   const opsFor = (next: KeyframeCurve) => {
     const clip = findClip(store.getState().doc, clipId)?.clip;
-    return clip ? editKeyframeOps(clip, prop, at, { curve: next }) : null;
+    return clip ? fit(clip, editKeyframeOps(clip, prop, at, { curve: next })) : null;
   };
   function where(event: { clientX: number; clientY: number }) {
     const box = svg.current!.getBoundingClientRect();

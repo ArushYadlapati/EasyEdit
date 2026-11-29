@@ -16,6 +16,7 @@ import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import { UNIT_SUFFIX, fromUnit, showUnit } from "@/lib/editor/units";
 import { CROP_KEY_MAX, SPEED_KEY_MAX, SPEED_KEY_MIN, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
 import { useEditor, useEditorStore, useSettings } from "./context";
+import { useSpeedFit } from "./use-speed-fit";
 import { AnimationSection, TransitionsSection } from "./effects-section";
 import { EaseCurve } from "./ease-curve";
 import { KenBurnsButton, PROP_LABEL } from "./keyframe-button";
@@ -53,11 +54,12 @@ const round = (n: number, places: number) => Number(n.toFixed(places));
 const seconds = (frames: number, fps: number) => (frames / fps).toFixed(2);
 
 // One edit, one undo step, against the clip as saved now: a field typed in before a change from someone else still
-// edits the keyframe it was showing, or nothing when that keyframe is gone.
-function send(store: EditorStore, clipId: string, make: (clip: Clip) => OpInput[]): boolean {
+// edits the keyframe it was showing, or nothing when that keyframe is gone. fit: see useSpeedFit.
+type Fit = (clip: Clip, ops: OpInput[]) => OpInput[];
+function send(store: EditorStore, clipId: string, make: (clip: Clip) => OpInput[], fit: Fit): boolean {
   const clip = findClip(store.getState().doc, clipId)?.clip;
   if (!clip) return false;
-  const ops = make(clip);
+  const ops = fit(clip, make(clip));
   return ops.length > 0 && store.getState().edit(ops, "keyframe").ok;
 }
 
@@ -155,7 +157,8 @@ function KeyframeRow({ clipId, prop, keyframe, fps, canEdit, onMoved, onDelete }
   const shownTime = Number(seconds(at, fps));
   // A hand-shaped curve shows as its own choice; a hold wins over one, as it does when drawn.
   const ease = keyframe.curve && keyframe.ease !== "hold" ? CUSTOM : (keyframe.ease ?? "linear");
-  const edit = (patch: { at?: number; value?: number; ease?: Ease; curve?: KeyframeCurve | null }) => send(store, clipId, (clip) => editKeyframeOps(clip, prop, at, patch));
+  const fit = useSpeedFit();
+  const edit = (patch: { at?: number; value?: number; ease?: Ease; curve?: KeyframeCurve | null }) => send(store, clipId, (clip) => editKeyframeOps(clip, prop, at, patch), fit);
 
   // Typed seconds to the nearest frame. True when the keyframe moved.
   function saveTime(typed: number): boolean {
@@ -299,6 +302,7 @@ function focusAfterDelete(section: Element | null, prop: KeyframeProp, index: nu
 
 function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: string; prop: KeyframeProp; keyframes: Keyframe[]; fps: number; canEdit: boolean }) {
   const store = useEditorStore();
+  const fit = useSpeedFit();
   const headingId = useId();
   const group = useRef<HTMLDivElement>(null);
   const [moved, setMoved] = useState<ReadonlyMap<number, string>>(new Map());
@@ -317,7 +321,7 @@ function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: 
   function remove(index: number, at: number) {
     const section = group.current?.closest("[data-keyframes]") ?? null;
     flushSync(() => {
-      send(store, clipId, (clip) => deleteKeyframeOps(clip, prop, at));
+      send(store, clipId, (clip) => deleteKeyframeOps(clip, prop, at), fit);
     });
     focusAfterDelete(section, prop, index);
   }
@@ -328,7 +332,7 @@ function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: 
         <h3 id={headingId} className={cx(TEXT, "font-medium text-ed-text")}>
           {PROP_LABEL[prop]}
         </h3>
-        <Button variant="ghost" size="sm" data-edit-control data-clear disabled={!canEdit} onClick={() => send(store, clipId, (clip) => clearKeyframesOps(clip, prop))}>
+        <Button variant="ghost" size="sm" data-edit-control data-clear disabled={!canEdit} onClick={() => send(store, clipId, (clip) => clearKeyframesOps(clip, prop), fit)}>
           Clear
         </Button>
       </div>
