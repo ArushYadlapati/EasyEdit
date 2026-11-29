@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alike, find, follow, shiftBetween, thinPath, thinTo, toGray, type Gray } from "@/lib/media/motion";
+import { alike, find, follow, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
 
 const [W, H] = [160, 90];
 // A textured background (the same on every run), shifted by (sx, sy), with a bright patterned square at (bx, by).
@@ -80,6 +80,33 @@ describe("following something through frames", () => {
     expect(path).toHaveLength(20);
     expect(path.at(-1)!.x).toBeCloseTo(70 + 19 * 1.5, 0);
     expect(path.at(-1)!.y).toBeCloseTo(40 + 19 * 0.5, 0);
+  });
+});
+
+describe("following something as the frames come", () => {
+  const place = (i: number) => ({ x: 30 + i * 2.5, y: 45 + 18 * Math.sin(i / 8) });
+  const frames = Array.from({ length: 41 }, (_, i) => scene(0, 0, place(i).x, place(i).y));
+  it("finds, a frame at a time, the places it finds given them all at once", () => {
+    const all = follow(frames, 0, place(0).x, place(0).y, 1);
+    const one = tracker(frames[0], place(0).x, place(0).y);
+    expect(frames.slice(1).map((frame) => one.next(frame))).toEqual(all.slice(1));
+    // Backward is the same frames handed over the other way round.
+    const back = tracker(frames[20], Math.round(place(20).x), Math.round(place(20).y));
+    const places = frames.slice(0, 20).reverse().map((frame) => back.next(frame));
+    expect(places).toEqual(follow(frames, 20, Math.round(place(20).x), Math.round(place(20).y), -1).slice(1));
+  });
+  it("once it has lost the thing, it stays lost, though the thing comes back", () => {
+    const one = tracker(frames[0], place(0).x, place(0).y);
+    for (const frame of frames.slice(1, 10)) expect(one.next(frame)).not.toBeNull();
+    const empty = Array.from({ length: 4 }, () => one.next(scene(0, 0)));
+    expect(empty.at(-1)).toBeNull();
+    expect(one.next(frames[10])).toBeNull();
+  });
+  it("looks as far each way as it is told: a jump past the usual reach is found only with a longer one", () => {
+    const jump = [scene(0, 0, 40, 45), scene(0, 0, 62, 45)]; // 22 pixels in one frame
+    expect(tracker(jump[0], 40, 45).next(jump[1])).toBeNull();
+    const far = tracker(jump[0], 40, 45, 28).next(jump[1])!;
+    expect(Math.abs(far.x - 62)).toBeLessThan(1.5);
   });
 });
 

@@ -98,26 +98,45 @@ export const TRACK_SEARCH = 14; // how far it may move from one frame to the nex
 export const TRACK_KEEP = 0.55; // as alike as this to how it last surely looked, it is taken to be the same thing
 export const TRACK_SURE = 0.8; // as alike as this to the frame before, it is surely still there, however it has changed
 
-// Follows the thing at (x, y) of frames[start] through the frames after it (step 1) or before it (step −1). Each
-// frame it is looked for near where it was, as it looked in the frame before. Where it still looks as it did when it
-// was last surely seen, it is put back on that, so small slips do not add up; where it no longer does but plainly
-// carried on from the frame before (it turned, it came closer), how it looks now becomes what it is known by. It
-// stops where it is lost: gone behind something, or out of the picture. The places found, one for each frame from
-// start on in the way asked, the start's own first.
+// One thing followed as the frames come, so that a long video is followed a frame at a time, not all at the end.
+// next: where the thing is in the frame handed over, which is the one after the last (or the one before it, to
+// follow backward); null once it is lost, and for every frame after that.
+export type Tracker = { next(frame: Gray): { x: number; y: number } | null };
+
+// Follows the thing at (x, y) of `first`. Each frame it is looked for near where it was, up to `search` pixels each
+// way, as it looked in the frame before. Where it still looks as it did when it was last surely seen, it is put back
+// on that, so small slips do not add up; where it no longer does but plainly carried on from the frame before (it
+// turned, it came closer), how it looks now becomes what it is known by. It is lost where it is neither: gone
+// behind something, or out of the picture.
+export function tracker(first: Gray, x: number, y: number, search = TRACK_SEARCH): Tracker {
+  let known = { frame: first, x, y };
+  let before = first;
+  let at: { x: number; y: number } | null = { x, y };
+  return {
+    next(frame) {
+      if (!at) return null;
+      const moved = find(before, at.x, at.y, frame, at.x, at.y, TRACK_HALF, search);
+      const same = moved && find(known.frame, known.x, known.y, frame, moved.x, moved.y, TRACK_HALF, 3);
+      if (same && same.score >= TRACK_KEEP) at = { x: same.x, y: same.y };
+      else if (moved && moved.score >= TRACK_SURE) {
+        at = { x: moved.x, y: moved.y };
+        known = { frame, x: at.x, y: at.y };
+      } else at = null; // neither what it was nor plainly what the frame before showed: a best guess among strangers
+      before = frame;
+      return at;
+    },
+  };
+}
+
+// The same for frames already in hand: the thing at (x, y) of frames[start] through the frames after it (step 1) or
+// before it (step −1). The places found, one for each frame from start on in the way asked, the start's own first;
+// it stops where the thing is lost.
 export function follow(frames: readonly Gray[], start: number, x: number, y: number, step: 1 | -1): { x: number; y: number }[] {
-  let known = { frame: frames[start], x, y };
+  const one = tracker(frames[start], x, y);
   const path = [{ x, y }];
-  let at = { x, y };
   for (let i = start + step; i >= 0 && i < frames.length; i += step) {
-    const before = frames[i - step];
-    const moved = find(before, at.x, at.y, frames[i], at.x, at.y, TRACK_HALF, TRACK_SEARCH);
-    if (!moved) break;
-    const same = find(known.frame, known.x, known.y, frames[i], moved.x, moved.y, TRACK_HALF, 3);
-    if (same && same.score >= TRACK_KEEP) at = { x: same.x, y: same.y };
-    else if (moved.score >= TRACK_SURE) {
-      at = { x: moved.x, y: moved.y };
-      known = { frame: frames[i], x: at.x, y: at.y };
-    } else break; // neither what it was nor plainly what the frame before showed: a best guess among strangers
+    const at = one.next(frames[i]);
+    if (!at) break;
     path.push(at);
   }
   return path;
