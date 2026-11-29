@@ -155,6 +155,26 @@ describe("hearing a keyed volume", () => {
     applyGain(plain, 0.5, 500_000, 1_000_000);
     expect([...plain.left]).toEqual([0.5, 0.5, 0.5, 0.5, 0.5]);
   });
+
+  it("a keyframe's hand-shaped curve is heard in the export as it is in the preview", () => {
+    // A curve that waits, then falls late: half way through the time it has gone a small part of the way.
+    const curve: [number, number, number, number] = [0.9, 0, 1, 0.1];
+    const d = songDoc({ keyframes: { volume: [{ at: 0, value: 1, curve }, { at: 100, value: 0 }] } });
+    const voice = soundSchedule(d, { m1: "f-song" }, 30, 48_000).voices.find((v) => v.clipIds[0] === "m1")!;
+    expect(voice.envelope).toEqual([{ at: 0, value: 1, curve }, { at: 160_000, value: 0 }]);
+    // Frames 25, 50 and 75 of the clip, each at its first sample, far from the voice's ends.
+    for (const frame of [25, 50, 75]) {
+      const one = { at: 0, left: new Float32Array(1).fill(1), right: new Float32Array(1).fill(1) };
+      applyGain(one, 1, frame * 1600, 480_000, undefined, voice.envelope);
+      expect(one.left[0]).toBeCloseTo(volumeAt(clipOf(d, "m1"), frame), 6);
+      expect(one.right[0]).toBe(one.left[0]);
+    }
+    expect(volumeAt(clipOf(d, "m1"), 50)).toBeGreaterThan(0.9); // a straight line would be at 0.5
+    // A keyframe that holds still holds, whatever curve it carries, as in the preview.
+    const held = { at: 0, left: new Float32Array(1).fill(1), right: new Float32Array(1).fill(1) };
+    applyGain(held, 1, 80_000, 480_000, undefined, [{ at: 0, value: 1, ease: "hold", curve }, { at: 160_000, value: 0 }]);
+    expect(held.left[0]).toBe(1);
+  });
 });
 
 describe("Duck under speech", () => {

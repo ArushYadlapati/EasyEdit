@@ -1,6 +1,6 @@
 import type { FxSettings } from "@/lib/audio/clean-dsp";
 import { fadeFrames, fxOf, panOf, soundingClips } from "@/lib/render/clip-sound";
-import type { Ease, MediaClip, TimelineDoc } from "@/lib/timeline";
+import type { Ease, KeyframeCurve, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
 
 // Where each clip sounds on the timeline, in samples, and from where in its file. Every position is worked out from
@@ -23,7 +23,8 @@ export type Voice = {
   fx?: FxSettings; // the clip's sound clean-up, when some of it is on
 };
 
-export type EnvelopePoint = { at: number; value: number; ease?: Ease };
+// ease and curve are the keyframe's own: how the volume travels from this point to the next.
+export type EnvelopePoint = { at: number; value: number; ease?: Ease; curve?: KeyframeCurve };
 
 export type SoundSchedule = {
   fps: number;
@@ -95,7 +96,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
       ...(panOf(clip) !== 0 && { pan: panOf(clip) }),
       ...(fxOf(clip) && { fx: fxOf(clip)! }),
       ...(isKeyframed(clip, "volume") && {
-        envelope: clip.keyframes!.volume!.map((k) => ({ at: Math.round((k.at * sampleRate) / fps), value: k.value, ...(k.ease && { ease: k.ease }) })),
+        envelope: clip.keyframes!.volume!.map((k) => ({ at: Math.round((k.at * sampleRate) / fps), value: k.value, ...(k.ease && { ease: k.ease }), ...(k.curve && { curve: k.curve }) })),
       }),
     };
     voices.push(voice);

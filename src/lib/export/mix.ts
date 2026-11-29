@@ -3,7 +3,7 @@
 
 import { AUDIO } from "@/lib/export/presets";
 import { fadeGain, panGains } from "@/lib/render/clip-sound";
-import { ease } from "@/lib/timeline/keyframes";
+import { travel } from "@/lib/timeline/keyframes";
 import type { EnvelopePoint } from "./sound-schedule";
 
 // 4 ms at the export's rate.
@@ -28,7 +28,8 @@ const NO_FADE: VoiceFade = { in: 0, out: 0 };
 
 // Multiplies the part in place by gain × edgeGain(first + i, length) × the fades' gain there, by the rule the preview
 // fades by: `first` is the part's first sample within its voice.
-// envelope: the voice's volume keyframes, in samples from its start; the gain follows them from one to the next.
+// envelope: the voice's volume keyframes, in samples from its start; the gain follows them from one to the next, by
+// each one's ease or hand-shaped curve, as the preview does.
 // pan: the voice moved towards one side, by the rule the preview's panner follows (panGains).
 export function applyGain(part: VoicePart, gain: number, first: number, length: number, fade: VoiceFade = NO_FADE, envelope?: readonly EnvelopePoint[], pan = 0): void {
   const { left, right } = part;
@@ -44,7 +45,7 @@ export function applyGain(part: VoicePart, gain: number, first: number, length: 
       while (seg + 1 < envelope.length && envelope[seg + 1].at <= at) seg++;
       const a = envelope[seg];
       const b = envelope[seg + 1];
-      g *= at <= a.at || !b ? a.value : a.value + (b.value - a.value) * ease(a.ease ?? "linear", (at - a.at) / (b.at - a.at));
+      g *= at <= a.at || !b ? a.value : a.value + (b.value - a.value) * travel(a, (at - a.at) / (b.at - a.at));
     }
     if (sides) {
       const l = left[i];
