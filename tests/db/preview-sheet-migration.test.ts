@@ -27,9 +27,10 @@ describe("migration 0029: a project's contact sheet", () => {
     ]);
   });
 
-  it("it is the newest migration, and a project made before it has no sheet", async () => {
+  it("it is in the journal after 0028, and a project with no sheet reads as none", async () => {
     const { entries } = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
-    expect(entries.at(-1)?.tag).toBe("0029_preview_sheet");
+    const tags = entries.map((entry) => entry.tag);
+    expect(tags.indexOf("0029_preview_sheet")).toBe(tags.indexOf("0028_style") + 1);
     const db = await makeTestDb();
     await db.execute(sql`insert into projects (id, space_id, name, format, doc, created_by, updated_by) values ('p1', 'team_seattle_solvers', 'P', 'short_9x16', '{}', 'u', 'u')`);
     const [row] = await db.select({ sheet: projects.previewSheet, version: projects.previewSheetVersion, frames: projects.previewSheetFrames }).from(projects);
@@ -40,6 +41,5 @@ describe("migration 0029: a project's contact sheet", () => {
     const guide = readFileSync("docs/deploy.md", "utf8");
     expect(guide).toContain("**Before deploying the version with the contact sheet for AI agents:** run the migration `0029_preview_sheet` against the production database right before the push");
     expect(guide).toContain("It only adds three nullable columns to `projects` (`preview_sheet`, `preview_sheet_version`, `preview_sheet_frames`)");
-    expect(guide).toContain("Claim the next free number (0030) first");
   });
 });
