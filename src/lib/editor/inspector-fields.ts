@@ -409,7 +409,8 @@ function lengthPx(clip: Clip, field: "x" | "y" | "width" | "height", ctx: FieldC
   const t = clip.transform;
   if (field === "x") return t.x * ctx.frame.width;
   if (field === "y") return t.y * ctx.frame.height;
-  if (!ctx.box) return null;
+  // A light is sized by its scale: the box round its source is the board's, not a width and height to type.
+  if (!ctx.box || clip.type === "light") return null;
   return field === "width" ? ctx.box.width * t.scale * stretchOf(t) : ctx.box.height * t.scale;
 }
 

@@ -32,6 +32,17 @@ export function hasSource(kind: LightKind): boolean {
   return kind === "flare" || kind === "rays";
 }
 
+// The box the board draws round a light that has a source, so it can be picked, moved, sized and turned by hand: a
+// square round the bright heart of a flare or of rays, from its centre in project pixels, before the clip's scale. Its
+// side is LIGHT_BOX of the frame's shorter side at a size of 1, and grows with the light's own size. Null for a kind
+// that fills the frame: there is no one place to take hold of it by.
+export const LIGHT_BOX = 0.2;
+export function lightBox(clip: Pick<LightClip, "light"> & { size?: number }, frame: { width: number; height: number }): { left: number; top: number; right: number; bottom: number } | null {
+  if (!hasSource(clip.light)) return null;
+  const half = (Math.min(frame.width, frame.height) * LIGHT_BOX * (clip.size ?? LIGHT_DEFAULTS.size)) / 2;
+  return { left: -half, top: -half, right: half, bottom: half };
+}
+
 // The colours a new light of each kind starts with. A kind with one colour has no second.
 export const LIGHT_COLORS: Record<LightKind, { color: string; color2?: string }> = {
   flare: { color: "#ffe2b8", color2: "#7fb4ff" },

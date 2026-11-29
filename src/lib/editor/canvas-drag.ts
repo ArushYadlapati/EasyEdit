@@ -37,6 +37,9 @@ export type CanvasDrag = (
       drawn: Point | null;
       // A shape's own size: resizing a shape changes it, not its scale, so its outline keeps its thickness.
       shape?: { width: number; height: number };
+      // A light: its box is round its source, so a handle sizes it about the box's middle and the source stays put.
+      // It has no sides to cut, so a handle never crops it.
+      source?: true;
     }
 ) & { keyed?: { clip: Clip; at: number } };
 
@@ -120,6 +123,7 @@ export function beginCanvasDrag(
     from: { scale: t.scale, stretch: stretchOf(t), crop: { ...(t.crop ?? NO_CROP) } },
     drawn: drawn ?? null,
     ...(found.clip.type === "shape" && { shape: { width: found.clip.width, height: found.clip.height } }),
+    ...(found.clip.type === "light" && { source: true as const }),
   };
 }
 
@@ -136,11 +140,12 @@ const NO_GUIDES = { x: null, y: null };
 
 export function resolveCanvasDrag(drag: CanvasDrag, input: CanvasDragInput): CanvasDragResult {
   const shape = drag.type === "resize" && drag.shape !== undefined;
+  const source = drag.type === "resize" && drag.source === true;
   const result =
     drag.type === "move" ? resolveMove(drag, input)
     : drag.type === "rotate" ? resolveRotate(drag, input)
-    : input.crop && !shape ? resolveCrop(drag, input) // a shape takes no crop
-    : resolveResize(drag, shape ? { ...input, shift: !input.shift } : input); // a shape resizes freely; Shift keeps its shape
+    : input.crop && !shape && !source ? resolveCrop(drag, input) // a shape and a light take no crop
+    : resolveResize(drag, shape ? { ...input, shift: !input.shift } : source ? { ...input, centre: true } : input); // a shape resizes freely; Shift keeps its shape. A light keeps its source.
   if (!drag.keyed || result.ops.length === 0) return result;
   // The same change, with each keyframed property keyed at the press's frame instead. A shape's size is not keyframed.
   const op = result.ops[0] as Extract<OpInput, { op: "update_clip" }>;

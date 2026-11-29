@@ -903,7 +903,7 @@ function handlesOf(
     }
   }
 
-  const look = marks(item.clipId) && !item.shape ? "crop" : "resize"; // a shape takes no crop
+  const look = marks(item.clipId) && !item.shape && item.type !== "light" ? "crop" : "resize"; // a shape and a light take no crop
   const placed: HandleView[] = [];
   const shownAs = (grip: Handle | "rotate", p: Point, clamped: boolean, cursor: string): HandleView => ({
     grip,

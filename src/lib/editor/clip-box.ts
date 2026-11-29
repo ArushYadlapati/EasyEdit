@@ -1,6 +1,7 @@
 import { cropRect, mediaSize, type LocalRect } from "@/lib/render/compositor";
 import { textRect } from "@/lib/render/text-layout";
 import type { TextSpan } from "@/lib/timeline";
+import { lightBox } from "@/lib/timeline/lights";
 import { stretchOf } from "@/lib/timeline/presets";
 import { shapeBox } from "@/lib/timeline/shapes";
 import type { Clip, FrameSize, MediaClip, PlaceholderClip, TextClip, TimelineDoc } from "@/lib/timeline";
@@ -22,11 +23,16 @@ export type Sizer = {
 export const CROP_MIN_SHOWN = 0.05;
 
 // A clip's box as the preview draws it, from its centre, before scale, stretch and rotation: the whole picture or
-// text box, and the part the crop keeps. Audio has none.
+// text box, and the part the crop keeps. Audio has none, nor has a light that fills the frame.
 export function clipRects(doc: TimelineDoc, clip: Clip, sizer: Sizer): { full: LocalRect; kept: LocalRect } | null {
-  // Sound, an adjustment layer and captions have no box of their own on the frame. Nor has a light: it is not a
-  // picture with sides, and most kinds fill the frame.
-  if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || clip.type === "light" || (clip.type === "placeholder" && clip.accepts === "audio")) return null;
+  // Sound, an adjustment layer and captions have no box of their own on the frame.
+  if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) return null;
+  // A light is not a picture with sides. One with a source has a box round that source; one that fills the frame has
+  // none. Neither takes a crop.
+  if (clip.type === "light") {
+    const box = lightBox(clip, doc);
+    return box && { full: box, kept: box };
+  }
   const full =
     clip.type === "text"
       ? textRect(clip, doc.width, (s) => sizer.measure(clip, s), sizer.measureSpan ? (s, span) => sizer.measureSpan!(clip, s, span) : undefined)

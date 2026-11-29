@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { addLight, armCrop, shuffleLight, toggleKeyframe } from "@/lib/editor/actions";
 import { summarizeOps } from "@/lib/editor/activity";
-import { canvasItems } from "@/lib/editor/canvas-geometry";
+import { beginCanvasDrag, resolveCanvasDrag, type CanvasDragInput, type Grip } from "@/lib/editor/canvas-drag";
+import { canvasItems, hitTest, type CanvasItem } from "@/lib/editor/canvas-geometry";
 import { clipRects, type Sizer } from "@/lib/editor/clip-box";
 import { clipMarks } from "@/lib/editor/clip-marks";
 import { LIGHT_FIELD_RANGE, clipFieldOps, clipFieldValue, fieldContext, type ClipField } from "@/lib/editor/inspector-fields";
@@ -13,7 +14,7 @@ import { homeKindOf } from "@/lib/editor/placement";
 import { searchFeatures, searchItems, type SearchInput } from "@/lib/editor/search";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
-import { LIGHT_COLORS, LIGHT_KINDS, applyOps, newLightClip, prepareOps, type Clip, type LightClip, type NestClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { LIGHT_BOX, LIGHT_COLORS, LIGHT_KINDS, applyOps, newLightClip, prepareOps, type Clip, type LightClip, type NestClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, sampleDoc, video } from "./fixtures";
 
 // What the editor's own logic makes of a light clip: the tables and switches that list the kinds of clip.
@@ -25,10 +26,97 @@ function lit(clip: Clip = flare()): TimelineDoc {
 }
 const SIZER: Sizer = { source: () => ({ width: 1920, height: 1080 }), measure: (_clip, s) => s.length * 10 };
 
-it("a light has no box on the frame, so the board neither outlines nor picks it", () => {
-  const d = lit();
-  expect(clipRects(d, flare(), SIZER)).toBeNull();
-  expect(canvasItems(d, 10, SIZER).map((item) => item.clipId)).toEqual(["c1", "x1"]);
+describe("a light on the board", () => {
+  const of = (kind: LightClip["light"], extra: Partial<LightClip> = {}): Clip => ({ id: "l1", ...newLightClip(kind, { start: 0, duration: 60, seed: 3 }), ...extra });
+  // The sample project is 1080 wide and 1920 tall, so a box's side at a size of 1 is a fifth of 1080.
+  const HALF = (LIGHT_BOX * 1080) / 2;
+  const square = (half: number) => ({ left: -half, top: -half, right: half, bottom: half });
+  const itemOf = (d: TimelineDoc, frame = 10): CanvasItem => canvasItems(d, frame, SIZER).find((item) => item.clipId === "l1")!;
+  const input = (pointer: { x: number; y: number }, mods: Partial<CanvasDragInput> = {}): CanvasDragInput => ({ pointer, shift: false, crop: false, centre: false, snapping: false, snapPx: 12, ...mods });
+  const dragOn = (d: TimelineDoc, grip: Grip, grab: { x: number; y: number }, at?: number) => {
+    const drag = beginCanvasDrag(d, itemOf(d, at ?? 10), grip, grab, undefined, [], [], at);
+    if (!drag) throw new Error("no drag");
+    return (pointer: { x: number; y: number }, mods: Partial<CanvasDragInput> = {}) => resolveCanvasDrag(drag, input(pointer, mods));
+  };
+  const SOURCE = { x: 0.28 * 1080, y: 0.3 * 1920 };
+
+  it("a flare and rays have a square box round their source, which grows with the light's own size", () => {
+    expect(LIGHT_BOX).toBe(0.2);
+    expect(clipRects(lit(), of("flare"), SIZER)).toEqual({ full: square(HALF), kept: square(HALF) });
+    expect(clipRects(lit(), of("rays", { size: 2 }), SIZER)).toEqual({ full: square(HALF * 2), kept: square(HALF * 2) });
+    // The frame's shorter side sets it, whichever way the project is turned.
+    const wide = { ...lit(), width: 1920, height: 1080 };
+    expect(clipRects(wide, of("flare"), SIZER)?.kept).toEqual(square(HALF));
+  });
+
+  it("the kinds that fill the frame have none, so the board neither outlines nor picks them", () => {
+    for (const kind of ["leak", "dust", "sparks", "embers", "snow", "bokeh"] as const) {
+      expect(clipRects(lit(of(kind)), of(kind), SIZER), kind).toBeNull();
+      expect(canvasItems(lit(of(kind)), 10, SIZER).map((item) => item.clipId), kind).toEqual(["c1", "x1"]);
+    }
+  });
+
+  it("the board draws a flare's box at its source, over the video under it and under the text in front", () => {
+    const d = lit();
+    expect(canvasItems(d, 10, SIZER).map((item) => item.clipId)).toEqual(["c1", "l1", "x1"]);
+    expect(itemOf(d)).toEqual({ clipId: "l1", trackId: "o1", type: "light", locked: false, opacity: 1, center: SOURCE, rotation: 0, sx: 1, sy: 1, full: square(HALF), rect: square(HALF) });
+    // Scaled, stretched and turned, the box is too.
+    const turned = lit(of("flare", { transform: { ...flare().transform, scale: 2, stretch: 1.5, rotation: 30, opacity: 0.5 } }));
+    expect(itemOf(turned)).toMatchObject({ sx: 3, sy: 2, rotation: 30, opacity: 0.5, rect: square(HALF) });
+  });
+
+  it("the box follows a keyframed source", () => {
+    const d = lit(of("flare", { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 60, value: 0.8 }] } }));
+    expect(itemOf(d, 0).center.x).toBeCloseTo(0.2 * 1080);
+    expect(itemOf(d, 30).center.x).toBeCloseTo(0.5 * 1080);
+  });
+
+  it("a press inside the box picks the light, and one outside it picks what is under", () => {
+    const items = canvasItems(lit(), 20, SIZER).filter((item) => item.clipId !== "x1");
+    expect(hitTest(items, { x: SOURCE.x + HALF - 2, y: SOURCE.y })?.clipId).toBe("l1");
+    expect(hitTest(items, { x: SOURCE.x + HALF + 2, y: SOURCE.y })?.clipId).toBe("c1");
+    expect(hitTest(items, { x: SOURCE.x + HALF + 2, y: SOURCE.y }, 4)?.clipId).toBe("l1"); // within the slop
+  });
+
+  it("dragging the box moves the source", () => {
+    const r = dragOn(lit(), "body", SOURCE)({ x: SOURCE.x + 108, y: SOURCE.y - 192 });
+    expect(r).toEqual({ ops: [{ op: "update_clip", clipId: "l1", patch: { transform: { x: 0.38, y: 0.2 } } }], label: "position change", guides: { x: null, y: null } });
+    expect(() => applyOps(lit(), prepareOps(r.ops))).not.toThrow();
+  });
+
+  it("a handle sizes the light about its source, which stays where it is", () => {
+    const corner = { x: SOURCE.x + HALF, y: SOURCE.y + HALF };
+    const drag = dragOn(lit(), "se", corner);
+    // Twice as far from the source: twice the scale, and no move.
+    expect(drag({ x: SOURCE.x + HALF * 2, y: SOURCE.y + HALF * 2 })).toEqual({ ops: [{ op: "update_clip", clipId: "l1", patch: { transform: { scale: 2 } } }], label: "size change", guides: { x: null, y: null } });
+    // A side handle too, and with Alt (centre) it is no different.
+    const side = dragOn(lit(), "e", { x: SOURCE.x + HALF, y: SOURCE.y });
+    expect(side({ x: SOURCE.x + HALF * 1.5, y: SOURCE.y }).ops).toEqual([{ op: "update_clip", clipId: "l1", patch: { transform: { scale: 1.5 } } }]);
+    expect(side({ x: SOURCE.x + HALF * 1.5, y: SOURCE.y }, { centre: true }).ops).toEqual([{ op: "update_clip", clipId: "l1", patch: { transform: { scale: 1.5 } } }]);
+    // Shift widens it alone, still about the source.
+    expect(side({ x: SOURCE.x + HALF * 1.5, y: SOURCE.y }, { shift: true }).ops).toEqual([{ op: "update_clip", clipId: "l1", patch: { transform: { stretch: 1.5 } } }]);
+  });
+
+  it("a handle never crops a light: with Ctrl or the Crop tool it sizes it all the same", () => {
+    const drag = dragOn(lit(), "se", { x: SOURCE.x + HALF, y: SOURCE.y + HALF });
+    const r = drag({ x: SOURCE.x + HALF * 2, y: SOURCE.y + HALF * 2 }, { crop: true });
+    expect(r.label).toBe("size change");
+    expect(r.ops).toEqual([{ op: "update_clip", clipId: "l1", patch: { transform: { scale: 2 } } }]);
+  });
+
+  it("the rotate handle turns it", () => {
+    const r = dragOn(lit(), "rotate", { x: SOURCE.x, y: SOURCE.y - 200 })({ x: SOURCE.x + 200, y: SOURCE.y });
+    expect(r.ops).toEqual([{ op: "update_clip", clipId: "l1", patch: { transform: { rotation: 90 } } }]);
+  });
+
+  it("at a playhead frame a keyframed source is keyed there instead", () => {
+    const d = lit(of("flare", { keyframes: { x: [{ at: 0, value: 0.28 }, { at: 60, value: 0.28 }] } }));
+    const r = dragOn(d, "body", SOURCE, 30)({ x: SOURCE.x + 108, y: SOURCE.y + 192 });
+    expect(r.ops).toEqual([
+      { op: "update_clip", clipId: "l1", patch: { keyframes: { x: [{ at: 0, value: 0.28 }, { at: 30, value: 0.38 }, { at: 60, value: 0.28 }] }, transform: { y: 0.4 } } },
+    ]);
+    expect(() => applyOps(d, prepareOps(r.ops))).not.toThrow();
+  });
 });
 
 it("the inspector shows a light what it is first, then its place, its timing and its blend", () => {
