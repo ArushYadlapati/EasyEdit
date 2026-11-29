@@ -17,7 +17,8 @@ function setup(assets: AssetView[] = [assetView()], over: Partial<SaveFrameIO> =
   const services = pretendMediaServices(assets);
   services.files = { get: get ?? (async (fileId) => ({ ok: true, blob: new File([fileId], fileId) })), put: async () => {} };
   const io = {
-    decodeVideoFrame: vi.fn(async () => ({ image: {} as CanvasImageSource, width: 720, height: 1280 })),
+    // Typed as the real one, so a test can read the arguments it was called with.
+    decodeVideoFrame: vi.fn<SaveFrameIO["decodeVideoFrame"]>(async () => ({ image: {} as CanvasImageSource, width: 720, height: 1280 })),
     decodeImage: vi.fn(async () => ({ image: { close() {} } as unknown as ImageBitmap, width: 400, height: 300 })),
     loadFonts: vi.fn(async () => {}),
     makeCanvas: vi.fn(() => ({ getContext: () => fakeCtx().ctx, toBlob: (done: (blob: Blob | null) => void) => done(PNG) })),

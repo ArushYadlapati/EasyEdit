@@ -19,7 +19,10 @@ import { alignShift, layoutText, letterSpacingOf, lettersWidth, spanRuns, textFo
 export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-export type ResolvedSource = { image: CanvasImageSource; width: number; height: number };
+// A clip's picture at one frame. next: for smooth slow motion, the frame of the file that follows this one, the same
+// size, and how far the moment drawn is from this one to it (0 this one, 1 the next): the two are mixed before
+// anything else is done to the picture. Left out, the picture is drawn as it is.
+export type ResolvedSource = { image: CanvasImageSource; width: number; height: number; next?: { image: CanvasImageSource; mix: number } };
 export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
@@ -43,6 +46,9 @@ export type DrawOptions = {
   finish?: Finisher | null;
   // The same for a picture whose key colour is being taken out: a context on a canvas of the picture's own size.
   makeKeyLayer?: (width: number, height: number) => Ctx2D | null;
+  // And for a picture mixed from two frames of its file (smooth slow motion), on a canvas apart from that one, since
+  // a mixed picture may be keyed next.
+  makeBlendLayer?: (width: number, height: number) => Ctx2D | null;
 };
 
 // Repeats the --ed-clip-video and --ed-clip-image colors from src/app/globals.css, because a worker cannot read CSS variables.
@@ -690,8 +696,41 @@ function keyed(source: ResolvedSource, key: ChromaKey, options: DrawOptions): Re
   return { image: layer.canvas, width, height };
 }
 
+// A third kept canvas, the size of the picture being mixed from two frames: what it is then keyed or painted from.
+let sharedBlendLayer: { width: number; height: number; ctx: Ctx2D } | null = null;
+
+function defaultBlendLayer(width: number, height: number): Ctx2D | null {
+  if (sharedBlendLayer && sharedBlendLayer.width === width && sharedBlendLayer.height === height) return sharedBlendLayer.ctx;
+  const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
+  sharedBlendLayer = ctx ? { width, height, ctx } : null;
+  return ctx;
+}
+
+// Smooth slow motion: a picture handed over with the frame that follows it becomes the two mixed, the first drawn
+// whole and the second over it at the mix, on a canvas of the picture's own size. Everything after (the key, the crop,
+// the colours, the clip's opacity and blend) then works on that one picture, as on any other. A moment on the first
+// frame draws it alone, one on or past the second draws that alone, and neither needs the canvas; with no canvas to
+// mix on, the first frame is drawn. This blends frames: it makes no new ones, so fast movement shows as a double image.
+function blended(source: ResolvedSource, options: DrawOptions): ResolvedSource {
+  const next = source.next;
+  if (!next || !(next.mix > 0)) return source;
+  if (next.mix >= 1) return { image: next.image, width: source.width, height: source.height };
+  const width = Math.max(1, Math.round(source.width));
+  const height = Math.max(1, Math.round(source.height));
+  const layer = (options.makeBlendLayer ?? defaultBlendLayer)(width, height);
+  if (!layer) return source;
+  layer.globalAlpha = 1;
+  layer.clearRect(0, 0, width, height);
+  layer.drawImage(source.image, 0, 0, width, height);
+  layer.globalAlpha = next.mix;
+  layer.drawImage(next.image, 0, 0, width, height);
+  layer.globalAlpha = 1;
+  return { image: layer.canvas, width, height };
+}
+
 function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "video" | "image" }, frame: number, options: DrawOptions): void {
-  const raw = options.resolveSource?.(clip, frame) ?? null;
+  const given = options.resolveSource?.(clip, frame) ?? null;
+  const raw = hasPicture(given) ? blended(given, options) : given;
   const source = hasPicture(raw) && clip.chroma ? keyed(raw, clip.chroma, options) : raw;
   const size = mediaSize(doc, clip, source);
   const crop = clip.transform.crop;
