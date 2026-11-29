@@ -40,6 +40,7 @@ import { mediaLengthFrames } from "@/lib/editor/media-clips";
 import { clipFrame } from "@/lib/editor/keyframe-edit";
 import { markerAt, sortedMarkers } from "@/lib/editor/markers";
 import type { CutoutStep } from "@/lib/editor/cutout";
+import { scanStatus, type ScanStep } from "@/lib/editor/scan-step";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
 import { TRACK_KIND_LABEL } from "@/lib/editor/placement";
@@ -845,10 +846,24 @@ function TimingSection({ clipId, slips }: { clipId: string; slips: boolean }) {
   );
 }
 
+// How far a long look at a video has come, with a way to stop it. looking: the job's own word for what it does.
+function ScanProgress({ step, looking, onCancel }: { step: ScanStep; looking: string; onCancel(): void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <p role="status" className={cx(TEXT, "min-w-0 flex-1 text-ed-muted")}>
+        {scanStatus(step, looking)}
+      </p>
+      <Button size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
 // Stabilize: the camera's shake taken out of a video clip. How strongly, the button, and taking it off again.
 function StabilizeSection({ clip }: { clip: MediaClip }) {
   const canEdit = useEditor((s) => s.canEdit);
-  const { run, off, busy } = useSteady();
+  const { run, off, cancel, step, busy } = useSteady(clip.id);
   const [strength, setStrength] = useState<SteadyStrength>("normal");
   return (
     <Section title="Stabilize" fold="stabilize">
@@ -865,12 +880,13 @@ function StabilizeSection({ clip }: { clip: MediaClip }) {
             <option value="strong">Strong: as if on a tripod</option>
           </Select>
         </Field>
-        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void run(clip.id, strength)}>
-          {busy ? "Looking at the motion…" : clip.steady ? "Stabilize again" : "Stabilize"}
+        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void run(strength)}>
+          {clip.steady ? "Stabilize again" : "Stabilize"}
         </Button>
       </div>
+      {step && <ScanProgress step={step} looking="Looking at the motion" onCancel={cancel} />}
       {clip.steady && (
-        <Button data-edit-control variant="ghost" className="self-start" disabled={!canEdit || busy} onClick={() => off(clip.id)}>
+        <Button data-edit-control variant="ghost" className="self-start" disabled={!canEdit || busy} onClick={off}>
           Remove stabilizing
         </Button>
       )}
@@ -885,15 +901,16 @@ function ReframeSection({ clipId, assetId }: { clipId: string; assetId: string }
   const doc = useEditor(viewDoc);
   const width = useLibrary((s) => s.assets[assetId]?.width ?? null);
   const height = useLibrary((s) => s.assets[assetId]?.height ?? null);
-  const { run, busy } = useReframe();
+  const { run, cancel, step, busy } = useReframe(clipId);
   const plan = reframePlan(doc, clipId, width && height ? { width, height } : null);
   if (!plan.ok && (plan.why === "fits" || plan.why === "no-size" || plan.why === "not-a-video")) return null;
   return (
     <Section title="Reframe" fold="reframe">
       <Hint>{`This video is ${width && height && width >= height ? "wider" : "taller"} than the frame. Reframing fills the frame with it and moves it to keep what moves in view. It follows movement, not faces.`}</Hint>
-      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run(clipId)}>
-        {busy ? "Looking at the movement…" : "Reframe to follow the action"}
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run()}>
+        Reframe to follow the action
       </Button>
+      {step && <ScanProgress step={step} looking="Looking at the movement" onCancel={cancel} />}
     </Section>
   );
 }
@@ -930,13 +947,14 @@ export function CutoutSection({ clipId, cutter }: { clipId: string; cutter?: Cut
 // Follow: a text, a shape or an image kept on something in the video under it.
 function FollowSection({ clipId }: { clipId: string }) {
   const canEdit = useEditor((s) => s.canEdit);
-  const { run, busy } = useFollow();
+  const { follow, cancel, step, busy } = useFollow(clipId);
   return (
     <Section title="Follow" fold="follow">
       <Hint>Put this where something is in the video under it at the playhead, then press Follow: it gets position keyframes that keep it on that thing.</Hint>
-      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run(clipId)}>
-        {busy ? "Following…" : "Follow what is under it"}
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow()}>
+        Follow what is under it
       </Button>
+      {step && <ScanProgress step={step} looking="Following" onCancel={cancel} />}
     </Section>
   );
 }

@@ -6,7 +6,8 @@ import { MediaProvider, type MediaServices } from "@/components/editor/media/med
 import { MESSAGES } from "@/lib/editor/messages";
 import { DEFAULT_TRANSFORM, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, text, video } from "../editor/fixtures";
-import { cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
+import { FRAME, share, wall } from "../editor/follow-scene";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
 import { docWithCaptions } from "../helpers/docs";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
@@ -14,31 +15,33 @@ import { openEverySection } from "../helpers/folds";
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
 
-// The video the scanner "reads", 160 × 90 at 30 frames a second: a patterned square on a textured wall. where: its
-// place at a second of the file, or null once it is gone.
+// The video the scanner "reads", thirty frames a second: a patterned square on a textured wall. where: its place at a
+// second of the file, or null once it is gone. held: the reading waits there, at a frame of the file, until let go.
 let where: (seconds: number) => { x: number; y: number } | null = () => null;
+let held: { frame: number; wait: Promise<void> } | null = null;
 const scanned: { from: number; to: number; side: number }[] = [];
-const [W, H] = [160, 90];
-function frame(at: { x: number; y: number } | null): Uint8ClampedArray {
-  const rgba = new Uint8ClampedArray(W * H * 4);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let v = 90 + 40 * Math.sin(x * 0.31) * Math.cos(y * 0.27) + 25 * Math.sin((x + y) * 0.11) + 15 * Math.sin(x * 0.9 + y * 1.3);
-    if (at && Math.abs(x - Math.round(at.x)) <= 6 && Math.abs(y - Math.round(at.y)) <= 6) v = (x + y) % 2 === 0 ? 250 : 60;
-    rgba.set([v, v, v, 255], (y * W + x) * 4);
-  }
-  return rgba;
-}
 vi.mock("@/components/editor/media/frame-decode", async (original) => ({
   ...(await original<typeof import("@/components/editor/media/frame-decode")>()),
-  scanFrames: async (_blob: Blob, from: number, to: number, side: number, each: (seconds: number, rgba: Uint8ClampedArray, width: number, height: number) => void) => {
+  scanFrames: async (_blob: Blob, from: number, to: number, side: number, each: (seconds: number, rgba: Uint8ClampedArray, width: number, height: number) => boolean | void) => {
     scanned.push({ from, to, side });
-    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) each(f / 30, frame(where(f / 30)), W, H);
+    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) {
+      if (held?.frame === f) await held.wait;
+      if (each(f / 30, wall(where(f / 30)), FRAME.width, FRAME.height) === false) break;
+    }
     return true;
   },
 }));
+// Stops the reading at a frame of the file; the reading carries on when what this hands back is called.
+function holdAt(frame: number): () => Promise<void> {
+  let go!: () => void;
+  held = { frame, wait: new Promise<void>((resolve) => (go = resolve)) };
+  return () => act(async () => go());
+}
+const flush = () => act(async () => {});
 
 afterEach(() => {
   scanned.length = 0;
+  held = null;
   cleanup();
 });
 
@@ -65,17 +68,19 @@ function show(at: { x: number; y: number }, playhead: number, opts: { canEdit?: 
   const keys = () => (store.getState().doc.tracks[1].clips[0] as { keyframes?: { x?: { at: number; value: number }[]; y?: { at: number; value: number }[] } }).keyframes;
   return { store, notices: noticesOf(store), keys };
 }
-// The square's place in the small frame, as a share of the frame.
-const share = (p: { x: number; y: number }) => ({ x: p.x / (W - 1), y: p.y / (H - 1) });
+const followButton = () => screen.getByRole("button", { name: "Follow what is under it" }) as HTMLButtonElement;
 
 it("Follow gives the clip keyframes that keep it on what was under it, forward and backward from the playhead", async () => {
   // The square crosses the wall in a straight line: 1.5 small pixels a frame across, half a pixel down.
   where = (seconds) => ({ x: 20 + seconds * 30 * 1.5, y: 30 + seconds * 30 * 0.5 });
   const playhead = 60; // two seconds in, the middle of the title
   const { store, notices, keys } = show(share(where(2)!), playhead);
-  fireEvent.click(screen.getByRole("button", { name: "Follow what is under it" }));
-  expect(screen.getByRole("button", { name: "Following…" })).toBeTruthy();
+  fireEvent.click(followButton());
+  // While it runs it says how far it is, and its button waits.
+  expect(screen.getByRole("status").textContent).toBe("Reading the video…");
+  expect(followButton().disabled).toBe(true);
   await waitFor(() => expect(notices).toEqual([MESSAGES.followed]));
+  expect([screen.queryByRole("status"), followButton().disabled]).toEqual([null, false]);
   expect(scanned).toEqual([{ from: 1, to: 3, side: 256 }]); // the part of the file the title is over
   const { x, y } = keys()!;
   // Far fewer keyframes than the sixty frames followed, though the pretend video moves a whole pixel at a time.
@@ -106,8 +111,6 @@ it("follows for as long as the thing is there, and says where it lost it", async
 it("says so when there is nothing to hold on to, no video under it, or the file cannot be read", async () => {
   where = () => null; // a wall of soft texture, with the title over a part that has too little to tell it apart
   const flat = show({ x: 0.5, y: 0.5 }, 60);
-  const real = frame;
-  void real;
   fireEvent.click(screen.getByRole("button", { name: "Follow what is under it" }));
   await waitFor(() => expect(flat.notices).toHaveLength(1));
   cleanup();
@@ -118,6 +121,52 @@ it("says so when there is nothing to hold on to, no video under it, or the file 
   const gone = show({ x: 0.5, y: 0.5 }, 60, { readable: false });
   fireEvent.click(screen.getByRole("button", { name: "Follow what is under it" }));
   await waitFor(() => expect(gone.notices).toEqual([MESSAGES.followUnreadable]));
+});
+
+// The square crosses the wall in a straight line.
+const line = (seconds: number) => ({ x: 20 + seconds * 30 * 1.5, y: 30 + seconds * 30 * 0.5 });
+
+it("says how far it has come while it follows", async () => {
+  where = line;
+  const { notices } = show(share(line(2)), 60);
+  const carryOn = holdAt(75); // two and a half seconds into the file, three quarters of the way through the title's part
+  fireEvent.click(followButton());
+  await flush();
+  // Three quarters of the reading done, with the second before the playhead still to follow backward.
+  expect(screen.getByRole("status").textContent).toMatch(/^Following: 4\d%$/);
+  await carryOn();
+  await waitFor(() => expect(notices).toEqual([MESSAGES.followed]));
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("Cancel stops it and changes nothing", async () => {
+  where = line;
+  const { store, notices, keys } = show(share(line(2)), 60);
+  const carryOn = holdAt(75);
+  fireEvent.click(followButton());
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await carryOn();
+  await flush();
+  expect([keys()?.x ?? [], store.getState().queue, notices]).toEqual([[], [], []]);
+  expect([screen.queryByRole("status"), screen.queryByRole("button", { name: "Cancel" }), followButton().disabled]).toEqual([null, null, false]);
+});
+
+it("carries on while another clip is selected, and is found again, with its Cancel, when this one is", async () => {
+  where = line;
+  const { store, notices, keys } = show(share(line(2)), 60);
+  const carryOn = holdAt(75);
+  fireEvent.click(followButton());
+  await flush();
+  act(() => store.getState().select(["c1"]));
+  expect(screen.queryByRole("button", { name: "Follow what is under it" })).toBeNull();
+  act(() => store.getState().select(["x1"]));
+  expect(screen.getByRole("status").textContent).toMatch(/^Following: \d+%$/);
+  expect([followButton().disabled, screen.getByRole("button", { name: "Cancel" }) !== null]).toEqual([true, true]);
+  act(() => store.getState().select(["c1"]));
+  await carryOn();
+  await waitFor(() => expect(notices).toEqual([MESSAGES.followed]));
+  expect(keys()!.x!.length).toBeGreaterThan(1);
 });
 
 it("is for a text, a shape or an image, and off for someone who can't edit", () => {

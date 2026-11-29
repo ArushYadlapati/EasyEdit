@@ -1,0 +1,25 @@
+// The pretend video the Follow tests read, in place of a real file: small grey frames of a textured wall, the same on
+// every run. Places are in the small frame's pixels.
+
+export const FRAME = { width: 160, height: 90 };
+type Place = { x: number; y: number };
+
+// A place in the small frame as a share of it, which is how a clip's place on a frame-filling video is written.
+export const share = (p: Place): Place => ({ x: p.x / (FRAME.width - 1), y: p.y / (FRAME.height - 1) });
+
+const texture = (x: number, y: number) => 90 + 40 * Math.sin(x * 0.31) * Math.cos(y * 0.27) + 25 * Math.sin((x + y) * 0.11) + 15 * Math.sin(x * 0.9 + y * 1.3);
+
+// One frame: the wall, seen by a camera `camera` pixels off, with a patterned square on it at `square` (none for null).
+export function wall(square: Place | null, camera: Place = { x: 0, y: 0 }): Uint8ClampedArray {
+  const { width, height } = FRAME;
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    let v = texture(x - camera.x, y - camera.y);
+    if (square && Math.abs(x - Math.round(square.x)) <= 6 && Math.abs(y - Math.round(square.y)) <= 6) v = (x + y) % 2 === 0 ? 250 : 60;
+    rgba.set([v, v, v, 255], (y * width + x) * 4);
+  }
+  return rgba;
+}
+
+// A frame of one flat grey: nothing in it to tell one place from another.
+export const blank = (): Uint8ClampedArray => new Uint8ClampedArray(FRAME.width * FRAME.height * 4).fill(128);

@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { followClip, type FollowDeps, type Scan } from "@/lib/editor/follow-job";
+import { MESSAGES } from "@/lib/editor/messages";
+import type { ScanStep } from "@/lib/editor/scan-step";
+import { packMoves } from "@/lib/media/steady";
+import { DEFAULT_TRANSFORM, type Keyframe, type TimelineDoc } from "@/lib/timeline";
+import { assetView } from "../helpers/media-services";
+import { docWithCaptions } from "../helpers/docs";
+import { makeStore, noticesOf, text, video } from "./fixtures";
+import { FRAME, blank, share, wall } from "./follow-scene";
+
+type Place = { x: number; y: number };
+
+// A 16:9 project: the video c1 from frame 0 for ten seconds, and the title x1 on it from 1 s to 3 s.
+function doc(at: Place, change: (d: TimelineDoc) => void = () => {}): TimelineDoc {
+  const d = docWithCaptions("long_16x9");
+  d.tracks[0].clips = [video("c1", 0, 300)];
+  d.tracks[1].clips = [text("x1", 30, 60, { transform: { ...DEFAULT_TRANSFORM, ...at } })];
+  change(d);
+  return d;
+}
+
+// The video the scanner "reads", thirty frames a second: a patterned square on a textured wall, at `where` for each
+// second of the file (null once it is gone), or whatever `picture` paints. Each frame read is counted, and `after`
+// runs once it is handed over.
+type SetUp = { at: Place; playhead: number; where: (seconds: number) => Place | null; picture?: (seconds: number) => Uint8ClampedArray; change?: (d: TimelineDoc) => void; after?: (read: number) => void; deps?: Partial<FollowDeps> };
+function setUp(opts: SetUp) {
+  const store = makeStore({ doc: doc(opts.at, opts.change) });
+  store.getState().seek(opts.playhead);
+  const scanned: { from: number; to: number; side: number }[] = [];
+  const state = { read: 0, turns: 0 };
+  const scan: Scan = async (_blob, from, to, side, each) => {
+    scanned.push({ from, to, side });
+    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) {
+      state.read++;
+      const more = each(f / 30, opts.picture ? opts.picture(f / 30) : wall(opts.where(f / 30)), FRAME.width, FRAME.height);
+      opts.after?.(state.read);
+      if (more === false) break;
+    }
+    return true;
+  };
+  const control = new AbortController();
+  const steps: ScanStep[] = [];
+  const deps: FollowDeps = {
+    store,
+    asset: () => assetView({ width: 1920, height: 1080 }),
+    readFile: async () => new Blob(["x"]),
+    scan,
+    sizer: { source: () => ({ width: 1920, height: 1080 }), measure: (_clip, s) => s.length * 30 },
+    pace: async () => void state.turns++,
+    ...opts.deps,
+  };
+  const run = () => followClip(deps, "x1", { signal: control.signal, onStep: (step) => steps.push(step) });
+  const keys = () => (store.getState().doc.tracks[1].clips[0] as { keyframes?: Partial<Record<"x" | "y" | "scale" | "rotation", Keyframe[]>> }).keyframes;
+  return { store, run, control, steps, scanned, state, keys, notices: noticesOf(store) };
+}
+
+describe("following what is under a clip", () => {
+  // The square crosses the wall in a straight line: 1.5 small pixels a frame across, half a pixel down.
+  const line = (seconds: number) => ({ x: 20 + seconds * 30 * 1.5, y: 30 + seconds * 30 * 0.5 });
+
+  it("follows it forward as the frames are read and backward after, and gives the clip its keyframes as one change", async () => {
+    const { store, run, steps, scanned, keys, notices } = setUp({ at: share(line(2)), playhead: 60, where: line });
+    await run();
+    expect(notices).toEqual([MESSAGES.followed]);
+    expect(scanned).toEqual([{ from: 1, to: 3, side: 256 }]); // the part of the file the title is over
+    const { x, y } = keys()!;
+    expect(x!.length).toBeLessThanOrEqual(30);
+    expect([x![0].at, x!.at(-1)!.at]).toEqual([0, 59]);
+    const [first, last] = [share(line(1)), share(line(1 + 59 / 30))];
+    expect(Math.abs(x![0].value - first.x)).toBeLessThan(0.012);
+    expect(Math.abs(y![0].value - first.y)).toBeLessThan(0.02);
+    expect(Math.abs(x!.at(-1)!.value - last.x)).toBeLessThan(0.012);
+    expect(Math.abs(y!.at(-1)!.value - last.y)).toBeLessThan(0.02);
+    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["follow"]);
+    store.getState().undo();
+    expect(keys()?.x ?? []).toEqual([]);
+    // It said the file was being fetched, and then how far it had come, never going back.
+    expect(steps[0]).toEqual({ stage: "reading" });
+    const shares = steps.slice(1).map((step) => (step.stage === "looking" ? step.share : -1));
+    expect(shares.every((s, i) => s >= 0 && s <= 1 && (i === 0 || s >= shares[i - 1]))).toBe(true);
+    expect(shares.at(-1)).toBe(1);
+  });
+
+  it("lets the page have a turn before each frame it follows backward", async () => {
+    const { run, state } = setUp({ at: share(line(2)), playhead: 60, where: line });
+    await run();
+    expect(state.turns).toBe(30); // the second of the file before the playhead's frame
+  });
+
+  it("stops reading where the thing is lost, and says how far it followed", async () => {
+    const until = (seconds: number) => (seconds < 2.5 ? { x: 40 + seconds * 20, y: 45 } : null);
+    const { run, state, keys, notices } = setUp({ at: share(until(1.5)!), playhead: 45, where: until });
+    await run();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/^It follows what was under it for 1\.5 s, then loses it\./);
+    expect(keys()!.x!.at(-1)!.at).toBeLessThan(46); // 2.5 s of the file is the title's frame 45
+    expect(state.read).toBeLessThan(50); // of the sixty frames the title is over
+  });
+
+  it("Cancel while it reads stops the reading, changes nothing and says nothing", async () => {
+    let stop = () => {};
+    const { store, run, control, state, notices } = setUp({ at: share(line(2)), playhead: 60, where: line, after: (read) => read === 40 && stop() });
+    stop = () => control.abort();
+    await run();
+    expect([state.read, store.getState().queue, notices]).toEqual([41, [], []]);
+  });
+
+  it("Cancel while it follows backward stops there", async () => {
+    let stop = () => {};
+    let turns = 0;
+    const { store, run, control, notices } = setUp({ at: share(line(2)), playhead: 60, where: line, deps: { pace: async () => void (++turns === 5 && stop()) } });
+    stop = () => control.abort();
+    await run();
+    expect([turns, store.getState().queue, notices]).toEqual([5, [], []]);
+  });
+
+  it("says so when there is nothing to hold on to, no video under it, or the file cannot be read", async () => {
+    const flat = setUp({ at: { x: 0.5, y: 0.5 }, playhead: 60, where: () => null, picture: blank });
+    await flat.run();
+    expect([flat.notices, flat.store.getState().queue]).toEqual([[MESSAGES.followLost], []]);
+    const off = setUp({ at: { x: 0.5, y: 0.5 }, playhead: 10, where: () => null }); // the playhead is not on the title
+    await off.run();
+    expect([off.notices, off.scanned]).toEqual([[MESSAGES.followRefused["not-a-follower"]], []]);
+    for (const readFile of [async () => null, async () => Promise.reject(new Error("offline"))]) {
+      const gone = setUp({ at: { x: 0.5, y: 0.5 }, playhead: 60, where: () => null, deps: { readFile } });
+      await gone.run();
+      expect(gone.notices).toEqual([MESSAGES.followUnreadable]);
+    }
+    const broken = setUp({ at: { x: 0.5, y: 0.5 }, playhead: 60, where: () => null, deps: { scan: async () => false } });
+    await broken.run();
+    expect(broken.notices).toEqual([MESSAGES.followUnreadable]);
+  });
+
+  it("leaves a clip alone that was moved while the video was read", async () => {
+    let move = () => {};
+    const made = setUp({ at: share(line(2)), playhead: 60, where: line, after: (read) => read === 10 && move() });
+    move = () => void made.store.getState().edit([{ op: "move_clip", clipId: "x1", start: 40 }], "move");
+    await made.run();
+    expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["move"], []]);
+  });
+
+  it("takes each frame of the clip from its own moment of the file, whatever the video's speed", async () => {
+    // At double speed the title's two seconds are four of the file, from 2 s on; the square moves half as fast.
+    const slow = (seconds: number) => ({ x: 20 + seconds * 30 * 0.75, y: 30 + seconds * 30 * 0.25 });
+    const { run, scanned, keys, notices } = setUp({ at: share(slow(4)), playhead: 60, where: slow, change: (d) => Object.assign(d.tracks[0].clips[0], { speed: 2 }) });
+    await run();
+    expect(notices).toEqual([MESSAGES.followed]);
+    expect(scanned).toEqual([{ from: 2, to: 6, side: 256 }]);
+    const { x } = keys()!;
+    expect([x![0].at, x!.at(-1)!.at]).toEqual([0, 59]);
+    expect(Math.abs(x![0].value - share(slow(2)).x)).toBeLessThan(0.012);
+    expect(Math.abs(x!.at(-1)!.value - share(slow(2 + (59 * 2) / 30)).x)).toBeLessThan(0.012);
+  });
+
+  it("over a stabilized video, it goes where the picture is drawn, not where the file has it", async () => {
+    // Every frame of the file is drawn 10% larger and moved 2% across and 1% up.
+    const steady = { from: 0, zoom: 1.1, data: packMoves(Array.from({ length: 300 }, () => ({ dx: 0.02, dy: -0.01 }))) };
+    const drawn = (p: Place) => ({ x: 0.5 + 0.02 + 1.1 * (share(p).x - 0.5), y: 0.5 - 0.01 + 1.1 * (share(p).y - 0.5) });
+    const { run, keys, notices } = setUp({ at: drawn(line(2)), playhead: 60, where: line, change: (d) => Object.assign(d.tracks[0].clips[0], { steady }) });
+    await run();
+    expect(notices).toEqual([MESSAGES.followed]);
+    const { x, y } = keys()!;
+    const [first, last] = [drawn(line(1)), drawn(line(1 + 59 / 30))];
+    expect(Math.abs(x![0].value - first.x)).toBeLessThan(0.012);
+    expect(Math.abs(y![0].value - first.y)).toBeLessThan(0.02);
+    expect(Math.abs(x!.at(-1)!.value - last.x)).toBeLessThan(0.012);
+    expect(Math.abs(y!.at(-1)!.value - last.y)).toBeLessThan(0.02);
+  });
+});
