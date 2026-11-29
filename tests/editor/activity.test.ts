@@ -37,6 +37,7 @@ describe("summarizeOps", () => {
     [[{ op: "update_clip", clipId: "a", patch: { transform: { x: 0.2, y: 0.4 } } }], "Changed a clip: position"],
     [[{ op: "update_clip", clipId: "a", patch: { transform: { scale: 2, x: 0.2, rotation: 5, opacity: 0.5 } } }], "Changed a clip: position, scale, rotation and more"],
     [[{ op: "update_clip", clipId: "a", patch: { volume: 0.5 } }, { op: "update_clip", clipId: "a", patch: { speed: 2 } }], "Changed a clip: speed and volume"],
+    [[{ op: "update_clip", clipId: "a", patch: { sound: { echoTime: 0.5, reverb: 0.2, width: 1 } } }], "Changed a clip: echo, reverb and stereo width"],
     [[{ op: "update_clip", clipId: "a", patch: { transform: { scale: 2 } } }, { op: "update_clip", clipId: "b", patch: { transform: { scale: 2 } } }], "Changed 2 clips: scale"],
     [[{ op: "update_clip", clipId: "a", patch: {} }], "Edited a clip"],
     [[{ op: "update_track", trackId: "v1", patch: { name: "Main" } }], "Renamed a track"],

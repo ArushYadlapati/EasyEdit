@@ -1,3 +1,4 @@
+import { ECHO_SECONDS_MAX, ECHO_SECONDS_MIN } from "@/lib/audio/clean-dsp";
 import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
 import { ArrowHead, ArrowHeads, BlendMode, LOOKS, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
@@ -12,6 +13,7 @@ import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { trimBounds } from "./media-clips";
+import { ECHO_REVERB_OFF } from "./sound";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
 import type { Units } from "./settings";
 import { fromUnit, showUnit } from "./units";
@@ -77,6 +79,14 @@ export type ClipField =
   | "soundBass"
   | "soundMid"
   | "soundTreble"
+  // Where the clip's sound is put, after its clean-up: its echo, how much in percent and the seconds between its
+  // repeats; its reverb, how much and the room's size in percent; and its stereo width, −100 one channel, 0 as
+  // recorded, 100 wide.
+  | "soundEcho"
+  | "soundEchoTime"
+  | "soundReverb"
+  | "soundReverbSize"
+  | "soundWidth"
   // How fast a video or audio clip plays, in percent of as recorded, whichever way it runs.
   | "speed"
   // Where in its file a video or audio clip starts, in seconds: changing it slips the footage under the clip, which
@@ -192,6 +202,11 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   soundBass: "sound clean-up",
   soundMid: "sound clean-up",
   soundTreble: "sound clean-up",
+  soundEcho: "echo change",
+  soundEchoTime: "echo change",
+  soundReverb: "reverb change",
+  soundReverbSize: "reverb change",
+  soundWidth: "stereo width change",
   speed: "speed change",
   sourceIn: "slip",
   brightness: "color change",
@@ -399,6 +414,15 @@ function lengthPx(clip: Clip, field: "x" | "y" | "width" | "height", ctx: FieldC
 // The part of a clip's sound clean-up each number field sets, and how far a tone band turns, in decibels.
 const SOUND_PART = { soundGate: "gate", soundCompress: "compress", soundDenoise: "denoise", soundBass: "bass", soundMid: "mid", soundTreble: "treble" } as const;
 export const TONE_DB = 12;
+// The part of a clip's echo, reverb and width each percent field sets, and the least and most it takes in percent.
+const PLACE_PART = {
+  soundEcho: { part: "echo", min: 0, max: 100 },
+  soundReverb: { part: "reverb", min: 0, max: 100 },
+  soundReverbSize: { part: "reverbSize", min: 0, max: 100 },
+  soundWidth: { part: "width", min: -100, max: 100 },
+} as const;
+// The seconds an echo's repeats may be apart, as the echo field takes them.
+export const ECHO_TIME = { min: ECHO_SECONDS_MIN, max: ECHO_SECONDS_MAX };
 
 export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext): string {
   const { fps } = ctx;
@@ -445,6 +469,15 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
     case "soundMid":
     case "soundTreble":
       return hasSpeed(clip) ? oneDecimal(clip.sound?.[SOUND_PART[field]] ?? 0) : "";
+    case "soundEcho":
+    case "soundReverb":
+    case "soundReverbSize":
+    case "soundWidth": {
+      const part = PLACE_PART[field].part;
+      return hasSpeed(clip) ? String(Math.round((clip.sound?.[part] ?? ECHO_REVERB_OFF[part]) * 100)) : "";
+    }
+    case "soundEchoTime":
+      return hasSpeed(clip) ? (clip.sound?.echoTime ?? ECHO_REVERB_OFF.echoTime).toFixed(2) : "";
     case "speed":
       return hasSpeed(clip) ? String(Math.round(rateOf(clip) * 100)) : "";
     case "sourceIn":
@@ -847,6 +880,24 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       const part = SOUND_PART[field];
       const value = round(clamp(db, -TONE_DB, TONE_DB), 1);
       return value === (clip.sound?.[part] ?? 0) ? [] : update({ sound: { [part]: value } });
+    }
+    case "soundEcho":
+    case "soundReverb":
+    case "soundReverbSize":
+    case "soundWidth": {
+      // Whole percents, within what the part takes.
+      const percent = parseNumber(raw);
+      if (percent === null || !hasSpeed(clip)) return null;
+      const { part, min, max } = PLACE_PART[field];
+      const value = clamp(Math.round(percent), min, max) / 100;
+      return value === (clip.sound?.[part] ?? ECHO_REVERB_OFF[part]) ? [] : update({ sound: { [part]: value } });
+    }
+    case "soundEchoTime": {
+      // Hundredths of a second, within what an echo can do.
+      const seconds = parseNumber(raw);
+      if (seconds === null || !hasSpeed(clip)) return null;
+      const value = round(clamp(seconds, ECHO_TIME.min, ECHO_TIME.max), 2);
+      return value === (clip.sound?.echoTime ?? ECHO_REVERB_OFF.echoTime) ? [] : update({ sound: { echoTime: value } });
     }
     case "sourceIn": {
       // Whole frames, kept where the clip still fits its media, when the media's length is known.

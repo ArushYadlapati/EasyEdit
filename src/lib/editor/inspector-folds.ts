@@ -1,4 +1,4 @@
-import { fxOf } from "@/lib/render/clip-sound";
+import { isCleanedUp } from "@/lib/editor/sound";
 import { isGraded } from "@/lib/editor/grade";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
@@ -185,7 +185,10 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add(clip.volume !== 1 || keyed(clip, ["volume"]), "Volume");
       add((clip.fadeIn ?? 0) > 0 || (clip.fadeOut ?? 0) > 0, "Fades");
       add((clip.pan ?? 0) !== 0, "Pan");
-      add(fxOf(clip) !== null, "Clean up");
+      add(isCleanedUp(clip), "Clean up");
+      add((clip.sound?.echo ?? 0) > 0, "Echo");
+      add((clip.sound?.reverb ?? 0) > 0, "Reverb");
+      add((clip.sound?.width ?? 0) !== 0, "Stereo width");
       break;
     case "speed":
       if (clip.type !== "video" && clip.type !== "audio") break;

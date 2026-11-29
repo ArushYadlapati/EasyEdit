@@ -246,6 +246,58 @@ it("sets each part of the clean-up on its own, within its range", () => {
   expect(clip("m1").sound?.lowCut).toBe(false);
 });
 
+it("sets an echo, its time, a reverb, a room size and a stereo width, each within its range, and says what rings on", () => {
+  const { store, clip, field } = show({ select: ["m1"] });
+  const group = screen.getByRole("group", { name: "Echo and reverb" });
+  expect(group).toBeTruthy();
+  // As a clip starts: none of them, an echo's time and a room's size at the usual.
+  expect([field("Echo").value, field("Echo time").value, field("Reverb").value, field("Room size").value, field("Stereo width").value]).toEqual(["0", "0.3", "0", "50", "0"]);
+  expect(screen.queryByText(/Rings on after the clip ends/)).toBeNull();
+  const type = (name: string, value: string) => {
+    fireEvent.change(field(name), { target: { value } });
+    fireEvent.blur(field(name));
+  };
+  type("Echo time", "0.5");
+  // A time alone switches nothing on.
+  expect(clip("m1").sound).toEqual({ echoTime: 0.5 });
+  expect(screen.queryByText(/Rings on after the clip ends/)).toBeNull();
+  type("Echo", "40");
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "echo change", ops: [{ op: "update_clip", clipId: "m1", patch: { sound: { echo: 0.4 } } }] });
+  expect(screen.getByText("Rings on after the clip ends, for up to 3 seconds. A fade out takes it down with the clip.")).toBeTruthy();
+  type("Reverb", "150");
+  type("Room size", "-5");
+  type("Stereo width", "-250");
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "stereo width change" });
+  type("Echo time", "9");
+  expect(clip("m1").sound).toEqual({ echo: 0.4, echoTime: 1.5, reverb: 1, reverbSize: 0, width: -1 });
+  type("Echo time", "0.01");
+  expect(clip("m1").sound?.echoTime).toBe(0.05);
+  // Clean up's Reset is not shown for them, and leaves them be.
+  expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+});
+
+it("Reset takes the echo, the reverb and the width off in one change, and leaves the clean-up", () => {
+  const doc = soundDoc((d) => void ((d.tracks[3].clips[0] as MediaClip).sound = { mid: 3, echo: 0.5, echoTime: 1, reverb: 0.4, reverbSize: 0.9, width: 0.5 }));
+  const { store, clip } = show({ select: ["m1"], doc });
+  fireEvent.click(screen.getByRole("button", { name: "Reset echo and reverb" }));
+  expect(clip("m1").sound).toEqual({ mid: 3, echo: 0, echoTime: 0.3, reverb: 0, reverbSize: 0.5, width: 0 });
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "echo and reverb" });
+  expect(screen.queryByRole("button", { name: "Reset echo and reverb" })).toBeNull();
+  // The clean-up's own Reset stays, for the clean-up only.
+  fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(clip("m1").sound?.mid).toBe(0);
+  store.getState().undo();
+  store.getState().undo();
+  expect(clip("m1").sound).toMatchObject({ echo: 0.5, reverb: 0.4, width: 0.5, echoTime: 1, reverbSize: 0.9 });
+});
+
+it("a viewer sees the echo, the reverb and the width and cannot change them", () => {
+  show({ select: ["c1"], canEdit: false, doc: soundDoc((d) => void ((d.tracks[0].clips[0] as MediaClip).sound = { reverb: 0.3 })) });
+  for (const name of ["Echo", "Echo time", "Reverb", "Room size", "Stereo width"]) expect((screen.getByLabelText(name) as HTMLInputElement).disabled, name).toBe(true);
+  expect((screen.getByRole("button", { name: "Reset echo and reverb" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByLabelText("Reverb") as HTMLInputElement).value).toBe("30");
+});
+
 it("cleans up every selected clip that sounds at once, and leaves a viewer's controls off", () => {
   const { clip } = show({ select: ["c1", "m1", "x1"] });
   fireEvent.click(screen.getByRole("button", { name: "Clean up voice" }));

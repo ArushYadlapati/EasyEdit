@@ -84,6 +84,9 @@ const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boole
   ["start point", (p) => "in" in p],
   ["speed", (p) => "speed" in p],
   ["volume", (p) => "volume" in p],
+  ["echo", (p) => has(p.sound, "echo") || has(p.sound, "echoTime")],
+  ["reverb", (p) => has(p.sound, "reverb") || has(p.sound, "reverbSize")],
+  ["stereo width", (p) => has(p.sound, "width")],
 ];
 
 function has(part: unknown, key: string): boolean {

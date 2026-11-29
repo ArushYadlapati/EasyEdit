@@ -1,3 +1,4 @@
+import { ECHO_SECONDS, REVERB_SIZE } from "@/lib/audio/clean-dsp";
 import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import { DEFAULT_TRANSFORM, VOLUME_MAX, type Clip, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
@@ -40,6 +41,31 @@ export function cleanUpOps(doc: TimelineDoc, clipIds: string[], off = false): { 
     ops.push({ op: "update_clip", clipId: clip.id, patch: { sound: { ...want } } });
   }
   return { ops, count: ops.length };
+}
+
+// Whether some of a clip's clean-up is on: its rumble filter, its gate, a tone band, its compressor or its noise
+// reduction. An echo, a reverb or a width is not clean-up.
+export function isCleanedUp(clip: MediaClip): boolean {
+  const now: Record<string, boolean | number | undefined> = clip.sound ?? {};
+  return Object.entries(CLEANUP_OFF).some(([key, off]) => (now[key] ?? off) !== off);
+}
+
+// A clip's echo, reverb and stereo width with each one off: an echo's time and a room's size at their usual values.
+export const ECHO_REVERB_OFF = { echo: 0, echoTime: ECHO_SECONDS, reverb: 0, reverbSize: REVERB_SIZE, width: 0 } as const;
+
+// Whether a clip has an echo, a reverb or a stereo width other than as recorded.
+export function hasEchoReverbOrWidth(clip: MediaClip): boolean {
+  return (clip.sound?.echo ?? 0) > 0 || (clip.sound?.reverb ?? 0) > 0 || (clip.sound?.width ?? 0) !== 0;
+}
+
+// Takes a clip's echo, reverb and stereo width off, an echo's time and a room's size back to the usual. Nothing to do
+// for a clip that has none of them, or one on a locked track.
+export function echoReverbOffOps(doc: TimelineDoc, clipId: string): OpInput[] {
+  const [sounding] = unlocked(soundClipsOf(doc, [clipId]));
+  if (!sounding) return [];
+  const now: Record<string, number | boolean | undefined> = sounding.clip.sound ?? {};
+  const changed = Object.entries(ECHO_REVERB_OFF).filter(([key, off]) => (now[key] ?? off) !== off);
+  return changed.length === 0 ? [] : [{ op: "update_clip", clipId, patch: { sound: Object.fromEntries(changed.map(([key, off]) => [key, off])) } }];
 }
 
 // Sets how loud the whole mix is: 1 as mixed, in whole percents, from silent to VOLUME_MAX. Nothing to do where the

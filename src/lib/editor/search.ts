@@ -220,6 +220,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
+  inspect("echo", "Echo and reverb", ["echo", "delay", "repeat", "reverb", "room", "hall", "space", "ambience", "stereo", "width", "wide", "mono", "audio", "sound"], ["stereo width", "room size"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
   { id: "mix-volume", label: "Mix volume", group: "Inspect", side: "right", tab: "inspect", names: ["master volume", "overall volume"], keywords: ["master", "overall", "whole", "everything", "loudness", "louder", "quieter", "output", "audio", "sound"], needsNone: true },
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "slide", "dip", "cross"], needsClip: true },

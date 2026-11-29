@@ -371,3 +371,37 @@ describe("keyframed fields", () => {
     expect(fieldContext(doc, findClip(doc, "x1")!.clip)).not.toHaveProperty("playhead");
   });
 });
+
+describe("a clip's echo, reverb and stereo width", () => {
+  const c1 = (sound?: Record<string, unknown>) => ({ ...clip("c1"), ...(sound && { sound }) }) as Clip;
+  const sound = (p: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId: "c1", patch: { sound: p } }];
+
+  it("shows each in the field's own unit, with an echo's time and a room's size at the usual when never set", () => {
+    expect(["soundEcho", "soundEchoTime", "soundReverb", "soundReverbSize", "soundWidth"].map((f) => clipFieldValue(c1(), f as ClipField, BASE))).toEqual(["0", "0.30", "0", "50", "0"]);
+    expect(clipFieldValue(c1({ echo: 0.35, echoTime: 1.25, width: -0.5 }), "soundEchoTime", BASE)).toBe("1.25");
+    expect(clipFieldValue(c1({ width: -0.5 }), "soundWidth", BASE)).toBe("-50");
+    // A text clip has none.
+    expect(clipFieldValue(clip("x1"), "soundEcho", BASE)).toBe("");
+    expect(clipFieldOps(clip("x1"), "soundEcho", "20", BASE)).toBeNull();
+  });
+
+  it("sets each as a part of the sound, in whole percents or hundredths of a second, kept in range", () => {
+    expect(clipFieldOps(c1(), "soundEcho", "33.4", BASE)).toEqual(sound({ echo: 0.33 }));
+    expect(clipFieldOps(c1(), "soundReverb", "250", BASE)).toEqual(sound({ reverb: 1 }));
+    expect(clipFieldOps(c1(), "soundReverbSize", "-4", BASE)).toEqual(sound({ reverbSize: 0 }));
+    expect(clipFieldOps(c1(), "soundWidth", "-300", BASE)).toEqual(sound({ width: -1 }));
+    expect(clipFieldOps(c1(), "soundEchoTime", "0.456", BASE)).toEqual(sound({ echoTime: 0.46 }));
+    expect(clipFieldOps(c1(), "soundEchoTime", "0", BASE)).toEqual(sound({ echoTime: 0.05 }));
+    expect(clipFieldOps(c1(), "soundEchoTime", "5", BASE)).toEqual(sound({ echoTime: 1.5 }));
+    // The usual values, never set, are nothing to change; nor is a value that is no number a change at all.
+    expect(clipFieldOps(c1(), "soundEchoTime", "0.3", BASE)).toEqual([]);
+    expect(clipFieldOps(c1(), "soundReverbSize", "50", BASE)).toEqual([]);
+    expect(clipFieldOps(c1(), "soundEcho", "lots", BASE)).toBeNull();
+    // What is set is accepted by the engine, and undone in one step.
+    const d = sampleDoc();
+    const set = applyOps(d, prepareOps(clipFieldOps(clip("c1"), "soundWidth", "60", BASE)!));
+    expect(findClip(set.doc, "c1")!.clip).toMatchObject({ sound: { width: 0.6 } });
+    expect(FIELD_LABEL.soundWidth).toBe("stereo width change");
+    expect([FIELD_LABEL.soundEcho, FIELD_LABEL.soundEchoTime, FIELD_LABEL.soundReverb, FIELD_LABEL.soundReverbSize]).toEqual(["echo change", "echo change", "reverb change", "reverb change"]);
+  });
+});
