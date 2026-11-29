@@ -3,7 +3,7 @@ import { LIMITS } from "@/lib/limits";
 import { crossfadeFrom, drawFrame, drawnClips, type Ctx2D, type LayerUse } from "@/lib/render/compositor";
 import { drawLight, lightShare } from "@/lib/render/lights";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
-import { DEFAULT_TRANSFORM, LIGHT_KINDS, lightMotes, type Clip, type LightClip, type LightKind, type TimelineDoc, type Transform } from "@/lib/timeline";
+import { Clip, DEFAULT_TRANSFORM, LIGHT_KINDS, effectiveTransform, lightMotes, type LightClip, type LightKind, type TimelineDoc, type Transform } from "@/lib/timeline";
 import { video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
@@ -455,6 +455,29 @@ describe("a light on the frame", () => {
   it("is never the frame a project's thumbnail shows", () => {
     expect(thumbnailFrame(project([flare()]))).toBe(0);
     expect(thumbnailFrame(project([flare()], [video("c1", 90, 300)]))).toBe(120);
+  });
+
+  it("drawn at no size shows nothing, and hands the canvas no number it cannot take", () => {
+    // A curve that dips: the scale is 0.5 at frame 0, exactly 0 at frame 1 and 1 from frame 2.
+    const dipping = (x: number, y: number) =>
+      flare({ density: 1, transform: { ...DEFAULT_TRANSFORM, x, y }, keyframes: { scale: [{ at: 0, value: 0.5, curve: [1 / 3, -1.5, 2 / 3, -1.5] }, { at: 2, value: 1 }] } });
+    expect(Clip.safeParse(dipping(0.25, 0.3)).success).toBe(true);
+    expect(effectiveTransform(dipping(0.25, 0.3), 1).scale).toBe(0);
+    const everyGradient = (drawn: ReturnType<typeof frameOf>) => [drawn.onFrame, ...[...drawn.layers.values()].map((layer) => layer.calls)].flatMap((calls) => named(calls, "createRadialGradient"));
+    // Off the middle, the rings would be worked back to no end; at the middle, to no number at all.
+    for (const [x, y] of [[0.25, 0.3], [0.5, 0.5]]) {
+      for (const layered of [true, false]) {
+        const flat = frameOf(project([dipping(x, y)]), 1, layered);
+        expect(everyGradient(flat).flatMap(([, ...numbers]) => numbers).every((n) => Number.isFinite(n)), `${x}, ${y}`).toBe(true);
+        expect(everyGradient(flat)).toEqual([]);
+        // Either side of that frame it is drawn as ever.
+        expect(everyGradient(frameOf(project([dipping(x, y)]), 0, layered))).toHaveLength(6 + 10);
+        expect(everyGradient(frameOf(project([dipping(x, y)]), 2, layered))).toHaveLength(6 + 10);
+      }
+    }
+    // Handed a transform of no size by any other caller, it draws nothing too.
+    expect(drawn(light("flare"), 0, { t: { ...DEFAULT_TRANSFORM, scale: 0 } })).toEqual([]);
+    expect(drawn(light("flare"), 0, { t: { ...DEFAULT_TRANSFORM, x: 0.2, scale: 0 } })).toEqual([]);
   });
 
   it("inside a nest it is drawn with the nest's clips, on its own layer first", () => {

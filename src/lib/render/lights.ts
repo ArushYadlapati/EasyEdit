@@ -461,6 +461,11 @@ const FIELDS: Record<Exclude<LightKind, "flare" | "leak" | "rays">, (pen: Pen) =
 // in); the context already stands at it. alpha: what its parts are drawn at when it goes straight onto the frame; 1
 // on a layer of its own.
 export function drawLight(ctx: Ctx2D, frame: Frame, clip: LightClip, at: number, t: Transform, alpha = 1): void {
+  // A light drawn at no size (a scale keyframe's curve can dip to 0) shows nothing, and the middle of the frame,
+  // worked back through that scale, is at no place a canvas can take: a gradient there would stop the whole frame.
+  // So such a frame has none of it.
+  const centre = frameCentre(frame, t);
+  if (!Number.isFinite(centre.x) || !Number.isFinite(centre.y)) return;
   const pen: Pen = {
     ctx,
     w: frame.width,
@@ -475,7 +480,7 @@ export function drawLight(ctx: Ctx2D, frame: Frame, clip: LightClip, at: number,
     color2: clip.color2 ?? clip.color,
     alpha,
   };
-  if (clip.light === "flare") drawFlare(pen, frameCentre(frame, t));
+  if (clip.light === "flare") drawFlare(pen, centre);
   else if (clip.light === "leak") drawLeak(pen);
   else if (clip.light === "rays") drawRays(pen);
   else FIELDS[clip.light](pen);
