@@ -3,7 +3,7 @@ import { packBytes } from "@/lib/color/cube";
 import { packMoves } from "@/lib/media/steady";
 import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
 import { GLOW_KNEE, GLOW_TAPS } from "@/lib/color/glow";
-import { BANDS, BAND_AT, GREY_FROM, GREY_TO, LIGHT_REACH } from "@/lib/color/grade";
+import { BANDS, BAND_AT, GREY_FROM, GREY_TO, LIGHT_REACH, PALE_TO } from "@/lib/color/grade";
 import { SMEAR_TAPS } from "@/lib/color/smear";
 import { FRAGMENT, GLOW_FRAGMENT, GLOW_UNIFORMS, UNIFORMS, createFinisher, type FinishPass } from "@/lib/render/finish-gl";
 import { bakeGrade, lutOf } from "@/lib/render/grade";
@@ -299,7 +299,8 @@ describe("the shader", () => {
     expect(FRAGMENT.match(/smoothstep\([\d.]+, [\d.]+, hue\)/g)).toHaveLength(BANDS.length);
     expect(FRAGMENT).toContain(`uniform vec3 uBands[${BANDS.length}]`);
     expect(FRAGMENT).toContain(`smoothstep(${GREY_FROM}, ${GREY_TO}, chroma)`);
-    expect(FRAGMENT).toContain(`change.z * ${LIGHT_REACH} * `);
+    expect(FRAGMENT).toContain(`change.z * smoothstep(${GREY_FROM}, ${PALE_TO}, chroma)`);
+    expect(FRAGMENT).toContain(`lighter * ${LIGHT_REACH} * `);
     // Worked after the curves and before the table, as the plain code works them.
     const order = ["uHasCurves > 0.5", "uHasBands > 0.5", "uLutAmount > 0.0"].map((text) => FRAGMENT.indexOf(text));
     expect(order.every((at) => at > 0)).toBe(true);

@@ -7,6 +7,7 @@ import {
   GREY_TO,
   LIGHT_REACH,
   NO_WHEEL,
+  PALE_TO,
   areBandsSet,
   bandChange,
   bandNumbers,
@@ -224,21 +225,42 @@ describe("a colour through the colour bands", () => {
     expect(bandValue(all, [0.5, 0.5 + GREY_FROM / 2, 0.5])).toEqual([0.5, 0.5 + GREY_FROM / 2, 0.5]);
     expect(bandValue(all, [0.3, 0.31, 0.305])).toEqual([0.3, 0.31, 0.305]);
   });
-  it("is changed more the further it is from grey, and in full from a little colour on", () => {
+  it("has its hue turned and its colour taken more the further it is from grey, and in full from a little colour on", () => {
+    const drained = bands({ red: { saturation: -1 } });
+    // How much of its colour a red of that much colour keeps.
+    const kept = (chroma: number) => {
+      const out = bandValue(drained, [0.5 + chroma / 2, 0.5 - chroma / 2, 0.5 - chroma / 2]);
+      return (Math.max(...out) - Math.min(...out)) / chroma;
+    };
+    near(kept(GREY_FROM), 1, 1e-9);
+    expect(kept(0.04)).toBeLessThan(1);
+    expect(kept(0.06)).toBeLessThan(kept(0.04));
+    near(kept(GREY_TO), 0, 1e-9);
+    near(kept(0.5), 0, 1e-9);
+    // No jump where the change comes in: a hair past the edge is a hair of change.
+    expect(1 - kept(GREY_FROM + 1e-4)).toBeLessThan(1e-5);
+  });
+  it("is made lighter or darker by how much colour it has, over a wider stretch, so a pale colour is moved less than a strong one", () => {
+    expect(PALE_TO).toBeGreaterThan(GREY_TO * 2);
     const dim = bands({ red: { lightness: -1 } });
-    const mean = (rgb: Rgb) => (rgb[0] + rgb[1] + rgb[2]) / 3;
-    // How much darker a red of that much colour comes out.
+    // How far towards black a red of that much colour goes, as a share of how far the strongest red goes.
     const fall = (chroma: number) => {
       const red: Rgb = [0.5 + chroma / 2, 0.5 - chroma / 2, 0.5 - chroma / 2];
-      return mean(red) - mean(bandValue(dim, red));
+      const out = bandValue(dim, red);
+      return (0.5 - (Math.max(...out) + Math.min(...out)) / 2) / (0.5 * LIGHT_REACH);
     };
-    near(fall(GREY_FROM), 0, 1e-12);
-    expect(fall(0.04)).toBeGreaterThan(0);
-    expect(fall(0.04)).toBeLessThan(fall(0.06));
-    expect(fall(0.06)).toBeLessThan(fall(GREY_TO));
-    // No jump where the change comes in: a hair past the edge is a hair of change.
-    expect(fall(GREY_FROM + 1e-4)).toBeLessThan(1e-5);
-    near(fall(GREY_TO), fall(0.5) / (1 - 0.5 / 3) * (1 - GREY_TO / 3), 1e-9); // in full from there on
+    near(fall(GREY_FROM), 0, 1e-9);
+    expect(fall(GREY_TO)).toBeGreaterThan(0.05);
+    expect(fall(GREY_TO)).toBeLessThan(0.2);
+    expect(fall(0.25)).toBeGreaterThan(fall(GREY_TO));
+    expect(fall(0.25)).toBeLessThan(1);
+    near(fall(PALE_TO), 1, 1e-9);
+    near(fall(0.8), 1, 1e-9);
+    // Gentle all the way: for this red, one level of 255 more colour never moves its lightness by a whole level.
+    let steepest = 0;
+    for (let chroma = GREY_FROM; chroma < PALE_TO; chroma += 1 / 255) steepest = Math.max(steepest, (fall(chroma + 1 / 255) - fall(chroma)) * 0.5 * LIGHT_REACH * 255);
+    expect(steepest).toBeGreaterThan(0.5);
+    expect(steepest).toBeLessThan(1);
   });
   it("turns round the colour circle by its colour's hue", () => {
     nearRgb(bandValue(bands({ blue: { hue: -60 } }), pure(240)), pure(180));
@@ -272,16 +294,23 @@ describe("a colour through the colour bands", () => {
     const hard = bands({ red: { hue: 60, saturation: 1, lightness: 1 }, orange: { hue: -60, saturation: -1, lightness: -1 }, yellow: { hue: 60, lightness: 1 }, green: { hue: -60, saturation: 1 }, aqua: { saturation: -1, lightness: 1 }, blue: { hue: 60, saturation: 1, lightness: -1 }, purple: { hue: -60 }, magenta: { hue: 60, saturation: -1, lightness: 1 } });
     for (const [lightness, saturation] of [[0.5, 1], [0.15, 0.6], [0.85, 0.9], [0.5, 0.12]]) {
       let last = bandValue(hard, pure(0, lightness, saturation));
+      let least = 1;
+      let most = 0;
+      let jump = 0;
       for (let hue = 0.05; hue <= 360.0001; hue += 0.05) {
         const out = bandValue(hard, pure(hue % 360, lightness, saturation));
         for (let i = 0; i < 3; i++) {
-          expect(out[i]).toBeGreaterThanOrEqual(0);
-          expect(out[i]).toBeLessThanOrEqual(1);
-          // A twentieth of a degree of hue never moves a channel by more than a few levels of 255.
-          expect(Math.abs(out[i] - last[i])).toBeLessThan(0.02);
+          least = Math.min(least, out[i]);
+          most = Math.max(most, out[i]);
+          jump = Math.max(jump, Math.abs(out[i] - last[i]));
         }
         last = out;
       }
+      expect(least).toBeGreaterThanOrEqual(0);
+      expect(most).toBeLessThanOrEqual(1);
+      // A twentieth of a degree of hue never moves a channel by more than a few levels of 255.
+      expect(jump).toBeGreaterThan(0);
+      expect(jump).toBeLessThan(0.02);
     }
   });
 });

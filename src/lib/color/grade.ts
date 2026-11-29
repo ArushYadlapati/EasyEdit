@@ -148,7 +148,7 @@ export type Band = (typeof BANDS)[number];
 export const BAND_AT: readonly number[] = [0, 30, 60, 120, 180, 240, 275, 315];
 // What one of them does to the colours near it: hue turns them round the circle, in degrees; saturation takes their
 // colour away (−1: all of it) or gives them more (1: twice as much); lightness moves them towards black (−1) or
-// white (1). Absent is 0, which changes nothing.
+// white (1), a strong colour by all of it and a pale one by less. Absent is 0, which changes nothing.
 export type BandChange = { hue?: number; saturation?: number; lightness?: number };
 export type ColorBands = Partial<Record<Band, BandChange>>;
 // How far a full lightness takes a colour: this share of the way to white, or to black.
@@ -158,6 +158,10 @@ export const LIGHT_REACH = 0.5;
 // from GREY_TO on, and smoothly in between.
 export const GREY_FROM = 0.02;
 export const GREY_TO = 0.1;
+// Lightness comes in over a wider stretch, in full only from PALE_TO. A turn of hue or a change of saturation moves
+// a pale colour only a little, as it has little colour to move; a change of lightness would move it as far as a
+// strong one, and a pale sky, whose little colour is uneven from pixel to pixel, would come out in blotches.
+export const PALE_TO = 0.4;
 
 export function isBandSet(change: BandChange | undefined): boolean {
   return !!change && ((change.hue ?? 0) !== 0 || (change.saturation ?? 0) !== 0 || (change.lightness ?? 0) !== 0);
@@ -214,7 +218,7 @@ export function bandValue(numbers: ArrayLike<number>, rgb: Rgb): Rgb {
   let colour = chroma / (1 - Math.abs(2 * light - 1));
   hue += change[0] * fade;
   colour = clamp01(colour * (1 + change[1] * fade));
-  const lighter = change[2] * fade;
+  const lighter = change[2] * ease(clamp01((chroma - GREY_FROM) / (PALE_TO - GREY_FROM)));
   light += lighter * LIGHT_REACH * (lighter > 0 ? 1 - light : light);
   const reach = colour * Math.min(light, 1 - light);
   const channel = (n: number) => {

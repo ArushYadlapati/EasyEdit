@@ -1,5 +1,5 @@
 import type { Baked } from "@/lib/color/grade";
-import { BANDS, BAND_AT, CURVE_STEPS, GREY_FROM, GREY_TO, LIGHT_REACH } from "@/lib/color/grade";
+import { BANDS, BAND_AT, CURVE_STEPS, GREY_FROM, GREY_TO, LIGHT_REACH, PALE_TO } from "@/lib/color/grade";
 import { GLOW_GAIN, GLOW_KNEE, GLOW_TAPS, gaussWeights, glowPlan, type Size } from "@/lib/color/glow";
 import { SMEAR_TAPS, ZOOM_REACH, smearVector } from "@/lib/color/smear";
 
@@ -220,12 +220,13 @@ void main() {
       float hue = 60.0 * (high == rgb.r ? mod((rgb.g - rgb.b) / chroma, 6.0) : high == rgb.g ? (rgb.b - rgb.r) / chroma + 2.0 : (rgb.r - rgb.g) / chroma + 4.0);
       vec3 change = uBands[0];
       ${BAND_STEPS}
-      change *= fade;
       float light = (high + low) * 0.5;
       float colour = chroma / (1.0 - abs(2.0 * light - 1.0));
-      hue += change.x;
-      colour = clamp(colour * (1.0 + change.y), 0.0, 1.0);
-      light += change.z * ${dotted(LIGHT_REACH)} * (change.z > 0.0 ? 1.0 - light : light);
+      hue += change.x * fade;
+      colour = clamp(colour * (1.0 + change.y * fade), 0.0, 1.0);
+      // Lightness comes in over a wider stretch of colour than the other two, so a pale colour is not blotched.
+      float lighter = change.z * smoothstep(${dotted(GREY_FROM)}, ${dotted(PALE_TO)}, chroma);
+      light += lighter * ${dotted(LIGHT_REACH)} * (lighter > 0.0 ? 1.0 - light : light);
       vec3 k = mod(vec3(0.0, 8.0, 4.0) + hue / 30.0, 12.0);
       rgb = light - colour * min(light, 1.0 - light) * clamp(min(k - 3.0, 9.0 - k), -1.0, 1.0);
     }
