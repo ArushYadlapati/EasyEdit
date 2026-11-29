@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alike, find, follow, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
+import { WALK_FAR, alike, cameraWalk, find, follow, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
 
 const [W, H] = [160, 90];
 // A textured background (the same on every run), shifted by (sx, sy), with a bright patterned square at (bx, by).
@@ -121,6 +121,56 @@ describe("how the whole picture moved", () => {
   it("is unknown for a flat picture", () => {
     const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
     expect(shiftBetween(flat, flat)).toBeNull();
+  });
+});
+
+describe("the camera's path as the frames come", () => {
+  it("starts at nothing and is where the picture has got to, frame after frame", () => {
+    const walk = cameraWalk();
+    expect(walk.next(scene(0, 0))).toEqual({ dx: 0, dy: 0, sure: true });
+    for (let i = 1; i <= 30; i++) {
+      const at = walk.next(scene(i * 2, i));
+      expect(Math.abs(at.dx - i * 2) < 0.5 && Math.abs(at.dy - i) < 0.5 && at.sure, `frame ${i}`).toBe(true);
+    }
+  });
+  it("does not add up each frame's small error: a slow drift is still read right after ninety frames", () => {
+    // A quarter of a pixel a frame each way. Read frame to frame and added up, that goes far astray.
+    const frames = Array.from({ length: 91 }, (_, i) => scene(i * 0.25, i * 0.25));
+    let summed = { dx: 0, dy: 0 };
+    for (let i = 1; i < frames.length; i++) {
+      const step = shiftBetween(frames[i - 1], frames[i])!;
+      summed = { dx: summed.dx + step.dx, dy: summed.dy + step.dy };
+    }
+    expect(Math.hypot(summed.dx - 22.5, summed.dy - 22.5)).toBeGreaterThan(8);
+    const walk = cameraWalk();
+    const walked = frames.map((frame) => walk.next(frame));
+    expect(Math.max(...walked.map((at, i) => Math.hypot(at.dx - i * 0.25, at.dy - i * 0.25)))).toBeLessThan(2);
+  });
+  it("is not moved by one thing crossing the picture", () => {
+    const walk = cameraWalk();
+    const walked = Array.from({ length: 20 }, (_, i) => walk.next(scene(i, 0, 20 + i * 6, 45)));
+    expect(Math.abs(walked.at(-1)!.dx - 19)).toBeLessThan(0.5);
+    expect(Math.abs(walked.at(-1)!.dy)).toBeLessThan(0.5);
+  });
+  it("takes a new frame to measure against once the picture has moved far from the kept one, and carries on from there", () => {
+    // Twelve pixels a frame is past a tenth of the frame's height at once: every frame is measured against the last.
+    expect(WALK_FAR * H).toBeLessThan(12);
+    const walk = cameraWalk();
+    const walked = Array.from({ length: 6 }, (_, i) => walk.next(scene(i * 9, i * 8)));
+    expect(walked.map((at) => [Math.round(at.dx), Math.round(at.dy)])).toEqual([[0, 0], [9, 8], [18, 16], [27, 24], [36, 32], [45, 40]]);
+  });
+  it("holds where it was, and says it is not sure, when a frame has nothing in it to go by", () => {
+    const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
+    const walk = cameraWalk();
+    walk.next(scene(0, 0));
+    const before = walk.next(scene(3, 1));
+    const lost = walk.next(flat);
+    expect([Math.round(lost.dx), Math.round(lost.dy), lost.sure]).toEqual([Math.round(before.dx), Math.round(before.dy), false]);
+    // And picks up again from there.
+    walk.next(flat);
+    expect(walk.next(scene(0, 0)).sure).toBe(false);
+    const again = walk.next(scene(2, 0));
+    expect([again.sure, Math.round(again.dx - lost.dx)]).toEqual([true, 2]);
   });
 });
 

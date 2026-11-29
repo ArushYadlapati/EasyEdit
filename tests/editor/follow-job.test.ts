@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { followClip, type FollowDeps, type Scan } from "@/lib/editor/follow-job";
+import { followClip, stickClip, type FollowDeps, type Scan } from "@/lib/editor/follow-job";
 import { MESSAGES } from "@/lib/editor/messages";
 import type { ScanStep } from "@/lib/editor/scan-step";
 import { packMoves } from "@/lib/media/steady";
@@ -53,8 +53,9 @@ function setUp(opts: SetUp) {
     ...opts.deps,
   };
   const run = (turn = false) => followClip(deps, "x1", { turn, signal: control.signal, onStep: (step) => steps.push(step) });
+  const stick = (depth = 1) => stickClip(deps, "x1", { depth, signal: control.signal, onStep: (step) => steps.push(step) });
   const keys = () => (store.getState().doc.tracks[1].clips[0] as { keyframes?: Partial<Record<"x" | "y" | "scale" | "rotation", Keyframe[]>> }).keyframes;
-  return { store, run, control, steps, scanned, state, keys, notices: noticesOf(store) };
+  return { store, run, stick, control, steps, scanned, state, keys, notices: noticesOf(store) };
 }
 
 describe("following what is under a clip", () => {
@@ -277,13 +278,113 @@ describe("following a thing's size and turn too", () => {
   });
 
   it("says for how long its size and turn follow when an end is lost before the middle is", async () => {
-    // From two and a half seconds on the plate is cut short, the middle of it still there: an end has nothing under it.
-    const cut = (seconds: number, side: number) => plateFrame(side, middle(seconds), size(seconds), turned(seconds), seconds < 2.5 ? { x: 44, y: 14 } : { x: 16, y: 14 });
+    // From two and a half seconds on the plate's far half is cut off, most of its middle still there: an end has
+    // nothing under it.
+    const cut = (seconds: number, side: number) => plateFrame(side, middle(seconds), size(seconds), turned(seconds), { x: 44, y: 14 }, seconds < 2.5 ? 44 : 3);
     const { run, keys, notices } = setUp({ at: onPlate(middle(2)), playhead: 60, where: () => null, picture: cut, deps: { sizer: sizer(660) } });
     await run(true);
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatch(/^It now follows what was under it\. Its position keyframes are in the Effects tab\. Its size and turn follow for 1\.[4-6] s only/);
     expect(keys()!.x!.at(-1)!.at).toBe(59);
     expect(keys()!.scale!.at(-1)!.at).toBeLessThan(47);
+  });
+});
+
+describe("sticking a clip to the background", () => {
+  // The camera pans: the wall goes two pixels a frame across the small frame and one up, from the file's start.
+  const camera = (seconds: number) => ({ x: Math.round(seconds * 30) * 2, y: -Math.round(seconds * 30) });
+  const panned = (seconds: number) => ({ rgba: wall(null, camera(seconds)), ...FRAME });
+  // Where a thing on the wall is on the frame at a second of the file, if it is at `home` at two seconds.
+  const stuckAt = (home: Place, seconds: number, depth = 1) => ({
+    x: home.x + (depth * (camera(seconds).x - camera(2).x)) / FRAME.width,
+    y: home.y + (depth * (camera(seconds).y - camera(2).y)) / FRAME.height,
+  });
+  const valueAt = (list: Keyframe[], at: number) => {
+    const after = list.findIndex((k) => k.at >= at);
+    const [a, b] = [list[Math.max(0, after - 1)], list[after]];
+    return b.at === a.at ? a.value : a.value + ((b.value - a.value) * (at - a.at)) / (b.at - a.at);
+  };
+  const home = { x: 0.5, y: 0.5 };
+
+  it("gives it position keyframes that move it as the camera moves the picture, from where it is at the playhead, as one change", async () => {
+    const { store, stick, steps, scanned, keys, notices } = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
+    await stick();
+    expect(notices).toEqual([MESSAGES.stuck]);
+    expect(scanned).toEqual([{ from: 1, to: 3, side: 192 }]);
+    const { x, y } = keys()!;
+    expect([x![0].at, x!.at(-1)!.at]).toEqual([0, 59]);
+    for (const at of [0, 15, 30, 45, 59]) {
+      const there = stuckAt(home, 1 + at / 30);
+      expect(Math.abs(valueAt(x!, at) - there.x), `x at ${at}`).toBeLessThan(0.004);
+      expect(Math.abs(valueAt(y!, at) - there.y), `y at ${at}`).toBeLessThan(0.006);
+    }
+    expect(Object.keys(keys()!)).toEqual(["x", "y"]); // its size and turn are left alone
+    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["stick to background"]);
+    store.getState().undo();
+    expect(keys()?.x ?? []).toEqual([]);
+    expect(steps[0]).toEqual({ stage: "reading" });
+    expect(steps.at(-1)).toMatchObject({ stage: "looking" });
+  });
+
+  it("moves it by the camera's move times the depth, held between a tenth and twice", async () => {
+    const far = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
+    await far.stick(0.5);
+    expect(Math.abs(far.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 0.5).x)).toBeLessThan(0.003);
+    const near = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
+    await near.stick(9);
+    expect(Math.abs(near.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 2).x)).toBeLessThan(0.008);
+    const none = setUp({ at: home, playhead: 60, where: () => null, picture: panned });
+    await none.stick(0);
+    expect(Math.abs(none.keys()!.x!.at(-1)!.value - stuckAt(home, 1 + 59 / 30, 0.1).x)).toBeLessThan(0.002);
+  });
+
+  it("keeps the camera's shake: the clip jolts with the picture, frame by frame", async () => {
+    // A hand's shake of whole pixels, a different way every frame.
+    const shake = (seconds: number) => {
+      const f = Math.round(seconds * 30);
+      return { x: Math.round(4 * Math.sin(f * 1.7) + 2 * Math.sin(f * 0.6)), y: Math.round(3 * Math.cos(f * 2.3)) };
+    };
+    const { stick, keys } = setUp({ at: home, playhead: 60, where: () => null, picture: (seconds) => ({ rgba: wall(null, shake(seconds)), ...FRAME }) });
+    await stick();
+    const { x } = keys()!;
+    const worst = Math.max(...Array.from({ length: 60 }, (_, at) => Math.abs(valueAt(x!, at) - (home.x + (shake(1 + at / 30).x - shake(2).x) / FRAME.width))));
+    expect(worst).toBeLessThan(0.004); // of a shake that reaches 3.5% of the frame
+  });
+
+  it("leaves it alone on a camera that does not move, and where the picture is too flat to tell", async () => {
+    const still = setUp({ at: home, playhead: 60, where: () => null });
+    await still.stick();
+    expect([still.notices, still.store.getState().queue]).toEqual([[MESSAGES.stickStill], []]);
+    const flat = setUp({ at: home, playhead: 60, where: () => null, picture: () => ({ rgba: blank(), ...FRAME }) });
+    await flat.stick();
+    expect([flat.notices, flat.store.getState().queue]).toEqual([[MESSAGES.stickUnsure], []]);
+  });
+
+  it("is refused as Follow is, says so when the file cannot be read, and Cancel stops it with nothing changed", async () => {
+    const off = setUp({ at: home, playhead: 10, where: () => null, picture: panned });
+    await off.stick();
+    expect([off.notices, off.scanned]).toEqual([[MESSAGES.followRefused["not-a-follower"]], []]);
+    const gone = setUp({ at: home, playhead: 60, where: () => null, picture: panned, deps: { readFile: async () => null } });
+    await gone.stick();
+    expect(gone.notices).toEqual([MESSAGES.followUnreadable]);
+    let stop = () => {};
+    const stopped = setUp({ at: home, playhead: 60, where: () => null, picture: panned, after: (read) => read === 20 && stop() });
+    stop = () => stopped.control.abort();
+    await stopped.stick();
+    expect([stopped.state.read, stopped.store.getState().queue, stopped.notices]).toEqual([21, [], []]);
+  });
+
+  it("over a stabilized video it stays on the background as that is drawn", async () => {
+    // The steadying undoes the pan exactly: the picture is drawn standing still, so the clip is left where it is.
+    const moves = Array.from({ length: 300 }, (_, f) => ({ dx: -(camera(f / 30).x - camera(2).x) / FRAME.width, dy: -(camera(f / 30).y - camera(2).y) / FRAME.height }));
+    // (Kept within what a steadying may move the picture: an eighth of it.)
+    const held = moves.map((m) => ({ dx: Math.max(-0.125, Math.min(0.125, m.dx)), dy: Math.max(-0.125, Math.min(0.125, m.dy)) }));
+    const { stick, notices, store } = setUp({ at: home, playhead: 60, where: () => null, picture: panned, change: (d) => Object.assign(d.tracks[0].clips[0], { steady: { from: 0, zoom: 1, data: packMoves(held) } }) });
+    await stick();
+    // Within the second each side of the playhead the pan is 60 pixels of 160 each way: past what the moves hold,
+    // so it does move at the ends; in the middle, where the moves cancel the pan, it does not.
+    const x = (store.getState().doc.tracks[1].clips[0] as { keyframes?: { x?: Keyframe[] } }).keyframes?.x ?? [];
+    expect(notices).toEqual([MESSAGES.stuck]);
+    for (const at of [20, 30, 40]) expect(Math.abs(valueAt(x, at) - home.x), `x at ${at}`).toBeLessThan(0.004);
   });
 });

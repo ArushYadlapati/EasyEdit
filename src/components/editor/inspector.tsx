@@ -40,6 +40,7 @@ import { mediaLengthFrames } from "@/lib/editor/media-clips";
 import { clipFrame } from "@/lib/editor/keyframe-edit";
 import { markerAt, sortedMarkers } from "@/lib/editor/markers";
 import type { CutoutStep } from "@/lib/editor/cutout";
+import { STICK_DEPTH_MAX, STICK_DEPTH_MIN } from "@/lib/editor/follow";
 import { scanStatus, type ScanStep } from "@/lib/editor/scan-step";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
@@ -947,8 +948,9 @@ export function CutoutSection({ clipId, cutter }: { clipId: string; cutter?: Cut
 // Follow: a text, a shape or an image kept on something in the video under it.
 function FollowSection({ clipId }: { clipId: string }) {
   const canEdit = useEditor((s) => s.canEdit);
-  const { follow, cancel, step, busy } = useFollow(clipId);
+  const { follow, stick, cancel, doing, busy } = useFollow(clipId);
   const [turn, setTurn] = useState(false);
+  const [depth, setDepth] = useState(1);
   return (
     <Section title="Follow" fold="follow">
       <Hint>Put this where something is in the video under it at the playhead, then press Follow: it gets position keyframes that keep it on that thing.</Hint>
@@ -957,7 +959,26 @@ function FollowSection({ clipId }: { clipId: string }) {
       <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow(turn)}>
         Follow what is under it
       </Button>
-      {step && <ScanProgress step={step} looking="Following" onCancel={cancel} />}
+      <Hint>Or let it move as the camera moves, so it looks like part of the scene. There is no point to pick. Depth 100% is fixed to the background; less lags behind it like something far off, more runs ahead of it like something near.</Hint>
+      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+        <Field label="Depth">
+          <NumberInput
+            ariaLabel="Depth"
+            data-edit-control
+            disabled={!canEdit || busy}
+            value={Math.round(depth * 100)}
+            suffix="%"
+            min={STICK_DEPTH_MIN * 100}
+            max={STICK_DEPTH_MAX * 100}
+            step={10}
+            onCommit={(percent) => setDepth(percent / 100)}
+          />
+        </Field>
+        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void stick(depth)}>
+          Stick to the background
+        </Button>
+      </div>
+      {doing && <ScanProgress step={doing.step} looking={doing.kind === "follow" ? "Following" : "Looking at the camera's move"} onCancel={cancel} />}
     </Section>
   );
 }

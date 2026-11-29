@@ -1,11 +1,33 @@
-import { toGray, tracker, type Gray, type Tracker } from "@/lib/media/motion";
+import { cameraWalk, toGray, tracker, type Gray, type Tracker } from "@/lib/media/motion";
 import { pace as steadyPace, type Pace } from "@/lib/media/pace";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { sourceSeconds } from "@/lib/render/source-time";
 import { effectiveTransform, type MediaClip } from "@/lib/timeline";
 import type { Sizer } from "./clip-box";
-import { FOLLOW_SIDE, filePlace, followEnds, followOps, followPlan, pairSide, pairStart, pictureToFrame, searchAt, shownPlace, turnsOf, type Ends } from "./follow";
+import {
+  FOLLOW_SIDE,
+  STICK_DEPTH_MAX,
+  STICK_DEPTH_MIN,
+  STICK_SIDE,
+  STICK_STILL,
+  STICK_TOLERANCE,
+  STICK_UNREAD_MOST,
+  filePlace,
+  followEnds,
+  followOps,
+  followPlan,
+  pairFits,
+  pairSide,
+  pairStart,
+  pictureToFrame,
+  searchAt,
+  shownPlace,
+  stuckPlaces,
+  turnsOf,
+  type Ends,
+  type FollowPlan,
+} from "./follow";
 import { MESSAGES, explainOpError } from "./messages";
 import { scanShare, type ScanStep } from "./scan-step";
 import { findClip, type EditorStore } from "./store";
@@ -71,30 +93,51 @@ export function readAt(times: readonly number[], video: Video, from: number, to:
   return out;
 }
 
-export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun & { turn?: boolean }): Promise<void> {
-  const { store } = deps;
-  const { signal } = run;
-  const start = store.getState();
-  if (!start.canEdit) return;
+// What a clip is to follow as the project is now, with the size of the video's picture; null, with the reason said
+// in a notice, when it cannot.
+function planned(deps: FollowDeps, clipId: string): { doc: ReturnType<EditorStore["getState"]>["doc"]; plan: Extract<FollowPlan, { ok: true }>; source: { width: number; height: number } | null } | null {
+  const start = deps.store.getState();
+  if (!start.canEdit) return null;
   const sizeOf = (video: { assetId: string }) => {
     const asset = deps.asset(video.assetId);
     return asset && asset.width && asset.height ? { width: asset.width, height: asset.height } : null;
   };
   const plan = followPlan(start.doc, clipId, start.playhead, sizeOf);
-  if (!plan.ok) return start.notify(plan.why === "not-a-follower" ? "info" : "error", plan.why === "locked" ? explainOpError("TRACK_LOCKED") : MESSAGES.followRefused[plan.why]);
+  if (plan.ok) return { doc: start.doc, plan, source: sizeOf(plan.video) };
+  start.notify(plan.why === "not-a-follower" ? "info" : "error", plan.why === "locked" ? explainOpError("TRACK_LOCKED") : MESSAGES.followRefused[plan.why]);
+  return null;
+}
+
+// The clip as it is now, if it is still where it was when the job began and may still be changed: the project may
+// have changed while the file was read, and only then is it given the path.
+function stillThere(deps: FollowDeps, clipId: string, follower: { start: number; duration: number }) {
+  const state = deps.store.getState();
+  const now = findClip(state.doc, clipId);
+  return state.canEdit && now && !now.track.locked && now.clip.start === follower.start && now.clip.duration === follower.duration ? now.clip : null;
+}
+
+export async function followClip(deps: FollowDeps, clipId: string, run: FollowRun & { turn?: boolean }): Promise<void> {
+  const { store } = deps;
+  const { signal } = run;
+  const begun = planned(deps, clipId);
+  if (!begun) return;
+  const { doc, plan, source } = begun;
   const { video, follower } = plan;
-  const { fps } = start.doc;
-  const source = sizeOf(video);
+  const { fps } = doc;
   // For its size and turn: where the clip's two ends are in the file's picture, and how large the frames are read
   // to keep them apart. Where they would still be too near in frames of that size, it is refused before any reading.
   let wantedEnds: Ends | null = null;
   let side = FOLLOW_SIDE;
   if (run.turn) {
-    const drawn = followEnds(start.doc, plan, deps.sizer, source);
-    wantedEnds = drawn && { a: filePlace(video, plan.at, fps, drawn.a.u, drawn.a.v), b: filePlace(video, plan.at, fps, drawn.b.u, drawn.b.v) };
-    if (wantedEnds) side = pairSide(wantedEnds, source);
+    const drawn = followEnds(doc, plan, deps.sizer, source);
+    if (drawn) {
+      const inFile = (place: { u: number; v: number }) => filePlace(video, plan.at, fps, place.u, place.v);
+      const [a, b, beside] = [inFile(drawn.a), inFile(drawn.b), inFile({ u: drawn.a.u + (drawn.reach?.u ?? 0), v: drawn.a.v + (drawn.reach?.v ?? 0) })];
+      wantedEnds = { a, b, reach: { u: beside.u - a.u, v: beside.v - a.v } };
+      side = pairSide(wantedEnds, source);
+    }
     const frames = source && readSize(source, side);
-    if (!wantedEnds || (frames && !pairStart(wantedEnds, frames.width, frames.height))) return start.notify("error", MESSAGES.followRefused.small);
+    if (!wantedEnds || (frames && !pairFits(wantedEnds, frames.width, frames.height))) return store.getState().notify("error", MESSAGES.followRefused.small);
   }
   const search = searchAt(side);
 
@@ -129,9 +172,10 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
     size = { width: frame.width, height: frame.height };
     trails.middle = trail(frame, index, inFrame(filePlace(video, plan.at, fps, plan.u, plan.v)), search);
     if (!wantedEnds) return;
-    const pair = pairStart(wantedEnds, frame.width, frame.height);
-    if (pair) trails.ends = [trail(frame, index, pair.a, search), trail(frame, index, pair.b, search)];
-    else small = true;
+    // With nothing to hold on to near an end, the clip is still followed by its middle, and its size and turn left.
+    const pair = pairStart(frame, wantedEnds);
+    if (pair === "small") small = true;
+    else if (pair !== "bare") trails.ends = [trail(frame, index, pair.a, search), trail(frame, index, pair.b, search)];
   };
   // One frame on, one way: where the middle is in it, or null once it is lost. The ends are followed with it for as
   // long as both are found: one end alone says nothing of size or turn.
@@ -187,7 +231,6 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
 
   // Each frame of the clip takes what was found in the frame of the file it shows: the place on the frame of the
   // thing under its middle, and of the two under its ends, in project pixels.
-  const { doc } = start;
   const onFrame = (frame: number, at: Place) => {
     const drawn = shownPlace(video, frame, fps, at.x / (size.width - 1), at.y / (size.height - 1));
     return pictureToFrame(doc, video, source, drawn.u, drawn.v);
@@ -206,11 +249,10 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   }
   const turns = turnsOf(effectiveTransform(follower, plan.at), plan.at, spans);
 
-  // The project may have changed while the file was read: only a clip that is still where it was is given the path.
+  const now = stillThere(deps, clipId, follower);
+  if (!now) return;
   const state = store.getState();
-  const now = findClip(state.doc, clipId);
-  if (!state.canEdit || !now || now.track.locked || now.clip.start !== follower.start || now.clip.duration !== follower.duration) return;
-  const ops = followOps(now.clip, found, turns);
+  const ops = followOps(now, found, turns);
   if (ops.length === 0) return state.notify("error", MESSAGES.followLost);
   if (!state.edit(ops, "follow").ok) return;
   const seconds = found.length / fps;
@@ -219,4 +261,68 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   if (turns.length < 2) return state.notify("info", alone + MESSAGES.followTurnNone);
   if (turns.length < found.length) return state.notify("info", alone + MESSAGES.followTurnShort(turns.length / fps));
   state.notify("info", lost ? MESSAGES.followedPartTurning(seconds) : MESSAGES.followedTurning);
+}
+
+// Stick to the background, run: the video under the clip is read through for how the camera moves the whole
+// picture, and the clip gets position keyframes that move it the same way from where it is at the playhead, times
+// `depth` (1 pinned to the background, below 1 lagging like something far off, above 1 running ahead like something
+// near). There is no point to pick, and nothing to lose sight of; where the scene has things at several distances,
+// the background is whatever most of the picture does. As one change, said in a notice.
+export async function stickClip(deps: FollowDeps, clipId: string, run: FollowRun & { depth: number }): Promise<void> {
+  const { store } = deps;
+  const { signal } = run;
+  const begun = planned(deps, clipId);
+  if (!begun) return;
+  const { doc, plan, source } = begun;
+  const { video, follower } = plan;
+  const { fps } = doc;
+  const depth = Math.min(STICK_DEPTH_MAX, Math.max(STICK_DEPTH_MIN, run.depth));
+
+  run.onStep?.({ stage: "reading" });
+  const file = playbackFileFor(deps.asset(video.assetId));
+  const blob = file.fileId === null ? null : await deps.readFile(file.fileId).catch(() => null);
+  if (signal.aborted) return;
+  if (!blob) return store.getState().notify("error", MESSAGES.followUnreadable);
+
+  const from = sourceSeconds(video, plan.from, fps);
+  const to = sourceSeconds(video, plan.to, fps);
+  const times: number[] = [];
+  const moved: { dx: number; dy: number }[] = []; // the camera's path at each frame read, in shares of the picture
+  let unsure = 0;
+  const walk = cameraWalk();
+  const read = await deps
+    .scan(blob, from, to, STICK_SIDE, (seconds, rgba, width, height) => {
+      if (signal.aborted) return false;
+      const at = walk.next(toGray(rgba, width, height));
+      if (!at.sure) unsure++;
+      times.push(seconds);
+      moved.push({ dx: at.dx / width, dy: at.dy / height });
+      run.onStep?.({ stage: "looking", share: scanShare(seconds, from, to) });
+    })
+    .catch(() => false);
+  if (signal.aborted) return;
+  if (!read || times.length < 3) return store.getState().notify("error", MESSAGES.followUnreadable);
+  // Where the picture has too little in it to tell how it moved, a guess would make the clip wander.
+  if (unsure > times.length * STICK_UNREAD_MOST) return store.getState().notify("error", MESSAGES.stickUnsure);
+
+  // Each frame of the clip takes the camera's place at the frame of the file it shows.
+  const shows = readAt(times, video, plan.from, plan.to, fps);
+  const path: { frame: number; dx: number; dy: number }[] = [];
+  for (let frame = plan.from; frame < plan.to; frame++) {
+    const index = shows[frame - plan.from];
+    if (index >= 0) path.push({ frame, ...moved[index] });
+  }
+  const places = stuckPlaces(doc, plan, source, fps, path, depth);
+  if (places.length < 2) return store.getState().notify("error", MESSAGES.followUnreadable);
+  const home = places.find((place) => place.frame === plan.at)!;
+  const far = Math.max(...places.map((place) => Math.max(Math.abs(place.x - home.x), Math.abs(place.y - home.y))));
+  if (far < STICK_STILL) return store.getState().notify("info", MESSAGES.stickStill);
+
+  const now = stillThere(deps, clipId, follower);
+  if (!now) return;
+  const state = store.getState();
+  // The path is kept as it was read: a clip that is to look fixed to the scene has to share the camera's every jolt.
+  const ops = followOps(now, places, [], { smooth: 0, tolerance: STICK_TOLERANCE });
+  if (ops.length === 0) return state.notify("error", MESSAGES.followUnreadable);
+  if (state.edit(ops, "stick to background").ok) state.notify("info", MESSAGES.stuck);
 }

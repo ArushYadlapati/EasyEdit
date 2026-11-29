@@ -193,6 +193,8 @@ describe("the newer features", () => {
     ["shaky", "Stabilize"],
     ["reframe", "Reframe"],
     ["follow", "Follow"],
+    ["parallax", "Follow"],
+    ["stick to the background", "Follow"],
     ["nest", "Nest"],
     ["remove background", "Remove background"],
     ["denoise", "Noise reduction"],

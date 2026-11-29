@@ -1,5 +1,5 @@
 import { LIMITS } from "@/lib/limits";
-import { TRACK_HALF, TRACK_SEARCH, thinTo } from "@/lib/media/motion";
+import { TRACK_HALF, TRACK_SEARCH, grip, thinTo, type Gray } from "@/lib/media/motion";
 import { moveAt } from "@/lib/media/steady";
 import { mediaSize } from "@/lib/render/compositor";
 import { sourceSeconds } from "@/lib/render/source-time";
@@ -22,9 +22,21 @@ const SMOOTH = 2; // frames on each side a found place is evened out with
 export const PAIR_APART = 48; // pixels the two places should be apart in the frames looked at; a small clip's video is read larger to make it so
 export const PAIR_LEAST = 24; // nearer than this the two squares followed are mostly the same pixels, and it is refused
 export const PAIR_SIDE_MOST = 512; // the largest the frames are read for it, on their longer side
+// A place with less to hold on to than this (motion.ts grip) is bare: flat, or a single soft edge. Measured on real
+// footage read 256 pixels across: a night sky is under 0.5 and what is followed there wanders; a soft landscape at
+// dusk is 0.5 to 2 and mostly holds; buildings, faces and lettering are 8 and up.
+export const PAIR_GRIP_LEAST = 1;
 const PAIR_SMOOTH = 6; // frames on each side a size or a turn is evened out with
 export const FOLLOW_SIZE_TOLERANCE = 0.004; // size keyframes are left out while the size stays within this share of itself
 export const FOLLOW_TURN_TOLERANCE = 0.25; // and turn keyframes while the turn stays within this many degrees
+
+// Stick to the background: the clip is moved as the camera moves the whole picture, with no point to pick.
+export const STICK_SIDE = 192; // pixels on the longer side of the frames looked at, as Stabilize reads them
+export const STICK_DEPTH_MIN = 0.1; // how much of the picture's move the clip takes: at none it would not move at all
+export const STICK_DEPTH_MAX = 2;
+export const STICK_TOLERANCE = 0.0005; // keyframes are left out while the path stays within this share of the frame: a pixel of a frame 1920 across, for a clip that should look fixed to the scene
+export const STICK_STILL = 0.001; // a clip that would move less than this share of the frame over the whole stretch is on a camera that does not move
+export const STICK_UNREAD_MOST = 1 / 3; // the share of frames whose move may go unread before the clip is left alone
 
 type Video = MediaClip & { type: "video" };
 export type FollowRefusal = "not-a-follower" | "locked" | "no-video" | "turned" | "too-long";
@@ -100,8 +112,9 @@ export function followPlan(doc: TimelineDoc, followerId: string, playhead: numbe
 }
 
 type Place = { x: number; y: number };
-// Two places in a video's picture, 0 to 1 each way.
-export type Ends = { a: { u: number; v: number }; b: { u: number; v: number } };
+// Two places in a video's picture, 0 to 1 each way: the two ends of a box. reach: how far the box reaches to each
+// side of the line between them (half its thickness, and which way), also in shares of the picture.
+export type Ends = { a: { u: number; v: number }; b: { u: number; v: number }; reach?: { u: number; v: number } };
 
 // Where the two ends of the follower's own box are at the playhead, as places in the video's picture as drawn: the
 // middles of the two short sides of what the clip shows, at its size and turn there. They are pulled in towards
@@ -117,9 +130,12 @@ export function followEnds(doc: TimelineDoc, plan: Extract<FollowPlan, { ok: tru
   const sy = t.scale;
   const across = (right - left) * sx >= (bottom - top) * sy;
   const [cx, cy] = [((left + right) / 2) * sx, ((top + bottom) / 2) * sy];
-  const local = across ? [{ x: left * sx, y: cy }, { x: right * sx, y: cy }] : [{ x: cx, y: top * sy }, { x: cx, y: bottom * sy }];
+  // The two ends, and a place half the box's thickness to one side of the first.
+  const local = across
+    ? [{ x: left * sx, y: cy }, { x: right * sx, y: cy }, { x: left * sx, y: bottom * sy }]
+    : [{ x: cx, y: top * sy }, { x: cx, y: bottom * sy }, { x: right * sx, y: top * sy }];
   const turn = (t.rotation * Math.PI) / 180;
-  const [a, b] = local.map((p) => {
+  const [a, b, side] = local.map((p) => {
     const x = t.x * doc.width + p.x * Math.cos(turn) - p.y * Math.sin(turn);
     const y = t.y * doc.height + p.x * Math.sin(turn) + p.y * Math.cos(turn);
     return frameToPicture(doc, video, source, x / doc.width, y / doc.height);
@@ -129,7 +145,7 @@ export function followEnds(doc: TimelineDoc, plan: Extract<FollowPlan, { ok: tru
   const half = { u: (b.u - a.u) / 2, v: (b.v - a.v) / 2 };
   const room = (at: number, reach: number) => (reach === 0 ? 1 : Math.min(at, 1 - at) / Math.abs(reach));
   const k = Math.min(1, room(middle.u, half.u), room(middle.v, half.v));
-  return { a: { u: middle.u - half.u * k, v: middle.v - half.v * k }, b: { u: middle.u + half.u * k, v: middle.v + half.v * k } };
+  return { a: { u: middle.u - half.u * k, v: middle.v - half.v * k }, b: { u: middle.u + half.u * k, v: middle.v + half.v * k }, reach: { u: side.u - a.u, v: side.v - a.v } };
 }
 
 // How large to read the video's frames for following the two ends, in pixels on the longer side: as large as puts
@@ -145,16 +161,47 @@ export function pairSide(ends: Ends, source: { width: number; height: number } |
 // How far a thing may move between two frames read at a size: the same share of the picture as at the usual size.
 export const searchAt = (side: number): number => Math.round((TRACK_SEARCH * side) / FOLLOW_SIDE);
 
-// Where the two ends are followed in one small frame of the video, in its pixels: each pulled in towards the other
-// by the reach of the square followed, so that both squares lie on what the clip covers. Null when that leaves them
-// nearer than PAIR_LEAST.
-export function pairStart(ends: Ends, width: number, height: number): { a: Place; b: Place } | null {
+// Whether two ends are far enough apart in frames of a size to say anything of size or turn: each is followed by a
+// square, and pulled in by its reach the two must still be PAIR_LEAST apart.
+export function pairFits(ends: Ends, width: number, height: number): boolean {
+  const length = Math.hypot((ends.b.u - ends.a.u) * (width - 1), (ends.b.v - ends.a.v) * (height - 1));
+  return length - 2 * TRACK_HALF >= PAIR_LEAST - 1e-9;
+}
+
+// The two places followed for size and turn in the playhead's frame, in its pixels. Any two places on the thing say
+// how it grows and turns, so near each end of the box the one with the most to hold on to is taken: a corner or a
+// pattern, where a square stays put, before a flat patch or a single edge, along which it would slide. Each is
+// looked for from its end inward (no further than keeps the two PAIR_LEAST apart, and a third of the way at most)
+// and across the box's thickness, the whole square inside the box. "small": the ends are too near each other.
+// "bare": near one end there is nothing to hold on to.
+export function pairStart(frame: Gray, ends: Ends): { a: Place; b: Place } | "small" | "bare" {
+  const { width, height } = frame;
+  if (!pairFits(ends, width, height)) return "small";
   const a = { x: ends.a.u * (width - 1), y: ends.a.v * (height - 1) };
   const b = { x: ends.b.u * (width - 1), y: ends.b.v * (height - 1) };
   const length = Math.hypot(b.x - a.x, b.y - a.y);
-  if (length - 2 * TRACK_HALF < PAIR_LEAST - 1e-9) return null;
-  const k = TRACK_HALF / length;
-  return { a: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }, b: { x: b.x - (b.x - a.x) * k, y: b.y - (b.y - a.y) * k } };
+  const along = { x: (b.x - a.x) / length, y: (b.y - a.y) / length };
+  const reach = { x: (ends.reach?.u ?? 0) * (width - 1), y: (ends.reach?.v ?? 0) * (height - 1) };
+  const thick = Math.hypot(reach.x, reach.y);
+  const across = thick > 0 ? { x: reach.x / thick, y: reach.y / thick } : { x: 0, y: 0 };
+  const inward = Math.max(TRACK_HALF, Math.min(length / 3, (length - PAIR_LEAST) / 2));
+  const sideways = Math.max(0, thick - TRACK_HALF);
+  const best = (end: Place, way: 1 | -1) => {
+    let found = { x: 0, y: 0, grip: -1 };
+    for (let i = TRACK_HALF; i <= inward + 1e-9; i += 2) {
+      for (let j = 0; j <= sideways + 1e-9; j += 2) {
+        for (const sign of j === 0 ? [1] : [1, -1]) {
+          const at = { x: end.x + along.x * i * way + across.x * j * sign, y: end.y + along.y * i * way + across.y * j * sign };
+          const held = grip(frame, at.x, at.y, TRACK_HALF);
+          if (held > found.grip) found = { ...at, grip: held };
+        }
+      }
+    }
+    return found;
+  };
+  const [first, second] = [best(a, 1), best(b, -1)];
+  if (first.grip < PAIR_GRIP_LEAST || second.grip < PAIR_GRIP_LEAST) return "bare";
+  return { a: { x: first.x, y: first.y }, b: { x: second.x, y: second.y } };
 }
 
 // How a clip grows and turns with its two ends. ends: where they are on the frame, in project pixels, at frames of
@@ -175,6 +222,30 @@ export function turnsOf(base: { scale: number; rotation: number }, at: number, e
   for (let i = anchor + 1; i < ends.length; i++) turned[i] = turned[i - 1] + step(i - 1, i);
   for (let i = anchor - 1; i >= 0; i--) turned[i] = turned[i + 1] + step(i + 1, i);
   return ends.map((end, i) => ({ frame: end.frame, scale: Math.max(0.01, (base.scale * spans[i].length) / spans[anchor].length), rotation: base.rotation + turned[i] }));
+}
+
+// Where a clip goes at each frame to stay on the background as the camera moves. path: how far the camera has moved
+// the picture at frames of the project, in shares of the video's own picture (any frame may be its nothing). The
+// clip stays where it is at the playhead, and from there moves as far as the background under it is drawn to have
+// moved, times `depth`: 1 pinned to the background, below 1 lagging behind it like something far off, above 1
+// running ahead of it like something near. Nothing when the playhead's frame is not in the path.
+export function stuckPlaces(
+  doc: TimelineDoc,
+  plan: Extract<FollowPlan, { ok: true }>,
+  source: { width: number; height: number } | null,
+  fps: number,
+  path: readonly { frame: number; dx: number; dy: number }[],
+  depth: number,
+): { frame: number; x: number; y: number }[] {
+  const { video } = plan;
+  const start = path.find((p) => p.frame === plan.at);
+  if (!start) return [];
+  // The place of the file's picture that is under the clip at the playhead.
+  const under = filePlace(video, plan.at, fps, plan.u, plan.v);
+  return path.map(({ frame, dx, dy }) => {
+    const drawn = shownPlace(video, frame, fps, under.u + dx - start.dx, under.v + dy - start.dy);
+    return { frame, ...pictureToFrame(doc, video, source, plan.u + (drawn.u - plan.u) * depth, plan.v + (drawn.v - plan.v) * depth) };
+  });
 }
 
 // A value evened out by the straight line that best fits the values of the 2 × reach + 1 frames about it. In the
@@ -222,11 +293,15 @@ function ownFrames<T extends { frame: number }>(follower: Pick<Clip, "start" | "
 // turns: the clip's size and turn at frames of the project (turnsOf), when it is to grow and turn with the thing
 // too. With two frames of them or more it also gets scale and rotation keyframes, in place of any it had; with
 // fewer, or none given, its size and turn are left as they are.
+// how: a path that is to be kept as it was read (the camera's own, whose every jolt the clip must share) is given
+// smooth 0 and a closer tolerance; without it, the path is evened out as a thing followed needs.
 export function followOps(
   follower: Pick<Clip, "id" | "start" | "duration">,
   found: readonly { frame: number; x: number; y: number }[],
   turns: readonly { frame: number; scale: number; rotation: number }[] = [],
+  how: { smooth?: number; tolerance?: number } = {},
 ): OpInput[] {
+  const smooth = how.smooth ?? SMOOTH;
   const raw = ownFrames(follower, found);
   if (raw.length < 2) return [];
   // A place is found to about a pixel of a small frame, so the path found trembles a little around the true one, and
@@ -234,11 +309,11 @@ export function followOps(
   // many on one side as on the other, so the ends stay where they were found and a straight path stays straight.
   const points = raw.map((point, i) => {
     let reach = 0;
-    while (reach < SMOOTH && i - reach - 1 >= 0 && i + reach + 1 < raw.length && raw[i - reach - 1].at === point.at - reach - 1 && raw[i + reach + 1].at === point.at + reach + 1) reach++;
+    while (reach < smooth && i - reach - 1 >= 0 && i + reach + 1 < raw.length && raw[i - reach - 1].at === point.at - reach - 1 && raw[i + reach + 1].at === point.at + reach + 1) reach++;
     const near = raw.slice(i - reach, i + reach + 1);
     return { at: point.at, x: near.reduce((sum, p) => sum + p.x, 0) / near.length, y: near.reduce((sum, p) => sum + p.y, 0) / near.length };
   });
-  const kept = thinTo(points, LIMITS.keyframesPerProperty, FOLLOW_TOLERANCE);
+  const kept = thinTo(points, LIMITS.keyframesPerProperty, how.tolerance ?? FOLLOW_TOLERANCE);
   const round = (value: number, places = 4) => Math.round(value * 10 ** places) / 10 ** places + 0; // + 0: never −0
   const keyframes: Record<string, { at: number; value: number }[]> = { x: kept.map((p) => ({ at: p.at, value: round(p.x) })), y: kept.map((p) => ({ at: p.at, value: round(p.y) })) };
   const turned = ownFrames(follower, turns);

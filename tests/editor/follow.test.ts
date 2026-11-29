@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Sizer } from "@/lib/editor/clip-box";
-import { FOLLOW_MAX_SECONDS, FOLLOW_SIDE, PAIR_LEAST, PAIR_SIDE_MOST, filePlace, followEnds, followOps, followPlan, frameToPicture, pairSide, pairStart, pictureToFrame, shownPlace, turnsOf } from "@/lib/editor/follow";
+import { FOLLOW_MAX_SECONDS, FOLLOW_SIDE, PAIR_SIDE_MOST, STICK_TOLERANCE, filePlace, followEnds, followOps, followPlan, frameToPicture, pairFits, pairSide, pairStart, pictureToFrame, shownPlace, stuckPlaces, turnsOf } from "@/lib/editor/follow";
 import { packMoves } from "@/lib/media/steady";
 import { applyOps, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "./fixtures";
+import { dotted } from "./follow-scene";
 import { docWithCaptions } from "../helpers/docs";
 
 type Video = MediaClip & { type: "video" };
@@ -143,9 +144,14 @@ describe("the two ends of a clip, followed for its size and turn", () => {
     return plan;
   };
   const close = (ends: { a: { u: number; v: number }; b: { u: number; v: number } } | null) => ends && [ends.a.u, ends.a.v, ends.b.u, ends.b.v].map((n) => Number(n.toFixed(4)));
+  // How far a place found is from the middle of the pattern it should be on, in the small frame's pixels.
+  const off = (found: { x: number; y: number }, pattern: { x: number; y: number }) => Math.max(Math.abs(found.x - pattern.x), Math.abs(found.y - pattern.y));
   it("are the middles of the two short sides of its box, as places in the video's picture", () => {
     // The title's middle is at (576, 432) of 1920 × 1080; its box reaches 60 pixels each way across.
-    expect(close(followEnds(doc(), planOf(doc()), sizer, HD))).toEqual([(576 - 60) / 1920, 0.4, (576 + 60) / 1920, 0.4].map((n) => Number(n.toFixed(4))));
+    const ends = followEnds(doc(), planOf(doc()), sizer, HD)!;
+    expect(close(ends)).toEqual([(576 - 60) / 1920, 0.4, (576 + 60) / 1920, 0.4].map((n) => Number(n.toFixed(4))));
+    // And how far the box reaches to each side of the line between them: half the height of its one line of text.
+    expect([ends.reach!.u, Number((ends.reach!.v * 1080).toFixed(3))]).toEqual([0, (64 * 1.2) / 2]);
   });
   it("go with its size and its turn, and for a box taller than wide are its top and bottom", () => {
     const turned = doc((d) => void (d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5, scale: 2, rotation: 90 }));
@@ -177,14 +183,41 @@ describe("the two ends of a clip, followed for its size and turn", () => {
     // An upright picture's longer side is its height: the same share of the width is fewer pixels.
     expect(pairSide(small, { width: 1080, height: 1920 })).toBe(484);
   });
-  it("start, in a small frame's pixels, pulled in by the reach of the square followed, and are refused when too close", () => {
-    const start = pairStart({ a: { u: 0.25, v: 0.5 }, b: { u: 0.75, v: 0.5 } }, 201, 101)!;
-    expect([start.a, start.b]).toEqual([{ x: 60, y: 50 }, { x: 140, y: 50 }]); // 50 and 150, each ten pixels in
-    // Ends 44 pixels apart are followed at the least the two may be apart; any nearer and it is refused.
-    const short = pairStart({ a: { u: 0.4, v: 0.5 }, b: { u: 0.6, v: 0.5 } }, 221, 101)!;
-    expect([short.a.x, short.b.x].map(Math.round)).toEqual([98, 122]);
-    expect(Math.round(short.b.x - short.a.x)).toBe(PAIR_LEAST);
-    expect(pairStart({ a: { u: 0.4, v: 0.5 }, b: { u: 0.59, v: 0.5 } }, 221, 101)).toBeNull();
+  it("are far enough apart when, each pulled in by the reach of the square followed, they are still the least apart", () => {
+    // 44 pixels apart: twenty-four once each is ten pixels in.
+    expect(pairFits({ a: { u: 0.4, v: 0.5 }, b: { u: 0.6, v: 0.5 } }, 221, 101)).toBe(true);
+    expect(pairFits({ a: { u: 0.4, v: 0.5 }, b: { u: 0.59, v: 0.5 } }, 221, 101)).toBe(false);
+  });
+  it("are followed, near each end, at the place with the most to hold on to", () => {
+    // A box from 50 to 200 across the small frame, 20 pixels to each side of its middle line at 72. Near its left end
+    // there is a pattern 24 pixels in and 6 above the line; near its right, one 30 in and 8 below.
+    const ends = { a: { u: 50 / 255, v: 72 / 143 }, b: { u: 200 / 255, v: 72 / 143 }, reach: { u: 0, v: 20 / 143 } };
+    const start = pairStart(dotted([{ x: 74, y: 66 }, { x: 170, y: 80 }]), ends);
+    if (typeof start === "string") throw new Error(start);
+    expect(off(start.a, { x: 74, y: 66 })).toBeLessThanOrEqual(3);
+    expect(off(start.b, { x: 170, y: 80 })).toBeLessThanOrEqual(3);
+  });
+  it("stay within the box: a pattern outside it, or past a third of the way in, is not taken", () => {
+    const ends = { a: { u: 50 / 255, v: 72 / 143 }, b: { u: 200 / 255, v: 72 / 143 }, reach: { u: 0, v: 20 / 143 } };
+    // Left: a pattern that sticks out of the box's top edge (at 52), with a stronger one in the box's middle, too far
+    // in to count. Right: one on the line.
+    const start = pairStart(dotted([{ x: 70, y: 50 }, { x: 180, y: 72 }, { x: 125, y: 72 }]), ends);
+    if (typeof start === "string") throw new Error(start);
+    // The square followed is ten pixels each way and stays inside the box's twenty: its middle is no higher than 62.
+    expect([Math.abs(start.a.x - 70) <= 3, Math.round(start.a.y)]).toEqual([true, 62]);
+    expect(off(start.b, { x: 180, y: 72 })).toBeLessThanOrEqual(3);
+  });
+  it("are refused when too near each other, and found bare when an end has nothing to hold on to", () => {
+    const frame = dotted([{ x: 74, y: 72 }]);
+    expect(pairStart(frame, { a: { u: 60 / 255, v: 0.5 }, b: { u: 100 / 255, v: 0.5 } })).toBe("small");
+    expect(pairStart(frame, { a: { u: 50 / 255, v: 72 / 143 }, b: { u: 200 / 255, v: 72 / 143 } })).toBe("bare");
+    expect(pairStart(dotted([]), { a: { u: 50 / 255, v: 72 / 143 }, b: { u: 200 / 255, v: 72 / 143 } })).toBe("bare");
+  });
+  it("with no thickness given, are looked for along the line between them only", () => {
+    const start = pairStart(dotted([{ x: 74, y: 72 }, { x: 170, y: 72 }, { x: 60, y: 60 }]), { a: { u: 50 / 255, v: 72 / 143 }, b: { u: 200 / 255, v: 72 / 143 } });
+    if (typeof start === "string") throw new Error(start);
+    expect([Math.round(start.a.y), Math.round(start.b.y)]).toEqual([72, 72]);
+    expect([Math.abs(start.a.x - 74) <= 3, Math.abs(start.b.x - 170) <= 3]).toEqual([true, true]);
   });
 });
 
@@ -255,5 +288,64 @@ describe("the edit that makes a clip follow, with its size and turn", () => {
     const wild = keysOf(followOps({ id: "x1", start: 0, duration: 900 }, many.map(({ frame }) => ({ frame, x: 0.5, y: 0.5 })), many));
     expect(wild.scale!.length).toBeLessThanOrEqual(100);
     expect(wild.scale!.every((k) => k.value > 0)).toBe(true);
+  });
+});
+
+describe("staying on the background as the camera moves", () => {
+  const planOf = (d: TimelineDoc, playhead = 90) => {
+    const plan = followPlan(d, "x1", playhead, sizeOf);
+    if (!plan.ok) throw new Error(plan.why);
+    return plan;
+  };
+  // The camera carries the picture 0.1% of its width across each frame, and half that up, from frame 60 on.
+  const path = Array.from({ length: 120 }, (_, i) => ({ frame: 60 + i, dx: 0.3 + i * 0.001, dy: -i * 0.0005 }));
+  const at = (places: { frame: number; x: number; y: number }[], frame: number) => {
+    const place = places.find((p) => p.frame === frame)!;
+    return [Number(place.x.toFixed(6)), Number(place.y.toFixed(6))];
+  };
+  it("the clip stays where it was put at the playhead, and moves from there as the picture does", () => {
+    const places = stuckPlaces(doc(), planOf(doc()), HD, 30, path, 1);
+    expect(places).toHaveLength(120);
+    expect(at(places, 90)).toEqual([0.3, 0.4]);
+    expect(at(places, 60)).toEqual([0.27, 0.415]); // thirty frames before: 3% back across, 1.5% down
+    expect(at(places, 179)).toEqual([0.389, 0.3555]);
+  });
+  it("moves by that times its depth: half as far for something far off, further for something near", () => {
+    expect(at(stuckPlaces(doc(), planOf(doc()), HD, 30, path, 0.5), 179)).toEqual([0.3445, 0.37775]);
+    expect(at(stuckPlaces(doc(), planOf(doc()), HD, 30, path, 2), 179)).toEqual([0.478, 0.311]);
+  });
+  it("counts the move in the video's picture as drawn: less on the frame for a picture drawn small", () => {
+    const small = doc((d) => {
+      d.tracks[0].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5, scale: 0.5 };
+      d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5 };
+    });
+    expect(at(stuckPlaces(small, planOf(small), HD, 30, path, 1), 179)).toEqual([0.5445, 0.47775]);
+  });
+  it("over a stabilized video, it follows the background where that is drawn: where the steadying undoes the camera's move, it stays put", () => {
+    // The moves that take this very path out, from the file's frame 60 on.
+    const moves = path.map((p) => ({ dx: -(p.dx - path[30].dx), dy: -(p.dy - path[30].dy) }));
+    const steadied = doc((d) => Object.assign(d.tracks[0].clips[0], { steady: { from: 60, zoom: 1, data: packMoves(moves) } }));
+    const places = stuckPlaces(steadied, planOf(steadied), HD, 30, path, 1);
+    expect(Math.max(...places.map((p) => Math.hypot(p.x - 0.3, p.y - 0.4)))).toBeLessThan(0.0002); // the moves are kept to a twentieth of a thousandth
+  });
+  it("is nothing when the playhead's frame is not in the path", () => {
+    expect(stuckPlaces(doc(), planOf(doc()), HD, 30, path.slice(40), 1)).toEqual([]);
+  });
+  it("its keyframes keep every jolt of the camera when asked not to even the path out, and keep closer to it", () => {
+    // A hand's shake: a different way every frame, up to 0.4% of the frame.
+    const shaky = Array.from({ length: 60 }, (_, i) => ({ frame: 60 + i, x: 0.3 + 0.004 * Math.sin(i * 1.9), y: 0.4 + 0.003 * Math.cos(i * 2.6) }));
+    const x1 = { id: "x1", start: 60, duration: 120 };
+    const keysOf = (ops: ReturnType<typeof followOps>) => (ops[0] as unknown as { patch: { keyframes: { x: { at: number; value: number }[] } } }).patch.keyframes.x;
+    const valueAt = (list: { at: number; value: number }[], frame: number) => {
+      const after = list.findIndex((k) => k.at >= frame);
+      const [a, b] = [list[Math.max(0, after - 1)], list[after]];
+      return b.at === a.at ? a.value : a.value + ((b.value - a.value) * (frame - a.at)) / (b.at - a.at);
+    };
+    const off = (keys: { at: number; value: number }[]) => Math.max(...shaky.map((p, i) => Math.abs(valueAt(keys, i) - p.x)));
+    // As Follow evens a path out, the shake is mostly gone: a clip on it would not shake with the picture.
+    expect(off(keysOf(followOps(x1, shaky)))).toBeGreaterThan(0.002);
+    const kept = keysOf(followOps(x1, shaky, [], { smooth: 0, tolerance: STICK_TOLERANCE }));
+    expect(off(kept)).toBeLessThanOrEqual(STICK_TOLERANCE + 0.00006); // each value is kept to four places
+    expect(kept.length).toBeLessThanOrEqual(100);
   });
 });

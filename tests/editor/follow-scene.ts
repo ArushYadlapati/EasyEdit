@@ -27,8 +27,8 @@ export const blank = (): Uint8ClampedArray => new Uint8ClampedArray(FRAME.width 
 // A frame of any size with a patterned plate on the wall, for following a thing that grows and turns. Places and
 // sizes are given as in a frame 256 wide and 144 high, whatever the size it is drawn at (`side` pixels across): the
 // plate's middle, how many times its own size it is, and how far it is turned, in degrees clockwise. half: how far
-// the plate reaches from its middle at its own size.
-export function plateFrame(side: number, centre: Place, scale: number, degrees: number, half: Place = { x: 44, y: 14 }): { rgba: Uint8ClampedArray; width: number; height: number } {
+// the plate reaches from its middle at its own size. upTo: the plate is cut off this far along from its middle.
+export function plateFrame(side: number, centre: Place, scale: number, degrees: number, half: Place = { x: 44, y: 14 }, upTo = half.x): { rgba: Uint8ClampedArray; width: number; height: number } {
   const [width, height] = [side, Math.round((side * 144) / 256)];
   const k = 256 / side;
   const turn = (degrees * Math.PI) / 180;
@@ -38,9 +38,18 @@ export function plateFrame(side: number, centre: Place, scale: number, degrees: 
     const [dx, dy] = [x * k - centre.x, y * k - centre.y];
     const lx = (dx * Math.cos(turn) + dy * Math.sin(turn)) / scale;
     const ly = (-dx * Math.sin(turn) + dy * Math.cos(turn)) / scale;
-    const on = Math.abs(lx) <= half.x && Math.abs(ly) <= half.y;
+    const on = Math.abs(lx) <= half.x && lx <= upTo && Math.abs(ly) <= half.y;
     const v = on ? 128 + 50 * Math.sin(0.83 * lx + 0.21 * ly) + 40 * Math.sin(0.29 * lx - 0.77 * ly + 1) + 30 * Math.sin(0.47 * lx + 0.61 * ly + 2) : texture(x * k, y * k) * 0.6;
     rgba.set([v, v, v, 255], (y * width + x) * 4);
   }
   return { rgba, width, height };
+}
+
+// A flat grey frame, 256 by 144, with a patterned square (13 pixels a side) at each of the places given: the only
+// things in it there are to hold on to. One byte a pixel, as the tracker takes its frames.
+export function dotted(places: readonly Place[]): { data: Uint8Array; width: number; height: number } {
+  const [width, height] = [256, 144];
+  const data = new Uint8Array(width * height).fill(128);
+  for (const at of places) for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) data[(Math.round(at.y) + dy) * width + Math.round(at.x) + dx] = (dx * 7 + dy * 13 + dx * dy) % 5 < 2 ? 240 : 40;
+  return { data, width, height };
 }

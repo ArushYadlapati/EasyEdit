@@ -75,6 +75,9 @@ export const MESSAGES = {
   // These two come after one of the sentences about following by position.
   followTurnShort: (seconds: number) => ` Its size and turn follow for ${seconds.toFixed(1)} s only: past that, one of its two ends had nothing clear under it.`,
   followTurnNone: " Its size and turn were left as they are: its two ends have nothing clear under them to go by.",
+  stickUnsure: "Couldn't make out how the camera moves here: too much of the picture is flat or dark. Nothing was changed.",
+  stickStill: "The camera doesn't move in this part, so it stays on the background as it is. Nothing was changed.",
+  stuck: "It now moves with the background as the camera moves. Its position keyframes are in the Effects tab.",
   nestRefused: {
     nothing: "Select the clips to nest.",
     slot: "An empty slot can't be nested: a template fills it by its name.",

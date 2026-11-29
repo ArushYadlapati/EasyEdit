@@ -3,19 +3,27 @@
 // of work the job asks to breathe: once it has worked for about `every` thousandths of a second it waits one turn of
 // the event loop, and otherwise carries straight on. Pure but for the clock.
 
-export const PACE_MS = 24; // the longest a job works before it lets the page have a turn
+export const PACE_MS = 12; // the longest a job works, but for the piece in hand, before it lets the page have a turn
 
 export type Pace = () => Promise<void>;
 export type PaceClock = { now(): number; turn(): Promise<void> };
 
-// One turn of the event loop. Where the browser has a way to step aside that comes straight back, it is used: a
-// timer may be held back four thousandths of a second each time, which adds up over a long video.
+// One turn of the event loop: a message to itself, which waits its turn behind whatever else is due (a press, a
+// timer, a drawing of the page) and no longer. A timer would do, but a browser holds a timer back four thousandths
+// of a second each time, which adds up over a long video. (The browser's own way to step aside, scheduler.yield,
+// comes back ahead of timers: measured in Edge, the page's timers then ran 90 ms late for as long as the job ran.)
 const CLOCK: PaceClock = {
   now: () => performance.now(),
-  turn: () => {
-    const queue = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
-    return typeof queue?.yield === "function" ? queue.yield() : new Promise<void>((done) => setTimeout(done, 0));
-  },
+  turn: () =>
+    new Promise<void>((done) => {
+      if (typeof MessageChannel === "undefined") return void setTimeout(done, 0);
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        done();
+      };
+      channel.port2.postMessage(null);
+    }),
 };
 
 export function pace(every = PACE_MS, clock: PaceClock = CLOCK): Pace {

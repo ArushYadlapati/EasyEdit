@@ -212,7 +212,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("speed-ramp", "Speed ramp", ["ramp", "slow motion", "ease", "time", "speed up", "slow down"]),
   inspect("stabilize", "Stabilize", ["shake", "shaky", "steady", "smooth", "wobble", "handheld"], ["stabilise"]),
   inspect("reframe", "Reframe", ["vertical", "portrait", "shorts", "reels", "tiktok", "9:16", "auto", "crop"]),
-  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick"]),
+  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("nest", "Nest", ["group", "compound", "precompose", "sequence"]),
   inspect("scenes", "Scenes", ["scene detection", "detect", "shots", "cuts", "split"]),
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),

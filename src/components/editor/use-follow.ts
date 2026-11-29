@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
-import { followClip, type FollowDeps } from "@/lib/editor/follow-job";
+import { followClip, stickClip, type FollowDeps } from "@/lib/editor/follow-job";
 import type { ScanStep } from "@/lib/editor/scan-step";
 import { useEditorStore } from "./context";
 import { scanFrames } from "./media/frame-decode";
@@ -9,9 +9,17 @@ import { useMedia } from "./media/media-context";
 import { useTextMeasure } from "./text-measure";
 import { useScanJob } from "./use-scan-job";
 
-// Follow for the inspector: runs it for a text, a shape or an image (follow-job.ts has what it does), says how far
-// it is, and can be cancelled. One look at a video at a time for a clip. turn: its size and turn follow too.
-export function useFollow(clipId: string): { follow(turn: boolean): Promise<void>; cancel(): void; step: ScanStep | null; busy: boolean } {
+// Follow and Stick to the background for the inspector: runs either for a text, a shape or an image (follow-job.ts
+// has what they do), says how far it is, and can be cancelled. One look at a video at a time for a clip.
+// follow(turn): its size and turn follow too. stick(depth): how much of the camera's move it takes.
+// doing: which of the two is running, with its step.
+export function useFollow(clipId: string): {
+  follow(turn: boolean): Promise<void>;
+  stick(depth: number): Promise<void>;
+  cancel(): void;
+  doing: { kind: "follow" | "stick"; step: ScanStep } | null;
+  busy: boolean;
+} {
   const store = useEditorStore();
   const { library, files } = useMedia();
   const measure = useTextMeasure();
@@ -38,5 +46,7 @@ export function useFollow(clipId: string): { follow(turn: boolean): Promise<void
   }, [store, library, files, measure]);
 
   const follow = useCallback((turn: boolean) => start("follow", (run) => followClip(deps(), clipId, { ...run, turn })), [start, deps, clipId]);
-  return { follow, cancel, step: job?.kind === "follow" ? job.step : null, busy: job !== null };
+  const stick = useCallback((depth: number) => start("stick", (run) => stickClip(deps(), clipId, { ...run, depth })), [start, deps, clipId]);
+  const doing: { kind: "follow" | "stick"; step: ScanStep } | null = job && (job.kind === "follow" || job.kind === "stick") ? { kind: job.kind, step: job.step } : null;
+  return { follow, stick, cancel, doing, busy: job !== null };
 }

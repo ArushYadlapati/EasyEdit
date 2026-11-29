@@ -34,6 +34,9 @@ describe("a long job done in turns", () => {
     const breathe = pace(0);
     let heard = false;
     setTimeout(() => (heard = true), 0);
+    const worked = Date.now() + 5;
+    while (Date.now() < worked); // the work: the timer comes due during it, and cannot run
+    expect(heard).toBe(false);
     for (let i = 0; i < 3 && !heard; i++) await breathe();
     expect(heard).toBe(true);
     expect(PACE_MS).toBeLessThanOrEqual(32); // two screen frames at the most between turns

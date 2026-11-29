@@ -202,9 +202,51 @@ it("with it off, the clip's size and turn are left alone", async () => {
   expect(Object.keys(keys()!)).toEqual(["x", "y"]);
 });
 
+// The camera pans: the wall goes two pixels a frame across the small frame and one up.
+const camera = (seconds: number) => ({ x: Math.round(seconds * 30) * 2, y: -Math.round(seconds * 30) });
+const stickButton = () => screen.getByRole("button", { name: "Stick to the background" }) as HTMLButtonElement;
+
+it("Stick to the background moves the clip as the camera moves the picture, by its Depth, and says how far it has come", async () => {
+  picture = (seconds) => ({ rgba: wall(null, camera(seconds)), ...FRAME });
+  const { store, notices, keys } = show({ x: 0.5, y: 0.5 }, 60);
+  expect(screen.getByText(/Depth 100% is fixed to the background/)).toBeTruthy();
+  expect((screen.getByLabelText("Depth") as HTMLInputElement).value).toBe("100");
+  fireEvent.change(screen.getByLabelText("Depth"), { target: { value: "50" } });
+  fireEvent.blur(screen.getByLabelText("Depth"));
+  expect(store.getState().queue).toEqual([]); // the depth is how the button works, not a change to the project
+  const carryOn = holdAt(60);
+  fireEvent.click(stickButton());
+  await flush();
+  expect(screen.getByRole("status").textContent).toMatch(/^Looking at the camera's move: 4\d%$/);
+  expect([stickButton().disabled, followButton().disabled, (screen.getByLabelText("Depth") as HTMLInputElement).disabled]).toEqual([true, true, true]);
+  await carryOn();
+  await waitFor(() => expect(notices).toEqual([MESSAGES.stuck]));
+  expect(scanned).toEqual([{ from: 1, to: 3, side: 192 }]);
+  // Half the camera's move: the wall goes 118 pixels of 160 across in the title's 59 frames, the title half of that.
+  const { x, y } = keys()!;
+  expect([x![0].at, x!.at(-1)!.at]).toEqual([0, 59]);
+  expect(Math.abs(x!.at(-1)!.value - x![0].value - (0.5 * 118) / 160)).toBeLessThan(0.006);
+  expect(Math.abs(y!.at(-1)!.value - y![0].value + (0.5 * 59) / 90)).toBeLessThan(0.008);
+  expect(store.getState().queue.map((edit) => edit.label)).toEqual(["stick to background"]);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("Cancel stops sticking to the background and changes nothing", async () => {
+  picture = (seconds) => ({ rgba: wall(null, camera(seconds)), ...FRAME });
+  const { store, notices } = show({ x: 0.5, y: 0.5 }, 60);
+  const carryOn = holdAt(60);
+  fireEvent.click(stickButton());
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await carryOn();
+  await flush();
+  expect([store.getState().queue, notices, stickButton().disabled, screen.queryByRole("status")]).toEqual([[], [], false, null]);
+});
+
 it("is for a text, a shape or an image, and off for someone who can't edit", () => {
   show({ x: 0.5, y: 0.5 }, 60, { canEdit: false });
-  expect((screen.getByRole("button", { name: "Follow what is under it" }) as HTMLButtonElement).disabled).toBe(true);
+  expect([followButton().disabled, stickButton().disabled, (screen.getByLabelText("Depth") as HTMLInputElement).disabled]).toEqual([true, true, true]);
+  expect((screen.getByRole("switch", { name: "Also follow size and turn" }) as HTMLButtonElement).disabled).toBe(true);
   cleanup();
   const store = makeStore({ doc: doc({ x: 0.5, y: 0.5 }) });
   store.getState().select(["c1"]);
