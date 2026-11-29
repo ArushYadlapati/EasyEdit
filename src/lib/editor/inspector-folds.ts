@@ -1,7 +1,8 @@
 import { fxOf } from "@/lib/render/clip-sound";
 import { isGraded } from "@/lib/editor/grade";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
-import { STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
+import { LIGHT_DEFAULTS, STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
+import { hasOwnColors } from "./lights";
 
 // The inspector's sections for one clip: which come first, which are open until a person says otherwise, and the
 // open or closed choice a person made, kept in this browser for each kind of clip and section.
@@ -12,6 +13,7 @@ export type SectionId =
   | "shape"
   | "nest"
   | "adjustment"
+  | "light"
   | "position"
   | "timing"
   | "speed"
@@ -41,7 +43,7 @@ export const SECTION_ORDER: Readonly<Record<ClipKind, readonly SectionId[]>> = {
   placeholder: ["position", "timing", "slot"],
   adjustment: ["adjustment", "color", "timing", "stylize", "mask"],
   caption: ["lines", "timing"], // a caption clip has its own short inspector: its lines, the captions' style, then Timing
-  light: ["position", "timing", "blend"],
+  light: ["light", "position", "timing", "blend"],
 };
 
 // The two or three sections open the first time a kind of clip is selected.
@@ -55,7 +57,7 @@ export const OPEN_BY_DEFAULT: Readonly<Record<ClipKind, readonly SectionId[]>> =
   placeholder: ["position", "timing", "slot"],
   adjustment: ["adjustment", "color", "timing"],
   caption: ["lines", "timing"],
-  light: ["position", "timing"],
+  light: ["light", "position", "timing"],
 };
 
 export const FOLDS_KEY = "easyedit-inspector-folds";
@@ -179,8 +181,17 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add("mask" in clip && !!clip.mask, "Mask");
       break;
     case "blend":
-      add("blend" in clip && (clip.blend ?? "normal") !== "normal", "Blend mode");
+      // A new light is a screen; every other clip starts as normal.
+      add("blend" in clip && (clip.blend ?? "normal") !== (clip.type === "light" ? "screen" : "normal"), "Blend mode");
       add(t.flipH || t.flipV, "Flip");
+      break;
+    case "light":
+      if (clip.type !== "light") break;
+      add(!hasOwnColors(clip), "Colors");
+      add((clip.size ?? LIGHT_DEFAULTS.size) !== LIGHT_DEFAULTS.size, "Size");
+      add((clip.density ?? LIGHT_DEFAULTS.density) !== LIGHT_DEFAULTS.density, "Amount");
+      add((clip.speed ?? LIGHT_DEFAULTS.speed) !== LIGHT_DEFAULTS.speed, "Speed");
+      add((clip.angle ?? LIGHT_DEFAULTS.angle) !== LIGHT_DEFAULTS.angle, "Direction");
       break;
     case "sound":
       if (clip.type !== "video" && clip.type !== "audio") break;

@@ -1,6 +1,6 @@
 import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
-import { ArrowHead, ArrowHeads, BlendMode, LOOKS, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
+import { ArrowHead, ArrowHeads, BlendMode, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
 import { ARROW_DEFAULTS, CURVED_BEND, arrowThrough, takesRadius } from "@/lib/timeline/shapes";
 import { BACKGROUND_START, hasBackground, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
 import { straightenOps } from "./arrow-drag";
@@ -11,6 +11,7 @@ import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
+import { lightKindOps } from "./lights";
 import { trimBounds } from "./media-clips";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
 import type { Units } from "./settings";
@@ -138,7 +139,16 @@ export type ClipField =
   | "head"
   | "headSize"
   | "path"
-  | "bend";
+  | "bend"
+  // A light's: its kind, its two colours (the second may be none), its own size, how many of its motes, rings,
+  // patches or beams there are and how fast it lives, each in percent, and the way it goes, in degrees.
+  | "lightKind"
+  | "lightColor"
+  | "lightColor2"
+  | "lightSize"
+  | "lightDensity"
+  | "lightSpeed"
+  | "lightAngle";
 
 export type CropField = "cropLeft" | "cropTop" | "cropRight" | "cropBottom";
 
@@ -238,6 +248,13 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   headSize: "style change",
   path: "style change",
   bend: "style change",
+  lightKind: "light change",
+  lightColor: "light change",
+  lightColor2: "light change",
+  lightSize: "light change",
+  lightDensity: "light change",
+  lightSpeed: "light change",
+  lightAngle: "light change",
 };
 
 export const WEIGHTS: { value: number; label: string }[] = [
@@ -502,6 +519,7 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return isPicture(clip) && clip.chroma ? oneDecimal(clip.chroma[field === "chromaTolerance" ? "tolerance" : "softness"] * 100) : "";
   }
   if (clip.type === "shape") return shapeFieldValue(clip, field);
+  if (clip.type === "light") return lightFieldValue(clip, field);
   if (clip.type !== "text") return "";
   switch (field) {
     case "text":
@@ -717,6 +735,80 @@ function shapeFieldOps(clip: ShapeClip, field: ClipField, raw: string): OpInput[
       const n = number(-reach, reach);
       if (n === null) return null;
       return update({ points: [{ x: through[0].x, y: round(n / 100, 4) }], ...((clip.bend ?? 0) !== 0 && { bend: 0 }) });
+    }
+    default:
+      return null;
+  }
+}
+
+// A light's numbers: the clip's own key for each field, and what one of its units is in typed ones (percents of the
+// usual size, of the most and of the usual speed; degrees as they are).
+const LIGHT_NUMBER = {
+  lightSize: { key: "size", per: 100 },
+  lightDensity: { key: "density", per: 100 },
+  lightSpeed: { key: "speed", per: 100 },
+  lightAngle: { key: "angle", per: 1 },
+} as const;
+type LightNumber = keyof typeof LIGHT_NUMBER;
+const isLightNumber = (field: ClipField): field is LightNumber => Object.hasOwn(LIGHT_NUMBER, field);
+const lightRange = (field: LightNumber) => {
+  const { key, per } = LIGHT_NUMBER[field];
+  return { min: round(LIGHT_RANGE[key].min * per, 3), max: round(LIGHT_RANGE[key].max * per, 3) };
+};
+
+// What each of a light's number fields takes as typed.
+export const LIGHT_FIELD_RANGE: Record<LightNumber, { min: number; max: number }> = {
+  lightSize: lightRange("lightSize"),
+  lightDensity: lightRange("lightDensity"),
+  lightSpeed: lightRange("lightSpeed"),
+  lightAngle: lightRange("lightAngle"),
+};
+
+// A light's own fields, as they are shown. A number left out shows as what its absence means; no second colour is "".
+function lightFieldValue(clip: LightClip, field: ClipField): string {
+  if (isLightNumber(field)) {
+    const { key, per } = LIGHT_NUMBER[field];
+    return oneDecimal((clip[key] ?? LIGHT_DEFAULTS[key]) * per);
+  }
+  switch (field) {
+    case "lightKind":
+      return clip.light;
+    case "lightColor":
+      return clip.color.toLowerCase();
+    case "lightColor2":
+      return (clip.color2 ?? "").toLowerCase();
+    default:
+      return "";
+  }
+}
+
+// A light's own field, set to what was typed or picked. Its second colour may be cleared (""); its first may not.
+// Another kind takes more than the kind with it (lightKindOps).
+function lightFieldOps(clip: LightClip, field: ClipField, raw: string): OpInput[] | null {
+  const update = (patch: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId: clip.id, patch }];
+  if (isLightNumber(field)) {
+    const { key, per } = LIGHT_NUMBER[field];
+    const range = LIGHT_FIELD_RANGE[field];
+    const n = parseNumber(raw);
+    if (n === null) return null;
+    const value = round(clamp(n, range.min, range.max) / per, 3);
+    return value === (clip[key] ?? LIGHT_DEFAULTS[key]) ? [] : update({ [key]: value });
+  }
+  switch (field) {
+    case "lightKind": {
+      const kind = LightKind.safeParse(raw);
+      return kind.success ? lightKindOps(clip, kind.data) : null;
+    }
+    case "lightColor": {
+      const color = raw.trim().toLowerCase();
+      if (!HEX_COLOR.test(color)) return null;
+      return color === clip.color.toLowerCase() ? [] : update({ color });
+    }
+    case "lightColor2": {
+      const color = raw.trim().toLowerCase();
+      if (color === "") return clip.color2 == null ? [] : update({ color2: null });
+      if (!HEX_COLOR.test(color)) return null;
+      return color === clip.color2?.toLowerCase() ? [] : update({ color2: color });
     }
     default:
       return null;
@@ -1006,6 +1098,7 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
   }
 
   if (clip.type === "shape") return shapeFieldOps(clip, field, raw);
+  if (clip.type === "light") return lightFieldOps(clip, field, raw);
   if (clip.type !== "text") return null;
   switch (field) {
     case "text":

@@ -117,6 +117,16 @@ export function addLight(store: EditorStore, kind: LightKind, seed: number = lig
   return plan.clipId;
 }
 
+// Scatters a light another way: the same light from another seed. seed: the one to take, else one of its own; never
+// the one it has. Nothing for a viewer, or for a clip that is not a light.
+export function shuffleLight(store: EditorStore, clipId: string, seed: number = lightSeed()): void {
+  const state = store.getState();
+  const clip = findClip(state.doc, clipId)?.clip;
+  if (!state.canEdit || clip?.type !== "light") return;
+  const next = seed === clip.seed ? (seed + 1) % (LIGHT_RANGE.seed.max + 1) : seed;
+  state.edit([{ op: "update_clip", clipId, patch: { seed: next } }], "shuffle light");
+}
+
 // Whether the clip is an empty slot that takes this asset: visual for a video or image, audio for audio.
 export function placeholderTakes(clip: Clip | undefined, asset: AssetView): boolean {
   return !!clip && isPlaceholder(clip) && (clip.accepts === "audio") === (asset.kind === "audio");

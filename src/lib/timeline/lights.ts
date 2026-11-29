@@ -48,10 +48,15 @@ export const LIGHT_COLORS: Record<LightKind, { color: string; color2?: string }>
 // frame to cross, and rays just under the top edge, pointing down.
 const SOURCE_START: Partial<Record<LightKind, { x: number; y: number }>> = { flare: { x: 0.28, y: 0.3 }, rays: { x: 0.5, y: 0.08 } };
 
+// Where a new light of this kind is placed, in shares of the frame: a source at its own start, a field in the middle.
+export function lightStart(kind: LightKind): { x: number; y: number } {
+  return SOURCE_START[kind] ?? { x: DEFAULT_TRANSFORM.x, y: DEFAULT_TRANSFORM.y };
+}
+
 // A new light of this kind. It starts as a screen, which adds its light to what is under it and leaves the dark alone.
 // x, y: where its source or its field's middle goes, in shares of the frame; left out, the kind's own place.
 export function newLightClip(kind: LightKind, at: { start: number; duration: number; seed: number; x?: number; y?: number }): Omit<LightClip, "id"> {
-  const place = SOURCE_START[kind] ?? { x: DEFAULT_TRANSFORM.x, y: DEFAULT_TRANSFORM.y };
+  const place = lightStart(kind);
   const { color, color2 } = LIGHT_COLORS[kind];
   return {
     type: "light",

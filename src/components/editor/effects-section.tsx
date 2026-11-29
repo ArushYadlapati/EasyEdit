@@ -137,7 +137,8 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
           }}
         >
           <option value="">None</option>
-          {TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.value !== "crossfade" || clip.type !== "shape")).map((k) => (
+          {/* A shape and a light have no picture to blend from the clip before, so no crossfade. */}
+          {TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.value !== "crossfade" || (clip.type !== "shape" && clip.type !== "light"))).map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}
             </option>
@@ -172,7 +173,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
   );
 }
 
-// Video and image clips, and visual slots (the clip that fills one keeps its transitions).
+// Video and image clips, shapes and lights, and visual slots (the clip that fills one keeps its transitions).
 export function TransitionsSection({ clip }: { clip: Transitioned }) {
   const canEdit = useEditor((s) => s.canEdit);
   const fps = useEditor((s) => s.doc.fps);

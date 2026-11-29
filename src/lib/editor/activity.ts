@@ -68,11 +68,15 @@ function clipPhrase(kind: ClipKind | undefined, about: ClipAbout | undefined): s
 // What an update_clip patch touches, in the order it is listed.
 const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boolean][] = [
   ["wording", (p) => "text" in p],
+  ["kind", (p) => "light" in p], // a light made another kind of light
   ["font", (p) => has(p.style, "fontFamily")],
-  ["size", (p) => has(p.style, "fontSize")],
+  ["size", (p) => has(p.style, "fontSize") || "size" in p], // a text's font size, or a light's own size
   ["weight", (p) => has(p.style, "fontWeight")],
-  ["color", (p) => has(p.style, "color")],
+  ["color", (p) => has(p.style, "color") || "color" in p || "color2" in p], // a text's colour, or either of a light's
   ["alignment", (p) => has(p.style, "align")],
+  ["amount", (p) => "density" in p],
+  ["direction", (p) => "angle" in p],
+  ["scatter", (p) => "seed" in p],
   ["position", (p) => has(p.transform, "x") || has(p.transform, "y")],
   ["scale", (p) => has(p.transform, "scale")],
   ["stretch", (p) => has(p.transform, "stretch")],

@@ -14,7 +14,7 @@ import { TextArea } from "@/components/ui/text-area";
 import { TextInput } from "@/components/ui/text-input";
 import { Toggle } from "@/components/ui/toggle";
 import { gainLabel } from "@/lib/audio/loudness";
-import { applyLook, cleanUpSelection, duckSelection, freezeFrame, toggleMarker, removeTrack, renameTrack, resetCrop, reverseSelection, separateAudio, toggleTrack, rampSelection, nestSelection, unnestSelection, cutToAngle, soundFromAngle } from "@/lib/editor/actions";
+import { applyLook, cleanUpSelection, duckSelection, freezeFrame, toggleMarker, removeTrack, renameTrack, resetCrop, reverseSelection, separateAudio, shuffleLight, toggleTrack, rampSelection, nestSelection, unnestSelection, cutToAngle, soundFromAngle } from "@/lib/editor/actions";
 import { anglesOf, shownAngle, soundAngle } from "@/lib/editor/multicam";
 import { formatClock, trackToggles } from "@/lib/editor/geometry";
 import { NO_GRADE, isGraded } from "@/lib/editor/grade";
@@ -33,7 +33,8 @@ import {
   fieldContext,
   parseNumber,
   scrubBounds,
-  type ClipField, MASK_RANGE } from "@/lib/editor/inspector-fields";
+  type ClipField, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
+import { LIGHT_HINT, secondColorStart } from "@/lib/editor/lights";
 import type { Guide } from "@/lib/timeline";
 import { SECTION_ORDER, createFoldStore, isOpen, sectionChanges, type Folds, type SectionId } from "@/lib/editor/inspector-folds";
 import { mediaLengthFrames } from "@/lib/editor/media-clips";
@@ -54,7 +55,7 @@ import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
-import { BLEND_LABEL, BLEND_MODES, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -258,6 +259,10 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "shadowBlur":
     case "shadowX":
     case "shadowY":
+    case "lightSize":
+    case "lightDensity":
+    case "lightSpeed":
+    case "lightAngle":
       return { scrub: 1, decimals: 0 };
     default:
       return null;
@@ -349,6 +354,9 @@ function NumberField(props: {
   } else if (Object.hasOwn(ADJUST_RANGE, field)) {
     const { min, max } = ADJUST_RANGE[field as keyof typeof ADJUST_RANGE];
     scrubRange = () => ({ min, max });
+  } else if (Object.hasOwn(LIGHT_FIELD_RANGE, field)) {
+    const range = LIGHT_FIELD_RANGE[field as keyof typeof LIGHT_FIELD_RANGE];
+    scrubRange = () => range;
   } else {
     const range = lookRange(field);
     if (range) scrubRange = () => range;
@@ -399,9 +407,9 @@ function NumberField(props: {
   );
 }
 
-// The native color input previews while the picker moves and saves when it closes. field: a text clip's colour, or a
-// shape's outline or fill.
-type ColorFieldName = "color" | "stroke" | "fill" | "outlineColor" | "shadowColor" | "backgroundColor" | "chromaColor";
+// The native color input previews while the picker moves and saves when it closes. field: a text clip's colour, a
+// shape's outline or fill, or either of a light's colours.
+type ColorFieldName = "color" | "stroke" | "fill" | "outlineColor" | "shadowColor" | "backgroundColor" | "chromaColor" | "lightColor" | "lightColor2";
 
 function ColorField({ clip, canEdit, field = "color", label = "Color" }: { clip: Clip; canEdit: boolean; field?: ColorFieldName; label?: string }) {
   const store = useEditorStore();
@@ -735,6 +743,45 @@ function ShapeSection({ clip, canEdit }: { clip: ShapeClip; canEdit: boolean }) 
           </p>
         </>
       )}
+    </Section>
+  );
+}
+
+// A light: which of the eight it is, its one or two colours, and how large, how many, how fast and which way. Kind
+// makes it another light at once, with that kind's colours and place when its own were never changed. Shuffle scatters
+// it another way: the same light from another seed.
+function LightSection({ clip, canEdit }: { clip: LightClip; canEdit: boolean }) {
+  const store = useEditorStore();
+  const two = clip.color2 != null;
+  return (
+    <Section
+      title="Light"
+      fold="light"
+      actions={
+        <Button data-edit-control size="sm" disabled={!canEdit} onClick={() => shuffleLight(store, clip.id)}>
+          Shuffle
+        </Button>
+      }
+    >
+      <Field label="Kind">
+        <Select data-edit-control disabled={!canEdit} value={clip.light} onChange={(event) => editField(store, clip.id, "lightKind", event.target.value)}>
+          {LIGHT_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {lightName(kind)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Hint>{LIGHT_HINT[clip.light]}</Hint>
+      <ColorField clip={clip} canEdit={canEdit} field="lightColor" label="Color" />
+      <Toggle label="Two colors" data-edit-control checked={two} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "lightColor2", on ? secondColorStart(clip.light) : "")} />
+      {two && <ColorField clip={clip} canEdit={canEdit} field="lightColor2" label="Second color" />}
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField clipId={clip.id} field="lightSize" label="Size" suffix="%" {...LIGHT_FIELD_RANGE.lightSize} step={10} />
+        <NumberField clipId={clip.id} field="lightDensity" label="Amount" suffix="%" {...LIGHT_FIELD_RANGE.lightDensity} step={5} />
+        <NumberField clipId={clip.id} field="lightSpeed" label="Speed" suffix="%" {...LIGHT_FIELD_RANGE.lightSpeed} step={10} />
+        <NumberField clipId={clip.id} field="lightAngle" label="Direction" suffix="°" {...LIGHT_FIELD_RANGE.lightAngle} step={5} />
+      </div>
     </Section>
   );
 }
@@ -1488,6 +1535,8 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
       return clip.type === "nest" ? <NestSection clip={clip} canEdit={canEdit} /> : null;
     case "adjustment":
       return clip.type === "adjustment" ? <AdjustmentSection clip={clip} /> : null;
+    case "light":
+      return clip.type === "light" ? <LightSection clip={clip} canEdit={canEdit} /> : null;
     case "position":
       return drawsOnCanvas ? <PositionSection clipId={clip.id} sized={clip.type !== "light"} lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined} /> : null;
     case "crop":
@@ -1535,8 +1584,6 @@ function ClipInspector({ clip }: { clip: Clip }) {
         <h2 className="text-sm leading-5 font-semibold text-ed-text">Slot: {clip.slot.name}</h2>
       ) : clip.type === "nest" ? (
         <h2 className="text-sm leading-5 font-semibold text-ed-text">{nestName(clip)}</h2>
-      ) : clip.type === "light" ? (
-        <h2 className="text-sm leading-5 font-semibold text-ed-text">{lightName(clip.light)}</h2>
       ) : clip.type === "video" || clip.type === "image" || clip.type === "audio" ? (
         <>
           <h2 className="text-sm leading-5 font-semibold text-ed-text">{MEDIA_TITLE[clip.type]}</h2>
