@@ -183,6 +183,23 @@ describe("writing the project out", () => {
     expect(edl.text).toContain("TITLE: My cut");
     expect(edl.notes[0]).toBe("Clips that play faster, slower or backward are listed at normal speed.");
   });
+  it("a built-in sound goes out under the kit's own name, with a line saying no file comes with it", () => {
+    const d = project();
+    d.tracks[2].clips.push(video("s1", 200, 84, { type: "audio", assetId: "sfx:impact-deep" }), video("s2", 300, 15, { type: "audio", assetId: "sfx:whoosh-short", volume: 0.8 }));
+    const xml = exportTimeline(d, "My cut", LIBRARY, "fcp7");
+    expect(xml.clips).toBe(7);
+    expect(xml.text).toContain("<name>Impact, deep</name>");
+    expect(xml.text).toContain("impact-deep.wav");
+    expect(xml.text).toContain("whoosh-short.wav");
+    expect(xml.text).not.toContain("sfx:");
+    expect(xml.notes).toContain("2 built-in sounds are written by name only. The other program has no file for them, so replace them there.");
+    const one = project();
+    one.tracks[2].clips.push(video("s1", 200, 84, { type: "audio", assetId: "sfx:impact-deep" }));
+    expect(exportTimeline(one, "My cut", LIBRARY, "otio").notes).toContain("1 built-in sound is written by name only. The other program has no file for it, so replace it there.");
+    // A project without one says nothing of them.
+    expect(exportTimeline(project(), "My cut", LIBRARY, "fcp7").notes.join(" ")).not.toContain("built-in");
+  });
+
   it("and what was written comes back into an empty project as the same cut", () => {
     const original = project();
     for (const format of ["fcp7", "otio"] as const) {

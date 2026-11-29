@@ -1,3 +1,4 @@
+import { builtInAsset, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { mediaLengthFrames } from "@/lib/editor/media-clips";
 import { nextTrackName } from "@/lib/editor/placement";
 import { LIMITS } from "@/lib/limits";
@@ -241,6 +242,16 @@ export type ExportResult = { text: string; notes: string[]; clips: number };
 export function exportTimeline(doc: TimelineDoc, name: string, files: readonly LibraryFile[], format: InterchangeFormat): ExportResult {
   const fps = doc.fps;
   const byId = new Map(files.map((f) => [f.id, f]));
+  // A built-in sound is no file of the library's: it goes out under the name and file name the kit gives it.
+  const builtIn = new Map<string, LibraryFile>();
+  const fileOf = (assetId: string): LibraryFile | undefined => {
+    const own = byId.get(assetId);
+    const sound = own ? undefined : builtInSound(assetId);
+    if (!sound) return own;
+    if (!builtIn.has(assetId)) builtIn.set(assetId, builtInAsset(sound));
+    return builtIn.get(assetId);
+  };
+  let fromKit = 0;
   const notes: string[] = [];
   const clips: SeqClip[] = [];
   let left = 0;
@@ -255,7 +266,8 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
     const index = kind === "audio" ? audioTrack++ : videoTrack++;
     for (const clip of media) {
       if (clip.type !== "video" && clip.type !== "image" && clip.type !== "audio") continue;
-      const file = byId.get(clip.assetId);
+      const file = fileOf(clip.assetId);
+      if (builtIn.has(clip.assetId)) fromKit++;
       const fileName = file?.fileName ?? file?.name ?? clip.assetId;
       if (clip.speed === 0) held++;
       const speed = clip.speed === 0 ? 1 : clip.speed;
@@ -272,10 +284,17 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
   }
   if (left > 0) notes.push(`${left} ${left === 1 ? "clip that is" : "clips that are"} text, a shape, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.`);
   if (held > 0) notes.push(`${held} freeze ${held === 1 ? "frame is" : "frames are"} written as plain clips.`);
+  if (fromKit > 0) {
+    notes.push(
+      fromKit === 1
+        ? "1 built-in sound is written by name only. The other program has no file for it, so replace it there."
+        : `${fromKit} built-in sounds are written by name only. The other program has no file for them, so replace them there.`,
+    );
+  }
   notes.push("Colors, effects, crops, positions and keyframes are not part of these files. Relink the media by file name in the other program.");
   const sequence: Sequence = { name, fps, width: doc.width, height: doc.height, clips, markers: (doc.markers ?? []).map((m) => ({ at: m.at / fps, name: m.name })), notes: [] };
   const lengthOf = (fileName: string) => {
-    const file = files.find((f) => f.fileName === fileName);
+    const file = files.find((f) => f.fileName === fileName) ?? [...builtIn.values()].find((f) => f.fileName === fileName);
     return file && file.durationMs !== null ? file.durationMs / 1000 : null;
   };
   if (format === "edl") {

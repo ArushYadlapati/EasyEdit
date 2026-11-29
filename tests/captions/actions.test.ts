@@ -54,6 +54,14 @@ describe("captionTargets", () => {
   it("is nothing when the selection holds clips but no video or audio clip", () => {
     expect(captionTargets(plainDoc(), ["x1"])).toEqual([]);
   });
+
+  it("never holds a built-in sound: a whoosh has no words to hear, and no file the server knows", () => {
+    const doc = plainDoc();
+    doc.tracks[2].clips.push(audio("w1", 60, 15, "sfx:whoosh-short"));
+    expect(captionTargets(doc, []).map((c) => c.id)).toEqual(["c1", "c2", "s1"]);
+    expect(captionTargets(doc, ["w1", "s1"]).map((c) => c.id)).toEqual(["s1"]);
+    expect(captionTargets(doc, ["w1"])).toEqual([]);
+  });
 });
 
 describe("captionOps", () => {
