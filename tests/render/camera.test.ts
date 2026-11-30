@@ -258,6 +258,46 @@ describe("a camera's shake is the camera's own", () => {
   });
 });
 
+describe("nesting clips a camera moves, the camera left out", () => {
+  // A camera outside a nest moves it as one picture, by the nest's own depth: the depths of the clips inside are read
+  // only by a camera inside it. So a nest takes the depth its clips share, and is refused where they have none.
+  const look = camera("k1", 0, 60, { transform: at(0.7, 0.5) });
+  const picture = (id: string, depth: number, x = 0.5) => image(id, 0, 60, { depth, transform: at(x, 0.5, { scale: 0.3 }) });
+  const middle = (d: TimelineDoc, id: string) => draw(d, 30).lands(id, W / 2, H / 2)!;
+  const nested = (d: TimelineDoc, clipIds: string[]) => {
+    const nesting = nestOps(d, clipIds, () => `n${clipIds.length}`);
+    if (!nesting.ok) throw new Error(nesting.why);
+    return applyOps(d, prepareOps(nesting.ops)).doc;
+  };
+
+  it("draws a clip where it was, at any depth: a title pinned to the lens stays put", () => {
+    for (const depth of [0, 0.5, 1, 2]) {
+      const d = project([track("v1", [picture("bg", 1)]), track("v2", [picture("title", depth)]), track("cam", [look])]);
+      expect(middle(nested(d, ["title"]), "title"), `depth ${depth}`).toEqual(middle(d, "title"));
+    }
+    // The title pinned at 0 is not moved at all, nested or not.
+    const pinned = project([track("v2", [picture("title", 0)]), track("cam", [look])]);
+    expect(middle(nested(pinned, ["title"]), "title")).toEqual({ x: W / 2, y: H / 2 });
+  });
+
+  it("draws clips that share a depth where they were", () => {
+    const d = project([track("v1", [picture("a", 0.5, 0.3)]), track("v2", [picture("b", 0.5, 0.7)]), track("cam", [look])]);
+    const after = nested(d, ["a", "b"]);
+    for (const id of ["a", "b"]) expect(middle(after, id), id).toEqual(middle(d, id));
+  });
+
+  it("is refused where the camera moves them differently, and works with the camera nested too", () => {
+    const d = project([track("v1", [picture("bg", 1)]), track("v2", [picture("title", 0)]), track("cam", [look])]);
+    expect(nestOps(d, ["bg", "title"], () => "n1")).toEqual({ ok: false, why: "depth" });
+    // One in front of the camera and one under it, at the same depth: the camera moves only the one under it.
+    const split = project([track("v1", [picture("bg", 1)]), track("cam", [look]), track("v2", [picture("title", 1)])]);
+    expect(nestOps(split, ["bg", "title"], () => "n1")).toEqual({ ok: false, why: "depth" });
+    // With the camera in the nest, it moves each by its own depth there.
+    const all = nested(d, ["bg", "title", "k1"]);
+    for (const id of ["bg", "title"]) expect(middle(all, id), id).toEqual(middle(d, id));
+  });
+});
+
 describe("a nest under a camera", () => {
   const nest = (inner: Clip[], extra: Record<string, unknown> = {}): Clip =>
     ({

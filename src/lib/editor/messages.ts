@@ -100,6 +100,7 @@ export const MESSAGES = {
     locked: "One of those clips is on a locked track.",
     "too-many": "That is more clips than one nest holds.",
     "no-room": "There's no room for another track to put the nest on.",
+    depth: "The camera moves these clips by different amounts, and it would move a nest of them as one picture. Nest the camera with them, or give them the same Depth first.",
   },
   unnestRefused: {
     "not-a-nest": "Select one nest to take it apart.",
