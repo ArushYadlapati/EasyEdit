@@ -3,7 +3,7 @@ import { asDrawn, crossfadeFrames, crossfadeFrom, crossfadeInto, drawFrame, draw
 import { BLUR_TRANSITION, FROM_BEFORE, clipLook, pushSeam, tailLook } from "@/lib/render/effects";
 import { bezierAt, ease, effectiveTransform } from "@/lib/timeline/keyframes";
 import { DEFAULT_TRANSFORM, TransitionKind, type Clip, type MediaClip, type NestClip, type TimelineDoc } from "@/lib/timeline";
-import { video } from "../editor/fixtures";
+import { text, video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 import { fakeCtx, type Call } from "./fake-ctx";
 import { landing, picturesIn, placedFrame } from "./placed-ctx";
@@ -237,10 +237,39 @@ describe("the outgoing clip under a push", () => {
     for (const [a, b] of [[{}, {}], [{ motionBlur: 0.5 }, {}], [{ motionBlur: 0.5 }, { motionBlur: 0.5 }]]) {
       expect(drawn(cut({ kind: "push" }, a, b), 34).asked).toEqual(["motion", "motion-spread"]);
     }
-    // Drawn apart (here the new clip a little see-through), each is smeared on its own.
-    expect(drawn(cut({ kind: "push" }, {}, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } }), 34).asked).toEqual(["motion", "motion-spread", "motion", "motion-spread"]);
+    // Two that cannot be one picture (here the new clip a little see-through) keep their own: none, and each is sharp;
+    // with their own, each is smeared on its own.
+    expect(drawn(cut({ kind: "push" }, {}, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } }), 34).asked).toEqual([]);
+    expect(drawn(cut({ kind: "push" }, { motionBlur: 0.5 }, { motionBlur: 0.5, transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } }), 34).asked).toEqual(["motion", "motion-spread", "motion", "motion-spread"]);
     // Under a wipe it stands still, so there is nothing to smear.
     expect(drawn(cut({ kind: "wipe" }, { motionBlur: 0.5 }), 34).asked).toEqual(["wipe"]);
+  });
+
+  it("two clips that cannot be one picture are drawn as a push always was: sharp, and with no floor, unless a clip's own motion blur asks", () => {
+    const B = (b: Record<string, unknown> = {}) => video("B", 30, 30, { assetId: "b", transitionIn: { kind: "push", frames: 10 }, ...b });
+    const nest: NestClip = {
+      id: "A", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+      tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("a", 0, 60)] as never }],
+    };
+    const shape = { id: "A", type: "shape", shape: "ellipse", width: 300, height: 300, stroke: null, strokeWidth: 1, dash: "solid", fill: "#ff0000", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM } } as Clip;
+    const apart: [string, TimelineDoc][] = [
+      ["a nest before it", project([nest, B()])],
+      ["a shape before it", project([shape, B()])],
+      ["a text before it", project([text("A", 0, 30), B()])],
+      ["the new clip tilted", cut({ kind: "push" }, {}, { tilt: { x: 30, y: 0 } })],
+      ["the new clip in a blend of its own", cut({ kind: "push" }, {}, { blend: "screen" })],
+      ["the new clip a little see-through", cut({ kind: "push" }, {}, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } })],
+    ];
+    for (const [what, d] of apart) {
+      expect(names(d, 34), what).toEqual(["A tail", "B"]);
+      const { onFrame, asked } = drawn(d, 34);
+      expect(asked.filter((use) => use === "motion" || use === "motion-spread" || use === "seam"), what).toEqual([]);
+      expect(only(onFrame, "clip"), what).toEqual([]);
+    }
+    // The old clip's own motion blur still smears it, and lays the floor under the line.
+    const own = drawn(cut({ kind: "push" }, { motionBlur: 0.5 }, { blend: "screen" }), 34);
+    expect(own.asked).toEqual(["motion", "motion-spread"]);
+    expect(only(own.onFrame, "clip")).toEqual([["clip"]]);
   });
 
   it("the line between the two is where the frame's own edge has been pushed to", () => {
@@ -300,14 +329,14 @@ describe("the outgoing clip under a push", () => {
     const half = { transform: { ...DEFAULT_TRANSFORM, opacity: 0.5 } };
     const once = (alpha: number, composite = "source-over") => [{ alpha, composite, floored: true }];
     expect(joins({ ...half, motionBlur: 0.5 }, { motionBlur: 0.5 })).toEqual(once(0.5));
-    expect(joins(half, { motionBlur: 0.5 })).toEqual(once(0.5)); // the old clip by the push's own blur
+    expect(joins(half, { motionBlur: 0.5 })).toEqual(once(0.5)); // the old clip sharp, the new one blurred
     expect(joins({ ...half, motionBlur: 0.5 }, {})).toEqual(once(0.5));
     expect(joins({ blend: "screen", motionBlur: 0.5 }, { motionBlur: 0.5 })).toEqual(once(1, "screen"));
     expect(joins({ ...half, blend: "multiply" }, { motionBlur: 1 })).toEqual(once(0.5, "multiply"));
     // With no layer for it, the old clip is drawn once without its floor, rather than twice.
     expect(joins(half, { motionBlur: 0.5 }, "seam")).toEqual([{ alpha: 0.5, composite: "source-over", floored: false }]);
     // Only these ask for the layer: a solid old clip in the normal blend is floored on the frame, as it was.
-    expect(drawn(cut({ kind: "push" }, half, { motionBlur: 0.5 }), 34).asked).toEqual(["seam", "motion", "motion-spread", "motion", "motion-spread"]);
+    expect(drawn(cut({ kind: "push" }, half, { motionBlur: 0.5 }), 34).asked).toEqual(["seam", "motion", "motion-spread"]);
     // Two drawn alike are one picture, with no floor and no seam.
     expect(drawn(cut({ kind: "push" }, {}, { motionBlur: 0.5 }), 34).asked).toEqual(["motion", "motion-spread"]);
   });
@@ -322,8 +351,10 @@ describe("the outgoing clip under a push", () => {
     expect(strip({ motionBlur: 1 }, {}, "down")).toEqual([[0, expect.closeTo(0.45 * 1920, 9), 1080, expect.closeTo(0.1 * 1920, 9)]]);
   });
 
-  it("drawn apart, a push always lays it, since it always has a shutter of its own; drawn as one, or under any other kind, nothing more is drawn", () => {
-    expect(only(drawn(cut({ kind: "push" }, {}, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } }), 34).onFrame, "rect", "clip").map(([name]) => name)).toEqual(["rect", "clip"]);
+  it("drawn apart, a push lays it only where a clip's own motion blur asks; drawn as one, or under any other kind, nothing more is drawn", () => {
+    const apart = { transform: { ...DEFAULT_TRANSFORM, opacity: 0.9 } };
+    expect(only(drawn(cut({ kind: "push" }, {}, apart), 34).onFrame, "rect", "clip")).toEqual([]);
+    expect(only(drawn(cut({ kind: "push" }, { motionBlur: 0.5 }, apart), 34).onFrame, "rect", "clip").map(([name]) => name)).toEqual(["rect", "clip"]);
     expect(only(drawn(cut({ kind: "push" }), 34).onFrame, "rect", "clip")).toEqual([]);
     for (const kind of ["crossfade", "wipe", "iris", "blur"]) {
       expect(only(drawn(cut({ kind }, { motionBlur: 1 }, { motionBlur: 1 }), 34).onFrame, "rect", "clip"), kind).toEqual([]);

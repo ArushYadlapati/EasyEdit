@@ -2063,6 +2063,17 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const open = Math.max(shutterOpen(clip), moving);
     return open > 0 ? { from: frame - open / 2, to: frame + open / 2, at } : null;
   };
+  // Whether the two clips of a push are smeared as one picture (drawPushed): two videos or images, neither tilted, at
+  // one opacity and in one blend. Only such a push has a shutter of its own (MOVE_SHUTTER). Drawn apart, each would
+  // fade out along the line between them, over what is under the pair or over the sharp floor laid there, which then
+  // shows its own sharp picture through the two, so a pair that cannot be one is drawn as it always was: sharp, unless
+  // a clip's own motion blur asks. tail: the clip pushed out; coming: the clip pushing in, as drawn.
+  const pushedAsOne = (tail: Clip, coming: Clip): boolean => {
+    if ((tail.type !== "video" && tail.type !== "image") || (coming.type !== "video" && coming.type !== "image")) return false;
+    if (turnedAt(tail, frame) || turnedAt(coming, frame) || compositeOf(tail.blend) !== compositeOf(coming.blend)) return false;
+    const look = clipLook(coming, frame, doc);
+    return tailLook(tail, coming, frame, doc).transform.opacity === look.transform.opacity * look.alpha;
+  };
   // The cameras on at this frame: none in a project that has no camera, which pays nothing more for them.
   const cameras = camerasAt(doc.tracks, frame);
   // The camera that moves a clip on a track, and the clip's depth; null where none does (no camera in front of its
@@ -2108,12 +2119,13 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       const seen = seenBy(lens);
       const under = tailLook(clip, coming, frame, doc);
       const t = seen(under.transform);
-      const pushed = tailShutter(coming, frame);
+      const pushing = tailShutter(coming, frame);
+      const pushed = pushing > 0 && pushedAsOne(clip, coming) ? pushing : 0;
       const shutter = shutterOf(clip, (moment) => seen(tailLook(clip, coming, frame, doc, moment).transform, moment), pushed);
       const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter, camera: lens ? moveOf(lens) : undefined };
       // The line between the two lies where the clip pushing in has it, as the camera shows that clip.
       const comingLens = lensOf(track, coming);
-      const open = Math.max(shutterOpen(clip), pushed, shutterOpen(coming), moveShutter(coming, frame));
+      const open = Math.max(shutterOpen(clip), pushed, shutterOpen(coming));
       const floor = pushFloor(doc, clip, coming, frame, open, lens ? seen : undefined, comingLens ? moveOf(comingLens) : undefined);
       // A push that moves while the shutter is open waits for the clip pushing in, which comes next, to be drawn with it.
       if (floor && into && into.id !== options.hideClipId) pushedOut = { clip, draw, floor, into };
@@ -2130,7 +2142,11 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const camera = lens ? moveOf(lens) : undefined;
     // A whip is smeared along its move as the camera draws it: longer for a zoom in, turned with its roll.
     const smear = look.smear && camera ? smearThrough(look.smear, camera) : look.smear;
-    const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment), moveShutter(shown, frame));
+    // A push's own shutter only where the clip it pushes out goes with it as one picture.
+    const moving = moveShutter(shown, frame);
+    const before = moving > 0 && pushSeam(shown, doc, frame) ? tailAt(track, clip, frame) : null;
+    const opens = before && !pushedAsOne(before, shown) ? 0 : moving;
+    const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment), opens);
     const draw = { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter, camera };
     // The clip pushing in, with the one it pushes out: as one picture where they can be, else the old one on its floor.
     const pair = pushedOut?.into === clip ? pushedOut : null;
