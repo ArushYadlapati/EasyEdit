@@ -180,12 +180,12 @@ describe("taking a ramp off", () => {
     const off = removeRampOps(round, "c1");
     expect(applyOps(round, prepareOps(off.ok ? off.ops : [])).doc).toEqual(unkeyed());
   });
-  it("is nothing for a clip with no ramp, or on a locked track", () => {
-    expect(removeRampOps(row(), "c1")).toEqual({ ok: false });
-    expect(removeRampOps(row(), "gone")).toEqual({ ok: false });
+  it("is nothing for a clip with no ramp, or on a locked track, and says which", () => {
+    expect(removeRampOps(row(), "c1")).toEqual({ ok: false, why: "not-ramped" });
+    expect(removeRampOps(row(), "gone")).toEqual({ ok: false, why: "not-ramped" });
     const locked = ramped(row(), "hero").doc;
     locked.tracks[0].locked = true;
-    expect(removeRampOps(locked, "c1")).toEqual({ ok: false });
+    expect(removeRampOps(locked, "c1")).toEqual({ ok: false, why: "locked" });
   });
 });
 
@@ -254,6 +254,14 @@ describe("from the editor", () => {
     store.getState().select(["x1"]);
     rampSelection(store, "bullet");
     expect(notices).toEqual(["Select one video clip to ramp its speed.", "Select one video clip to ramp its speed.", "A speed ramp needs a video clip that plays forward, on an unlocked track."]);
+    // Remove ramp on a locked track changes nothing and says so, as Apply ramp does.
+    const locked = ramped(row(), "hero").doc;
+    locked.tracks[0].locked = true;
+    const held = makeStore({ doc: locked });
+    const heldNotices = noticesOf(held);
+    removeRamp(held, "c1");
+    expect(held.getState().doc).toEqual(locked);
+    expect(heldNotices).toEqual(["That clip is on a locked track. Unlock the track to remove its ramp."]);
     const viewer = makeStore({ doc: row(), canEdit: false });
     viewer.getState().select(["c1"]);
     rampSelection(viewer, "bullet");

@@ -247,15 +247,16 @@ export function rampOps(doc: TimelineDoc, clipId: string, rampId: RampId): Rampe
   return { ok: true, ops: retimeOps(track, clip, keys, duration), clipIds: [clip.id] };
 }
 
-export type Unramped = { ok: true; ops: OpInput[] } | { ok: false };
+export type Unramped = { ok: true; ops: OpInput[] } | { ok: false; why: "locked" | "not-ramped" };
 
 // The ops that take a clip's ramp off: its speed keyframes go, it plays at its own speed again, and it is made as
 // long as the same footage lasts at that speed, with every later clip on its track moved by the difference. Not ok
-// for a clip with no ramp or on a locked track.
+// for a clip with no ramp (or no clip) and for one on a locked track, with which it is.
 export function removeRampOps(doc: TimelineDoc, clipId: string): Unramped {
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clipId));
   const clip = track?.clips.find((c) => c.id === clipId);
-  if (!track || track.locked || !clip || !hasSpeed(clip) || !speedKeys(clip)) return { ok: false };
+  if (!track || !clip || !hasSpeed(clip) || !speedKeys(clip)) return { ok: false, why: "not-ramped" };
+  if (track.locked) return { ok: false, why: "locked" };
   const plain: MediaClip = { ...clip, keyframes: { ...clip.keyframes, speed: [] } };
   return { ok: true, ops: retimeOps(track, clip, [], Math.max(1, lasting(plain, usedBy(clip)))) };
 }

@@ -513,12 +513,14 @@ export function rampSelection(store: EditorStore, rampId: RampId): void {
   state.edit(ramped.ops, "speed ramp");
 }
 
-// Takes the ramp off a clip, in one change: it plays at its own speed again, as long as the same footage lasts.
+// Takes the ramp off a clip, in one change: it plays at its own speed again, as long as the same footage lasts. A
+// clip on a locked track keeps it, with a notice saying why.
 export function removeRamp(store: EditorStore, clipId: string): void {
   const state = store.getState();
   if (!state.canEdit || state.gesture !== null) return;
   const plain = removeRampOps(state.doc, clipId);
-  if (plain.ok) state.edit(plain.ops, "speed ramp");
+  if (!plain.ok) return void state.notify("info", MESSAGES.rampNotRemoved[plain.why]);
+  state.edit(plain.ops, "speed ramp");
 }
 
 // Shows the whole of a cropped clip again, in one change labeled "crop". Nothing to do for an uncropped clip, or while
