@@ -195,5 +195,5 @@ it("a right-click on the box opens the light's menu, which has no Crop", () => {
     copy.querySelector("[data-shortcut]")?.remove();
     return copy.textContent;
   });
-  expect(labels).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Nest", "Delete"]);
+  expect(labels).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Add impact here", "Add whoosh here", "Add riser here", "Nest", "Delete"]);
 });

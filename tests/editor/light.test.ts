@@ -167,7 +167,8 @@ it("a light can be keyed where it is placed, and never cropped", () => {
   store.getState().seek(12);
   toggleKeyframe(store, "l1", "x");
   expect((findClip(store.getState().doc, "l1")!.clip as LightClip).keyframes).toEqual({ x: [{ at: 12, value: 0.28 }] });
-  expect(clipMenu(store.getState()).map((entry) => entry.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Nest", "Delete"]);
+  // A light is a picture on its cut, so it takes a built-in sound there as any picture does.
+  expect(clipMenu(store.getState()).map((entry) => entry.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Add impact here", "Add whoosh here", "Add riser here", "Nest", "Delete"]);
   armCrop(store, "l1", false);
   expect(store.getState().cropArmed).toBeNull();
 });
