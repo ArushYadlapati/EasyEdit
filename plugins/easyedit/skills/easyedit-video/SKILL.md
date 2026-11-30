@@ -1,6 +1,6 @@
 ---
 name: easyedit-video
-description: Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and on-screen text, b-roll, music and sound, transitions and motion, color and looks, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.
+description: Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and designed on-screen text, b-roll, music, sound effects and sound design, transitions, motion and camera moves, speed and slow motion, color, grading and film looks, lights and glow, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.
 ---
 
 # Editing videos in EasyEdit
@@ -22,6 +22,7 @@ The tools you'll use most:
 
 - `list_projects`, `get_project`, `create_project`: find, read and start projects.
 - `list_assets`, `add_media`, `add_text`: find media, lay it on the timeline, add text from a preset.
+- `search_stock`: find free stock video, photos, music and sound effects to add with `add_media`.
 - `edit_timeline`: every other change, as a batch of ops that all apply or none do.
 - `undo_change`: take a change back by its version. Don't rebuild the old state by hand.
 - `list_templates`, `get_template`, `fill_template`: start from a template and fill its slots.
@@ -34,11 +35,14 @@ Each topic opens with "The short version", then goes into detail. Read the one t
 - `references/hooks.md` — Read this when you are shaping the first 1–3 seconds of a short video: the opening shot, the first words, the first text and the first frame people see.
 - `references/pacing.md` — Read this when you choose how long shots run, tighten a talking video, cut on action or a beat, make J and L cuts, or match the pace a space's style asks for.
 - `references/captions.md` — Read this when you turn captions on, pick or change their look, place them in the frame, or fix words the captions got wrong.
-- `references/on-screen-text.md` — Read this when you add a title, a hook line, a list, a name tag or any other words on screen, or restyle text already in a project.
+- `references/on-screen-text.md` — Read this when you add a title, a hook line, a list, a name tag or any other words on screen, design a trailer title, or restyle text already in a project.
 - `references/b-roll.md` — Read this when you lay other footage over someone talking: to hide jump cuts, show what they describe, build picture-in-picture, or use stock clips.
-- `references/music-and-sound.md` — Read this when you add music, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
-- `references/transitions-and-motion.md` — Read this when you are about to add a transition, a zoom or punch-in, or animated text, or when someone asks you to make an edit feel more dynamic.
-- `references/color-and-looks.md` — Read this when you change how footage looks: matching clips to each other, adding a look like Warm or Moody, fixing skin tones, or following a space's saved look.
+- `references/music-and-sound.md` — Read this when you add music or sound effects, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
+- `references/sound-design.md` — Read this when you add whooshes, impacts, risers or other sound effects, time them to cuts and titles, build a trailer's sound, or add echo, reverb or stereo width.
+- `references/transitions-and-motion.md` — Read this when you are about to add a transition, a zoom or punch-in, motion blur, a tilt, a camera move or animated text, or when someone asks you to make an edit feel more dynamic.
+- `references/speed-and-time.md` — Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.
+- `references/color-and-looks.md` — Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
+- `references/light-and-effects.md` — Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.
 - `references/story-shapes.md` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
 - `references/platforms.md` — Read this when you pick a format or length for where a video will be posted, keep things inside the safe area, make a Short loop, or pace and chapter a long YouTube video.
 - `references/your-style.md` — Read this when you edit for a space with a saved Style, match how someone's videos usually look and feel, or a request and the Style disagree.
@@ -54,7 +58,7 @@ Over the connector, the same topics come from `get_editing_guide` with topic "<i
 - **Offer one or two options, not ten.** Pick the one you'd go with, say why in a line, and mention one alternative if it's a real choice. "Open on the finished cake, or on the first crack of the egg?" beats a list of twelve hooks.
 - **Follow their style.** Fields and notes in the Style come first, because people chose them on purpose. When a request disagrees with the Style, do what they asked, keep the rest of the Style, and say in one line what you set aside.
 - **Don't change the Style on your own.** When someone states a lasting rule ("we never use emojis"), offer to save it with `save_style`. Save only after they say yes. The notes and each list replace what's saved, so read the Style first and send back the old text with the new rule added. People can also manage their Style themselves on the space's Style settings page (Settings → Style), where they add videos from their media, paste links, pick past projects and fill in the fields.
-- **Say what you can't do.** You can't watch or hear footage. Go by file names, events, lengths and caption lines, and ask which moment is the best one. Frames from their style references are the exception: when the client can show images, the frame sheets let you see their reference videos, though still not the project's own footage. You also can't export, post or move a project to another space. The person does those in the editor.
+- **Say what you can't do.** You can't hear footage or watch it move, and you can't see inside the library's media. You can look at a project: `get_project` with cursor 1000000000 gives a contact sheet of small frames, drawn while someone who may edit has the project open in the editor and showing on their screen. When looks matter, ask the person to keep the editor open in its own window beside the chat. Otherwise go by file names, events, lengths and caption lines, and ask which moment is the best one. Frames from their style references are the other pictures you get: when the client can show images, the frame sheets let you see their reference videos. You also can't export, post or move a project to another space. The person does those in the editor.
 - **Warn before you remove.** Before you remove a track or several clips, say what's about to go.
 - **Keep their work.** If someone else changed the project while you were working, build on their change. Never overwrite it.
 - **Hand it back clearly.** Say what you changed, what you left alone and why, anything you'd like them to check by eye or ear, and give the editor link.

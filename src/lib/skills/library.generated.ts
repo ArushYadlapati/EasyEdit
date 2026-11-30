@@ -5,10 +5,10 @@
 export const SKILL_NAME = "easyedit-video";
 
 // When an agent should reach for the skill, from the front matter.
-export const SKILL_DESCRIPTION = "Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and on-screen text, b-roll, music and sound, transitions and motion, color and looks, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.";
+export const SKILL_DESCRIPTION = "Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and designed on-screen text, b-roll, music, sound effects and sound design, transitions, motion and camera moves, speed and slow motion, color, grading and film looks, lights and glow, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.";
 
 // The topics' ids, in SKILL.md's order.
-export type SkillTopicId = "hooks" | "pacing" | "captions" | "on-screen-text" | "b-roll" | "music-and-sound" | "transitions-and-motion" | "color-and-looks" | "story-shapes" | "platforms" | "your-style" | "learn-a-style" | "accessibility" | "final-check";
+export type SkillTopicId = "hooks" | "pacing" | "captions" | "on-screen-text" | "b-roll" | "music-and-sound" | "sound-design" | "transitions-and-motion" | "speed-and-time" | "color-and-looks" | "light-and-effects" | "story-shapes" | "platforms" | "your-style" | "learn-a-style" | "accessibility" | "final-check";
 
 // One topic file: its id (the file name without .md), its title, its "Read this when …" line and the whole file.
 export type SkillTopic = { readonly id: SkillTopicId; readonly title: string; readonly summary: string; readonly body: string };
@@ -16,7 +16,7 @@ export type SkillTopic = { readonly id: SkillTopicId; readonly title: string; re
 // SKILL.md as it is on disk, front matter and all.
 export const SKILL_MD = `---
 name: easyedit-video
-description: Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and on-screen text, b-roll, music and sound, transitions and motion, color and looks, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.
+description: Edits videos in EasyEdit through its connector, the EasyEdit MCP server. Covers Shorts, Reels, TikToks and YouTube videos, with guidance on strong hooks, pacing and cuts, captions, titles and designed on-screen text, b-roll, music, sound effects and sound design, transitions, motion and camera moves, speed and slow motion, color, grading and film looks, lights and glow, story shapes, platform formats and safe areas, accessibility and a last check before handing back. Also covers editing in a space's saved style and learning a creator's style from their videos, links and past projects. Use it when someone asks to make, edit, cut, tighten, caption, title, score, grade or restructure a video in EasyEdit, to get a video ready for a platform, to follow their usual style, or to learn and save their style.
 ---
 
 # Editing videos in EasyEdit
@@ -38,6 +38,7 @@ The tools you'll use most:
 
 - \`list_projects\`, \`get_project\`, \`create_project\`: find, read and start projects.
 - \`list_assets\`, \`add_media\`, \`add_text\`: find media, lay it on the timeline, add text from a preset.
+- \`search_stock\`: find free stock video, photos, music and sound effects to add with \`add_media\`.
 - \`edit_timeline\`: every other change, as a batch of ops that all apply or none do.
 - \`undo_change\`: take a change back by its version. Don't rebuild the old state by hand.
 - \`list_templates\`, \`get_template\`, \`fill_template\`: start from a template and fill its slots.
@@ -50,11 +51,14 @@ Each topic opens with "The short version", then goes into detail. Read the one t
 - \`references/hooks.md\` — Read this when you are shaping the first 1–3 seconds of a short video: the opening shot, the first words, the first text and the first frame people see.
 - \`references/pacing.md\` — Read this when you choose how long shots run, tighten a talking video, cut on action or a beat, make J and L cuts, or match the pace a space's style asks for.
 - \`references/captions.md\` — Read this when you turn captions on, pick or change their look, place them in the frame, or fix words the captions got wrong.
-- \`references/on-screen-text.md\` — Read this when you add a title, a hook line, a list, a name tag or any other words on screen, or restyle text already in a project.
+- \`references/on-screen-text.md\` — Read this when you add a title, a hook line, a list, a name tag or any other words on screen, design a trailer title, or restyle text already in a project.
 - \`references/b-roll.md\` — Read this when you lay other footage over someone talking: to hide jump cuts, show what they describe, build picture-in-picture, or use stock clips.
-- \`references/music-and-sound.md\` — Read this when you add music, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
-- \`references/transitions-and-motion.md\` — Read this when you are about to add a transition, a zoom or punch-in, or animated text, or when someone asks you to make an edit feel more dynamic.
-- \`references/color-and-looks.md\` — Read this when you change how footage looks: matching clips to each other, adding a look like Warm or Moody, fixing skin tones, or following a space's saved look.
+- \`references/music-and-sound.md\` — Read this when you add music or sound effects, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
+- \`references/sound-design.md\` — Read this when you add whooshes, impacts, risers or other sound effects, time them to cuts and titles, build a trailer's sound, or add echo, reverb or stereo width.
+- \`references/transitions-and-motion.md\` — Read this when you are about to add a transition, a zoom or punch-in, motion blur, a tilt, a camera move or animated text, or when someone asks you to make an edit feel more dynamic.
+- \`references/speed-and-time.md\` — Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.
+- \`references/color-and-looks.md\` — Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
+- \`references/light-and-effects.md\` — Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.
 - \`references/story-shapes.md\` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
 - \`references/platforms.md\` — Read this when you pick a format or length for where a video will be posted, keep things inside the safe area, make a Short loop, or pace and chapter a long YouTube video.
 - \`references/your-style.md\` — Read this when you edit for a space with a saved Style, match how someone's videos usually look and feel, or a request and the Style disagree.
@@ -70,7 +74,7 @@ Over the connector, the same topics come from \`get_editing_guide\` with topic "
 - **Offer one or two options, not ten.** Pick the one you'd go with, say why in a line, and mention one alternative if it's a real choice. "Open on the finished cake, or on the first crack of the egg?" beats a list of twelve hooks.
 - **Follow their style.** Fields and notes in the Style come first, because people chose them on purpose. When a request disagrees with the Style, do what they asked, keep the rest of the Style, and say in one line what you set aside.
 - **Don't change the Style on your own.** When someone states a lasting rule ("we never use emojis"), offer to save it with \`save_style\`. Save only after they say yes. The notes and each list replace what's saved, so read the Style first and send back the old text with the new rule added. People can also manage their Style themselves on the space's Style settings page (Settings → Style), where they add videos from their media, paste links, pick past projects and fill in the fields.
-- **Say what you can't do.** You can't watch or hear footage. Go by file names, events, lengths and caption lines, and ask which moment is the best one. Frames from their style references are the exception: when the client can show images, the frame sheets let you see their reference videos, though still not the project's own footage. You also can't export, post or move a project to another space. The person does those in the editor.
+- **Say what you can't do.** You can't hear footage or watch it move, and you can't see inside the library's media. You can look at a project: \`get_project\` with cursor 1000000000 gives a contact sheet of small frames, drawn while someone who may edit has the project open in the editor and showing on their screen. When looks matter, ask the person to keep the editor open in its own window beside the chat. Otherwise go by file names, events, lengths and caption lines, and ask which moment is the best one. Frames from their style references are the other pictures you get: when the client can show images, the frame sheets let you see their reference videos. You also can't export, post or move a project to another space. The person does those in the editor.
 - **Warn before you remove.** Before you remove a track or several clips, say what's about to go.
 - **Keep their work.** If someone else changed the project while you were working, build on their change. Never overwrite it.
 - **Hand it back clearly.** Say what you changed, what you left alone and why, anything you'd like them to check by eye or ear, and give the editor link.
@@ -723,10 +727,10 @@ When you read the guide with the project's space (\`get_editing_guide\` with spa
   {
     id: "on-screen-text",
     title: "Titles and on-screen text",
-    summary: "Read this when you add a title, a hook line, a list, a name tag or any other words on screen, or restyle text already in a project.",
+    summary: "Read this when you add a title, a hook line, a list, a name tag or any other words on screen, design a trailer title, or restyle text already in a project.",
     body: `# Titles and on-screen text
 
-Read this when you add a title, a hook line, a list, a name tag or any other words on screen, or restyle text already in a project.
+Read this when you add a title, a hook line, a list, a name tag or any other words on screen, design a trailer title, or restyle text already in a project.
 
 ## The short version
 
@@ -736,6 +740,8 @@ Read this when you add a title, a hook line, a list, a name tag or any other wor
 - Leave each clip up long enough to read: about 3 words a second, and never less than 1.5 s. Six words need 2 s, which is 60 frames at 30 fps. Always work from the project's own fps.
 - Keep every line inside the safe area. In 9:16 that means y between 0.14 and 0.65 and x between 0.06 and 0.94, unless get_project shows a "Safe area" line with the project's own box.
 - Make text readable over any footage with a shadow, an outline or a box behind it.
+- Never type spaces between letters to spread a word ("C O M I N G"). Set \`letterSpacing\` in the style and \`wrap\` false, so the word stays one word on one line.
+- A designed title (a trailer's, a big reveal) can take a gradient, a glow, a build letter by letter and a shine. Use those for one or two titles in a video, not for every line.
 - Animate in and out quickly (6 to 12 frames at 30 fps). Most videos need no emphasis; use it on one line at most.
 - Stay with the brand fonts and the sizes already in the project unless the person asks for a change.
 
@@ -774,7 +780,8 @@ People scan a frame in under a second. Give them one obvious place to start.
 - Show two levels at most at once. Make the main line about 1.5 to 2 times the size of the second. The presets' 96 px and 56 px are a good pair.
 - Use the same preset, size and y for the same job all the way through. On a study channel, "Tip 1", "Tip 2" and "Tip 3" should all be body lines at the same y, so each new one reads as the next step.
 - Break lines where the meaning breaks. Put "\\n" in the text ("Fresh bread\\nevery Saturday") instead of letting it wrap wherever the width runs out.
-- Uppercase works for short, punchy lines of up to about four words. Text clips have no uppercase switch, so type the capitals into the text. Give them a little room with \`letterSpacing\` 0.03 to 0.05 (a share of the font size). Use sentence case for anything longer.
+- Uppercase works for short, punchy lines of up to about four words. Text clips have no uppercase switch, so type the capitals into the text. Give them room with \`letterSpacing\`, a share of the font size: 0.05 to 0.1 for a hook line, 0.15 to 0.6 for a wide trailer title. Use sentence case for anything longer.
+- Never spread a word by typing spaces between its letters. To the layout each letter is then a word of its own, so the title breaks across lines between letters, and captions and screen readers read it as letters. Set \`letterSpacing\` instead.
 - Lean on size and weight first, and use color second. One accent color for one key word beats a rainbow.
 
 To color a single word, use spans. A span covers the characters from \`from\` up to, but not including, \`to\`, counted from 0, and a "\\n" counts as one character. In "Fresh bread every Saturday", "Saturday" runs from 18 to 26:
@@ -817,7 +824,7 @@ The safe area is the part of the frame that the apps' buttons, names and descrip
 
 A clip's y is the center of its whole block of text, so leave room for half the block's height. Each line is 1.2 × the font size tall by default. In a 1920-tall Short, one line of 96 px title is about 6% of the height, so keep its y at 0.17 or more (y grows downward). Two lines need y at 0.2 or more. Near the bottom, a two-line 56 px subtitle needs y at 0.61 or less. A background box adds its padding (0.3 × the font size by default) on every side.
 
-Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself.
+Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With \`wrap\` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge.
 
 Captions need room too. If the project has captions, get_project shows a "Captions:" line with their y. By default they sit at about y 0.56 in 9:16 and 0.79 in every other format. While someone is talking in a captioned clip, keep other text at least 0.15 of the frame's height away from that y. In 16:9 and 4K the captions are much bigger next to the frame's height, so leave 0.25. In a Short, that usually puts titles between y 0.2 and 0.4:
 
@@ -843,7 +850,7 @@ Show a tag for 3 to 4 s (90 to 120 frames at 30 fps), the first time each person
 
 ## Contrast: readable over any footage
 
-White text alone gets lost on bright skies, snow, white walls and kitchen counters. You can't see inside the footage, so assume some of it is bright and give text one of these. They run from lightest touch to heaviest, and each shows only once its color is set:
+White text alone gets lost on bright skies, snow, white walls and kitchen counters. The contact sheet's frames are small and come only while the editor is open, so assume some of the footage is bright and give text one of these. They run from lightest touch to heaviest, and each shows only once its color is set:
 
 - **Shadow**: \`shadowColor\`, \`shadowBlur\`, \`shadowX\` and \`shadowY\` in project pixels, plus \`shadowOpacity\` (0 to 1, 0.6 by default). The editor starts a 96 px title at blur 14 and y 6. That's about 15% and 6% of the font size, and it works at any size.
 - **Outline**: \`outlineColor\` and \`outlineWidth\`, which is how far in pixels the outline reaches out from the letters. The editor starts at about 8% of the font size: 8 px for 96 px, 4 px for 44 to 56 px. A thick outline, 12% or more, gives the bold sticker look. On thin fonts, outlines look fuzzy, so use a shadow or a box instead.
@@ -882,6 +889,70 @@ A student council's "Vote Thursday" line pops in and fades out, with "Thursday" 
 
 Use emphasis on one line in a video at most, and never on body text. For more on motion, read the transitions-and-motion topic.
 
+A way in or out can also move the text a piece at a time, which is how a title builds:
+
+- \`by\` is what moves on its own: "line", "word" or "letter" ("clip", the whole text, when left out).
+- \`stagger\` runs from 0, every piece together, to 1, one after another with no overlap. 0.5 when left out.
+- \`order\` is which piece goes first: "forward", "backward", "center" (from the middle out), "edges" (from both ends in) or "random" (the same shuffle every time).
+- \`ease\` re-times the whole thing, on top of the preset's own curve.
+- frames is the whole build, not each piece's. Eight letters one after another in 24 frames give each letter a few frames, so keep a letter build to titles of a few words.
+- The preset "custom" moves from a state you set: \`from\` with x and y in font sizes (-4 to 4, right and down), scale (0 to 4), rotation (-360 to 360), opacity (0 to 1) and blur (0 to 100 px). In goes from it to rest, out from rest to it. custom needs from, and no other preset takes it.
+- "typewriter" always types letter by letter, and ignores by, stagger and order.
+
+Letters that rise out of a blur, from the middle of the word outward, over 24 frames:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c6","patch":{"animationIn":{"preset":"custom","frames":24,"by":"letter","stagger":0.4,"order":"center","from":{"y":0.5,"opacity":0,"blur":10}}}}
+\`\`\`
+
+Builds are for titles. A list item, a name tag or a caption-sized line should come in whole, with a fade or a slide.
+
+## Gradient, glow and shine
+
+These are for a title that should look designed: a trailer's name, a product reveal, an end card. A video takes one such look, used on its one or two big titles. Body text, lists and name tags stay plain.
+
+- **Gradient**: \`gradientColor\` makes the fill travel from the style's color to this one, over the letters' own height. \`gradientAngle\` is the way it travels, -180 to 180 degrees: 90 top to bottom (when left out), 0 left to right. Two colors close in brightness read as one rich color; gold is a pale gold to a deeper amber, top to bottom.
+- **Glow**: \`glowColor\` and \`glowSize\` together give a soft light round the letters. Always send both: the size is 0 until you set it, and a color alone draws nothing. About a quarter of the font size is a good size (40 for a 160 px title). \`glowStrength\` runs 0 to 3: 1 (when left out) is soft, 2 is strong, 3 is hot. A glow in the title's own color, or a warmer one, looks like light. A dark glow works like a soft shadow all round.
+- **Shine**: \`shine\` sends a band of light across the letters once, or again and again. \`{"at":30,"frames":20}\` crosses once, starting 30 frames into the clip and taking 20 frames. Add \`every\` (frames from one crossing's start to the next, at least frames) to repeat it, and angle, width, color and strength if the defaults don't suit. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
+- **Opening out**: keyframes on \`letterSpacing\` widen a title as it plays, a slow trailer move. The lines are broken once, at the widest spacing the keyframes reach, so set \`wrap\` false and break lines yourself.
+- To take a look off, send its color as null: \`gradientColor\`, \`glowColor\`, \`outlineColor\`, \`shadowColor\` or \`backgroundColor\`, and \`shine\` null.
+
+## A designed title, step by step
+
+Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title "RACE DAY" comes in at 3 seconds (frame 90) and stays 4 seconds (120 frames). Build it one change at a time, so the person can undo any step, and look between steps.
+
+1. The words, wide and on one line. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space:
+
+\`\`\`json
+{"op":"add_clip","trackId":"t1","clip":{"type":"text","start":90,"duration":120,"text":"RACE DAY","transform":{"x":0.5,"y":0.45,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Bebas Neue","fontSize":160,"fontWeight":400,"color":"#fff1c1","align":"center","letterSpacing":0.35,"wrap":false}}}
+\`\`\`
+
+2. The fill and its edge: a pale gold falling to amber, a thin dark outline so it holds on bright footage, and a warm glow a quarter of the font size. The add's answer gave the new clip's id, t9 here:
+
+\`\`\`json
+{"op":"update_clip","clipId":"t9","patch":{"style":{"gradientColor":"#d98a1c","outlineColor":"#2a1400","outlineWidth":3,"glowColor":"#ff8a00","glowSize":40}}}
+\`\`\`
+
+3. The way in and out: the letters rise out of a blur from the middle out over 24 frames, and the whole title fades out over its last 12:
+
+\`\`\`json
+{"op":"update_clip","clipId":"t9","patch":{"animationIn":{"preset":"custom","frames":24,"by":"letter","stagger":0.5,"order":"center","from":{"y":0.4,"opacity":0,"blur":12}},"animationOut":{"preset":"fade","frames":12}}}
+\`\`\`
+
+4. One shine as the build ends, and the spacing opening out a little across the clip:
+
+\`\`\`json
+{"op":"update_clip","clipId":"t9","patch":{"shine":{"at":30,"frames":20},"keyframes":{"letterSpacing":[{"at":0,"value":0.35},{"at":119,"value":0.45}]}}}
+\`\`\`
+
+5. Look at it. With the editor open and showing on the person's screen, \`get_project\` with cursor 1000000000 returns a contact sheet of small frames. To see the title at rest, add a marker in its middle, look once a new sheet has come, then remove the marker with the id the Markers line shows:
+
+\`\`\`json
+{"op":"add_marker","marker":{"at":160,"name":"look"}}
+\`\`\`
+
+Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
+
 ## Common mistakes
 
 - Preset sizes left as they are in a 4K project, where text comes out half the size it would be at 1920 wide.
@@ -893,6 +964,10 @@ Use emphasis on one line in a video at most, and never on body text. For more on
 - A left-aligned name tag left at x 0.5, so it starts right at the frame's edge.
 - A video or overlay track added with \`add_track\` and no index. It goes last, draws on top and hides the text, so give it an index below the text tracks.
 - Animations that use up the reading time, or emphasis on more than one line.
+- Spaces typed between letters ("C O M I N G") to spread a title. It breaks across lines between letters. Set \`letterSpacing\` and \`wrap\` false.
+- A \`glowColor\` sent without a \`glowSize\`, which draws nothing.
+- A gradient, a glow, a build and a shine on every line. Keep them for the one or two titles that should look designed.
+- A wide title with \`wrap\` false that runs past the frame's edge. Check its width against the frame, or look at the contact sheet.
 `,
   },
   {
@@ -1080,10 +1155,10 @@ When you're done, tell the person which shots you placed and at what times, so t
   {
     id: "music-and-sound",
     title: "Music and sound",
-    summary: "Read this when you add music, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.",
+    summary: "Read this when you add music or sound effects, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.",
     body: `# Music and sound
 
-Read this when you add music, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
+Read this when you add music or sound effects, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
 
 ## The short version
 
@@ -1095,6 +1170,7 @@ Read this when you add music, set how loud voices and songs are, fade or duck so
 - To work on a video's sound by itself, add an audio clip of the same asset with the same start, duration, in and speed, then set the video clip's volume to 0.
 - Clean up a voice with the clip's sound fields. Never put noise reduction on music.
 - End on a beat: land the last cut on a strong beat, and stop the music on the video's last frame.
+- Sound effects come from the built-in kit first: whooshes, impacts, risers and more, as audio clips with an sfx: id and no file. Stock sounds from \`search_stock\` come second. Topic "sound-design" has the kit and where each sound goes against a cut.
 
 ## Pick music that fits
 
@@ -1117,7 +1193,8 @@ In EasyEdit:
 
 - Songs live in the space's media. Find them with \`list_assets\` kind "audio", and pick one from the project's own space: each line names its space, and a project can only use its own space's media. Go by the file's name, its event and its length. When there are several, ask which one, and ask where the chorus or the drop starts.
 - Start the song at its strong moment, not its quiet intro. For a chorus at 0:42 in a 30 s Short, use \`add_media\` with start_seconds 0, in_seconds 42 and duration_seconds 30. It finds a free audio track or makes one. Without start_seconds it goes after whatever is already on that track.
-- If they want a song that isn't in the library, ask them to upload it in the editor's Media tab. Use only music they have the right to use; platforms can mute or remove videos that use a song without permission.
+- If the library has no song that fits, look for free stock music: \`search_stock\` with kind "music" and a few words of mood ("calm acoustic", "upbeat drums"), then \`add_media\` with the result's stock_id in place of asset_id. Music has no picture, so go by the title and the length, and offer one or two. A CC BY track's answer gives a credit line: tell the person to put it in the video's description. Stock needs the space's storage.
+- If they want a song of their own, ask them to upload it in the editor's Media tab. Use only music they have the right to use; platforms can mute or remove videos that use a song without permission.
 - On TikTok and Reels, many people add a trending sound in the app when they post. Ask first. If they will, leave the music out and keep the voice clean, so the app's sound doesn't fight a second song.
 - Long YouTube videos often keep music to the intro, the outro and short montages. Under someone talking for minutes, it sits very low (about 0.1) or stops.
 
@@ -1130,6 +1207,7 @@ Get the voice right first, then fit everything else around it. People forgive a 
 - Starting points, since you can't hear: voice 1. Music under a voice 0.15 to 0.25. Music on its own 0.6 to 1. A video's own sound under music 0 to 0.3 (a crowd's cheer at 0.3 gives soccer highlights some life).
 - The editor's Level volume button, in the Sound section, listens to the selected clips and sets each one's volume so they all come out at one level without distorting. You can't do that yourself. When clips came from different phones or distances, ask the person to select the talking clips and press it, then set the music around them.
 - Tell the person what you set and ask them to listen once. Shift+M shows the editor's audio meter.
+- To turn the whole video down or up at once, use \`set_mix\`, not every clip. Its volume runs 0 to 4, 1 when never set, before the limiter: \`{"op":"set_mix","patch":{"volume":0.8}}\`. \`get_project\` shows a Mix line when it isn't 1.
 
 Set one clip's volume:
 
@@ -1146,6 +1224,18 @@ A track has a volume too, from 0 to 4. It multiplies the volume of every clip on
 - Muting a track (\`update_track\` with muted true) silences every clip on it, and hiding a track silences the videos on it too. To silence one clip, set its volume to 0.
 - pan places a clip's sound from -1 (left) to 1 (right). Leave it at 0 for voices and music. A phone speaker loses most of it, and in earbuds an off-center voice feels wrong.
 - \`get_project\` shows each clip's vol, its fades and its sound settings. It doesn't list a track's volume or a clip's pan, so say what you set.
+
+## Sound effects: the kit first
+
+Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". The guide's Sound section lists every id with its length and its hit (the seconds from its start to its loudest moment).
+
+To put a sound's hit on a cut at frame C, start it at C − floor(hit × fps). An impact's hit is at its very start, so it starts on the cut. The soccer club's goal lands at frame 240 at 30 fps:
+
+\`\`\`json
+{"op":"add_clip","trackId":"a2","clip":{"type":"audio","assetId":"sfx:impact-hard","start":240,"duration":36,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+\`\`\`
+
+\`add_media\` takes the same ids as asset_id, with start_seconds. Put effects on an audio track of their own, so they never cut into the music. Only when the kit has nothing like it (a crowd, rain, a door), search stock sounds with \`search_stock\` kind "sound". Topic "sound-design" goes further: whooshes and risers on a cut, a trailer's sound, echo, reverb and stereo width.
 
 ## Fade in and out
 
@@ -1256,6 +1346,8 @@ To take all clean-up off, set every part back to off:
 
 \`get_project\` shows what's set as sound={...} on the clip. In the editor, the same controls sit under Clean up in the clip's Sound section, with a Clean up voice button and a Reset. The whole mix also passes through a limiter that keeps it under -1 dB, so one loud moment won't crackle. Don't lean on it: set levels so nothing needs catching.
 
+The same sound field also takes echo, reverb and stereo width. A reverb of 0.2 to 0.3 puts a dry voice-over in a room; leave a clean talking voice as it is. Topic "sound-design" covers them.
+
 ## End on the beat
 
 Cuts that land on the beat feel right, even when people can't say why. The ending matters most: a song cut off mid-phrase makes a video feel unfinished.
@@ -1287,15 +1379,178 @@ A band's tour teaser at 30 fps: the last cut lands on a downbeat at 26.0 s, wher
 - Putting denoise on music, or a gate so high it clips the ends of words.
 - Working in seconds, or at 30 fps, when ops want whole frames at the project's fps (24, 25, 30, 50 or 60). \`list_assets\` counts frames at 30 fps, so work from its seconds.
 - Moving only half of a linked pair. Your ops move one clip at a time, so move or trim the picture and its sound together.
+- Searching stock for a whoosh or an impact the built-in kit already has.
+- Sound effects squeezed onto the music's track. Clips on one track can't overlap, so give effects an audio track of their own.
+`,
+  },
+  {
+    id: "sound-design",
+    title: "Sound design",
+    summary: "Read this when you add whooshes, impacts, risers or other sound effects, time them to cuts and titles, build a trailer's sound, or add echo, reverb or stereo width.",
+    body: `# Sound design
+
+Read this when you add whooshes, impacts, risers or other sound effects, time them to cuts and titles, build a trailer's sound, or add echo, reverb or stereo width.
+
+## The short version
+
+- Use the built-in kit first. Its 25 sounds are audio clips whose assetId is an sfx: id, with no file, upload, storage or credit, in any space. Search stock sounds only for what the kit doesn't have.
+- A sound has a hit: the moment it lands. Put the hit on the frame it belongs to. For a cut at frame C, start the sound at C − (its hit in frames at the project's fps).
+- Give sound effects their own audio tracks, so they never fight the music for a place.
+- Fewer is better. A whoosh on every cut is noise. Give a sound to the few moments that deserve weight: a title, a reveal, a big cut, the last frame.
+- Levels: a hit at about 1, a whoosh or a riser at 0.6 to 0.8 when someone is talking, a drone at 0.3 to 0.5 under a voice. The voice still comes first.
+- Phone speakers barely play the deepest sounds. For a short, use sfx:impact-hard, or lay it with sfx:impact-deep or sfx:sub-drop.
+- An echo or a reverb rings on after its clip ends. Use it on a trailer's big hit, and give that clip no fade out.
+- You can't hear any of it. Say what you placed, where and how loud, and ask the person to listen once, and once on a phone.
+
+## The kit
+
+The guide's Sound section lists every sound with its length and its hit in seconds. Here they are in frames at 30 fps: a clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down.
+
+| id | name | frames at 30 fps | hit at frame | what it is for |
+| --- | --- | --- | --- | --- |
+| sfx:whoosh-short | Whoosh, short | 15 | 7 | a quick pass on a whip, a push or a fast slide |
+| sfx:whoosh-long | Whoosh, long | 36 | 22 | a slower pass, a title flying in |
+| sfx:whoosh-deep | Whoosh, deep | 27 | 15 | a heavy pass into a dark or big shot |
+| sfx:swish | Swish | 7 | 3 | a small, light move: a sticker, a list item |
+| sfx:impact-hard | Impact, hard | 36 | 0 | a title or a cut that lands, heard on any speaker |
+| sfx:impact-deep | Impact, deep | 84 | 0 | a big low hit for headphones and big speakers |
+| sfx:impact-metal | Impact, metal | 66 | 0 | a hit with a ring: tools, gates, machines |
+| sfx:boom | Boom | 90 | 0 | the biggest moment of a trailer |
+| sfx:sub-drop | Sub drop | 66 | 0 | weight under a hit, felt more than heard |
+| sfx:stinger | Stinger | 54 | 9 | a short shock with a quick lead-in |
+| sfx:riser-short | Riser, short | 45 | 43 | a quick build into a cut |
+| sfx:riser-long | Riser, long | 120 | 118 | a long build into a title or a reveal |
+| sfx:riser-tonal | Riser, tonal | 90 | 88 | a build with a pitch, under music |
+| sfx:reverse-swell | Reverse swell | 60 | 58 | a soft rush that stops on the cut |
+| sfx:braam-high | Horn, high | 75 | 0 | a bright trailer horn on a title |
+| sfx:braam-low | Horn, low | 90 | 1 | the deep trailer horn, for the end card |
+| sfx:heartbeat | Heartbeat | 57 | 0 | tension before a moment |
+| sfx:pulse | Pulse | 60 | 0 | a steady low throb under tension |
+| sfx:clock | Clock | 120 | 0 | time running out |
+| sfx:drone-dark | Drone, dark | 240 | no hit | a bed under an opening or a quiet stretch |
+| sfx:drone-tense | Drone, tense | 240 | no hit | a bed that holds tension |
+| sfx:tick | Tick | 3 | 0 | a tiny click: a counter, a checklist |
+| sfx:glitch-short | Glitch, short | 9 | 0 | a digital cut, a screen recording |
+| sfx:glitch-long | Glitch, long | 24 | 0 | a longer digital stutter |
+| sfx:shimmer | Shimmer | 75 | 0 | a light sparkle on a reveal or a logo |
+
+Use one with \`add_media\` and the id as asset_id (\`{"asset_id":"sfx:swish","start_seconds":2}\`), or \`add_clip\` of type "audio" with the id as assetId. \`list_assets\` does not list them, and \`get_project\` shows asset="sfx:…". An id that isn't in the kit is refused.
+
+## Where each kind goes
+
+The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
+
+- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. sfx:braam-low hits one frame in, so it starts one frame early.
+- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
+- **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
+- **The stinger** has a short lead-in: it starts 9 frames before its moment.
+- **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
+- **Small sounds** (tick, swish, glitches, shimmer) go on small things: a list item appearing, a counter, a logo's sparkle. Keep them quieter than the voice.
+
+For a shorter build than a riser's own length, cut its start off, never its end: raise its in by N frames and its start by N, so the top still lands on the cut. Use a shorter riser rather than a faster speed.
+
+## A trailer's sound, step by step
+
+A bike club's 30-second race-day trailer at 30 fps (900 frames). A whip at the cut at frame 90, the title "RACE DAY" lands at frame 240, and the end card starts at frame 810. First, three tracks for effects, so nothing overlaps: hits, passes and builds, and beds:
+
+\`\`\`json
+[
+  {"op":"add_track","track":{"id":"hits","kind":"audio","name":"Hits"}},
+  {"op":"add_track","track":{"id":"passes","kind":"audio","name":"Whooshes and risers"}},
+  {"op":"add_track","track":{"id":"beds","kind":"audio","name":"Beds"}}
+]
+\`\`\`
+
+Then the sounds. A dark drone under the opening, faded in and out. A short whoosh passing on the whip (90 − 7 = 83). A long riser building into the title (240 − 118 = 122, its top on frame 240). A hard impact on the title, with a sub drop under it for big speakers. The low horn on the end card (810 − 1 = 809), ending by the project's end:
+
+\`\`\`json
+[
+  {"op":"add_clip","trackId":"beds","clip":{"id":"bed1","type":"audio","assetId":"sfx:drone-dark","start":0,"duration":240,"in":0,"speed":1,"volume":0.4,"fadeIn":30,"fadeOut":30,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"passes","clip":{"id":"pass1","type":"audio","assetId":"sfx:whoosh-short","start":83,"duration":15,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"passes","clip":{"id":"build1","type":"audio","assetId":"sfx:riser-long","start":122,"duration":120,"in":0,"speed":1,"volume":0.7,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"hits","clip":{"id":"hit1","type":"audio","assetId":"sfx:impact-hard","start":240,"duration":36,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"beds","clip":{"id":"low1","type":"audio","assetId":"sfx:sub-drop","start":240,"duration":66,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"hits","clip":{"id":"end1","type":"audio","assetId":"sfx:braam-low","start":809,"duration":90,"in":0,"speed":1,"volume":0.9,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+]
+\`\`\`
+
+Then let the title's hit ring on past the cut with an echo:
+
+\`\`\`json
+{"op":"update_clip","clipId":"hit1","patch":{"sound":{"echo":0.3,"echoTime":0.3}}}
+\`\`\`
+
+What makes it work:
+
+- **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
+- **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
+- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+
+## Echo, reverb and stereo width
+
+A video or audio clip's sound field also places it in a space. Each part is off until set, and a patch changes only the parts you name.
+
+- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a trailer's hit or a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s.
+- **reverb** (0 to 1) is how much of a room, with reverbSize (0 a small room to 1 a hall, 0.5 when left out). 0.2 to 0.4 puts a dry voice-over in a room; a hall of 0.7 to 1 suits one big trailer hit, not a voice.
+- **width** runs from -1 (one channel) through 0 (as recorded) to 1 (wide). -1 sits a stereo music bed behind a voice or fixes a recording heard on one side only. 0.3 to 0.6 widens a drone or a whoosh.
+- echoTime and reverbSize alone switch nothing on.
+- An echo or a reverb rings on after the clip ends, over whatever comes next on its track, for up to 3 seconds, never past the project's end, and not at all when the clip has a fadeOut. To let a hit ring across a cut, give it no fade out, and leave room after it on its track.
+
+A voice-over recorded in a closet sounds pasted on over a festival's crowd. A little room helps it sit in the picture:
+
+\`\`\`json
+{"op":"update_clip","clipId":"vo1","patch":{"sound":{"reverb":0.25,"reverbSize":0.3}}}
+\`\`\`
+
+## Levels and the whole mix
+
+The kit is balanced against itself, so a hit at volume 1 and a whoosh at 0.8 already sit together. Set the voice first, the music under it (see topic "music-and-sound"), then the effects around both:
+
+- A hit on a title with nobody talking: about 1.
+- A whoosh or a riser while someone talks: 0.6 to 0.8, or lower if it hides a word.
+- A drone under a voice: 0.3 to 0.5.
+- Small sounds: quieter than the voice, about 0.5.
+
+To turn everything down or up together, use \`set_mix\`: its volume (0 to 4, 1 when never set) scales the whole mix before the limiter. A trailer stacked with hits often wants the whole mix a little lower, not each clip:
+
+\`\`\`json
+{"op":"set_mix","patch":{"volume":0.8}}
+\`\`\`
+
+## Stock sounds
+
+The kit has no real-world sounds: no crowd, rain, traffic, door, engine or bell. For those, search free stock with \`search_stock\` kind "sound" and a few plain words ("crowd cheering", "bike bell"). Sounds have no picture, so go by the title and the length, pick the shortest that fits, and trim it to the moment. Put it on with \`add_media\` and the result's stock_id. A CC BY sound's answer gives a credit line: tell the person to put it in the video's description. Stock needs the space's storage, and at most 30 stock files can be added a day.
+
+## Checking your work
+
+Read the project with \`get_project\`. Each sound shows asset="sfx:…", its start, its volume and sound={...} with its echo or reverb. Check:
+
+- every hit's start is its moment minus its hit, at the project's fps;
+- no effect overlaps another on its track, and none runs past its own length;
+- a riser has something landing on its cut;
+- the last sound ends by the project's last frame.
+
+Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that echoes, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
+
+## Common mistakes
+
+- A whoosh on every cut. Keep them for fast moves.
+- Starting a whoosh or a riser on the cut, so its pass or its top comes late. Start it its hit before.
+- A riser with nothing on the cut it builds to.
+- A low hit (sfx:impact-deep, sfx:boom, sfx:sub-drop) alone in a short meant for phones, where it is barely heard.
+- An echo on a clip with a fadeOut, which takes the ring away, or a long reverb on a voice, which blurs the words.
+- Effects on the music's track. Clips on one track can't overlap, so give effects tracks of their own.
+- Speeding a riser up to shorten it. Trim its start instead.
+- Searching stock for a whoosh, an impact or a riser the kit already has.
 `,
   },
   {
     id: "transitions-and-motion",
     title: "Transitions and motion",
-    summary: "Read this when you are about to add a transition, a zoom or punch-in, or animated text, or when someone asks you to make an edit feel more dynamic.",
+    summary: "Read this when you are about to add a transition, a zoom or punch-in, motion blur, a tilt, a camera move or animated text, or when someone asks you to make an edit feel more dynamic.",
     body: `# Transitions and motion
 
-Read this when you are about to add a transition, a zoom or punch-in, or animated text, or when someone asks you to make an edit feel more dynamic.
+Read this when you are about to add a transition, a zoom or punch-in, motion blur, a tilt, a camera move or animated text, or when someone asks you to make an edit feel more dynamic.
 
 ## The short version
 
@@ -1303,10 +1558,11 @@ Read this when you are about to add a transition, a zoom or punch-in, or animate
 - Add a transition only when it means something: time passed, the place changed, the video starts or ends, or the mood turns.
 - Keep them short. At 30 fps that is 6 to 15 frames for most kinds, and up to 30 for a slow crossfade or a last fade to black. Scale to the project's fps.
 - Follow the space's style. Call \`get_editing_guide\` with the space first. If its transitions say "cuts", add none unless you're asked.
-- Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes.
-- Give each kind of text one entrance animation and reuse it. Keep it under 12 frames at 30 fps so the words can be read quickly. The first text, at frame 0, gets none.
+- At a cut, a crossfade, wipe, iris, blur or push on the next clip goes from one picture to the other. Anywhere else it brings the clip in over what is under it.
+- Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes. Give a fast move a \`motionBlur\` of 0.5 so it smears like a camera's.
+- Depth is for a few big moments: a tilt lays a title on a floor, and a camera moves layers by their depth for parallax.
 - One effect at a time. Never put a zoom transition, a scale keyframe and a popping title on the same second.
-- Afterwards, read \`get_project\` and check each clip's in=, out=, anim-in=, anim-out= and kf. marks. Then tell the person what you added and where.
+- Afterwards, read \`get_project\` and check each clip's in=, out=, anim-in=, anim-out= and kf. marks, and look at the contact sheet if the editor is open. Then tell the person what you added and where.
 
 ## Start from cuts
 
@@ -1315,10 +1571,10 @@ A cut doesn't draw attention to itself. Viewers have watched cuts their whole li
 A transition is worth adding when it tells the viewer something:
 
 - **Time passed.** The bakery's 5 a.m. dough prep, then the doors opening at 7. Use a dip or a slow crossfade.
-- **The place or section changed.** A study channel moves from "the problem" to "the method." One dip marks the new chapter.
+- **The place or section changed.** A study channel moves from "the problem" to "the method." One dip or one wipe marks the new chapter.
 - **The video starts or ends.** Long-form videos can fade in from black for 10 to 15 frames and fade out for 20 to 30. A Short should not fade in: frame 0 has to show the hook already (see the hooks topic).
 - **The mood is slow.** A band's tour diary set to a quiet song can take crossfades of 15 to 20 frames between shots.
-- **A reveal.** The bike shop's rusty frame, then the restored one. One whip, used once.
+- **A reveal.** The bike shop's rusty frame, then the restored one. One whip or one wipe, used once.
 
 A plain cut is better between shots of the same scene, inside a talking-head video (use a punch-in instead), in a fast list or recap, and on a cut that already lands on a music beat.
 
@@ -1331,27 +1587,42 @@ A plain cut is better between shots of the same scene, inside a talking-head vid
 
 If someone asks for "some transitions" and doesn't say where, find the two or three real changes in the video and use one kind for all of them. Then tell them which cuts you left as cuts, and why.
 
-## The six kinds
+## The kinds
 
 | kind | What it does in EasyEdit | Good for | Frames at 30 fps |
 | --- | --- | --- | --- |
 | "fade" | The clip fades in from, or out to, whatever is under it. On the bottom track that is black. | The start and end of a video | in 10–15, out 20–30 |
-| "crossfade" | The clip blends in over the clip that ends exactly where it starts, on the same track. In only. | Time passing, slow montages, photo slideshows | 10–20, up to 30 for slow music |
+| "crossfade" | In only. At a cut, the clip blends in over the clip before it. | Time passing, slow montages, photo slideshows | 10–20, up to 30 for slow music |
 | "dip" | Going out, the frame fills with one color. Coming in, the color clears. Use them as a pair. | A clear break: a new day, a new chapter | 6–10 on each side |
+| "flash" | A dip that adds its color as light, white when left out. Use a pair. | A camera flash, a hard hit in a trailer | 3–6 on each side |
 | "slide" | The clip travels a whole frame in from one side, or out to one side. | Lists, screen recordings, a playful "next" | 10–15 |
+| "push" | In only. The clip slides in a whole frame while the clip before it slides out the same way. | A fast "next" in a list or a recap | 8–12 |
+| "wipe" | A straight edge crosses the whole frame the way of direction. At a cut it uncovers the next clip over the last. | Before and after, a clean change of place | 10–15 |
+| "iris" | A circle opens from the frame's middle; as a way out, it closes. | A playful reveal, an old-film ending | 12–20 |
 | "zoom" | Coming in, the clip shrinks from 1.25 times its size to its own while fading in. Going out, it grows to 1.25 while fading out. | An energetic arrival; a picture or arrow popping in | 8–12 |
+| "spin" | Half a turn from half size, fading. direction "left" turns it anticlockwise. | A logo or a sticker arriving | 10–15 |
+| "blur" | A fade through a blur. At a cut, the clip before blurs out as this one sharpens in. | A memory, a dream, a softer change of scene | 10–20 |
 | "whip" | A fast move across a whole frame, motion-blurred along the way it moves: most blurred at its fastest, sharp once it stops. A shorter whip is faster and blurs more. | Reveals and big beats in a fast edit | 6–8 on each side |
+| "custom" | Travels from a state you set (from) to rest, or from rest to it. | A move none of the others make | 8–15 |
 
 The frame counts above are at 30 fps. The first line of \`get_project\` gives the project's fps, and frames = seconds × fps. So 10 frames at 30 fps is 20 at 60 fps and 8 at 24 or 25 fps.
 
 A few things to know:
 
 - frames runs from 1 to 600. If a clip's way in and way out add up to more than the clip's length, EasyEdit squeezes them to fit. A 20-frame clip can't hold two 15-frame transitions.
-- direction (slide and whip only) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
-- A slide or whip moves the clip itself. Coming in, the shot before it has already ended, so the part of the frame it hasn't reached yet shows what's under it: black on the bottom track. To slide a shot in over the last one, put it on an overlay track above and start it that many frames before the shot under it ends.
-- A dip's color is hex and defaults to black, "#000000". White feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
-- Video, image and shape clips take transitions. Shapes take every kind except crossfade. Text uses animationIn and animationOut instead (see below). Audio clips take none.
+- direction (slide, whip, wipe and push) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
+- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it.
+- A dip's and a flash's color is hex. A dip defaults to black, "#000000"; white feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
+- Video, image, nest, shape and light clips take transitions. Shapes and lights take every kind except crossfade and push. Text uses animationIn and animationOut instead (see below). Audio clips and cameras take none.
 - Transitions only change the picture. The sound still cuts at the clip's edge. To soften it, set fadeIn and fadeOut on the clip's sound, in frames.
+
+## At a cut: from one clip to the next
+
+A crossfade, a wipe, an iris, a blur and a push can go from one picture to the other. That happens at a cut: the incoming clip starts on the exact frame the outgoing one ends, on the same track, and the transition is the incoming clip's transitionIn.
+
+- The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe and an iris it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
+- At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
+- With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
 
 ## Setting them in EasyEdit
 
@@ -1373,12 +1644,6 @@ A soccer club's tournament recap goes from Saturday to Sunday with a crossfade. 
 {"op":"update_clip","clipId":"c5","patch":{"transitionIn":{"kind":"crossfade","frames":18}}}
 \`\`\`
 
-How a crossfade works:
-
-- It needs the two clips to touch, on one track. With a gap of even one frame, or the clips on different tracks, it plays as a plain fade-in.
-- The outgoing clip keeps playing under the new one for the length of the crossfade, past its own end. So it needs that much footage left after its out point. If its file runs out, its last frame freezes under the blend, which shows on moving footage. Trim it back a little to make room.
-- The crossfade owns its cut, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
-
 A bakery's prep clip (c3) dips to white, and the opening clip (c4) comes back out of it, for about half a second in total:
 
 \`\`\`json
@@ -1388,7 +1653,7 @@ A bakery's prep clip (c3) dips to white, and the opening clip (c4) comes back ou
 ]
 \`\`\`
 
-The bike shop shows its rusty frame (c6), then the restored one (c7), with a whip pair that moves the same way:
+The bike shop shows its rusty frame (c6), then the restored one (c7). A whip pair moves the same way. A wipe at the cut is the calmer choice: the restored frame is uncovered over the rusty one by a soft edge travelling left:
 
 \`\`\`json
 [
@@ -1397,7 +1662,33 @@ The bike shop shows its rusty frame (c6), then the restored one (c7), with a whi
 ]
 \`\`\`
 
+\`\`\`json
+{"op":"update_clip","clipId":"c7","patch":{"transitionIn":{"kind":"wipe","frames":12,"direction":"left","softness":0.1}}}
+\`\`\`
+
+A student council's "three events this week" list pushes each card in as the last one leaves:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c12","patch":{"transitionIn":{"kind":"push","frames":10,"direction":"left"}}}
+\`\`\`
+
 When you split a clip, \`split_clip\` takes the way out off the left piece and the way in off the right piece, because the split point is no longer an edge. That includes the sound's fadeOut and fadeIn. After a split, check that the transitions are still where you meant them.
+
+## Ease, curves and custom transitions
+
+Every transition can take ease ("linear", "ease_in", "ease_out", "ease_in_out" or "hold") or curve, four numbers [x1, y1, x2, y2] that shape the travel by hand, as a keyframe's do. A curve wins over ease. Left out, slide, spin and custom slow into rest, whip and push ease in and out, and the others run evenly. A y above 1 overshoots and settles, which gives a zoom a small bounce:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c2","patch":{"transitionIn":{"kind":"zoom","frames":10,"curve":[0.3,0,0.2,1.3]}}}
+\`\`\`
+
+A custom transition travels between the clip at rest and a state of its own, from: x and y in frame widths and heights (-2 to 2), scale (0 to 8), rotation (-720 to 720 degrees), opacity (0 to 1) and blur (0 to 200 px). A part left out is as at rest. A cooking creator's plated dish drifts in from a little right of its place, larger, see-through and blurred, and settles in 12 frames:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c8","patch":{"transitionIn":{"kind":"custom","frames":12,"from":{"x":0.1,"scale":1.3,"opacity":0,"blur":24},"ease":"ease_out"}}}
+\`\`\`
+
+Keep a custom one close to the clip's own place and size. A clip that flies across the frame and spins twice is a gimmick, not a join.
 
 ## Punch-ins and slow zooms
 
@@ -1429,10 +1720,10 @@ Inside one long take, use "hold" keyframes instead, so the jump lands on a frame
 
 Change scale by 0.05 to 0.1 over 3 to 5 seconds. Much more than that looks like an effect, not a camera. Alternate pushing in and pulling out from photo to photo, so a slideshow doesn't keep diving forward. Linear is right for a slow push. Use "ease_in_out" when the clip should feel settled at both ends.
 
-**Snap zoom.** A band's drummer hits the crash 1.5 seconds into a clip (frame 45). The picture snaps to 1.12 in 6 frames and stays there:
+**Snap zoom.** A band's drummer hits the crash 1.5 seconds into a clip (frame 45). The picture snaps to 1.12 in 6 frames and stays there, smeared as it moves:
 
 \`\`\`json
-{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":45,"value":1,"ease":"ease_out"},{"at":51,"value":1.12}]}}}
+{"op":"update_clip","clipId":"c8","patch":{"motionBlur":0.5,"keyframes":{"scale":[{"at":45,"value":1,"ease":"ease_out"},{"at":51,"value":1.12}]}}}
 \`\`\`
 
 How keyframes behave:
@@ -1441,24 +1732,66 @@ How keyframes behave:
 - When a property has keyframes, they replace that property's transform value.
 - keyframes merge per property. Sending scale leaves x alone, and an empty list, [], removes scale's keyframes.
 - To change one keyframe, send that property's whole list again. \`get_project\` shows the list as kf.scale=0:1.04,119:1.12, with the ease after any keyframe that isn't linear, as in 45:1~ease_out.
-- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe.
+- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
+
+## Motion blur
+
+\`motionBlur\` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
+
+Use it on fast moves: a snap zoom, a title that flies in, a photo slid across in a few frames. A slow push gains nothing from it. Text with a lot of motion blur is hard to read while it moves, so let a title come to rest before it has to be read.
+
+## Depth: tilt and the camera
+
+These are for one or two moments in a video, like a trailer's title or an opening shot. Both are drawn on the graphics card, and an export in a browser without one stops with a message about effects.
+
+**Tilt.** \`tilt\` turns a video, image, text, shape or nest in depth, like a card seen in perspective. It is sent whole: x leans it back (positive takes its top away, like a floor), y turns it (positive takes its right side away), each -80 to 80 degrees, and perspective is how far the eye is, 0.2 to 5 frame heights (1.2 when left out). null is flat. A title laid on a floor reads best low in the frame (y about 0.7) leaned back 55 to 70:
+
+\`\`\`json
+{"op":"update_clip","clipId":"t4","patch":{"tilt":{"x":60,"y":0},"transform":{"y":0.7}}}
+\`\`\`
+
+Keyframes tiltX and tiltY animate the turns. A title that swings in like a door takes half a second:
+
+\`\`\`json
+{"op":"update_clip","clipId":"t4","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}}
+\`\`\`
+
+The box round a tilted clip in the editor stays flat, so tell the person it is drawn turned.
+
+**The camera.** A camera is a clip with no picture that moves every clip on the tracks under it, each by its \`depth\`. It goes on a video or overlay track that comes after the tracks it moves, for as long as the move lasts. Its transform is the move: x and y the point it looks at (0.5, 0.5 the frame's middle; 0.6 looks right of it, so the picture slides left), scale the zoom (1.15 a push in) and rotation its roll. Keyframes take those four only. Captions, adjustment layers and dips are never moved.
+
+\`depth\` on a video, image, text, shape, nest or light is how far the camera moves it: 1 (when left out) moves with the camera, 0 stays put, 2 moves twice as far and zooms by the zoom squared. Far things move less, near things more, and that difference is the parallax.
+
+A band's poster in 16:9, 30 fps: a sky photo (c1) on v1, the band cut out (c2) on o1, smoke (c3) on o2, and the title on t1. \`get_project\` lists the tracks in that order, v1, o1, o2, t1 and a1, counting from 0, so the camera's track goes at index 3: after the pictures and before the title, which then stays still. First the track; its id comes back in the answer (o3 here):
+
+\`\`\`json
+{"op":"add_track","track":{"kind":"overlay","name":"Camera"},"index":3}
+\`\`\`
+
+Then a 4-second push in that drifts a little right, and the depths: the sky far, the smoke near:
+
+\`\`\`json
+[
+  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":119,"value":1.15,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
+  {"op":"update_clip","clipId":"c1","patch":{"depth":0.5}},
+  {"op":"update_clip","clipId":"c3","patch":{"depth":1.5}}
+]
+\`\`\`
+
+- Footage set to cover shows its edges once the camera pans or pulls back. Scale it up a little, or keep the move small.
+- To keep a title still, give it depth 0, or put the camera's track before the text track, as here.
+- shake gives a hand-held feel: \`{"amount":0.3,"speed":1}\`, amount 0 to 1 and speed 0.25 to 4. Keep it small, and only where a hand-held camera makes sense. null holds it steady.
+- A camera takes no transitions. To start or end the move softly, ease its keyframes.
 
 ## Text that moves
 
 \`add_text\` makes still text. To animate it, use \`update_clip\` afterwards with animationIn, animationOut or emphasis. Each one is replaced whole, and null removes it.
 
-animationIn presets:
-
-- "fade": fades in. Quiet, and it fits anywhere.
-- "pop": grows in with a small overshoot, about 10%, while it fades in. Friendly. Good for titles and labels after the opening.
-- "slide_up", "slide_down", "slide_left", "slide_right": moves about 8% of the frame into place while it fades in. "slide_up" rises into place. Good for lower thirds and list items.
-- "typewriter": the letters appear one at a time over its frames. In only.
-- "scale_punch": starts at 1.4 times its size and settles. In only. It's loud, so save it for one word or one number.
-
-animationOut has the same presets except "typewriter" and "scale_punch". emphasis runs for the whole clip: "shake" jitters and "pulse" grows and shrinks by 5%, once every 0.8 seconds. amount scales how far it moves and speed how fast, both 1 when left out, so {"preset":"pulse","amount":0.5} is half as big. It's a rare accent: most videos need none. To light words as they're said, use karaoke captions; to make one word stand out, give it a span (see the on-screen text topic).
-
-At 30 fps, good lengths are: fade 6 to 10 frames, pop 8 to 12, slides 8 to 12, scale_punch 6 to 10, and 6 to 8 for any way out. For typewriter, allow about 1.5 frames a character, so a 20-character line takes 30 frames. Keep it under a second, which means short lines.
+- animationIn presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch" and "custom". animationOut has the same except "typewriter" and "scale_punch". A slide moves about 8% of the frame; "slide_up" rises into place. "scale_punch" starts at 1.4 times its size and settles, so save it for one word or one number.
+- At 30 fps, good lengths are: fade 6 to 10 frames, pop 8 to 12, slides 8 to 12, scale_punch 6 to 10, and 6 to 8 for any way out. For typewriter, allow about 1.5 frames a character.
+- A way in or out can move the text line by line, word by word or letter by letter (by, stagger and order), and custom moves it from a state you set. The on-screen-text topic shows how, with a designed title built step by step.
+- emphasis runs for the whole clip: "shake" jitters and "pulse" grows and shrinks by 5%, once every 0.8 seconds. amount scales how far it moves and speed how fast, both 1 when left out, so {"preset":"pulse","amount":0.5} is half as big. It's a rare accent: most videos need none.
 
 A student council video uses pop for a section title and slide_up for the two event labels, with a quick fade out on the labels:
 
@@ -1473,49 +1806,190 @@ A student council video uses pop for a section title and slide_up for the two ev
 Keep text motion calm and consistent:
 
 - Give each role one entrance and reuse it: every title pops, every label slides up. A mix of presets looks random.
-- The first text, at frame 0, should look finished on that frame. fade, pop, the slides and typewriter all start see-through or partly drawn. Leave it with no animationIn, or use a short scale_punch, which is drawn in full from its first frame (see the hooks topic).
+- The first text, at frame 0, should look finished on that frame. fade, pop, the slides, typewriter and a build all start see-through or partly drawn. Leave it with no animationIn, or use a short scale_punch, which is drawn in full from its first frame (see the hooks topic).
 - A way out is optional. A hard out keeps the pace, and if the next text appears in the same spot right away, skip the way out.
-- Leave emphasis off unless one line truly needs it. Then use it on that one clip only, at a small amount, about 0.5.
 - Captions are styled with the \`set_caption_style\` op, not with these presets. Its "karaoke" and "word" looks already change word by word, so don't put moving text right on top of them.
 
 ## One effect at a time
 
-In EasyEdit, effects on the same clip multiply. A zoom transition scales on top of the clip's scale keyframes, and a text pop scales on top of the text's own keyframes. When two motions run in the same frames, they fight, and the viewer sees jitter instead of style.
+In EasyEdit, effects on the same clip multiply. A zoom transition scales on top of the clip's scale keyframes, a camera's zoom on top of both, and a text pop scales on top of the text's own keyframes. When two motions run in the same frames, they fight, and the viewer sees jitter instead of style.
 
 Stick to these limits:
 
 - One motion per clip at any moment: a push, a punch-in or a transition, never two in the same frames. If a clip has a slow push, join it with a cut or a crossfade, not a zoom.
-- One join per cut: a crossfade, a dip pair or a whip pair. A fade out on one clip plus a fade in on the next makes a fade through black. That's fine when you mean it, but don't build it by accident.
+- One join per cut: a crossfade, a wipe, a dip pair or a whip pair. A fade out on one clip plus a fade in on the next makes a fade through black. That's fine when you mean it, but don't build it by accident.
 - Text gets one entrance and at most one way out. Add emphasis only to text that comes in plainly, with a fade or no animation.
 - Don't move the picture and the text together. If the picture punches in, let the text land with a hard cut or a fade.
-- A rough budget for a 30-second Short: zero to two transitions (more only when the style says "lots"), punch-ins on at most a third of the talking clips, one style of text entrance, and usually no emphasis.
+- A rough budget for a 30-second Short: zero to two transitions (more only when the style says "lots"), punch-ins on at most a third of the talking clips, one style of text entrance, at most one tilt or camera move, and usually no emphasis.
 
-Before you hand it back, read the project with \`get_project\`. Each clip's line lists its effects, such as in=crossfade 0.60s, out=dip-#ffffff 0.27s, anim-in=pop 0.30s, emphasis=pulse amount 0.5 and kf.scale=0:1.04,119:1.12. (A media clip's first in=, right after asset=, is where its footage starts, not a transition.) Look for any clip with two motions at once, and remove the extra with null, or [] for keyframes. Then say plainly what you did, for example: "I added a white dip between the prep and the opening, 8 frames on each side, and a slow push on the three photos. Every other join is still a hard cut." People can undo any change from the editor's Activity list.
+Before you hand it back, read the project with \`get_project\`. Each clip's line lists its effects, such as in=crossfade 0.60s, out=dip-#ffffff 0.27s, anim-in=pop 0.30s, motionBlur=0.5, tilt={...}, depth=0.5 and kf.scale=0:1.04,119:1.12. (A media clip's first in=, right after asset=, is where its footage starts, not a transition.) Look for any clip with two motions at once, and remove the extra with null, or [] for keyframes. If the editor is open, look at the contact sheet too. Then say plainly what you did, for example: "I added a white dip between the prep and the opening, 8 frames on each side, and a slow push on the three photos. Every other join is still a hard cut." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 
 - A transition on every cut when the style doesn't ask for it. It slows the video down and makes it look like a template. Start from cuts.
 - Fading a Short in from black, or animating its first text in. Frame 0 should show the hook, and a 15-frame fade hides it for half a second.
-- A slide-in with nothing under it, so black shows behind the moving shot. Put the incoming shot on an overlay track over the end of the last one.
-- A crossfade across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it plays as a plain fade.
+- A slide-in with nothing under it, so black shows behind the moving shot. Use a push at the cut, or put the incoming shot on an overlay track over the end of the last one.
+- A crossfade, wipe or push across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
 - Transitions longer than 20 frames in a fast edit, or a way in and way out longer than the clip itself, which EasyEdit then squeezes.
-- Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show.
+- Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show. A camera that pulls back or pans shows them too.
 - Forgetting the sound: a fade to black while the music plays on at full volume. Set fadeOut on the clip and on the music too.
 - A zoom transition, a scale push and a popping title all on the same second.
+- A camera's track put after the text by accident, so every title floats with the move. Put the camera before the text track, or give the titles depth 0.
 - Four different text presets in one video. Pick one per role and reuse it.
+`,
+  },
+  {
+    id: "speed-and-time",
+    title: "Speed and time",
+    summary: "Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.",
+    body: `# Speed and time
+
+Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.
+
+## The short version
+
+- speed on a video or audio clip: 1 as recorded, 0.5 half speed (slow motion), 2 twice as fast. A video can also play backward (below 0) or hold one frame (0).
+- A speed never changes a clip's length. Slowed down, the same clip shows less of its footage. To keep all of it, make the clip longer by the same factor with \`trim_clip\`.
+- A clip with one speed uses in + duration × speed frames of its file, and that must fit inside the file.
+- Speeding up: trim first, then set the speed. Slowing down: set the speed, then lengthen. Then no step ever asks for footage the file doesn't have.
+- Smooth slow motion is \`frameBlend\` true on a slowed video. It blends neighbouring frames and makes none, so say "smoother", never "more frames".
+- A speed ramp is keyframes on speed (0.1 to 16) on a clip that plays forward. It doesn't change the length either: work out the footage it uses, and trim to fit.
+- The sound keeps its pitch at any speed and along a ramp. A video played backward or held has no sound.
+- Use speed for a reason: slow motion on the one moment that matters, fast motion to get through a process. Not on every clip.
+
+## One speed
+
+Slow motion makes a moment last: the goal, the jump, the first bite. Fast motion gets through a process: dough rising, a bike built, a room cleaned.
+
+- 0.6 to 0.8 slows footage shot at an ordinary 30 frames a second and still looks smooth. At 0.5 and below each frame shows two or more times, so movement steps; turn on \`frameBlend\` (below), or ask whether the clip was shot at 60 or 120 frames a second.
+- 2 to 8 is a quick process. Past about 8 it reads as a timelapse; that's fine for clouds or a build, not for people talking.
+- A video's sound plays at the clip's speed with its pitch kept, so fast speech still sounds like the person, only rushed. For fast motion, set the clip's volume to 0 and let the music carry it.
+
+A soccer club's goal is a 2-second clip (c7) at frame 600, from 3.0 s into its file (in 90 at 30 fps). At half speed it would show only the first second of the goal, so make it twice as long, smoothed:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c7","patch":{"speed":0.5,"frameBlend":true}},
+  {"op":"trim_clip","clipId":"c7","edge":"end","to":720}
+]
+\`\`\`
+
+A cooking creator's 12 seconds of stirring (c3, 360 frames from in 0, starting at frame 150) should take 3 seconds. Trim it to 90 frames first, then play it 4 times as fast: 90 × 4 = 360 frames of footage, the whole take:
+
+\`\`\`json
+[
+  {"op":"trim_clip","clipId":"c3","edge":"end","to":240},
+  {"op":"update_clip","clipId":"c3","patch":{"speed":4,"volume":0}}
+]
+\`\`\`
+
+To fit a clip to a set length, speed = the footage you want to show ÷ the length. 150 frames of footage in 100 frames is speed 1.5.
+
+A lengthened clip can't grow into the clip after it on the same track. If one follows, move it (and everything after it) later first, starting with the last one.
+
+## Backward and held
+
+- **Backward**: a speed below 0 plays the clip in reverse. Then in is the latest frame of the file it shows, and it plays down from there. A clip that showed the file's frames 120 to 179 at speed 1 plays the same frames backward with speed -1 and in 179.
+- **Held**: speed 0 shows the one frame at in for the whole clip, a freeze frame.
+- Neither has sound or takes speed keyframes, and \`frameBlend\` does nothing on them. Audio clips and images can't go backward or hold.
+
+A bike shop's trick (c4: frames 300 to 360 of the timeline, in 120) plays again in reverse right after it, on frames 360 to 420 of the same track, from the same file:
+
+\`\`\`json
+{"op":"add_clip","trackId":"v1","clip":{"type":"video","assetId":"asset4","start":360,"duration":60,"in":179,"speed":-1,"volume":0,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+\`\`\`
+
+A freeze at the end of a clip holds its last frame while a title lands. The goal celebration (c8) runs from frame 300 for 90 frames from in 120, so its last frame of footage is 120 + 90 − 1 = 209. Hold it for 2 seconds after the clip, on the same track:
+
+\`\`\`json
+{"op":"add_clip","trackId":"v1","clip":{"type":"video","assetId":"asset8","start":390,"duration":60,"in":209,"speed":0,"volume":0,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+\`\`\`
+
+Use the clip's own assetId from \`get_project\` (asset4 and asset8 stand in for it here). In the editor, Reverse and Freeze frame do the same for the person, and Freeze frame pushes the rest of the track later.
+
+## Smooth slow motion
+
+\`frameBlend\` true on a video that plays forward slower than recorded mixes the two nearest frames of its file for each picture, by where the moment falls between them. Slowed footage then moves evenly instead of in steps.
+
+- It is frame blending, not new frames. Fast movement (a ball, a whip pan, hands) shows a faint double image. For those, a speed nearer 1, or footage shot at a higher frame rate, looks better.
+- On footage shot at more than 30 frames a second, the export draws such a clip from the original file, where the browser can read it, so its own extra frames are used. The preview plays a lighter copy, so it may look less smooth than the export will.
+- At speed 1 or faster, backward or held, it waits and changes nothing. It doesn't change the sound, the length or the place.
+- \`get_project\` shows frameBlend=true.
+
+## Speed ramps
+
+A ramp changes speed as the clip plays: normal into the jump, slow through the air, normal again on landing. It is keyframes on speed, on a video or audio clip that plays forward.
+
+- Each keyframe's value is a speed from 0.1 to 16, and at counts frames from the clip's start, like any keyframe. Before the first keyframe and after the last, the speed holds.
+- Each stretch is shaped by its ease, or by a curve whose y1 and y2 stay between 0 and 1. ease_in_out is the usual choice: the speed eases away from one value and settles into the next.
+- While it has keyframes they take the place of speed, which is kept and waits. \`get_project\` prints kf.speed=… beside it.
+- A ramp only plays forward: to reverse or hold the clip, clear its speed keyframes (send []) in the same patch that sets a speed of 0 or below.
+- \`frameBlend\` on a ramp smooths only its slow stretches. The sound follows the ramp with its pitch kept.
+- In the editor, the Speed section's Speed ramp presets make ramps for the person, set the clip's length to its footage and move what follows.
+
+A ramp doesn't change the clip's length. The clip plays the footage under its speed curve, so in + duration × speed holds only for a clip with one speed. Work out what a ramp uses stretch by stretch. A stretch of L frames from speed a to speed b uses:
+
+| ease | footage frames |
+| --- | --- |
+| linear or ease_in_out | L × (a + b) ÷ 2 |
+| ease_in | L × (a + (b − a) ÷ 4) |
+| ease_out | L × (a + 3 × (b − a) ÷ 4) |
+| hold | L × a |
+
+Before the first keyframe and after the last, each frame uses that keyframe's speed.
+
+A BMX rider's 3-second jump (c5, starting at frame 240, 90 frames of footage from in 0, the whole file) at 30 fps. At normal speed until 20 frames in, it eases down to a quarter speed by frame 35, holds there to frame 75 while the rider is in the air, and eases back to normal by frame 90:
+
+- frames 0 to 20 at speed 1: 20 frames of footage
+- 20 to 35, from 1 to 0.25, ease_in_out: 15 × 1.25 ÷ 2 = 9.375
+- 35 to 75 at 0.25: 40 × 0.25 = 10
+- 75 to 90, from 0.25 to 1, ease_in_out: 9.375
+
+That is 48.75 frames of footage by clip frame 90, out of 90. After frame 90 the clip plays at 1, so to show the rest it needs 90 − 48.75 = 41.25 more frames. Round down, or the clip runs past its footage: 41, so it is 131 frames long and ends at frame 371:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c5","patch":{"frameBlend":true,"keyframes":{"speed":[{"at":20,"value":1,"ease":"ease_in_out"},{"at":35,"value":0.25},{"at":75,"value":0.25,"ease":"ease_in_out"},{"at":90,"value":1}]}}},
+  {"op":"trim_clip","clipId":"c5","edge":"end","to":371}
+]
+\`\`\`
+
+The same sums say which frame of the file a clip frame shows: clip frame 35 shows footage frame 20 + 9.375 = 29.375 after in. Use that to put the slow stretch where the moment is, for example the take-off a second into the file.
+
+To take a ramp off, send speed's keyframes as [] and set the one speed you want, then fix the length the same way as for one speed.
+
+## Speed and the rest of the edit
+
+- Captions follow a clip's speed and ramp. Fast speech captioned at speed 2 flashes by, so keep talking clips near 1.
+- Keyframes on other properties count clip frames, not footage, so a slow push on a slowed clip still runs over the clip's own length.
+- Music doesn't change speed with the picture. To land a slowed moment on a beat, set the clip's length to the beat and work out the speed from the footage.
+- A slow-motion moment reads best with sound under it: the music, or a riser into it and a hit on the landing (topic "sound-design").
+
+When you're done, read the project with \`get_project\`: each clip's speed=, kf.speed= and frameBlend=true, and its in=. Check that no clip asks for footage past its file's end (a trim that would is refused), and that later clips moved where they needed to. Then tell the person, for example: "The jump at 0:08 now slows to a quarter speed in the air and is smoothed; the clip is a little longer, so the next shot starts at 0:12." People can undo any change from the editor's Activity list.
+
+## Common mistakes
+
+- Setting speed 0.5 and expecting the clip to get longer. It doesn't: it shows half the footage. Lengthen it too.
+- Speeding a clip up before trimming it, which asks for footage the file doesn't have and is refused.
+- Saying smooth slow motion "adds frames" or "interpolates". It blends the frames there are.
+- frameBlend on a clip at full speed, backward or held, where it does nothing.
+- Speed keyframes on a clip that plays backward, or a negative speed sent while speed keyframes are still on.
+- Working out a ramp's footage as in + duration × speed. Sum it stretch by stretch.
+- Rounding a ramp's footage up, so the clip runs one frame past its file.
+- Slow motion on every clip, so nothing stands out.
 `,
   },
   {
     id: "color-and-looks",
     title: "Color and looks",
-    summary: "Read this when you change how footage looks: matching clips to each other, adding a look like Warm or Moody, fixing skin tones, or following a space's saved look.",
+    summary: "Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.",
     body: `# Color and looks
 
-Read this when you change how footage looks: matching clips to each other, adding a look like Warm or Moody, fixing skin tones, or following a space's saved look.
+Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
 
 ## The short version
 
-- You can't see the footage, so grade gently. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
+- Grade gently, then look. With the editor open and showing, \`get_project\` with cursor 1000000000 gives a contact sheet of small frames. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
 - Match first, then style. Fix the one or two clips that stand out with small \`adjust\` changes on those clips. Then put one look over the whole video.
 - Put a whole-video look on an adjustment layer: one "adjustment" clip on its own overlay track, right above the footage and below text, captions and shapes.
 - A look is a set of adjust numbers. For a strength, multiply each number. Always send all six look keys (brightness, contrast, saturation, temperature, hue, vignette) so nothing from an old look stays behind.
@@ -1523,6 +1997,7 @@ Read this when you change how footage looks: matching clips to each other, addin
 - Protect skin. With faces on screen, keep the total saturation at +0.3 or less and temperature between -0.15 and +0.35.
 - Follow the space's style. Call \`get_editing_guide\` with the space. Look "natural" means no look, and a look id means that look on one layer.
 - One look per video. Add a second only to mark a real change, like a flashback in B&W.
+- For a graded, filmic feel, start from a film look (teal and orange, film print, golden hour and five more) on the adjustment layer, then adjust. The wheels, curves and eight colors are yours to use, in small steps.
 
 ## Match the clips first
 
@@ -1537,7 +2012,7 @@ These clips need the most care:
 
 Clips from the same phone, in the same place, in the same hour usually match already. Leave those alone.
 
-You can't see the clips, so find the odd ones another way:
+Look first. A contact sheet shows a frame from through the project, so a clip that is darker or bluer than its neighbours often shows. Its frames are small and come only while the editor is open and showing, so check it another way too:
 
 - Ask. "Do any shots look darker, bluer or more orange than the rest?" Name clips by their time so the person can answer quickly.
 - Read names and events from \`list_assets\`. A file called "gym_tube_lights" or "pier_sunset" tells you a lot.
@@ -1568,7 +2043,7 @@ Temperature works by taking light away. Warming takes out blue and a little gree
 
 adjust merges one level deep. Keys you send change, and keys you leave out keep their values. To take one change off, send it as 0. To put a clip back to as recorded, send brightness, contrast, saturation, temperature, hue, blur and vignette, all at 0.
 
-The same field also holds blur and the stylized effects (sharpen, grain, pixelate, split, glitch, vhs). They aren't color, and no look touches them. Leave them alone unless you're asked.
+The same field also holds blur and the stylized effects (sharpen, grain, pixelate, split, glitch, vhs), and glow and two more blurs. They aren't color, and no simple look touches them, though a film look may set grain or glow. Use them when a look or the person calls for them: topic "light-and-effects" says how. A clip's blur softens the whole picture; to blur one part, use a masked adjustment layer.
 
 \`get_project\` shows what's set on each clip, like adjust={"brightness":0.1,"temperature":0.12}. Read it before you change anything, so you build on what's there.
 
@@ -1645,13 +2120,56 @@ Color can change over time, too. A layer takes keyframes on its colors and its o
 
 Before the first keyframe the value holds at -1, and after the last one it stays at 0. at counts frames from the layer's start. A keyframed color ignores the same key in adjust.
 
-If \`get_project\` shows a "LUTs:" line, someone loaded color tables (.cube files) into the project. Don't build one yourself. Use a loaded one by the id that line gives, in the grade, with lutAmount from 0 to 1:
+## Wheels, curves and the eight colors
+
+The grade does what the adjust numbers can't: it moves the shadows, the middle tones and the highlights apart, bends the contrast, and changes one color while leaving the rest. Work in small steps and look after each one. A grade a person set by hand is theirs: build on it, or ask before you replace it.
+
+- **Wheels**: lift (the shadows), gamma (the middle tones) and gain (the highlights), each \`{"x":X,"y":Y,"level":L}\`, all -1 to 1. level makes that part darker or brighter. x and y push it towards a color, and the puck has to stay inside its circle. The colors sit round the wheel as on a vectorscope: up and a little left is red, up and left orange, left yellow, down and left green, down and a little right cyan (teal), right and a little down blue, up and right magenta. A push of 0.05 to 0.15 is plenty.
+- **Curves**: curve (all three colors) and curveR, curveG and curveB, each a list of 2 to 16 points from x 0 to x 1, or [] for none. A gentle S, with the shadows a little down and the highlights a little up, adds contrast. Raising the first point's y fades the blacks.
+- **The eight colors**: grade.colors changes the picture's own reds, oranges, yellows, greens, aquas, blues, purples or magentas, each with hue (-60 to 60 degrees), saturation and lightness (both -1 to 1). It is sent whole: a second colors replaces the first, so send every color you want changed, every time, and {} for none. Grays never change, so the colors can't fix a cast on a gray wall; the wheels do that. Skin sits in orange: keep orange's hue turn to 5 or less, and its saturation change small.
+- The grade merges part by part, so sending a curve leaves the wheels alone. The grade is drawn on the graphics card, like the stylized effects.
+
+The Fernbrook Foxes' sunny recap, on its Color layer (c30): warmer highlights, slightly cooler shadows and a gentle S, then a deeper sky with quieter grass:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c30","patch":{"grade":{"lift":{"x":0.05,"y":-0.08,"level":0},"gain":{"x":-0.06,"y":0.06,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.22},{"x":0.75,"y":0.78},{"x":1,"y":1}]}}},
+  {"op":"update_clip","clipId":"c30","patch":{"grade":{"colors":{"blue":{"saturation":0.2,"lightness":-0.15},"aqua":{"saturation":0.1},"green":{"saturation":-0.2}}}}}
+]
+\`\`\`
+
+A study channel's clip under office tube lights (c4) has a green cast that temperature can't take out. Push the middle tones a little towards magenta:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c4","patch":{"grade":{"gamma":{"x":0.06,"y":0.06,"level":0}}}}
+\`\`\`
+
+## Film looks
+
+A film look is a whole grade with a name: wheels, curves and colors made to go together, with a few adjust numbers of its own. There are eight:
+
+- "teal_orange", Teal and orange: shadows and skies go teal while skin stays warm, the look of a big action film.
+- "bleach_bypass", Bleach bypass: hard contrast with most of the color drained out, silvery and gritty.
+- "film_print", Film print: gentle contrast, warm highlights, cooler shadows, deeper reds and quieter greens.
+- "cool_thriller", Cool thriller: blue-green shadows, crushed blacks, the warm colors held back.
+- "warm_film", Warm film: warm light, lifted blacks, muted blues, a little grain and a soft glow.
+- "day_for_night", Day for night: daylight footage made to read as night, dark, blue and nearly colorless.
+- "faded_matte", Faded matte: blacks lifted to a soft gray, whites held back, colors a little quieter.
+- "golden_hour", Golden hour: golden highlights that glow, warm greens and a deeper sky.
+
+How to use one:
+
+- The guide's "Color and effects" section prints each look's patch whole. Send it as an \`update_clip\`'s patch, as it stands. Don't copy a look's numbers from memory or make one up.
+- It replaces the wheels, curves and colors the picture had, keeps its LUT, and sets only the look's own adjust numbers. So put the look on first, then change what you like. The editor's Film look menu then says Custom, which is fine.
+- One look put on over another leaves the first look's own numbers behind (Warm film's grain and glow, say). Send those at 0 in the same patch. To take a look off, send the guide's None patch with the look's own numbers at 0.
+- For the whole video, put the look on the adjustment layer. Its amount turns the look down, so 0.6 is a lighter touch. Use a film look or a simple look like Warm, not both.
+- Day for night and Bleach bypass are strong, and Teal and orange pushes skin warmer. Look at the sheet, and ask the person to check faces.
+
+If \`get_project\` shows a "LUTs:" line, someone loaded color tables (.cube files) into the project. Don't build one yourself. Use a loaded one by the id that line gives, in the grade, with lutAmount from 0 to 1. A film look keeps it:
 
 \`\`\`json
 {"op":"update_clip","clipId":"c30","patch":{"grade":{"lut":"lut1","lutAmount":0.6}}}
 \`\`\`
-
-The rest of the grade (the lift, gamma and gain wheels, and the curves) is fine control. It's easy to push wrong when you can't see the picture. Don't change a grade a person set. When they want that kind of control, point them to "Wheels, curves and LUT" and "Scopes" in the Color section.
 
 ## Skin tones
 
@@ -1670,7 +2188,7 @@ When a face looks wrong, fix that clip:
 
 - Gray or bluish (shade, a cloudy day, cool white LEDs): temperature +0.1 to +0.2, saturation +0.05.
 - Orange or red (warm bulbs, candlelight, stage lights at a gig): temperature -0.1 to -0.2, saturation -0.1.
-- Green (tube lights in offices, gyms and classrooms): there's no tint slider, and temperature won't fix it. Lower saturation by 0.1 so it shows less, and ask the person to pull it toward magenta with the wheels.
+- Green (tube lights in offices, gyms and classrooms): temperature won't fix it. Push the gamma wheel a little towards magenta, as above, and lower saturation by 0.05.
 - Shiny or harsh (direct sun, a phone flash): contrast -0.1.
 - Under colored stage lights, like purple or green, no setting brings skin back. Suggest B&W for those clips, or for the whole video, and ask first.
 
@@ -1700,7 +2218,7 @@ The references help when the field is empty, or when you want the strength:
 
 When the person settles on a look they want every time ("always this warm feel"), offer to save it. Editors and admins can call \`save_style\` with the space and \`fields\` set to \`{"look":"warm"}\`. Or point them to the Look field on the space's Settings → Style page. Never save a look they haven't agreed to.
 
-When you're done, read the project with \`get_project\`. Check that the layer runs the whole video, that no clip carries the look twice, and that the totals stay inside the skin limits. Then tell them plainly, for example: "I added Warm at 80% on a new Color track under the titles, and warmed the gym clip at 0:12 a little. Drag Look strength in the Color section to change it, or hide the Color track to compare." People can undo any change from the editor's Activity list.
+When you're done, read the project with \`get_project\`, and look at the contact sheet if the editor is open. Check that the layer runs the whole video, that no clip carries the look twice, and that the totals stay inside the skin limits. Then tell them plainly, for example: "I added Warm at 80% on a new Color track under the titles, and warmed the gym clip at 0:12 a little. Drag Look strength in the Color section to change it, or hide the Color track to compare." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 
@@ -1710,8 +2228,138 @@ When you're done, read the project with \`get_project\`. Check that the layer ru
 - A layer that ends before the video does, so the last clips play ungraded. Stretch it with \`trim_clip\`.
 - B&W or Sepia at half strength. That's a washed-out color picture, not black and white.
 - Vivid at full strength on people talking. Faces go orange.
-- Turning hue to fix a color cast. It turns skin too. Use temperature for blue or orange, and ask for the wheels for green.
+- Turning hue to fix a color cast. It turns skin too. Use temperature for blue or orange, and the gamma wheel for green.
+- Sending only the colors you're changing now. colors is sent whole, so the ones you leave out go back to as recorded.
+- A film look put on over another without the first look's numbers at 0, so its grain or glow stays behind.
+- Wheel pushes of 0.3 or more. On real footage 0.05 to 0.15 is already a clear change.
 - Adding a look when the style says "natural", or saving a look to the style without asking.
+`,
+  },
+  {
+    id: "light-and-effects",
+    title: "Light and effects",
+    summary: "Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.",
+    body: `# Light and effects
+
+Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.
+
+## The short version
+
+- Lights and glows are finishing touches. A video takes one or two, at the moments that matter: a title, a reveal, the change of mood. Most shots get none.
+- A light is a clip that draws light by itself, with no file: \`add_clip\` of type "light" on an overlay track after the footage's tracks and before the text. Give it blend "screen".
+- Pick the kind from what is in the shot: a flare where the sun or a lamp is, a leak over a warm memory, rays through a window, dust in a quiet room, embers near a fire, snow in winter, bokeh for a soft night or a product, sparks on a hit.
+- Keep it under the picture: opacity 0.5 to 0.9, and a fade in and out of 10 to 15 frames at 30 fps.
+- Glow lays a picture's bright parts back over it as light. Send \`glowThreshold\` with it: about 0.7 blooms only the highlights, 0 hazes everything. Keep glow under about 0.7.
+- A zoom blur keyed from 0.6 to 0 over 10 frames punches a cut in. A directional blur smears along a line.
+- Glow and the blurs are drawn on the graphics card. Lights are not.
+- Look at the contact sheet after a change, if the editor is open. Its frames are small, so faint dust or snow may not show; go by the numbers too.
+
+## The eight lights
+
+| light | what it draws | good for | start with |
+| --- | --- | --- | --- |
+| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
+| "leak" | two to four large warm patches drifting in from an edge | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
+| "rays" | a fan of soft beams from its source that shimmer slowly | sky, a window, trees | source on the bright spot |
+| "dust" | small soft motes drifting at several depths | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
+| "sparks" | quick bright streaks that fly, fall and die | a hit, welding, a celebration | one to two seconds on the moment |
+| "embers" | slow glows that rise, flicker and sway | a fire, a dramatic title | density 0.4, opacity 0.8 |
+| "snow" | flakes falling at several depths | winter | density 0.5 |
+| "bokeh" | large soft discs that drift and breathe | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
+
+Its fields, each with what it does (the guide's Light section has every range and each kind's starting colors):
+
+- light, seed and color are needed. seed is a whole number from 0 to 999999: another seed is another scatter of the same light. color2 is a second tint, or null for one color. Start from the kind's own colors in the guide, unless the person wants a tint.
+- size (0.1 to 4, 1 when left out) is a flare's glare or a mote's size. density (0 to 1, 0.5) is how many: motes, a flare's rings, a leak's patches, rays. speed (0 to 4, 1) is how fast it lives, and 0 holds it still. angle (-180 to 180 degrees) turns the kind's own way: a leak at angle 0 comes in over the left edge, at 180 over the right.
+- transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
+- Lights take transitions except crossfade and push. A fade in and out is almost always right.
+- Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
+
+## Placing a light
+
+In a project whose tracks are v1, t1 and a1, a track for lights goes at index 1: after the footage, before the text:
+
+\`\`\`json
+{"op":"add_track","track":{"id":"lights","kind":"overlay","name":"Lights"},"index":1}
+\`\`\`
+
+Little Oven Bakery's window shot starts at frame 120 and the title lands on it at frame 150, at 30 fps. A flare sweeps across the glass for two seconds while the title holds, fading in and out:
+
+\`\`\`json
+{"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":150,"duration":60,"blend":"screen","transform":{"x":0.3,"y":0.3,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"},"keyframes":{"x":[{"at":0,"value":0.25},{"at":59,"value":0.6,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}}
+\`\`\`
+
+A flare whose source sits exactly in the frame's middle stacks its rings on itself and looks flat. Keep the source off the middle, near where the light would really come from. With a contact sheet you can see where the window or the sun is; without one, ask.
+
+The bakery's summer recap cuts from the morning bake to the shop at frame 300. A warm leak comes in over the right edge across the cut, a little larger and quicker than it starts:
+
+\`\`\`json
+{"op":"add_clip","trackId":"lights","clip":{"id":"leak1","type":"light","light":"leak","seed":21,"color":"#ff7a2f","color2":"#ffc46b","angle":180,"size":1.2,"speed":1.5,"start":285,"duration":30,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.7,"fit":"cover"},"transitionIn":{"kind":"fade","frames":10},"transitionOut":{"kind":"fade","frames":10}}}
+\`\`\`
+
+A bike shop's workshop scene runs from frame 0 to 180. Slow dust in the air makes it feel lived in. A field light covers the whole frame, so it needs no place:
+
+\`\`\`json
+{"op":"add_clip","trackId":"lights","clip":{"id":"dust1","type":"light","light":"dust","seed":4,"color":"#fff4dc","density":0.35,"speed":0.6,"start":0,"duration":180,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.6,"fit":"cover"}}}
+\`\`\`
+
+To make the dust embers for a later fire scene, send the kind with its own colors:
+
+\`\`\`json
+{"op":"update_clip","clipId":"dust1","patch":{"light":"embers","color":"#ff7a2a","color2":"#ffb347"}}
+\`\`\`
+
+A light under a camera moves with it by its depth (see topic "transitions-and-motion"). A light draws at most 600 motes, so a density of 1 on snow is already a blizzard.
+
+## Glow and bloom
+
+adjust.glow (0 to 1) on a video, an image, a nest or an adjustment layer blurs the picture's bright parts and lays them back over it as light. Two numbers shape it, and alone they change nothing:
+
+- glowThreshold (0 to 1) is how bright a part must be to glow. Send it every time with glow: about 0.7 blooms only the highlights (street lights, the sun on water, a white shirt in the sun), and 0 makes the whole picture glow as a soft haze.
+- glowSpread (0 to 1) is how far the light reaches: 1.5% of the frame's shorter side at 0, 8% at 1.
+
+A night street (c4) with its lamps blooming:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c4","patch":{"adjust":{"glow":0.5,"glowSpread":0.6,"glowThreshold":0.7}}}
+\`\`\`
+
+- A glow over the whole video belongs on the adjustment layer that holds its look (see topic "color-and-looks"), once, not on every clip.
+- Keep glow at 0.2 to 0.7. At 1 it lays on twice the light it gathers, which looks hot.
+- A film look can set a glow of its own (Warm film and Golden hour do). Read the clip's adjust before you add one.
+- Text and shapes take no adjust. For a glowing title, use the text's own glow, \`glowColor\` with \`glowSize\` in its style (topic "on-screen-text"). A nest takes adjust, so a title the person has nested can take this glow too.
+
+## Directional and zoom blur
+
+- dirBlur (0 to 400 px) smears the picture along a line at dirBlurAngle (-180 to 180 degrees: 0 sideways, 90 up and down). 40 to 100 px reads as speed: a car, a bike, a train passing. dirBlurAngle alone does nothing.
+- zoomBlur (0 to 1) smears the picture towards its middle, so the edges streak and the picture seems to rush out. Keyed, it punches a cut in: strong on the first frame, gone a third of a second later.
+
+The soccer club's goal clip (c9) starts on the shot of the ball hitting the net:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c9","patch":{"keyframes":{"zoomBlur":[{"at":0,"value":0.6,"ease":"ease_out"},{"at":10,"value":0}]}}}
+\`\`\`
+
+Every adjust number is a keyframe property of the same name, so a glow can swell and settle, and a blur can come and go. Use a punch like this on one or two cuts of a video. On every cut it stops meaning anything.
+
+These are drawn on the graphics card. Where there is none, the preview draws the picture plain and an export stops with a message about effects. Lights need no graphics card and look the same everywhere.
+
+## Checking your work
+
+Read the project with \`get_project\`. A light's line shows its kind and every field it has, in the form a patch takes. It can have two in= tokens: in=12 straight after its own fields is how far into its own motion it starts, in frames (a split carries it on, so leave it); a later in=fade 0.40s is its way in. A picture's line shows adjust={...} and kf.zoomBlur=…
+
+Look at the contact sheet if the editor is open: a flare's place, a leak's color against the footage, a glow that has turned the picture to haze. Then tell the person what you added and where: "A lens flare sweeps across the window under the title at 0:05, and a warm light leak crosses the cut at 0:10. Both are on the Lights track; hide it to compare."
+
+## Common mistakes
+
+- A light on every shot, or two lights at once. Keep them for the moments that matter.
+- A light on the top track, over the titles and captions, so they glow too. Put the lights' track before the text tracks.
+- A light left at blend "normal", which lays its light on flat like paint. Use "screen", or "add" for a hotter light.
+- A flare with its source in the exact middle of the frame, which stacks its rings.
+- Changing light alone and keeping the old kind's colors, so snow comes out orange.
+- glow sent without glowThreshold, so the whole picture hazes over when a bloom was meant.
+- glow put in a text's adjust, which is refused. Use the text's own glowColor and glowSize.
+- A zoom blur or a big glow on every cut.
 `,
   },
   {

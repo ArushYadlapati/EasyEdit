@@ -1,6 +1,6 @@
 # Music and sound
 
-Read this when you add music, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
+Read this when you add music or sound effects, set how loud voices and songs are, fade or duck sound, clean up a recording, or end a video on the beat.
 
 ## The short version
 
@@ -12,6 +12,7 @@ Read this when you add music, set how loud voices and songs are, fade or duck so
 - To work on a video's sound by itself, add an audio clip of the same asset with the same start, duration, in and speed, then set the video clip's volume to 0.
 - Clean up a voice with the clip's sound fields. Never put noise reduction on music.
 - End on a beat: land the last cut on a strong beat, and stop the music on the video's last frame.
+- Sound effects come from the built-in kit first: whooshes, impacts, risers and more, as audio clips with an sfx: id and no file. Stock sounds from `search_stock` come second. Topic "sound-design" has the kit and where each sound goes against a cut.
 
 ## Pick music that fits
 
@@ -34,7 +35,8 @@ In EasyEdit:
 
 - Songs live in the space's media. Find them with `list_assets` kind "audio", and pick one from the project's own space: each line names its space, and a project can only use its own space's media. Go by the file's name, its event and its length. When there are several, ask which one, and ask where the chorus or the drop starts.
 - Start the song at its strong moment, not its quiet intro. For a chorus at 0:42 in a 30 s Short, use `add_media` with start_seconds 0, in_seconds 42 and duration_seconds 30. It finds a free audio track or makes one. Without start_seconds it goes after whatever is already on that track.
-- If they want a song that isn't in the library, ask them to upload it in the editor's Media tab. Use only music they have the right to use; platforms can mute or remove videos that use a song without permission.
+- If the library has no song that fits, look for free stock music: `search_stock` with kind "music" and a few words of mood ("calm acoustic", "upbeat drums"), then `add_media` with the result's stock_id in place of asset_id. Music has no picture, so go by the title and the length, and offer one or two. A CC BY track's answer gives a credit line: tell the person to put it in the video's description. Stock needs the space's storage.
+- If they want a song of their own, ask them to upload it in the editor's Media tab. Use only music they have the right to use; platforms can mute or remove videos that use a song without permission.
 - On TikTok and Reels, many people add a trending sound in the app when they post. Ask first. If they will, leave the music out and keep the voice clean, so the app's sound doesn't fight a second song.
 - Long YouTube videos often keep music to the intro, the outro and short montages. Under someone talking for minutes, it sits very low (about 0.1) or stops.
 
@@ -47,6 +49,7 @@ Get the voice right first, then fit everything else around it. People forgive a 
 - Starting points, since you can't hear: voice 1. Music under a voice 0.15 to 0.25. Music on its own 0.6 to 1. A video's own sound under music 0 to 0.3 (a crowd's cheer at 0.3 gives soccer highlights some life).
 - The editor's Level volume button, in the Sound section, listens to the selected clips and sets each one's volume so they all come out at one level without distorting. You can't do that yourself. When clips came from different phones or distances, ask the person to select the talking clips and press it, then set the music around them.
 - Tell the person what you set and ask them to listen once. Shift+M shows the editor's audio meter.
+- To turn the whole video down or up at once, use `set_mix`, not every clip. Its volume runs 0 to 4, 1 when never set, before the limiter: `{"op":"set_mix","patch":{"volume":0.8}}`. `get_project` shows a Mix line when it isn't 1.
 
 Set one clip's volume:
 
@@ -63,6 +66,18 @@ A track has a volume too, from 0 to 4. It multiplies the volume of every clip on
 - Muting a track (`update_track` with muted true) silences every clip on it, and hiding a track silences the videos on it too. To silence one clip, set its volume to 0.
 - pan places a clip's sound from -1 (left) to 1 (right). Leave it at 0 for voices and music. A phone speaker loses most of it, and in earbuds an off-center voice feels wrong.
 - `get_project` shows each clip's vol, its fades and its sound settings. It doesn't list a track's volume or a clip's pan, so say what you set.
+
+## Sound effects: the kit first
+
+Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". The guide's Sound section lists every id with its length and its hit (the seconds from its start to its loudest moment).
+
+To put a sound's hit on a cut at frame C, start it at C − floor(hit × fps). An impact's hit is at its very start, so it starts on the cut. The soccer club's goal lands at frame 240 at 30 fps:
+
+```json
+{"op":"add_clip","trackId":"a2","clip":{"type":"audio","assetId":"sfx:impact-hard","start":240,"duration":36,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+```
+
+`add_media` takes the same ids as asset_id, with start_seconds. Put effects on an audio track of their own, so they never cut into the music. Only when the kit has nothing like it (a crowd, rain, a door), search stock sounds with `search_stock` kind "sound". Topic "sound-design" goes further: whooshes and risers on a cut, a trailer's sound, echo, reverb and stereo width.
 
 ## Fade in and out
 
@@ -173,6 +188,8 @@ To take all clean-up off, set every part back to off:
 
 `get_project` shows what's set as sound={...} on the clip. In the editor, the same controls sit under Clean up in the clip's Sound section, with a Clean up voice button and a Reset. The whole mix also passes through a limiter that keeps it under -1 dB, so one loud moment won't crackle. Don't lean on it: set levels so nothing needs catching.
 
+The same sound field also takes echo, reverb and stereo width. A reverb of 0.2 to 0.3 puts a dry voice-over in a room; leave a clean talking voice as it is. Topic "sound-design" covers them.
+
 ## End on the beat
 
 Cuts that land on the beat feel right, even when people can't say why. The ending matters most: a song cut off mid-phrase makes a video feel unfinished.
@@ -204,3 +221,5 @@ A band's tour teaser at 30 fps: the last cut lands on a downbeat at 26.0 s, wher
 - Putting denoise on music, or a gate so high it clips the ends of words.
 - Working in seconds, or at 30 fps, when ops want whole frames at the project's fps (24, 25, 30, 50 or 60). `list_assets` counts frames at 30 fps, so work from its seconds.
 - Moving only half of a linked pair. Your ops move one clip at a time, so move or trim the picture and its sound together.
+- Searching stock for a whoosh or an impact the built-in kit already has.
+- Sound effects squeezed onto the music's track. Clips on one track can't overlap, so give effects an audio track of their own.

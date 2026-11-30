@@ -224,7 +224,7 @@ export const SOUND_REFERENCE = [
   `- set_mix sets the whole mix's volume, 0 to ${VOLUME_MAX} before the limiter (1 when never set): turn everything down or up with it, not clip by clip. Its expect takes {"volume":V}. get_project shows a Mix: {"volume":N} line when it is not 1.`,
   "Examples at 30 fps: an impact on a cut at frame 120, a second audio track, a whoosh passing on a cut at frame 90, a long riser stopping on a cut at frame 300, an echo on the impact, and the whole mix at 80%:",
   ...[EXAMPLE_IMPACT, EXAMPLE_SOUND_TRACK, EXAMPLE_WHOOSH, EXAMPLE_RISER, EXAMPLE_ECHO, EXAMPLE_MIX_DOWN].map((op) => JSON.stringify(op)),
-  'For choosing and timing sound against the picture, see topic "music-and-sound".',
+  'For choosing and timing sound against the picture, see topic "music-and-sound"; for hits, whooshes, risers and a trailer\'s sound, topic "sound-design".',
 ].join("\n");
 
 const examples = (ops: readonly unknown[]) => ops.map((op) => JSON.stringify(op));
@@ -309,6 +309,7 @@ export const LIGHT_REFERENCE = [
   `- A light's line in get_project can have two in= tokens: in=12 straight after its own fields is how far into its motion it starts, in frames (send it back as "in":12); a later in=fade 0.40s is its way in. A split and a start trim carry its in on, so its motion never jumps at a cut. A light draws at most ${LIMITS.lightMotes} motes, needs no graphics card, and looks the same in the preview and the export.`,
   "Examples, on a project whose first track is a video track: a track for lights; a lens flare; the flare crossing the frame and fading in and out; a light leak from the right edge, larger and quicker, at 80%:",
   ...examples([EXAMPLE_LIGHTS_TRACK, EXAMPLE_FLARE, EXAMPLE_FLARE_CROSSING, EXAMPLE_LEAK]),
+  'For which light suits a shot, glow and the blurs, see topic "light-and-effects".',
 ].join("\n");
 
 // Motion blur, the transitions past the six first ones, tilt in depth, and the camera.
@@ -340,6 +341,7 @@ export const SPEED_REFERENCE = [
   "- get_project prints speed= (kept and unused while keyed), frameBlend=true and kf.speed=.",
   "Examples, each on a project with videos c1 (frames 0 to 30) and c2 (30 to 60), both from the first frame of their file: c2 at half speed, smoothed, made twice as long to keep its footage; c2 played backward; c1 held on its frame 12; c2 easing down to half speed, made 40 frames long to keep its 30 frames of footage:",
   ...examples([EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE, EXAMPLE_BACKWARD, EXAMPLE_FREEZE, EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE]),
+  'For when to change speed and how to work out a ramp\'s footage, see topic "speed-and-time".',
 ].join("\n");
 
 // The contact sheet an open editor draws, which an agent asks for with get_project.

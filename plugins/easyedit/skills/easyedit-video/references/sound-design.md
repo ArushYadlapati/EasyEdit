@@ -1,0 +1,155 @@
+# Sound design
+
+Read this when you add whooshes, impacts, risers or other sound effects, time them to cuts and titles, build a trailer's sound, or add echo, reverb or stereo width.
+
+## The short version
+
+- Use the built-in kit first. Its 25 sounds are audio clips whose assetId is an sfx: id, with no file, upload, storage or credit, in any space. Search stock sounds only for what the kit doesn't have.
+- A sound has a hit: the moment it lands. Put the hit on the frame it belongs to. For a cut at frame C, start the sound at C − (its hit in frames at the project's fps).
+- Give sound effects their own audio tracks, so they never fight the music for a place.
+- Fewer is better. A whoosh on every cut is noise. Give a sound to the few moments that deserve weight: a title, a reveal, a big cut, the last frame.
+- Levels: a hit at about 1, a whoosh or a riser at 0.6 to 0.8 when someone is talking, a drone at 0.3 to 0.5 under a voice. The voice still comes first.
+- Phone speakers barely play the deepest sounds. For a short, use sfx:impact-hard, or lay it with sfx:impact-deep or sfx:sub-drop.
+- An echo or a reverb rings on after its clip ends. Use it on a trailer's big hit, and give that clip no fade out.
+- You can't hear any of it. Say what you placed, where and how loud, and ask the person to listen once, and once on a phone.
+
+## The kit
+
+The guide's Sound section lists every sound with its length and its hit in seconds. Here they are in frames at 30 fps: a clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down.
+
+| id | name | frames at 30 fps | hit at frame | what it is for |
+| --- | --- | --- | --- | --- |
+| sfx:whoosh-short | Whoosh, short | 15 | 7 | a quick pass on a whip, a push or a fast slide |
+| sfx:whoosh-long | Whoosh, long | 36 | 22 | a slower pass, a title flying in |
+| sfx:whoosh-deep | Whoosh, deep | 27 | 15 | a heavy pass into a dark or big shot |
+| sfx:swish | Swish | 7 | 3 | a small, light move: a sticker, a list item |
+| sfx:impact-hard | Impact, hard | 36 | 0 | a title or a cut that lands, heard on any speaker |
+| sfx:impact-deep | Impact, deep | 84 | 0 | a big low hit for headphones and big speakers |
+| sfx:impact-metal | Impact, metal | 66 | 0 | a hit with a ring: tools, gates, machines |
+| sfx:boom | Boom | 90 | 0 | the biggest moment of a trailer |
+| sfx:sub-drop | Sub drop | 66 | 0 | weight under a hit, felt more than heard |
+| sfx:stinger | Stinger | 54 | 9 | a short shock with a quick lead-in |
+| sfx:riser-short | Riser, short | 45 | 43 | a quick build into a cut |
+| sfx:riser-long | Riser, long | 120 | 118 | a long build into a title or a reveal |
+| sfx:riser-tonal | Riser, tonal | 90 | 88 | a build with a pitch, under music |
+| sfx:reverse-swell | Reverse swell | 60 | 58 | a soft rush that stops on the cut |
+| sfx:braam-high | Horn, high | 75 | 0 | a bright trailer horn on a title |
+| sfx:braam-low | Horn, low | 90 | 1 | the deep trailer horn, for the end card |
+| sfx:heartbeat | Heartbeat | 57 | 0 | tension before a moment |
+| sfx:pulse | Pulse | 60 | 0 | a steady low throb under tension |
+| sfx:clock | Clock | 120 | 0 | time running out |
+| sfx:drone-dark | Drone, dark | 240 | no hit | a bed under an opening or a quiet stretch |
+| sfx:drone-tense | Drone, tense | 240 | no hit | a bed that holds tension |
+| sfx:tick | Tick | 3 | 0 | a tiny click: a counter, a checklist |
+| sfx:glitch-short | Glitch, short | 9 | 0 | a digital cut, a screen recording |
+| sfx:glitch-long | Glitch, long | 24 | 0 | a longer digital stutter |
+| sfx:shimmer | Shimmer | 75 | 0 | a light sparkle on a reveal or a logo |
+
+Use one with `add_media` and the id as asset_id (`{"asset_id":"sfx:swish","start_seconds":2}`), or `add_clip` of type "audio" with the id as assetId. `list_assets` does not list them, and `get_project` shows asset="sfx:…". An id that isn't in the kit is refused.
+
+## Where each kind goes
+
+The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
+
+- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. sfx:braam-low hits one frame in, so it starts one frame early.
+- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
+- **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
+- **The stinger** has a short lead-in: it starts 9 frames before its moment.
+- **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
+- **Small sounds** (tick, swish, glitches, shimmer) go on small things: a list item appearing, a counter, a logo's sparkle. Keep them quieter than the voice.
+
+For a shorter build than a riser's own length, cut its start off, never its end: raise its in by N frames and its start by N, so the top still lands on the cut. Use a shorter riser rather than a faster speed.
+
+## A trailer's sound, step by step
+
+A bike club's 30-second race-day trailer at 30 fps (900 frames). A whip at the cut at frame 90, the title "RACE DAY" lands at frame 240, and the end card starts at frame 810. First, three tracks for effects, so nothing overlaps: hits, passes and builds, and beds:
+
+```json
+[
+  {"op":"add_track","track":{"id":"hits","kind":"audio","name":"Hits"}},
+  {"op":"add_track","track":{"id":"passes","kind":"audio","name":"Whooshes and risers"}},
+  {"op":"add_track","track":{"id":"beds","kind":"audio","name":"Beds"}}
+]
+```
+
+Then the sounds. A dark drone under the opening, faded in and out. A short whoosh passing on the whip (90 − 7 = 83). A long riser building into the title (240 − 118 = 122, its top on frame 240). A hard impact on the title, with a sub drop under it for big speakers. The low horn on the end card (810 − 1 = 809), ending by the project's end:
+
+```json
+[
+  {"op":"add_clip","trackId":"beds","clip":{"id":"bed1","type":"audio","assetId":"sfx:drone-dark","start":0,"duration":240,"in":0,"speed":1,"volume":0.4,"fadeIn":30,"fadeOut":30,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"passes","clip":{"id":"pass1","type":"audio","assetId":"sfx:whoosh-short","start":83,"duration":15,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"passes","clip":{"id":"build1","type":"audio","assetId":"sfx:riser-long","start":122,"duration":120,"in":0,"speed":1,"volume":0.7,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"hits","clip":{"id":"hit1","type":"audio","assetId":"sfx:impact-hard","start":240,"duration":36,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"beds","clip":{"id":"low1","type":"audio","assetId":"sfx:sub-drop","start":240,"duration":66,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"hits","clip":{"id":"end1","type":"audio","assetId":"sfx:braam-low","start":809,"duration":90,"in":0,"speed":1,"volume":0.9,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
+]
+```
+
+Then let the title's hit ring on past the cut with an echo:
+
+```json
+{"op":"update_clip","clipId":"hit1","patch":{"sound":{"echo":0.3,"echoTime":0.3}}}
+```
+
+What makes it work:
+
+- **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
+- **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
+- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+
+## Echo, reverb and stereo width
+
+A video or audio clip's sound field also places it in a space. Each part is off until set, and a patch changes only the parts you name.
+
+- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a trailer's hit or a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s.
+- **reverb** (0 to 1) is how much of a room, with reverbSize (0 a small room to 1 a hall, 0.5 when left out). 0.2 to 0.4 puts a dry voice-over in a room; a hall of 0.7 to 1 suits one big trailer hit, not a voice.
+- **width** runs from -1 (one channel) through 0 (as recorded) to 1 (wide). -1 sits a stereo music bed behind a voice or fixes a recording heard on one side only. 0.3 to 0.6 widens a drone or a whoosh.
+- echoTime and reverbSize alone switch nothing on.
+- An echo or a reverb rings on after the clip ends, over whatever comes next on its track, for up to 3 seconds, never past the project's end, and not at all when the clip has a fadeOut. To let a hit ring across a cut, give it no fade out, and leave room after it on its track.
+
+A voice-over recorded in a closet sounds pasted on over a festival's crowd. A little room helps it sit in the picture:
+
+```json
+{"op":"update_clip","clipId":"vo1","patch":{"sound":{"reverb":0.25,"reverbSize":0.3}}}
+```
+
+## Levels and the whole mix
+
+The kit is balanced against itself, so a hit at volume 1 and a whoosh at 0.8 already sit together. Set the voice first, the music under it (see topic "music-and-sound"), then the effects around both:
+
+- A hit on a title with nobody talking: about 1.
+- A whoosh or a riser while someone talks: 0.6 to 0.8, or lower if it hides a word.
+- A drone under a voice: 0.3 to 0.5.
+- Small sounds: quieter than the voice, about 0.5.
+
+To turn everything down or up together, use `set_mix`: its volume (0 to 4, 1 when never set) scales the whole mix before the limiter. A trailer stacked with hits often wants the whole mix a little lower, not each clip:
+
+```json
+{"op":"set_mix","patch":{"volume":0.8}}
+```
+
+## Stock sounds
+
+The kit has no real-world sounds: no crowd, rain, traffic, door, engine or bell. For those, search free stock with `search_stock` kind "sound" and a few plain words ("crowd cheering", "bike bell"). Sounds have no picture, so go by the title and the length, pick the shortest that fits, and trim it to the moment. Put it on with `add_media` and the result's stock_id. A CC BY sound's answer gives a credit line: tell the person to put it in the video's description. Stock needs the space's storage, and at most 30 stock files can be added a day.
+
+## Checking your work
+
+Read the project with `get_project`. Each sound shows asset="sfx:…", its start, its volume and sound={...} with its echo or reverb. Check:
+
+- every hit's start is its moment minus its hit, at the project's fps;
+- no effect overlaps another on its track, and none runs past its own length;
+- a riser has something landing on its cut;
+- the last sound ends by the project's last frame.
+
+Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that echoes, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
+
+## Common mistakes
+
+- A whoosh on every cut. Keep them for fast moves.
+- Starting a whoosh or a riser on the cut, so its pass or its top comes late. Start it its hit before.
+- A riser with nothing on the cut it builds to.
+- A low hit (sfx:impact-deep, sfx:boom, sfx:sub-drop) alone in a short meant for phones, where it is barely heard.
+- An echo on a clip with a fadeOut, which takes the ring away, or a long reverb on a voice, which blurs the words.
+- Effects on the music's track. Clips on one track can't overlap, so give effects tracks of their own.
+- Speeding a riser up to shorten it. Trim its start instead.
+- Searching stock for a whoosh, an impact or a riser the kit already has.

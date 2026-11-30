@@ -4,6 +4,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { LIMITS } from "@/lib/limits";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
@@ -186,7 +187,7 @@ describe("the generated module", () => {
   it("holds SKILL.md and every topic file word for word, in SKILL.md's order", () => {
     expect(SKILL_MD).toBe(disk.skill);
     expect(SKILL_TOPICS.map((t) => t.body)).toEqual(TOPIC_IDS.map((id) => disk.topics[id]));
-    expect(TOPIC_IDS).toHaveLength(14);
+    expect(TOPIC_IDS).toHaveLength(17);
     expect(TOPIC_IDS[0]).toBe("hooks");
     expect(TOPIC_IDS.at(-1)).toBe("final-check");
     for (const topic of SKILL_TOPICS) {
@@ -475,6 +476,41 @@ describe("what the topics say about a style", () => {
     expect(row).toContain("one adjustment layer over the whole video has that look's numbers, at any amount");
     expect(row).toContain("When a layer covers the clips, leave their adjust alone");
     expect(row).not.toMatch(/If not, set them with update_clip/);
+  });
+});
+
+describe("what the topics say about the built-in sounds", () => {
+  // The topics work at 30 fps, where a sound's length and its hit are these many whole frames.
+  const frames = (seconds: number) => Math.floor(seconds * 30);
+
+  it("give every sound of the kit in sound-design's table, with its name, its length and its hit in frames at 30 fps", () => {
+    const rows = disk.topics["sound-design"]
+      .split("\n")
+      .map((line) => /^\| (sfx:[a-z-]+) \| ([^|]+) \| (\d+) \| (\d+|no hit) \| [^|]+ \|$/.exec(line))
+      .filter((m) => m !== null);
+    expect(rows.map((m) => m[1])).toEqual(BUILT_IN_SOUNDS.map((s) => s.id));
+    for (const [, id, name, length, hit] of rows) {
+      const sound = builtInSound(id)!;
+      expect([name, Number(length), hit], id).toEqual([sound.name, frames(sound.seconds), sound.anchor === 0 ? "no hit" : String(frames(sound.anchor))]);
+    }
+  });
+
+  it("name only sounds the kit has, and never run a clip of one past its length", () => {
+    let named = 0;
+    for (const [file, text] of everyFile()) {
+      for (const [id] of text.matchAll(/sfx:[a-z][a-z-]*[a-z]/g)) {
+        named++;
+        expect(builtInSound(id), `${file}: ${id}`).toBeDefined();
+      }
+      for (const block of jsonBlocks(text)) {
+        const value = JSON.parse(block) as unknown;
+        for (const op of (Array.isArray(value) ? value : [value]) as { op: string; clip?: { assetId?: string; in: number; duration: number; speed: number } }[]) {
+          const sound = op.op === "add_clip" && op.clip?.assetId ? builtInSound(op.clip.assetId) : undefined;
+          if (sound) expect(op.clip!.in + op.clip!.duration * op.clip!.speed, `${file}: ${sound.id}`).toBeLessThanOrEqual(frames(sound.seconds));
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(30);
   });
 });
 
