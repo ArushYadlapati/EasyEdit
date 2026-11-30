@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
+import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
 import { LIMITS } from "@/lib/limits";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
@@ -530,6 +531,21 @@ describe("what the topics say about the built-in sounds", () => {
       }
     }
     expect(named).toBeGreaterThan(30);
+  });
+});
+
+describe("what color-and-looks says about film looks", () => {
+  it("gives every film look's patch whole under the look's own line, as the color code makes it, and the None patch", () => {
+    const text = disk.topics["color-and-looks"];
+    const from = text.indexOf("## Film looks");
+    const section = text.slice(from, text.indexOf("\n## ", from + 1));
+    const blocks = jsonBlocks(section).map((block) => JSON.parse(block) as unknown);
+    for (const look of FILM_LOOKS) {
+      const at = section.indexOf(`- "${look.id}", ${look.label}:`);
+      expect(at, look.id).toBeGreaterThan(-1);
+      expect(JSON.parse(jsonBlocks(section.slice(at))[0]), look.id).toEqual({ op: "update_clip", clipId: "c1", patch: filmLookPatch(look) });
+    }
+    expect(blocks).toContainEqual({ op: "update_clip", clipId: "c1", patch: filmLookPatch(null) });
   });
 });
 

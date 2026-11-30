@@ -161,22 +161,66 @@ A study channel's clip under office tube lights (c4) has a green cast that tempe
 
 ## Film looks
 
-A film look is a whole grade with a name: wheels, curves and colors made to go together, with a few adjust numbers of its own. There are eight:
+A film look is a whole grade with a name: wheels, curves and colors made to go together, with a few adjust numbers of its own. There are eight, each with the patch that puts it on, written here for a clip c1. Send it as an `update_clip`'s patch as it stands, with your clip's id. Don't copy a look's numbers from memory or make one up.
 
 - "teal_orange", Teal and orange: shadows and skies go teal while skin stays warm, the look of a big action film.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"grade":{"lift":{"x":0.2,"y":-0.346,"level":0},"gamma":{"x":-0.061,"y":0.051,"level":0},"gain":{"x":-0.092,"y":0.077,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.21},{"x":0.75,"y":0.79},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"orange":{"saturation":0.2},"yellow":{"hue":-8,"saturation":-0.1},"green":{"hue":25,"saturation":-0.35},"aqua":{"hue":6,"saturation":0.15},"blue":{"hue":-22,"saturation":0.1},"purple":{"hue":-15,"saturation":-0.3},"magenta":{"saturation":-0.3}}}}}
+```
+
 - "bleach_bypass", Bleach bypass: hard contrast with most of the color drained out, silvery and gritty.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.4,"grain":0.12},"grade":{"lift":{"x":0.106,"y":-0.106,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":0,"y":0,"level":0},"curve":[{"x":0,"y":0},{"x":0.2,"y":0.12},{"x":0.5,"y":0.5},{"x":0.8,"y":0.9},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.1},"orange":{"saturation":0.15},"blue":{"saturation":-0.2}}}}}
+```
+
 - "film_print", Film print: gentle contrast, warm highlights, cooler shadows, deeper reds and quieter greens.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"grain":0.1},"grade":{"lift":{"x":0.192,"y":-0.161,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":-0.087,"y":0.05,"level":0},"curve":[{"x":0,"y":0.03},{"x":0.2,"y":0.17},{"x":0.5,"y":0.52},{"x":0.8,"y":0.86},{"x":1,"y":0.97}],"curveR":[],"curveG":[],"curveB":[{"x":0,"y":0.02},{"x":0.5,"y":0.48},{"x":1,"y":0.96}],"colors":{"red":{"hue":4,"saturation":0.08,"lightness":-0.08},"orange":{"saturation":0.08},"yellow":{"hue":-6,"saturation":-0.1},"green":{"hue":10,"saturation":-0.25,"lightness":-0.05},"aqua":{"hue":5,"saturation":-0.1},"blue":{"hue":-10,"saturation":-0.1,"lightness":-0.1}}}}}
+```
+
 - "cool_thriller", Cool thriller: blue-green shadows, crushed blacks, the warm colors held back.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.2,"vignette":0.2},"grade":{"lift":{"x":0.191,"y":-0.11,"level":0},"gamma":{"x":0.06,"y":-0.104,"level":-0.06},"gain":{"x":0.09,"y":-0.107,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.17},{"x":0.7,"y":0.72},{"x":1,"y":0.96}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.25},"orange":{"saturation":-0.1},"yellow":{"hue":10,"saturation":-0.5},"green":{"hue":15,"saturation":-0.45},"blue":{"lightness":-0.1},"purple":{"saturation":-0.3},"magenta":{"saturation":-0.4}}}}}
+```
+
 - "warm_film", Warm film: warm light, lifted blacks, muted blues, a little grain and a soft glow.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"grain":0.1,"glow":0.15,"glowSpread":0.5,"glowThreshold":0.7},"grade":{"lift":{"x":-0.069,"y":0.098,"level":0},"gamma":{"x":-0.077,"y":0.064,"level":0},"gain":{"x":-0.123,"y":0.086,"level":0},"curve":[{"x":0,"y":0.04},{"x":0.3,"y":0.3},{"x":0.7,"y":0.74},{"x":1,"y":0.96}],"curveR":[],"curveG":[],"curveB":[],"colors":{"orange":{"saturation":0.15},"yellow":{"hue":-8,"saturation":0.05},"green":{"hue":-14,"saturation":-0.2},"aqua":{"saturation":-0.15},"blue":{"hue":-6,"saturation":-0.2},"purple":{"saturation":-0.2}}}}}
+```
+
 - "day_for_night", Day for night: daylight footage made to read as night, dark, blue and nearly colorless.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"contrast":0.1,"saturation":-0.3,"vignette":0.35},"grade":{"lift":{"x":0.181,"y":-0.085,"level":0},"gamma":{"x":0.153,"y":-0.129,"level":-0.25},"gain":{"x":0.287,"y":-0.201,"level":-0.45},"curve":[{"x":0,"y":0},{"x":0.5,"y":0.4},{"x":1,"y":0.85}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.5},"orange":{"saturation":-0.5,"lightness":-0.15},"yellow":{"saturation":-0.6,"lightness":-0.2},"green":{"saturation":-0.5,"lightness":-0.1},"aqua":{"saturation":-0.2},"blue":{"lightness":-0.15},"magenta":{"saturation":-0.5}}}}}
+```
+
 - "faded_matte", Faded matte: blacks lifted to a soft gray, whites held back, colors a little quieter.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.12},"grade":{"lift":{"x":0.007,"y":-0.08,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":-0.069,"y":0.04,"level":0},"curve":[{"x":0,"y":0.1},{"x":0.25,"y":0.28},{"x":0.75,"y":0.76},{"x":1,"y":0.93}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.1},"green":{"saturation":-0.2},"blue":{"hue":-6,"saturation":-0.15},"magenta":{"saturation":-0.2}}}}}
+```
+
 - "golden_hour", Golden hour: golden highlights that glow, warm greens and a deeper sky.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":0.08,"vignette":0.12,"glow":0.2,"glowSpread":0.6,"glowThreshold":0.65},"grade":{"lift":{"x":0.009,"y":0.1,"level":0},"gamma":{"x":-0.077,"y":0.064,"level":0.04},"gain":{"x":-0.168,"y":0.109,"level":0},"curve":[{"x":0,"y":0},{"x":0.3,"y":0.28},{"x":0.7,"y":0.74},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":0.1},"orange":{"saturation":0.2,"lightness":0.05},"yellow":{"hue":-12,"saturation":0.15},"green":{"hue":-18,"saturation":-0.15},"aqua":{"hue":14,"saturation":-0.1},"blue":{"saturation":-0.15,"lightness":-0.1}}}}}
+```
+
+None takes a look off: every wheel, curve and color back at rest, keeping a LUT. Send it with the last look's own adjust numbers at 0 in the same patch (Warm film's grain and glow, say):
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"grade":{"lift":{"x":0,"y":0,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":0,"y":0,"level":0},"curve":[],"curveR":[],"curveG":[],"curveB":[],"colors":{}}}}
+```
 
 How to use one:
 
-- The guide's "Color and effects" section prints each look's patch whole. Send it as an `update_clip`'s patch, as it stands. Don't copy a look's numbers from memory or make one up.
 - It replaces the wheels, curves and colors the picture had, keeps its LUT, and sets only the look's own adjust numbers. So put the look on first, then change what you like. The editor's Film look menu then says Custom, which is fine.
-- One look put on over another leaves the first look's own numbers behind (Warm film's grain and glow, say). Send those at 0 in the same patch. To take a look off, send the guide's None patch with the look's own numbers at 0.
+- One look put on over another leaves the first look's own numbers behind (Warm film's grain and glow, say). Send those at 0 in the same patch.
 - For the whole video, put the look on the adjustment layer. Its amount turns the look down, so 0.6 is a lighter touch. Use a film look or a simple look like Warm, not both.
 - Day for night and Bleach bypass are strong, and Teal and orange pushes skin warmer. Look at the sheet, and ask the person to check faces.
 

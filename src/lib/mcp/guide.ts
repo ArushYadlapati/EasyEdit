@@ -1,7 +1,7 @@
 import { ECHO_SECONDS, ECHO_SECONDS_MAX, ECHO_SECONDS_MIN, RING_SECONDS_MAX } from "@/lib/audio/clean-dsp";
 import { BUILT_IN_SOUNDS, SOUND_GROUPS } from "@/lib/audio/sfx-catalogue";
 import { FONT_LIST } from "@/lib/brand/fonts";
-import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
+import { FILM_LOOKS } from "@/lib/color/film-looks";
 import { GLOW_REACH_LEAST, GLOW_REACH_MOST } from "@/lib/color/glow";
 import { DUCK_LEVEL, DUCK_RAMP_SECONDS, VOICE_CLEANUP } from "@/lib/editor/sound";
 import { POLL_IDLE_LIMIT_MS } from "@/lib/editor/sync";
@@ -267,10 +267,6 @@ export const TEXT_LOOKS_REFERENCE = [
 // A share as a percent, to a tenth: 0.015 is 1.5%.
 const share = (fraction: number) => `${Number((fraction * 100).toFixed(1))}%`;
 
-// One line per film look: its id, its name, what it does, and the patch that puts it on.
-const filmLookLines = () =>
-  FILM_LOOKS.map((look) => `  - ${look.id} (${look.label}): ${look.about} ${JSON.stringify(filmLookPatch(look))}`);
-
 // A picture's colour numbers, its grade, the film looks, and the ways one picture is laid over another.
 export const COLOR_REFERENCE = [
   "- Video, image, nest and adjustment layer clips take adjust and grade; text, shapes and lights do not (a title nested in the editor does: see Text looks). update_clip merges both part by part: name only what you change.",
@@ -280,9 +276,8 @@ export const COLOR_REFERENCE = [
   "- Every adjust number is a keyframe property of the same name, so an effect can rise and fall (the punch in below).",
   `- grade: lift, gamma and gain are the wheels for the shadows, the middle tones and the highlights, each {"x":X,"y":Y,"level":L}, all -1 to 1, the puck (x right, y up: the color it pushes towards) inside its circle. curve, curveR, curveG and curveB are points [{"x":0,"y":0},…] from 0 to 1, left to right, two or more (up to ${LIMITS.curvePoints}), or [] for none. lut names one of the project's tables (get_project lists them), lutAmount 0 to 1.`,
   "- grade.colors changes eight of the picture's own colors: red, orange, yellow, green, aqua, blue, purple and magenta, each {\"hue\":-60 to 60,\"saturation\":-1 to 1,\"lightness\":-1 to 1}. It is sent whole: a second colors replaces the first, so send every color you want changed, every time, and {} for none. Grays never change. Keep hue turns on orange small: that is where skin sits.",
-  "- A film look is a whole grade: its patch sets every wheel, curve and color, so it replaces the grade there was (it keeps a LUT), and only the look's own adjust numbers. Put a look on first, then change what you like. One look put on over another leaves the first look's adjust numbers: send those at 0 in the same patch. Each line ends with the look's patch, to send as an update_clip's patch:",
-  ...filmLookLines(),
-  `  - None takes a grade off, keeping a LUT: ${JSON.stringify(filmLookPatch(null))}, with the last look's adjust numbers at 0.`,
+  // The patches themselves (about 4 KB) are printed once, in the topic, where a test holds them to filmLookPatch.
+  `- A film look is a whole grade: its patch sets every wheel, curve and color, so it replaces the grade there was (it keeps a LUT), and only the look's own adjust numbers. Put a look on first, then change what you like. One look put on over another leaves the first look's adjust numbers: send those at 0 in the same patch. The eight are ${FILM_LOOKS.map((look) => `${look.id} (${look.label})`).join(", ")}. Each look's patch is in topic "color-and-looks": read it there and send it as an update_clip's patch as it stands. Never make one up. The None patch there takes a look off.`,
   `- blend is how a clip mixes with what is under it (video, image, text, shape, nest and light clips): ${quotedList(BlendMode.options)}. screen and add lay light over footage; multiply darkens.`,
   '- mask {"shape":"rect"|"ellipse","x":X,"y":Y,"width":W,"height":H,"feather":F,"invert":B} (video, image, nest and adjustment layer clips) is the part that shows: x and y its middle (-1 to 2), width and height 0.01 to 3, all shares of the picture as it is shown (an adjustment layer\'s, of the frame); feather 0 to 1 softens its edge. null removes it. keyframes maskX, maskY, maskWidth and maskHeight move and grow it.',
   '- chroma {"color":"#00ff00","tolerance":T,"softness":S} (video and image) takes a color out, as a green screen does: tolerance and softness 0 to 1. null removes it. rounding (0 to 1) rounds a video\'s or image\'s corners. transform flipH and flipV (true or false) mirror a clip.',

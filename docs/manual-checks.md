@@ -254,7 +254,7 @@ The guide and the skill are checked by tests for what they name and for every ex
 
 1. Ask "Make a trailer title that says COMING SOON." Claude reads the guide and adds a text with `letterSpacing` and `wrap` false, not a title typed with spaces between its letters. A glow comes with a glow size.
 2. Ask "Put a whoosh on the cut at 0:04 and an impact on the title." It uses sfx: ids with no stock search, starts the whoosh a few frames before the cut and the impact on the title's first frame.
-3. Ask "Give it a film look." It sends one of the guide's film look patches whole, and the Film look menu then names the look.
+3. Ask "Give it a film look." It reads the color-and-looks topic and sends one of its film look patches whole, and the Film look menu then names the look.
 4. Ask "Slow the last shot down to half speed and keep all of it." It sets speed 0.5 and makes the clip twice as long.
 5. Ask "Look at it." It calls `get_project` with cursor 1000000000 and describes the frames it got; with the editor in a background tab it says the sheet is behind and asks you to bring the editor forward, once.
 6. Open **Activity**: each of Claude's changes says what it set ("Changed text: letter spacing and line wrap", "Changed a video clip: film look").

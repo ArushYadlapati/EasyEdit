@@ -77,7 +77,7 @@ import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { FROM_BEFORE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
-import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines } from "@/lib/skills";
+import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines, skillTopic } from "@/lib/skills";
 import { BlendMode, KeyframeProp, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, isHeld, isReversed, prepareOps, sourceRange, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
@@ -544,13 +544,18 @@ describe("the Color and effects section", () => {
     expect(clipIn(d, "blur1")).toMatchObject({ type: "adjustment", adjust: { blur: 24 } });
   });
 
-  it("prints every film look whole, as the color lane's code makes its patch, and each patch puts that look on a video", () => {
+  it("names every film look and sends agents to the topic that holds its patch, where each patch puts that look on a video", () => {
+    const topic = skillTopic("color-and-looks")!.body;
+    expect(COLOR_REFERENCE).toContain(`The eight are ${FILM_LOOKS.map((look) => `${look.id} (${look.label})`).join(", ")}.`);
+    expect(COLOR_REFERENCE).toContain('Each look\'s patch is in topic "color-and-looks": read it there and send it as an update_clip\'s patch as it stands. Never make one up.');
     for (const look of FILM_LOOKS) {
-      expect(COLOR_REFERENCE, look.id).toContain(`  - ${look.id} (${look.label}): ${look.about} ${JSON.stringify(filmLookPatch(look))}`);
+      // The patch is printed once, in the topic, not in the guide every conversation reads.
+      expect(COLOR_REFERENCE, look.id).not.toContain(JSON.stringify(filmLookPatch(look)));
+      expect(topic, look.id).toContain(JSON.stringify(filmLookPatch(look)));
       const c1 = clipIn(run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch: filmLookPatch(look) }]), "c1") as MediaClip;
       expect(filmLookMatch(c1.grade ?? {}, c1.adjust), look.id).toBe(look.id);
     }
-    expect(COLOR_REFERENCE).toContain(JSON.stringify(filmLookPatch(null)));
+    expect(topic).toContain(JSON.stringify(filmLookPatch(null)));
   });
 
   it("says what needs the graphics card as the export finds it: the grade, the stylized effects and a tilt, and nothing else it teaches", () => {
