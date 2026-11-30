@@ -62,6 +62,7 @@ export type SearchInput = TopMenuInput & {
   hasCaptions: boolean;
   canSaveTemplate: boolean;
   guide?: readonly GuideLink[]; // the guide's lessons, on a server that has it
+  hasCamera?: boolean; // a camera is on one of the project's tracks, so a clip under it has a Depth to set
 };
 
 // Other words people use for a thing, so "blade" finds the Razor and "fade" the Effects tab.
@@ -204,7 +205,8 @@ const PANEL_WORDS: Record<string, string[]> = {
 
 // The parts of the side panels found by name: each opens the tab that holds it. needsClip: it is set on a selected
 // clip, so without one it is there but greyed, with why. needsNone: it is the project's own and shows while nothing is
-// selected, so with a clip selected it is greyed, with why. Only what the editor has: a part added to a panel is added here.
+// selected, so with a clip selected it is greyed, with why. needsCamera: it shows only once the project has a camera,
+// so without one it is not offered at all. Only what the editor has: a part added to a panel is added here.
 type PanelFeature = {
   id: string;
   label: string;
@@ -215,6 +217,7 @@ type PanelFeature = {
   keywords: string[];
   needsClip?: boolean;
   needsNone?: boolean;
+  needsCamera?: boolean;
 };
 
 const inspect = (id: string, label: string, keywords: string[], names?: string[]): PanelFeature =>
@@ -235,9 +238,10 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("speed-ramp", "Speed ramp", ["ramp", "slow motion", "ease", "time", "speed up", "slow down"]),
   inspect("stabilize", "Stabilize", ["shake", "shaky", "steady", "smooth", "wobble", "handheld"], ["stabilise"]),
   inspect("reframe", "Reframe", ["vertical", "portrait", "shorts", "reels", "tiktok", "9:16", "auto", "crop"]),
-  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("motion-blur", "Motion blur", ["shutter", "smear", "streak", "moving", "movement"]),
   inspect("tilt", "Tilt", ["3d", "perspective", "floor", "wall", "lean back", "turn", "swing in", "in depth"]),
+  // After Tilt, so "depth" finds a turn in depth before a stick to the background that only looks like one.
+  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("nest", "Nest", ["group", "compound", "precompose", "sequence"]),
   inspect("scenes", "Scenes", ["scene detection", "detect", "shots", "cuts", "split"]),
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
@@ -251,6 +255,9 @@ const PANEL_FEATURES: PanelFeature[] = [
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
   // After the transitions, so a push is still found as one first; a push in is the camera's.
   inspect("camera", "Camera", ["parallax", "pan", "push in", "pull back", "zoom", "roll", "shake", "handheld", "look at", "depth", "dolly", "2.5d"]),
+  // A clip's own Depth in Position, which shows once a camera is in front of it: with a camera in the project, the
+  // first answer to "depth".
+  { ...inspect("depth", "Depth", ["camera", "parallax", "near", "far", "distance"]), needsCamera: true },
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title", "letter by letter", "word by word", "stagger", "custom", "shine", "light sweep"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },
   { id: "versions", label: "Versions", group: "Review", side: "right", tab: "review", names: ["version"], keywords: ["history", "restore", "snapshot", "save point", "backup", "earlier", "review"] },
@@ -462,7 +469,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
   // Only where the editor has the panels to open, as the panels themselves.
   const tabs = new Set([...input.leftTabs.map((t) => `left:${t.id}`), ...input.rightTabs.map((t) => `right:${t.id}`)]);
   for (const feature of PANEL_FEATURES) {
-    if (!tabs.has(`${feature.side}:${feature.tab}`)) continue;
+    if (!tabs.has(`${feature.side}:${feature.tab}`) || (feature.needsCamera && !input.hasCamera)) continue;
     const noClip = feature.needsClip === true && !input.hasSelection;
     const taken = feature.needsNone === true && input.hasSelection;
     items.push({

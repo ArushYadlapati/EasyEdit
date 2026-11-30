@@ -132,6 +132,7 @@ export function TopBar({
       hasCaptions: state.doc.tracks.some((t) => t.kind === "caption"),
       canSaveTemplate: onSaveTemplate !== undefined,
       guide,
+      hasCamera: state.doc.tracks.some((t) => t.clips.some((c) => c.type === "camera")),
     });
   }
 

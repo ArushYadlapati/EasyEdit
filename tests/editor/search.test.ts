@@ -255,6 +255,21 @@ describe("the newer features", () => {
     expect(found[0]?.label).toBe(label);
   });
 
+  it("“depth” with no camera in the project finds Add camera first, then a turn in depth, then Follow's stick to the background", () => {
+    expect(labels("depth", selected)).toEqual(["Add camera", "Tilt", "Follow", "Camera"]);
+    expect(item("feature:depth", selected)).toBeUndefined();
+  });
+
+  it("“depth” with a camera in the project finds the clip's own Depth first, then the rest as without one", () => {
+    const camera = { ...selected, hasCamera: true };
+    expect(labels("depth", camera)).toEqual(["Depth", "Add camera", "Tilt", "Follow", "Camera"]);
+    expect(item("feature:depth", camera)).toMatchObject({ group: "Inspect", disabled: false, action: { kind: "panel", side: "right", tab: "inspect" } });
+    // It is set on a selected clip, as every part of Inspect is.
+    expect(item("feature:depth", { hasCamera: true })).toMatchObject({ disabled: true, note: "Select a clip first" });
+    // "parallax" is still the camera's to add first.
+    expect(labels("parallax", camera)[0]).toBe("Add camera");
+  });
+
   it("“parallax” and “depth” find Add camera first, the move made for them, and Follow's stick to the background too", () => {
     for (const query of ["parallax", "depth"]) {
       const found = searchFeatures(searchItems(input(selected)), query).map((i) => i.label);
