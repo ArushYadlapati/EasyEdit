@@ -171,6 +171,18 @@ export function areBandsSet(colors: ColorBands | undefined): boolean {
   return !!colors && BANDS.some((band) => isBandSet(colors[band]));
 }
 
+// The colours' changes that change the picture, in the bands' own order: each colour with a number off 0, with only
+// those numbers. A number at 0 and a number left out are the same, so two sets that change the picture alike come out
+// the same here.
+export function bandsSet(colors: ColorBands | undefined): ColorBands {
+  const set: ColorBands = {};
+  for (const band of BANDS) {
+    const change = Object.entries(colors?.[band] ?? {}).filter(([, value]) => value !== 0);
+    if (change.length > 0) set[band] = Object.fromEntries(change);
+  }
+  return set;
+}
+
 // The eight colours' changes as the numbers the shader is handed: hue, saturation and lightness for each, in the
 // bands' own order. Null when none changes anything.
 export function bandNumbers(colors: ColorBands | undefined): Float32Array | null {

@@ -106,6 +106,17 @@ describe("a grade's colours in the ops", () => {
     expect(() => run(after, patch("c1", { grade: { colors: {} } }, { grade: { colors: sky } }))).not.toThrow();
     expect(() => run(after, patch("c1", { grade: { colors: {} } }, { grade: { colors: { blue: { hue: -20 } } } }))).toThrow();
   });
+  it("an expect copied from what get_project prints holds, though the colours were sent with numbers at 0", () => {
+    const sent = { blue: { hue: -20, lightness: 0 }, red: { hue: 0 }, green: {} };
+    const d = run(sampleDoc(), patch("c1", { grade: { colors: sent } })).doc;
+    const printed = JSON.parse(describeDoc(d, { detail: true }).match(/grade=(\{.*?\}\}\})/)![1]);
+    expect(printed).toEqual({ colors: { blue: { hue: -20 } } });
+    expect(c1(run(d, patch("c1", { grade: { colors: {} } }, { grade: printed })).doc).grade?.colors).toEqual({});
+    // A number at 0 is no number, either way round; a number that is not at 0 still has to be there.
+    expect(() => run(d, patch("c1", { grade: { colors: {} } }, { grade: { colors: { blue: { hue: -20, saturation: 0 }, aqua: {} } } }))).not.toThrow();
+    expect(() => run(d, patch("c1", { grade: { colors: {} } }, { grade: { colors: { blue: { hue: -20, saturation: 0.1 } } } }))).toThrow(/changed since/);
+    expect(() => run(d, patch("c1", { grade: { colors: {} } }, { grade: { colors: {} } }))).toThrow(/changed since/);
+  });
   it("are listed for agents as a patch takes them: only the colours and numbers that change the picture", () => {
     expect(describeDoc(sampleDoc(), { detail: true })).not.toMatch(/grade|colors/);
     const d = run(sampleDoc(), patch("c1", { grade: { colors: { blue: { hue: -20, saturation: 0.3, lightness: 0 }, aqua: { lightness: -0.25 }, red: { hue: 0 }, green: {} } } })).doc;

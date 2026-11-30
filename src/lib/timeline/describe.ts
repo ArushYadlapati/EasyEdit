@@ -1,5 +1,5 @@
 import { docCues } from "@/lib/captions/cues";
-import { BANDS } from "@/lib/color/grade";
+import { bandsSet } from "@/lib/color/grade";
 import { graphemes } from "@/lib/text";
 import { ADJUST_KEYS, isAdjusted } from "./adjust";
 import { captionStyleOf } from "./captions";
@@ -72,11 +72,7 @@ function keyframeList(clip: Clip, prop: KeyframeProp): string {
 // The eight colours' changes that change the picture, as a patch gives them: each colour that has a number off 0,
 // with those numbers. Null when there is none.
 function colorsSet(colors: ColorBands | undefined): ColorBands | null {
-  const set: ColorBands = {};
-  for (const band of BANDS) {
-    const change = Object.entries(colors?.[band] ?? {}).filter(([, value]) => value !== 0);
-    if (change.length > 0) set[band] = Object.fromEntries(change);
-  }
+  const set = bandsSet(colors);
   return Object.keys(set).length > 0 ? set : null;
 }
 

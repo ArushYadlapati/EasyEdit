@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bandsSet, type ColorBands } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
 import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
@@ -184,13 +185,17 @@ function diffFields<T extends object>(before: T, after: T): { old: Partial<T>; n
 }
 
 // An op's `expect` guard: every listed field must still hold its listed value.
-// transform, style and keyframes compare only their listed sub-keys; any other field compares whole.
+// transform, style and keyframes compare only their listed sub-keys; any other field compares whole. A grade's
+// colours compare as they change the picture, so a number at 0 is the same as one left out: get_project prints them
+// without their zeros, and what it prints holds as an expect.
 function holds(current: Record<string, unknown>, expected: Record<string, unknown>): boolean {
   return Object.entries(expected).every(([key, value]) => {
     if (value === undefined) return true;
     const actual = current[key];
     if (MERGED_FIELDS.has(key) && isPlainObject(value) && isPlainObject(actual)) {
-      return Object.entries(value).every(([sub, v]) => isEqual(actual[sub], v));
+      return Object.entries(value).every(([sub, v]) =>
+        key === "grade" && sub === "colors" && isPlainObject(v) && isPlainObject(actual[sub]) ? isEqual(bandsSet(actual[sub] as ColorBands), bandsSet(v as ColorBands)) : isEqual(actual[sub], v),
+      );
     }
     return isEqual(actual, value);
   });
