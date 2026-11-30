@@ -55,7 +55,7 @@ In a project whose tracks are v1, t1 and a1, a track for lights goes at index 1:
 Little Oven Bakery's window shot starts at frame 120 and the title lands on it at frame 150, at 30 fps. A flare sweeps across the glass for two seconds while the title holds, fading in and out:
 
 ```json
-{"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":150,"duration":60,"blend":"screen","transform":{"x":0.3,"y":0.3,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"},"keyframes":{"x":[{"at":0,"value":0.25},{"at":59,"value":0.6,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}}
+{"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":150,"duration":60,"blend":"screen","transform":{"x":0.3,"y":0.3,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"},"keyframes":{"x":[{"at":0,"value":0.25,"ease":"ease_in_out"},{"at":59,"value":0.6}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}}
 ```
 
 A flare whose source sits exactly in the frame's middle stacks its rings on itself and looks flat. Keep the source off the middle, near where the light would really come from. With a contact sheet you can see where the window or the sun is; without one, ask.
@@ -79,6 +79,8 @@ To make the dust embers for a later fire scene, send the kind with its own color
 ```
 
 A light under a camera moves with it by its depth (see topic "transitions-and-motion"). A light draws at most 600 motes, so a density of 1 on snow is already a blizzard.
+
+With a look on a Color track too (topic "color-and-looks"), the order of the two tracks decides whether the look colors the light, since an adjustment layer changes only the tracks before its own. Put the lights' track right after the Color track to keep a light in its own colors; before it, the look tints the light with the footage. A camera moves every track before its own, lights included, and never an adjustment layer. So with all of them the tracks run: footage, Color, Lights, Camera, then the text (in a new project, Lights at index 2 and Camera at 3).
 
 ## Glow and bloom
 
@@ -141,7 +143,7 @@ On a project whose first track is a video track: a track for lights, a lens flar
 [
   {"op":"add_track","track":{"id":"lights","kind":"overlay","name":"Lights"},"index":1},
   {"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":0,"duration":90,"blend":"screen","transform":{"x":0.28,"y":0.3,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
-  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2},{"at":90,"value":0.8,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
+  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2,"ease":"ease_in_out"},{"at":90,"value":0.8}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
   {"op":"add_clip","trackId":"lights","clip":{"id":"leak1","type":"light","light":"leak","seed":21,"color":"#ff7a2f","color2":"#ffc46b","angle":180,"size":1.2,"speed":1.5,"start":90,"duration":60,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"}}}
 ]
 ```

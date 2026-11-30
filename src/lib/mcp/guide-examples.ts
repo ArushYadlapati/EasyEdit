@@ -121,7 +121,7 @@ export const COLOR_EXAMPLES = {
 
 // Masks that move: tests/editor/mask-follow.test.ts, "a moving mask, as ops anyone could write". c1 is a video with
 // a mask on; o1 an overlay track over it.
-export const EXAMPLE_MASK_SLIDE = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [{ at: 0, value: 0.2 }, { at: 60, value: 0.8, ease: "ease_in_out" }] } } } satisfies OpInput;
+export const EXAMPLE_MASK_SLIDE = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [{ at: 0, value: 0.2, ease: "ease_in_out" }, { at: 60, value: 0.8 }] } } } satisfies OpInput;
 export const EXAMPLE_MASK_GROW = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskWidth: [{ at: 0, value: 0.2 }, { at: 60, value: 0.6 }], maskHeight: [{ at: 0, value: 0.3 }, { at: 60, value: 0.9 }] } } } satisfies OpInput;
 // A blurred patch that moves with a face, as an adjustment layer.
 export const EXAMPLE_BLUR_A_FACE = {
@@ -150,7 +150,7 @@ export const EXAMPLE_FLARE = {
 export const EXAMPLE_FLARE_CROSSING = {
   op: "update_clip",
   clipId: "flare1",
-  patch: { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] }, transitionIn: { kind: "fade", frames: 12 }, transitionOut: { kind: "fade", frames: 12 } },
+  patch: { keyframes: { x: [{ at: 0, value: 0.2, ease: "ease_in_out" }, { at: 90, value: 0.8 }] }, transitionIn: { kind: "fade", frames: 12 }, transitionOut: { kind: "fade", frames: 12 } },
 } satisfies OpInput;
 // A light leak from the right edge, larger and quicker than usual, at 80%.
 export const EXAMPLE_LEAK = {
@@ -206,7 +206,7 @@ export const EXAMPLE_TILT_WALL = { op: "update_clip", clipId: "c1", patch: { til
 // A title that swings in like a door over its first 15 frames, then rests flat.
 export const EXAMPLE_TILT_SWING = { op: "update_clip", clipId: "x1", patch: { keyframes: { tiltY: [{ at: 0, value: -80, ease: "ease_out" }, { at: 15, value: 0 }] } } } satisfies OpInput;
 // A nest of clips that tips back while it plays, kept nearly flat by a far eye.
-export const EXAMPLE_TILT_LEAN = { op: "update_clip", clipId: "n1", patch: { tilt: { x: 0, y: 0, perspective: 3 }, keyframes: { tiltX: [{ at: 0, value: 0 }, { at: 30, value: 30, ease: "ease_in_out" }] } } } satisfies OpInput;
+export const EXAMPLE_TILT_LEAN = { op: "update_clip", clipId: "n1", patch: { tilt: { x: 0, y: 0, perspective: 3 }, keyframes: { tiltX: [{ at: 0, value: 0, ease: "ease_in_out" }, { at: 30, value: 30 }] } } } satisfies OpInput;
 // Back to flat.
 export const EXAMPLE_TILT_OFF = { op: "update_clip", clipId: "c1", patch: { tilt: null } } satisfies OpInput;
 
@@ -224,7 +224,7 @@ export const EXAMPLE_CAMERA_PUSH = {
     start: 0,
     duration: 60,
     transform: { ...MIDDLE },
-    keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 1.3, ease: "ease_in_out" }], x: [{ at: 0, value: 0.5 }, { at: 60, value: 0.56 }] },
+    keyframes: { scale: [{ at: 0, value: 1, ease: "ease_in_out" }, { at: 60, value: 1.3 }], x: [{ at: 0, value: 0.5 }, { at: 60, value: 0.56 }] },
   },
 } satisfies OpInput;
 // The title stays where it is while the shot moves.
@@ -234,7 +234,7 @@ export const EXAMPLE_DEPTH_FAR = { op: "update_clip", clipId: "c1", patch: { dep
 // A little hand-held feel.
 export const EXAMPLE_CAMERA_SHAKE = { op: "update_clip", clipId: "push", patch: { shake: { amount: 0.3, speed: 0.8 } } } satisfies OpInput;
 // A slow Dutch roll as it pushes in.
-export const EXAMPLE_CAMERA_ROLL = { op: "update_clip", clipId: "push", patch: { keyframes: { rotation: [{ at: 0, value: 0 }, { at: 60, value: -4, ease: "ease_out" }] } } } satisfies OpInput;
+export const EXAMPLE_CAMERA_ROLL = { op: "update_clip", clipId: "push", patch: { keyframes: { rotation: [{ at: 0, value: 0, ease: "ease_out" }, { at: 60, value: -4 }] } } } satisfies OpInput;
 // The shake off again, only if it is still what was read.
 export const EXAMPLE_CAMERA_STEADY = { op: "update_clip", clipId: "push", patch: { shake: null }, expect: { shake: { amount: 0.3, speed: 0.8 } } } satisfies OpInput;
 // A split: both pieces keep the whole move.
@@ -331,6 +331,9 @@ export const EXAMPLE_ADD_IMPACT = { asset_id: "sfx:impact-deep", start_seconds: 
 export const EXAMPLE_ECHO = { op: "update_clip", clipId: "hit", patch: { sound: { echo: 0.4, echoTime: 0.25 } } } satisfies OpInput;
 export const EXAMPLE_REVERB_FADED = { op: "update_clip", clipId: "pass", patch: { sound: { reverb: 0.5, reverbSize: 0.8 }, fadeOut: 6 } } satisfies OpInput;
 export const EXAMPLE_MIX_DOWN = { op: "set_mix", patch: { volume: 0.8 } } satisfies OpInput;
+// A track's volume, which update_track takes though the op reference's line for it names only four fields: the guide's
+// Sound section prints it, and tests/mcp/guide.test.ts applies it to the sample project's audio track.
+export const EXAMPLE_TRACK_VOLUME = { op: "update_track", trackId: "a1", patch: { volume: 0.5 } } satisfies OpInput;
 export const EXAMPLE_MIX_UP_IF_STILL = { op: "set_mix", patch: { volume: 1.2 }, expect: { volume: 0.8 } } satisfies OpInput;
 export const MIX_EXAMPLES: OpInput[] = [
   { op: "add_clip", trackId: "a1", clip: { id: "hit", type: "audio", assetId: "sfx:impact-hard", start: 90, duration: 36, in: 0, speed: 1, volume: 1, transform: { ...MIDDLE } } },

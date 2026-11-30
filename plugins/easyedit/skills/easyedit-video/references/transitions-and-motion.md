@@ -182,7 +182,7 @@ How keyframes behave:
 - When a property has keyframes, they replace that property's transform value.
 - keyframes merge per property. Sending scale leaves x alone, and an empty list, [], removes scale's keyframes.
 - To change one keyframe, send that property's whole list again. `get_project` shows the list as kf.scale=0:1.04,119:1.12, with the ease after any keyframe that isn't linear, as in 45:1~ease_out.
-- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
+- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel from its keyframe to the next, so put it on the first of the two: on the last keyframe it does nothing. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
 
 A push in shaped by hand runs past its size and settles back, as a curve's y above 1 does:
@@ -229,7 +229,7 @@ Then a 4-second push in that drifts a little right, and the depths: the sky far,
 
 ```json
 [
-  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":119,"value":1.15,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
+  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":119,"value":1.15}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
   {"op":"update_clip","clipId":"c1","patch":{"depth":0.5}},
   {"op":"update_clip","clipId":"c3","patch":{"depth":1.5}}
 ]
@@ -252,7 +252,7 @@ On a project with videos c1 and c2 on track v1 (c2 starting where c1 ends) and a
   {"op":"update_clip","clipId":"x1","patch":{"tilt":{"x":65,"y":0}}},
   {"op":"update_clip","clipId":"x1","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}},
   {"op":"add_track","track":{"id":"cam","kind":"overlay","name":"Camera"},"index":2},
-  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":60,"value":1.3,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
+  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":60,"value":1.3}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
   {"op":"update_clip","clipId":"x1","patch":{"depth":0}}
 ]
 ```

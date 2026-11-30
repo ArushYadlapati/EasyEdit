@@ -34,8 +34,8 @@ import {
 } from "@/lib/timeline";
 // A section the pro look build added prints one example at most; the others are printed in the skill topics, where
 // tests/skills/library.test.ts holds each to its constant and applies it.
-import { EXAMPLE_LOOK_MARKER, EXAMPLE_MIX_DOWN, EXAMPLE_TITLE_SPACED } from "./guide-examples";
-import { PICTURE_CURSOR, SHEET_COMES_SECONDS } from "./picture";
+import { EXAMPLE_LOOK_MARKER, EXAMPLE_MIX_DOWN, EXAMPLE_TITLE_SPACED, EXAMPLE_TRACK_VOLUME } from "./guide-examples";
+import { MARKER_TILES, PICTURE_CURSOR, SHEET_COMES_SECONDS } from "./picture";
 
 // The clip shown in the op reference. The test adds it to a project, so the example cannot go stale.
 export const EXAMPLE_TEXT_CLIP: { type: "text"; start: number; duration: number; text: string; transform: Transform; style: TextStyle } = {
@@ -89,8 +89,11 @@ export const EXAMPLE_CROP: Crop = { left: 0.1, top: 0, right: 0.1, bottom: 0 };
 // The stretch shown in the op reference. The test applies it to a video clip and a text clip.
 export const EXAMPLE_STRETCH = 1.5;
 
-// The keyframes, transition and text animation shown in the op reference. The test applies each to the clip types it is for.
-export const EXAMPLE_KEYFRAMES: Keyframes = { opacity: [{ at: 0, value: 0 }, { at: 15, value: 1, ease: "ease_out" }] };
+// The keyframes, transition and text animation shown in the guide's Effects section. The test applies each to the clip
+// types it is for. An ease shapes the travel from its keyframe to the next, so it sits on the first of the two.
+export const EXAMPLE_KEYFRAMES: Keyframes = { opacity: [{ at: 0, value: 0, ease: "ease_out" }, { at: 15, value: 1 }] };
+// How get_project prints an eased push in, as the Effects section shows it. The test prints a clip with it.
+export const EXAMPLE_KF_PRINTED = "kf.scale=0:1~ease_out,89:1.15";
 export const EXAMPLE_TRANSITION: Transition = { kind: "slide", frames: 12, direction: "left" };
 export const EXAMPLE_TEXT_ANIMATION: TextAnimationIn = { preset: "pop", frames: 12 };
 
@@ -127,9 +130,9 @@ const orList = (names: readonly string[]) => (names.length <= 1 ? names.join("")
 // Effects are explained in the editing guide, not in the op reference, which is part of the tool list every
 // conversation loads, and the list has a size cap.
 export const EFFECTS_REFERENCE = `Effects all go through update_clip: ${JSON.stringify({ op: "update_clip", clipId: "C", patch: { keyframes: EXAMPLE_KEYFRAMES } })}
-keyframes is {PROP:[{"at":F,"value":N,"ease":E}]}; keyframes merges per property: patching keyframes.x leaves the others alone, and [] removes a property's keyframes. A keyframed property ignores its transform value (or its adjust, style or tilt value). at counts frames from the clip's start, in time order, at most ${LIMITS.keyframesPerProperty} a property. ease (linear when left out) shapes the travel to the next keyframe: "linear"|"ease_in"|"ease_out"|"ease_in_out"|"hold"; curve [x1,y1,x2,y2], as CSS cubic-bezier (y -2 to 3 overshoots), shapes it by hand instead.
+keyframes is {PROP:[{"at":F,"value":N,"ease":E}]}; keyframes merges per property: patching keyframes.x leaves the others alone, and [] removes a property's keyframes. A keyframed property ignores its transform value (or its adjust, style or tilt value). at counts frames from the clip's start, in time order, at most ${LIMITS.keyframesPerProperty} a property. A keyframe's ease (linear when left out) shapes the travel from it to the next, so put it on the first of the two (the last keyframe's does nothing): "linear"|"ease_in"|"ease_out"|"ease_in_out"|"hold"; curve [x1,y1,x2,y2], as CSS cubic-bezier (y -2 to 3 overshoots), shapes it by hand instead.
 PROP: x, y, scale, rotation, opacity (a camera takes all but opacity, an adjustment layer only opacity); volume and speed (video and audio; an audio clip takes only these); cropLeft, cropTop, cropRight, cropBottom (0 to ${CROP_KEY_MAX}); every adjust number; maskX, maskY, maskWidth, maskHeight; letterSpacing; tiltX, tiltY. Each stays in its own field's range.
-get_project shows each keyframed property's list as kf.<prop>=at:value~ease,... (~ease left out when linear), e.g. kf.scale=0:1,89:1.15~ease_out. To change one keyframe, send that property's whole list back with the one changed.
+get_project shows each keyframed property's list as kf.<prop>=at:value~ease,... (~ease left out when linear), e.g. ${EXAMPLE_KF_PRINTED}. To change one keyframe, send that property's whole list back with the one changed.
 transitionIn / transitionOut (video, image, nest, shape and light clips, and a visual slot's placeholder: the clip that fills it keeps them and its keyframes) is {"kind":K,"frames":F,"direction":D,"color":HEX}, such as ${JSON.stringify(EXAMPLE_TRANSITION)}; K is ${quotedList(TransitionKind.options)}.
 Give the full transition; null removes it. frames runs from 1 to ${LIMITS.effectFramesMax}. direction ("left"|"right"|"up"|"down", slide, whip, wipe and push) names the way the clip moves: "left" enters from the right moving left. color (dip and flash) is hex. Defaults: direction "left", dip color "#000000", flash color "#ffffff". Crossfade is in-only (transitionIn), and so is push. Text takes no transitions.
 animationIn / animationOut / emphasis (text only) are replaced whole too; null removes it. animationIn is {"preset":P,"frames":F}, such as ${JSON.stringify(EXAMPLE_TEXT_ANIMATION)}; P is "fade"|"pop"|"slide_up"|"slide_down"|"slide_left"|"slide_right"|"typewriter"|"scale_punch"|"custom". animationOut is the same without "typewriter" and "scale_punch". slide_up rises into place. emphasis is {"preset":"shake"|"pulse","amount":N,"speed":N} for the whole clip: shake jitters, pulse grows and shrinks by 5% every 0.8 s. amount (${EMPHASIS_AMOUNT.min} to ${EMPHASIS_AMOUNT.max}) scales how far it moves and speed (${EMPHASIS_SPEED.min} to ${EMPHASIS_SPEED.max}) how fast; 1, or left out, is its own look. A shake is near the fastest a frame can show, so past about 1.8 at 30 fps (3.5 at 60) it gets no faster. Use it rarely: one line in a video at most, at a small amount.`;
@@ -168,12 +171,15 @@ export const STOCK_REFERENCE = [
 // The kit's ids, lengths and anchors (about 1.5 KB) are in the sound-design topic's table, which a test holds to
 // BUILT_IN_SOUNDS, with its echo and reverb ranges and its worked examples: the guide says how to place a sound and
 // sends agents there.
+// Music's levels, as the music-and-sound and final-check topics give them (a test holds the three together).
+export const MUSIC_UNDER_VOICE = "0.15 to 0.25";
+export const MUSIC_ALONE = "0.6 to 1";
 export const SOUND_REFERENCE = [
   "- pan (video and audio clips) places the sound from -1 (left) through 0 to 1 (right).",
   `- sound is a clip's clean-up (lowCut, gate, bass, mid, treble, compress, denoise) and its place in a space (echo with echoTime, reverb with reverbSize, width). It merges part by part, a part never set is off, and echoTime and reverbSize alone switch nothing on. The editor's Clean up voice is ${JSON.stringify(VOICE_CLEANUP)}.`,
   `- An echo or a reverb rings on after its clip ends, for up to ${RING_SECONDS_MAX} s, but not past the project's end, and not at all when the clip has a fadeOut.`,
-  `- keyframes.volume (0 to ${VOLUME_MAX}) changes a clip's volume over time, in place of its volume. A track's volume (update_track) scales every clip on it; muted:true silences it.`,
-  `- Music sits at about 0.2 to 0.35 under speech, ducking to ${DUCK_LEVEL} of its level over about ${DUCK_RAMP_SECONDS} s around each stretch of it (go by captions, or ask where people talk), and fades out over its last second.`,
+  `- keyframes.volume (0 to ${VOLUME_MAX}) changes a clip's volume over time, in place of its volume; fadeIn and fadeOut still apply over it. A track's volume, ${JSON.stringify(EXAMPLE_TRACK_VOLUME)}, scales every clip on it; muted:true silences it.`,
+  `- Music sits at about ${MUSIC_UNDER_VOICE} under speech and ${MUSIC_ALONE} alone. For both, key it down to ${DUCK_LEVEL} of its level over about ${DUCK_RAMP_SECONDS} s around each stretch of speech (go by captions, or ask where people talk). It fades out over its last second.`,
   '- Built-in sounds need no file, storage or search, in any space: an audio clip whose assetId is an sfx: id, through add_media\'s asset_id or add_clip. Each has an anchor, the seconds from its start to its hit: to put the hit on a cut at frame C, start it at C - floor(anchor × fps). Every id with its length and anchor is in topic "sound-design": read it before placing one.',
   `- set_mix sets the whole mix's volume, 0 to ${VOLUME_MAX} before the limiter (1 when never set), in place of turning every clip: ${JSON.stringify(EXAMPLE_MIX_DOWN)}. Its expect takes {"volume":V}.`,
   'For music, see topic "music-and-sound"; for hits, whooshes, risers, echo and reverb, topic "sound-design".',
@@ -203,7 +209,7 @@ export const COLOR_REFERENCE = [
   '- mask {"shape":"rect"|"ellipse","x","y","width","height","feather","invert"} is the part that shows; keyframes maskX, maskY, maskWidth and maskHeight move it. chroma {"color","tolerance","softness"} keys a color out. rounding rounds corners; transform flipH and flipV mirror.',
   '- An adjustment layer (add_clip type "adjustment", on a video or overlay track) changes everything on the tracks under it while it lasts; its opacity is how much.',
   // What the export counts as needing the graphics card (needsFinisher): a grade, the stylised effects and a tilt.
-  `- The grade, and ${orList(STYLE_KEYS)} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend and rounding are not. Without one the preview draws the picture plain and an export stops with a message about effects.`,
+  `- The grade, and ${orList(STYLE_KEYS)} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend, rounding, transitions and lights are not. Without one the preview draws the picture plain and an export stops with a message about effects.`,
   'Ranges, masks and matching clips: topic "color-and-looks". Glow, the blurs and the stylized effects: topic "light-and-effects".',
 ].join("\n");
 
@@ -243,9 +249,17 @@ export const SIGHT_REFERENCE = [
   `- get_project with its project_id and cursor ${PICTURE_CURSOR} returns a contact sheet: up to ${PREVIEW_SHEET_FRAMES} small frames with their times, and text saying which version it shows. The last line of every ordinary read says whether there is one.`,
   `- The editor draws it, and only while someone who may edit the project has it open in the editor and showing on their screen (not in a background tab, or one untouched for ${POLL_IDLE_LIMIT_MS / 60_000} minutes). When looks matter, say early: "Keep the editor open in its own window beside this chat, so I can see what I make."`,
   `- After a change to how something looks, look. A sheet comes ${SHEET_COMES_SECONDS.least} to ${SHEET_COMES_SECONDS.most} seconds after a change; if it is behind, ask again once about 20 seconds later, then ask the person to bring the editor to the front. Do not ask over and over.`,
-  `- A marker inside the project gets a frame of its own (the sheet's text says how many fit). To see a moment, add one there, ${JSON.stringify(EXAMPLE_LOOK_MARKER)}, look once a new sheet has come, then remove_marker it by the id the Markers line shows.`,
+  `- A marker inside the project gets a frame of its own, up to ${MARKER_TILES} (with more, the last added). To see a moment, add one there, ${JSON.stringify(EXAMPLE_LOOK_MARKER)}, look once a new sheet has come, then remove_marker it by the id the Markers line shows.`,
   "- The frames are small: good for framing, color and where text sits; not for small type or motion. You still cannot hear or see inside library media. Never describe frames you have not seen.",
 ].join("\n");
+
+// The ops edit_timeline's list leaves out (its description is in the size-capped tool list) that the guide writes out.
+export const OPS_BELOW = "add_marker, remove_marker and set_mix";
+// edit_timeline's description says to leave ids out of new clips and tracks, and it cannot change (the tool list is
+// at its size cap), but prepareOps takes one given and applyOps refuses only one the project has: the topics' examples
+// name theirs, so later ops in the same batch can use them.
+export const OWN_IDS =
+  "- A new track or clip may take an id of your own that the project does not have yet, so later ops in the same batch can name it. Left out, the result lists the ids the server made.";
 
 const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
@@ -258,7 +272,8 @@ export function buildEditingGuide(): string {
     "## How a project is built",
     "- A project is one timeline in one format. Tracks are layers: a later track draws on top. Track kinds: video, overlay, text, caption, audio, shape. Video and overlay tracks also take adjustment layers, nests, lights and cameras.",
     "- Clips sit on tracks and never overlap on the same track. Times are whole frames; the project's first line gives fps.",
-    "- Every change is a batch of ops (see edit_timeline). Each batch is one line in the editor's Activity list, under your name, and people can undo it there.",
+    `- Every change is a batch of ops (see edit_timeline; ${OPS_BELOW}, which its list leaves out, are below). Each batch is one line in the editor's Activity list, under your name, and people can undo it there.`,
+    OWN_IDS,
     '- Each format has a safe area: a box, centred sideways, that the apps\' buttons and captions leave uncovered. A project can set its own size for a format; get_project then shows a "Safe area" line, and that box is the one to keep text inside.',
     "",
     "## What is possible today",

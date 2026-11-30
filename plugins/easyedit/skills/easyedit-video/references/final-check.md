@@ -7,9 +7,10 @@ Read this when the edit is done and you're about to hand it back: a last pass ov
 - Read the project fresh with `get_project`, every page, before you say it's done. Someone may have changed it while you worked, and what you remember building is not the project.
 - Check the first second: a picture and the hook text at frame 0, both fully drawn, and the text up for at least 1.5 s (45 frames at 30 fps).
 - Walk the main video track from frame 0 to the end. Each clip starts on the frame the one before it ends. Any gap is a black flash.
+- Look at it: with the editor open and showing, `get_project` with cursor 1000000000 gives a contact sheet of small frames. Check the titles and the look on it, with a marker on the first frame and one on the last.
 - Check every text clip against the safe area using its size, not just its center. Leave it up a second for every 3 words, and never less than 1.5 s.
 - Every talking clip shows captions=on, and the lines read right: names and numbers spelled the way the person spells them.
-- Voice at 1 (or where Level volume put it), music 0.15 to 0.25 under it, nothing playing twice, and nothing running past the last picture.
+- Voice at 1 (or where Level volume put it), music 0.15 to 0.25 under it, nothing playing twice, and nothing running past the last picture by accident.
 - Compare the project with the space's style, field by field, and the always and never lists line by line.
 - Then tell the person what changed in plain words, what you couldn't check, and give them the editor link.
 
@@ -27,6 +28,17 @@ Start the check from a new read, not from memory.
 - A locked track refuses changes. Ask before you unlock one: people lock tracks to keep them as they are.
 
 List everything that's wrong before you change anything. Then fix it in a few small batches, one per kind of fix: gaps, text, captions, sound. Each batch is one line in the editor's Activity list, so the person can undo one fix and keep the rest. A batch is applied whole or not at all, so one bad op holds back the whole batch. Each result gives a new version: pass it as expected_version for the next batch.
+
+## Look at the frames
+
+When looks matter, look before you hand it back. With the editor open and showing on the person's screen, `get_project` with cursor 1000000000 returns a contact sheet: small frames spread through the project, each with its time. On it, check:
+
+- each title: inside the frame and the safe area, and readable against what is under it;
+- the look: no clip much darker, bluer or flatter than the ones beside it;
+- the first frame: a real picture and the hook text, not black;
+- the last frame: the final shot or the end card.
+
+The spread starts and ends a little inside the project. To see the very first and last frames, or any moment the sheet skips, put a marker on it, such as `{"op":"add_marker","marker":{"at":450,"name":"look"}}`, look once a new sheet has come, then take the marker away with `remove_marker` and the id the Markers line shows. The frames are small and still. They show framing, color and where text sits, not motion, sound, small type or a flash a frame or two long. If no sheet comes after you have asked twice, say you couldn't look, and ask the person to watch it.
 
 ## The first second and the last
 
@@ -51,7 +63,7 @@ Take the fade off a first clip and the animation off a first text:
 
 The last second:
 
-- The last picture is the last thing. The duration on the Format line, times the fps, should equal the end frame of the last clip on the main video track. If music, a voice clip or text runs past it, the end plays over black.
+- The last picture is the last thing. The duration on the Format line, times the fps, should equal the end frame of the last clip on the main video track. If music, a voice clip or text runs past it, the end plays over black. That's a mistake unless it's meant: a trailer's title or end card may sit on black after the last shot. Then say so when you hand it back.
 - The final shot holds 1 to 2 s (30 to 60 frames): the finished cake, the final score, the end card.
 - The speaker finishes. If the last caption line ends on the video's very last frame, the last word may be cut off. Ask, or lengthen the clip if its footage allows.
 - The music ends with the picture, with a fade out or with the song's own ending (see the music-and-sound topic).
@@ -92,7 +104,7 @@ Close a small gap by stretching a clip over it, so nothing else moves. A soccer 
 
 That shows 2 more frames of c4's footage, from just before its in, so it works when its in is 2 frames or more. If the trim is refused because the footage runs out, trim c3's end out to 270 instead. Only when a gap is longer than a few frames should you move the clips after it, and then move the text, b-roll and music that go with them by the same amount. Captions follow their clips on their own.
 
-You can't see the frames. Tell the person where you closed gaps, and ask them to play it through once.
+A flash a frame or two long falls between the contact sheet's frames, so the frame numbers are the check here. Tell the person where you closed gaps, and ask them to play it through once.
 
 ## Text and captions
 
@@ -189,7 +201,7 @@ After the last fix, read the project once more. Check the version is the one you
 - Start with the editor link and one line on what it is. `create_project`'s answer has the link, `search` results carry it as url, and `list_projects` names the pattern: the site's /editor/ followed by the project id.
 - Say what changed in plain words, with times in seconds. "Closed two tiny black flashes at 0:09 and 0:17", not "trimmed c4".
 - Name what you chose that they might want different, one line each.
-- Say what you couldn't check. You can't watch or listen. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
+- Say what you couldn't check. You can't watch it play or listen, and the contact sheet's frames are small and still. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
 - Say what's left for them: Auto captions for a clip with no words yet, Level volume, picking the song, exporting. You can't export or post yet.
 - Tell them every change is a line in the Activity list, so any one of them can be undone.
 
@@ -202,7 +214,7 @@ A bike shop's Reel, handed back:
 > - Captions are on for all four talking clips. I fixed "through" to "true" in two places.
 > - The music sits low (20%) under your voice and comes up to 70% over the last shot.
 > - It follows your style: karaoke captions in caps, straight cuts, under 35 seconds.
-> - I can't watch or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
+> - I can't watch it play or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
 >
 > Each change is a line in the Activity list if you want one back.
 
@@ -212,7 +224,7 @@ A bike shop's Reel, handed back:
 - Closing a gap by moving one clip, which opens a new gap after it and pulls its text and music out of step.
 - Checking a text clip's y but not its size, so a two-line title at y 0.16 runs past the top of the safe area.
 - Captions on both a video clip and its split-off sound, so every line shows twice.
-- Music or text running past the last picture, so the video ends on black.
-- Saying it "looks great" or "sounds balanced". You checked numbers, not pictures or sound. Say that, and ask them to watch.
+- Music or text running past the last picture, so the video ends on black by accident.
+- Saying it "looks great" or "sounds balanced". You checked numbers and a few small still frames, not motion or sound. Say that, and ask them to watch.
 - A handback full of op names and clip ids instead of what changed in the video.
 - Breaking a style rule without saying so, or "fixing" something the person chose on purpose.

@@ -158,7 +158,7 @@ Search free stock with `search_stock` (kind "video" or "image") and add a result
 Photos work as b-roll too: a menu board, the student council's election flyer, a screenshot of a recipe. `add_media` gives an image 3 seconds. A slow push keeps a still from looking frozen. For a 90-frame photo:
 
 ```json
-{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":0,"value":1},{"at":89,"value":1.08,"ease":"ease_in_out"}]}}}
+{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":89,"value":1.08}]}}}
 ```
 
 When you're done, tell the person which shots you placed and at what times, so they can swap any of them in the editor.

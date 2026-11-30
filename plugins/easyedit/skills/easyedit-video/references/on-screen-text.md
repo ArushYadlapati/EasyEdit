@@ -94,7 +94,7 @@ The safe area is the part of the frame that the apps' buttons, names and descrip
 
 A clip's y is the center of its whole block of text, so leave room for half the block's height. Each line is 1.2 × the font size tall by default. In a 1920-tall Short, one line of 96 px title is about 6% of the height, so keep its y at 0.17 or more (y grows downward). Two lines need y at 0.2 or more. Near the bottom, a two-line 56 px subtitle needs y at 0.61 or less. A background box adds its padding (0.3 × the font size by default) on every side.
 
-Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With `wrap` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge.
+Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With `wrap` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge. Work its width out before you place it: about the number of letters (spaces too) × the font size × (a letter's width + letterSpacing). A capital is about 0.7 of the font size wide in most fonts and about 0.45 in a narrow one (Anton, Bebas Neue, Barlow Condensed, Oswald, Teko). That's an estimate, so stay well inside the safe area's width and look at the contact sheet.
 
 Captions need room too. If the project has captions, get_project shows a "Captions:" line with their y. By default they sit at about y 0.56 in 9:16 and 0.79 in every other format. While someone is talking in a captioned clip, keep other text at least 0.15 of the frame's height away from that y. In 16:9 and 4K the captions are much bigger next to the frame's height, so leave 0.25. In a Short, that usually puts titles between y 0.2 and 0.4:
 
@@ -213,7 +213,7 @@ wrap, italic and underline are true or false.
 
 Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title "RACE DAY" comes in at 3 seconds (frame 90) and stays 4 seconds (120 frames). Build it one change at a time, so the person can undo any step, and look between steps.
 
-1. The words, wide and on one line. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space:
+1. The words, wide and on one line, in the space's title font. Bebas Neue is the bike shop's; yours is the fontFamily and fontWeight of a "title" that `add_text` makes in the project, or the font the person asks for. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space. "RACE DAY" is then about 8 × 160 × (0.45 + 0.35) = 1,024 px wide, and 1,152 at the 0.45 step 4 opens it to: well inside the 1,728 px of the safe area:
 
 ```json
 {"op":"add_clip","trackId":"t1","clip":{"type":"text","start":90,"duration":120,"text":"RACE DAY","transform":{"x":0.5,"y":0.45,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Bebas Neue","fontSize":160,"fontWeight":400,"color":"#fff1c1","align":"center","letterSpacing":0.35,"wrap":false}}}
@@ -280,4 +280,4 @@ On a project with a text x1 on track t1: a wide title kept on one line, a soft g
 - Spaces typed between letters ("C O M I N G") to spread a title. It breaks across lines between letters. Set `letterSpacing` and `wrap` false.
 - A `glowColor` sent without a `glowSize`, which draws nothing.
 - A gradient, a glow, a build and a shine on every line. Keep them for the one or two titles that should look designed.
-- A wide title with `wrap` false that runs past the frame's edge. Check its width against the frame, or look at the contact sheet.
+- A wide title with `wrap` false that runs past the frame's edge. Work out its width at its widest letterSpacing (see "Keep it inside the safe area"), then look at the contact sheet.

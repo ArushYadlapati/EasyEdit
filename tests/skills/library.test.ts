@@ -13,6 +13,9 @@ import { VOICE_CLEANUP } from "@/lib/editor/sound";
 import { freezeFrameOps } from "@/lib/editor/speed";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
+import { PICTURE_CURSOR } from "@/lib/mcp/picture";
+import { previewSheetFrames } from "@/lib/editor/preview-sheet";
+import { safeAreaMargins } from "@/lib/render/safe-zones";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
 import { CAPTION_POSITION_Y } from "@/lib/style/caption-position";
@@ -75,16 +78,19 @@ import {
   applyOps,
   createEmptyDoc,
   describe as describeDoc,
+  docDuration,
   isHeld,
   isReversed,
   lightMotes,
   prepareOps,
   sourceRange,
+  takesDepth,
   type MediaClip,
   type TimelineDoc,
   type TrackKind,
 } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
+import { lastKeyEases } from "../helpers/last-key-eases";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 
@@ -467,6 +473,33 @@ describe("every topic file", () => {
     }
     expect(missing).toEqual([]);
     expect(pointers).toBeGreaterThan(30);
+  });
+
+  it("puts an ease or a curve only on a keyframe with one after it, since an ease shapes the way to the next keyframe", () => {
+    const found: string[] = [];
+    let lists = 0;
+    for (const [file, text] of everyFile()) {
+      const values = [
+        ...jsonBlocks(text).map((block, i) => [`block ${i}`, JSON.parse(block)] as const),
+        ...[...prose(text).matchAll(/`(\{[^`\n]*\})`/g)].flatMap((m) => {
+          try {
+            return [["inline", JSON.parse(m[1]) as unknown] as const];
+          } catch {
+            return [];
+          }
+        }),
+      ];
+      for (const [where, value] of values) {
+        lists += JSON.stringify(value).split('"at":').length > 2 ? 1 : 0;
+        found.push(...lastKeyEases(value, `${file} ${where}`));
+      }
+      // A keyed property as get_project prints it, kf.scale=0:1~ease_out,89:1.15: no ease after its last keyframe.
+      for (const [printed] of text.matchAll(/kf\.[a-zA-Z]+=(?:[-0-9.:~a-z_,]|\([^)]*\))+/g)) {
+        if (printed.replace(/[,.]+$/, "").split(",").pop()!.includes("~")) found.push(`${file}: ${printed}`);
+      }
+    }
+    expect(found).toEqual([]);
+    expect(lists).toBeGreaterThan(20);
   });
 });
 
@@ -929,6 +962,56 @@ describe("what the topics say about emphasis", () => {
     const shown = everyFile().flatMap(([file, text]) => [...text.matchAll(/\{"preset":"(?:shake|pulse)"[^}]*\}/g)].map((m) => [file, m[0]] as const));
     expect(shown.length).toBeGreaterThanOrEqual(1);
     for (const [file, emphasis] of shown) expect(Number(emphasis.match(/"amount":([\d.]+)/)?.[1] ?? 1), `${file}: ${emphasis}`).toBeLessThan(1);
+  });
+});
+
+describe("what the topics say about looking and about a trailer, held to the code", () => {
+  it("send the last pass to the contact sheet, with the picture's own cursor, as the guide's Seeing your work does", () => {
+    const check = disk.topics["final-check"];
+    expect(check).toContain("\n## Look at the frames\n");
+    expect(check).toContain(`\`get_project\` with cursor ${PICTURE_CURSOR} returns a contact sheet`);
+    for (const said of ["You can't see the frames.", "You can't watch or listen.", "You checked numbers, not pictures"]) expect(check, said).not.toContain(said);
+    // The sheet's frames are the middles of equal parts, so neither the first frame nor the last is one of them
+    // unless a marker puts it there, as the topic says.
+    const doc = sampleDoc();
+    const last = docDuration(doc) - 1;
+    expect(previewSheetFrames(doc).frames).not.toContain(0);
+    expect(previewSheetFrames(doc).frames).not.toContain(last);
+    const marked = runOps(doc, [{ op: "add_marker", marker: { at: 0, name: "first" } }, { op: "add_marker", marker: { at: last, name: "last" } }]);
+    expect(previewSheetFrames(marked).markers).toEqual([0, last]);
+    // Every file that names the picture's cursor names the one get_project takes.
+    for (const [file, text] of everyFile()) for (const [, cursor] of text.matchAll(/cursor (\d{6,})/g)) expect(Number(cursor), file).toBe(PICTURE_CURSOR);
+  });
+
+  it("lay a trailer's beats in story-shapes on the frames sound-design times its sound to", () => {
+    const shape = disk.topics["story-shapes"];
+    const sound = sectionOf("sound-design", "A trailer's sound, step by step");
+    expect(sound).toContain("A whip at the cut at frame 90, the title \"RACE DAY\" lands at frame 240, and the end card starts at frame 810.");
+    for (const row of ["| 0–3 s | 0–90 | Cold open", "| 3–8 s | 90–240 | The build: a whip in", "| 8–12 s | 240–360 | The title lands on a hit", "| 27–30 s | 810–900 | The end card"]) expect(shape, row).toContain(row);
+    expect(shape).toContain("recap, how-to, reveal, talking head, vlog, promo, event, before/after, list or trailer.");
+  });
+
+  it("put the lights' track after the Color track and before the camera's, at the indexes light-and-effects gives", () => {
+    const topic = disk.topics["light-and-effects"];
+    expect(topic).toContain("since an adjustment layer changes only the tracks before its own");
+    expect(topic).toContain("(in a new project, Lights at index 2 and Camera at 3)");
+    const tracks = runOps(createEmptyDoc("long_16x9"), [
+      { op: "add_track", track: { id: "color", kind: "overlay", name: "Color" }, index: 1 },
+      { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 2 },
+      { op: "add_track", track: { id: "cam", kind: "overlay", name: "Camera" }, index: 3 },
+    ]).tracks.map((t) => t.id);
+    expect(tracks).toEqual(["v1", "color", "lights", "cam", "t1", "a1"]);
+    // A camera moves lights and never an adjustment layer.
+    expect(takesDepth({ type: "light" })).toBe(true);
+    expect(takesDepth({ type: "adjustment" })).toBe(false);
+  });
+
+  it("work out the race-day title's width against the 16:9 safe area, as the safe area's margins give it", () => {
+    const zone = safeAreaMargins({ format: "long_16x9" });
+    const safeWidth = Math.round(1920 * (1 - zone.left - zone.right));
+    expect(safeWidth).toBe(1728);
+    const width = (spacing: number) => Math.round("RACE DAY".length * 160 * (0.45 + spacing));
+    expect(disk.topics["on-screen-text"]).toContain(`about 8 × 160 × (0.45 + 0.35) = ${width(0.35).toLocaleString("en")} px wide, and ${width(0.45).toLocaleString("en")} at the 0.45 step 4 opens it to: well inside the ${safeWidth.toLocaleString("en")} px of the safe area`);
   });
 });
 

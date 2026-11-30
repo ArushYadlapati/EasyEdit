@@ -420,7 +420,7 @@ describe("the examples in the lane's notes", () => {
     const done = run(start, LIGHT_EXAMPLES);
     const lights = done.doc.tracks.find((t) => t.id === "lights")!.clips as LightClip[];
     expect(lights.map((c) => [c.id, c.light, c.start, c.duration])).toEqual([["flare1", "flare", 0, 90], ["leak1", "leak", 90, 60], ["snow1", "snow", 150, 60], ["snow2", "embers", 210, 90]]);
-    expect(find(done.doc, "flare1")).toMatchObject({ transitionIn: { kind: "fade", frames: 12 }, keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] } });
+    expect(find(done.doc, "flare1")).toMatchObject({ transitionIn: { kind: "fade", frames: 12 }, keyframes: { x: [{ at: 0, value: 0.2, ease: "ease_in_out" }, { at: 90, value: 0.8 }] } });
     expect(find(done.doc, "snow1")).toMatchObject({ density: 0.3, size: 1.5, speed: 0.6, angle: 15 });
     // The right piece of the split carries on from the cut: 60 frames at 60% is 36 frames into its motion.
     expect(find(done.doc, "snow2")).toMatchObject({ in: 36, density: 0.3, blend: "add", color2: "#ffb347" });
@@ -430,7 +430,7 @@ describe("the examples in the lane's notes", () => {
   it("read back as agents are shown them", () => {
     const text = describeDoc(run(sampleDoc(), LIGHT_EXAMPLES).doc, { detail: true });
     expect(text).toContain('Track lights [overlay] "Lights"');
-    expect(text).toContain('  flare1  light  0.00–3.00s  frames 0–90  light="flare" seed=7 color="#ffe2b8" color2="#7fb4ff"  x=0.28 y=0.3 in=fade 0.40s out=fade 0.40s blend=screen kf.x=0:0.2,90:0.8~ease_in_out');
+    expect(text).toContain('  flare1  light  0.00–3.00s  frames 0–90  light="flare" seed=7 color="#ffe2b8" color2="#7fb4ff"  x=0.28 y=0.3 in=fade 0.40s out=fade 0.40s blend=screen kf.x=0:0.2~ease_in_out,90:0.8');
     expect(text).toContain('  leak1  light  3.00–5.00s  frames 90–150  light="leak" seed=21 color="#ff7a2f" color2="#ffc46b" size=1.2 speed=1.5 angle=180  x=0.5 y=0.5 opacity=0.8 blend=screen');
     expect(text).toContain('  snow2  light  7.00–10.00s  frames 210–300  light="embers" seed=3 color="#ff7a2a" color2="#ffb347" size=1.5 density=0.3 speed=0.6 angle=15 in=36  x=0.5 y=0.5 blend=add');
   });

@@ -59,7 +59,7 @@ Each topic opens with "The short version", then goes into detail. Read the one t
 - \`references/speed-and-time.md\` — Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.
 - \`references/color-and-looks.md\` — Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
 - \`references/light-and-effects.md\` — Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.
-- \`references/story-shapes.md\` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
+- \`references/story-shapes.md\` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short, a trailer or a long YouTube video with chapters.
 - \`references/platforms.md\` — Read this when you pick a format or length for where a video will be posted, keep things inside the safe area, make a Short loop, or pace and chapter a long YouTube video.
 - \`references/your-style.md\` — Read this when you edit for a space with a saved Style, match how someone's videos usually look and feel, or a request and the Style disagree.
 - \`references/learn-a-style.md\` — Read this when someone wants you to learn their style from their videos, links or past projects, and save it to their space with save_style.
@@ -824,7 +824,7 @@ The safe area is the part of the frame that the apps' buttons, names and descrip
 
 A clip's y is the center of its whole block of text, so leave room for half the block's height. Each line is 1.2 × the font size tall by default. In a 1920-tall Short, one line of 96 px title is about 6% of the height, so keep its y at 0.17 or more (y grows downward). Two lines need y at 0.2 or more. Near the bottom, a two-line 56 px subtitle needs y at 0.61 or less. A background box adds its padding (0.3 × the font size by default) on every side.
 
-Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With \`wrap\` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge.
+Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With \`wrap\` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge. Work its width out before you place it: about the number of letters (spaces too) × the font size × (a letter's width + letterSpacing). A capital is about 0.7 of the font size wide in most fonts and about 0.45 in a narrow one (Anton, Bebas Neue, Barlow Condensed, Oswald, Teko). That's an estimate, so stay well inside the safe area's width and look at the contact sheet.
 
 Captions need room too. If the project has captions, get_project shows a "Captions:" line with their y. By default they sit at about y 0.56 in 9:16 and 0.79 in every other format. While someone is talking in a captioned clip, keep other text at least 0.15 of the frame's height away from that y. In 16:9 and 4K the captions are much bigger next to the frame's height, so leave 0.25. In a Short, that usually puts titles between y 0.2 and 0.4:
 
@@ -943,7 +943,7 @@ wrap, italic and underline are true or false.
 
 Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title "RACE DAY" comes in at 3 seconds (frame 90) and stays 4 seconds (120 frames). Build it one change at a time, so the person can undo any step, and look between steps.
 
-1. The words, wide and on one line. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space:
+1. The words, wide and on one line, in the space's title font. Bebas Neue is the bike shop's; yours is the fontFamily and fontWeight of a "title" that \`add_text\` makes in the project, or the font the person asks for. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space. "RACE DAY" is then about 8 × 160 × (0.45 + 0.35) = 1,024 px wide, and 1,152 at the 0.45 step 4 opens it to: well inside the 1,728 px of the safe area:
 
 \`\`\`json
 {"op":"add_clip","trackId":"t1","clip":{"type":"text","start":90,"duration":120,"text":"RACE DAY","transform":{"x":0.5,"y":0.45,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Bebas Neue","fontSize":160,"fontWeight":400,"color":"#fff1c1","align":"center","letterSpacing":0.35,"wrap":false}}}
@@ -1010,7 +1010,7 @@ On a project with a text x1 on track t1: a wide title kept on one line, a soft g
 - Spaces typed between letters ("C O M I N G") to spread a title. It breaks across lines between letters. Set \`letterSpacing\` and \`wrap\` false.
 - A \`glowColor\` sent without a \`glowSize\`, which draws nothing.
 - A gradient, a glow, a build and a shine on every line. Keep them for the one or two titles that should look designed.
-- A wide title with \`wrap\` false that runs past the frame's edge. Check its width against the frame, or look at the contact sheet.
+- A wide title with \`wrap\` false that runs past the frame's edge. Work out its width at its widest letterSpacing (see "Keep it inside the safe area"), then look at the contact sheet.
 `,
   },
   {
@@ -1177,7 +1177,7 @@ Search free stock with \`search_stock\` (kind "video" or "image") and add a resu
 Photos work as b-roll too: a menu board, the student council's election flyer, a screenshot of a recipe. \`add_media\` gives an image 3 seconds. A slow push keeps a still from looking frozen. For a 90-frame photo:
 
 \`\`\`json
-{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":0,"value":1},{"at":89,"value":1.08,"ease":"ease_in_out"}]}}}
+{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":89,"value":1.08}]}}}
 \`\`\`
 
 When you're done, tell the person which shots you placed and at what times, so they can swap any of them in the editor.
@@ -1789,7 +1789,7 @@ How keyframes behave:
 - When a property has keyframes, they replace that property's transform value.
 - keyframes merge per property. Sending scale leaves x alone, and an empty list, [], removes scale's keyframes.
 - To change one keyframe, send that property's whole list again. \`get_project\` shows the list as kf.scale=0:1.04,119:1.12, with the ease after any keyframe that isn't linear, as in 45:1~ease_out.
-- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
+- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel from its keyframe to the next, so put it on the first of the two: on the last keyframe it does nothing. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
 
 A push in shaped by hand runs past its size and settles back, as a curve's y above 1 does:
@@ -1836,7 +1836,7 @@ Then a 4-second push in that drifts a little right, and the depths: the sky far,
 
 \`\`\`json
 [
-  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":119,"value":1.15,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
+  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":119,"value":1.15}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
   {"op":"update_clip","clipId":"c1","patch":{"depth":0.5}},
   {"op":"update_clip","clipId":"c3","patch":{"depth":1.5}}
 ]
@@ -1859,7 +1859,7 @@ On a project with videos c1 and c2 on track v1 (c2 starting where c1 ends) and a
   {"op":"update_clip","clipId":"x1","patch":{"tilt":{"x":65,"y":0}}},
   {"op":"update_clip","clipId":"x1","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}},
   {"op":"add_track","track":{"id":"cam","kind":"overlay","name":"Camera"},"index":2},
-  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":60,"value":1.3,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
+  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":60,"value":1.3}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
   {"op":"update_clip","clipId":"x1","patch":{"depth":0}}
 ]
 \`\`\`
@@ -2473,7 +2473,7 @@ In a project whose tracks are v1, t1 and a1, a track for lights goes at index 1:
 Little Oven Bakery's window shot starts at frame 120 and the title lands on it at frame 150, at 30 fps. A flare sweeps across the glass for two seconds while the title holds, fading in and out:
 
 \`\`\`json
-{"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":150,"duration":60,"blend":"screen","transform":{"x":0.3,"y":0.3,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"},"keyframes":{"x":[{"at":0,"value":0.25},{"at":59,"value":0.6,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}}
+{"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":150,"duration":60,"blend":"screen","transform":{"x":0.3,"y":0.3,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"},"keyframes":{"x":[{"at":0,"value":0.25,"ease":"ease_in_out"},{"at":59,"value":0.6}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}}
 \`\`\`
 
 A flare whose source sits exactly in the frame's middle stacks its rings on itself and looks flat. Keep the source off the middle, near where the light would really come from. With a contact sheet you can see where the window or the sun is; without one, ask.
@@ -2497,6 +2497,8 @@ To make the dust embers for a later fire scene, send the kind with its own color
 \`\`\`
 
 A light under a camera moves with it by its depth (see topic "transitions-and-motion"). A light draws at most 600 motes, so a density of 1 on snow is already a blizzard.
+
+With a look on a Color track too (topic "color-and-looks"), the order of the two tracks decides whether the look colors the light, since an adjustment layer changes only the tracks before its own. Put the lights' track right after the Color track to keep a light in its own colors; before it, the look tints the light with the footage. A camera moves every track before its own, lights included, and never an adjustment layer. So with all of them the tracks run: footage, Color, Lights, Camera, then the text (in a new project, Lights at index 2 and Camera at 3).
 
 ## Glow and bloom
 
@@ -2559,7 +2561,7 @@ On a project whose first track is a video track: a track for lights, a lens flar
 [
   {"op":"add_track","track":{"id":"lights","kind":"overlay","name":"Lights"},"index":1},
   {"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":0,"duration":90,"blend":"screen","transform":{"x":0.28,"y":0.3,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
-  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2},{"at":90,"value":0.8,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
+  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2,"ease":"ease_in_out"},{"at":90,"value":0.8}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
   {"op":"add_clip","trackId":"lights","clip":{"id":"leak1","type":"light","light":"leak","seed":21,"color":"#ff7a2f","color2":"#ffc46b","angle":180,"size":1.2,"speed":1.5,"start":90,"duration":60,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"}}}
 ]
 \`\`\`
@@ -2585,14 +2587,14 @@ Look at the contact sheet if the editor is open: a flare's place, a leak's color
   {
     id: "story-shapes",
     title: "Story shapes",
-    summary: "Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.",
+    summary: "Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short, a trailer or a long YouTube video with chapters.",
     body: `# Story shapes
 
-Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
+Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short, a trailer or a long YouTube video with chapters.
 
 ## The short version
 
-- For a short, pick one shape before you place a clip: recap, how-to, reveal, talking head, vlog, promo, event, before/after or list. Don't mix two.
+- For a short, pick one shape before you place a clip: recap, how-to, reveal, talking head, vlog, promo, event, before/after, list or trailer. Don't mix two.
 - Every shape has three parts: a hook (2 to 3 seconds), a middle that delivers, and an ending that lands. Plan the ending first.
 - Lay clips in story order, not the order the files were shot. Vlogs, events and a recap's highlights follow the clock, but even they open on the best moment.
 - The payoff beat gets the longest shot. Everything before it can be quick.
@@ -2746,6 +2748,23 @@ For the switch, wipe the after over the before. Put the after shot on an overlay
 \`\`\`
 
 A plain cut on a music beat works too. Either way, hold the after at least 4 seconds.
+
+**Trailer or teaser.** A bike club's 30-second race-day trailer in 16:9, the one topic "sound-design" builds the sound for. It sells a feeling and a date, not a whole story: a tease, a build, the title on a hit, a burst of the best moments, and the card.
+
+| Time | Frames (30 fps) | Beat |
+| --- | --- | --- |
+| 0–3 s | 0–90 | Cold open: one striking shot under a low drone. No title yet |
+| 3–8 s | 90–240 | The build: a whip in, then shots of about 1.5 s getting shorter over a riser, and 10 to 15 frames of near quiet before the title |
+| 8–12 s | 240–360 | The title lands on a hit, over a strong shot, and holds |
+| 12–27 s | 360–810 | The burst: the best moments, 0.5 to 1 s each, cut on the music's beats |
+| 27–30 s | 810–900 | The end card: the name, the date and the place, under the low horn, to the last frame |
+
+- A story trailer lands its title near the end instead, just before the card. Either way it lands on a hit after a moment of quiet.
+- Keep the best shot for under the title, or for the last one before the card.
+- Mark only the turns: a whip or a flash into the build, one camera push under the title, one light or glow at most. A transition on every cut looks cheap.
+- Make it in the format of where it will play (topic "platforms"): long_16x9 for YouTube or a website, short_9x16 for Shorts, Reels and TikTok.
+- With a look, lights and a camera, the tracks run footage, Color, Lights, Camera, then the text (topic "light-and-effects").
+- The card may sit on black after the last shot. Say so when you hand it back, since the final check otherwise counts an end on black as a mistake.
 
 ## A shape that sells: promo or product
 
@@ -3686,9 +3705,10 @@ Read this when the edit is done and you're about to hand it back: a last pass ov
 - Read the project fresh with \`get_project\`, every page, before you say it's done. Someone may have changed it while you worked, and what you remember building is not the project.
 - Check the first second: a picture and the hook text at frame 0, both fully drawn, and the text up for at least 1.5 s (45 frames at 30 fps).
 - Walk the main video track from frame 0 to the end. Each clip starts on the frame the one before it ends. Any gap is a black flash.
+- Look at it: with the editor open and showing, \`get_project\` with cursor 1000000000 gives a contact sheet of small frames. Check the titles and the look on it, with a marker on the first frame and one on the last.
 - Check every text clip against the safe area using its size, not just its center. Leave it up a second for every 3 words, and never less than 1.5 s.
 - Every talking clip shows captions=on, and the lines read right: names and numbers spelled the way the person spells them.
-- Voice at 1 (or where Level volume put it), music 0.15 to 0.25 under it, nothing playing twice, and nothing running past the last picture.
+- Voice at 1 (or where Level volume put it), music 0.15 to 0.25 under it, nothing playing twice, and nothing running past the last picture by accident.
 - Compare the project with the space's style, field by field, and the always and never lists line by line.
 - Then tell the person what changed in plain words, what you couldn't check, and give them the editor link.
 
@@ -3706,6 +3726,17 @@ Start the check from a new read, not from memory.
 - A locked track refuses changes. Ask before you unlock one: people lock tracks to keep them as they are.
 
 List everything that's wrong before you change anything. Then fix it in a few small batches, one per kind of fix: gaps, text, captions, sound. Each batch is one line in the editor's Activity list, so the person can undo one fix and keep the rest. A batch is applied whole or not at all, so one bad op holds back the whole batch. Each result gives a new version: pass it as expected_version for the next batch.
+
+## Look at the frames
+
+When looks matter, look before you hand it back. With the editor open and showing on the person's screen, \`get_project\` with cursor 1000000000 returns a contact sheet: small frames spread through the project, each with its time. On it, check:
+
+- each title: inside the frame and the safe area, and readable against what is under it;
+- the look: no clip much darker, bluer or flatter than the ones beside it;
+- the first frame: a real picture and the hook text, not black;
+- the last frame: the final shot or the end card.
+
+The spread starts and ends a little inside the project. To see the very first and last frames, or any moment the sheet skips, put a marker on it, such as \`{"op":"add_marker","marker":{"at":450,"name":"look"}}\`, look once a new sheet has come, then take the marker away with \`remove_marker\` and the id the Markers line shows. The frames are small and still. They show framing, color and where text sits, not motion, sound, small type or a flash a frame or two long. If no sheet comes after you have asked twice, say you couldn't look, and ask the person to watch it.
 
 ## The first second and the last
 
@@ -3730,7 +3761,7 @@ Take the fade off a first clip and the animation off a first text:
 
 The last second:
 
-- The last picture is the last thing. The duration on the Format line, times the fps, should equal the end frame of the last clip on the main video track. If music, a voice clip or text runs past it, the end plays over black.
+- The last picture is the last thing. The duration on the Format line, times the fps, should equal the end frame of the last clip on the main video track. If music, a voice clip or text runs past it, the end plays over black. That's a mistake unless it's meant: a trailer's title or end card may sit on black after the last shot. Then say so when you hand it back.
 - The final shot holds 1 to 2 s (30 to 60 frames): the finished cake, the final score, the end card.
 - The speaker finishes. If the last caption line ends on the video's very last frame, the last word may be cut off. Ask, or lengthen the clip if its footage allows.
 - The music ends with the picture, with a fade out or with the song's own ending (see the music-and-sound topic).
@@ -3771,7 +3802,7 @@ Close a small gap by stretching a clip over it, so nothing else moves. A soccer 
 
 That shows 2 more frames of c4's footage, from just before its in, so it works when its in is 2 frames or more. If the trim is refused because the footage runs out, trim c3's end out to 270 instead. Only when a gap is longer than a few frames should you move the clips after it, and then move the text, b-roll and music that go with them by the same amount. Captions follow their clips on their own.
 
-You can't see the frames. Tell the person where you closed gaps, and ask them to play it through once.
+A flash a frame or two long falls between the contact sheet's frames, so the frame numbers are the check here. Tell the person where you closed gaps, and ask them to play it through once.
 
 ## Text and captions
 
@@ -3868,7 +3899,7 @@ After the last fix, read the project once more. Check the version is the one you
 - Start with the editor link and one line on what it is. \`create_project\`'s answer has the link, \`search\` results carry it as url, and \`list_projects\` names the pattern: the site's /editor/ followed by the project id.
 - Say what changed in plain words, with times in seconds. "Closed two tiny black flashes at 0:09 and 0:17", not "trimmed c4".
 - Name what you chose that they might want different, one line each.
-- Say what you couldn't check. You can't watch or listen. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
+- Say what you couldn't check. You can't watch it play or listen, and the contact sheet's frames are small and still. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
 - Say what's left for them: Auto captions for a clip with no words yet, Level volume, picking the song, exporting. You can't export or post yet.
 - Tell them every change is a line in the Activity list, so any one of them can be undone.
 
@@ -3881,7 +3912,7 @@ A bike shop's Reel, handed back:
 > - Captions are on for all four talking clips. I fixed "through" to "true" in two places.
 > - The music sits low (20%) under your voice and comes up to 70% over the last shot.
 > - It follows your style: karaoke captions in caps, straight cuts, under 35 seconds.
-> - I can't watch or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
+> - I can't watch it play or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
 >
 > Each change is a line in the Activity list if you want one back.
 
@@ -3891,8 +3922,8 @@ A bike shop's Reel, handed back:
 - Closing a gap by moving one clip, which opens a new gap after it and pulls its text and music out of step.
 - Checking a text clip's y but not its size, so a two-line title at y 0.16 runs past the top of the safe area.
 - Captions on both a video clip and its split-off sound, so every line shows twice.
-- Music or text running past the last picture, so the video ends on black.
-- Saying it "looks great" or "sounds balanced". You checked numbers, not pictures or sound. Say that, and ask them to watch.
+- Music or text running past the last picture, so the video ends on black by accident.
+- Saying it "looks great" or "sounds balanced". You checked numbers and a few small still frames, not motion or sound. Say that, and ask them to watch.
 - A handback full of op names and clip ids instead of what changed in the video.
 - Breaking a style rule without saying so, or "fixing" something the person chose on purpose.
 `,

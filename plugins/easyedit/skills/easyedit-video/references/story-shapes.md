@@ -1,10 +1,10 @@
 # Story shapes
 
-Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
+Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short, a trailer or a long YouTube video with chapters.
 
 ## The short version
 
-- For a short, pick one shape before you place a clip: recap, how-to, reveal, talking head, vlog, promo, event, before/after or list. Don't mix two.
+- For a short, pick one shape before you place a clip: recap, how-to, reveal, talking head, vlog, promo, event, before/after, list or trailer. Don't mix two.
 - Every shape has three parts: a hook (2 to 3 seconds), a middle that delivers, and an ending that lands. Plan the ending first.
 - Lay clips in story order, not the order the files were shot. Vlogs, events and a recap's highlights follow the clock, but even they open on the best moment.
 - The payoff beat gets the longest shot. Everything before it can be quick.
@@ -158,6 +158,23 @@ For the switch, wipe the after over the before. Put the after shot on an overlay
 ```
 
 A plain cut on a music beat works too. Either way, hold the after at least 4 seconds.
+
+**Trailer or teaser.** A bike club's 30-second race-day trailer in 16:9, the one topic "sound-design" builds the sound for. It sells a feeling and a date, not a whole story: a tease, a build, the title on a hit, a burst of the best moments, and the card.
+
+| Time | Frames (30 fps) | Beat |
+| --- | --- | --- |
+| 0–3 s | 0–90 | Cold open: one striking shot under a low drone. No title yet |
+| 3–8 s | 90–240 | The build: a whip in, then shots of about 1.5 s getting shorter over a riser, and 10 to 15 frames of near quiet before the title |
+| 8–12 s | 240–360 | The title lands on a hit, over a strong shot, and holds |
+| 12–27 s | 360–810 | The burst: the best moments, 0.5 to 1 s each, cut on the music's beats |
+| 27–30 s | 810–900 | The end card: the name, the date and the place, under the low horn, to the last frame |
+
+- A story trailer lands its title near the end instead, just before the card. Either way it lands on a hit after a moment of quiet.
+- Keep the best shot for under the title, or for the last one before the card.
+- Mark only the turns: a whip or a flash into the build, one camera push under the title, one light or glow at most. A transition on every cut looks cheap.
+- Make it in the format of where it will play (topic "platforms"): long_16x9 for YouTube or a website, short_9x16 for Shorts, Reels and TikTok.
+- With a look, lights and a camera, the tracks run footage, Color, Lights, Camera, then the text (topic "light-and-effects").
+- The card may sit on black after the last shot. Say so when you hand it back, since the final check otherwise counts an end on black as a mistake.
 
 ## A shape that sells: promo or product
 

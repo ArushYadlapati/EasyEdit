@@ -43,7 +43,7 @@ Each topic opens with "The short version", then goes into detail. Read the one t
 - `references/speed-and-time.md` — Read this when you slow a clip down or speed it up, play it backward, hold a frame, smooth slow motion, or ramp a clip's speed as it plays.
 - `references/color-and-looks.md` — Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
 - `references/light-and-effects.md` — Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, snow or bokeh, make a picture glow or bloom, or use a directional or zoom blur.
-- `references/story-shapes.md` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short or a long YouTube video with chapters.
+- `references/story-shapes.md` — Read this when you plan a video's structure: which beats go where and for how long, in a 30-second short, a trailer or a long YouTube video with chapters.
 - `references/platforms.md` — Read this when you pick a format or length for where a video will be posted, keep things inside the safe area, make a Short loop, or pace and chapter a long YouTube video.
 - `references/your-style.md` — Read this when you edit for a space with a saved Style, match how someone's videos usually look and feel, or a request and the Style disagree.
 - `references/learn-a-style.md` — Read this when someone wants you to learn their style from their videos, links or past projects, and save it to their space with save_style.

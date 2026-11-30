@@ -30,7 +30,7 @@ const WHEN_TO_READ: Record<SkillTopicId, string> = {
   "speed-and-time": "When you slow, speed up, reverse, freeze or ramp a clip.",
   "color-and-looks": "When you grade, add a look or match clips.",
   "light-and-effects": "When you add lights, glow or blurs.",
-  "story-shapes": "When you plan which beats go where, short or long.",
+  "story-shapes": "When you plan the beats of a short, trailer or long video.",
   platforms: "When you fit a video to its platform.",
   "your-style": "When you edit for a space with a saved Style.",
   "learn-a-style": "When you learn someone's style and save it.",

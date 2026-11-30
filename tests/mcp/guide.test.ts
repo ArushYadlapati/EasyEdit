@@ -3,7 +3,7 @@ import { BUILT_IN_SOUNDS } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookMatch, filmLookPatch } from "@/lib/color/film-looks";
 import { clipMenu } from "@/lib/editor/menus";
 import { nestOps } from "@/lib/editor/nest";
-import { separateAudioOps, VOICE_CLEANUP } from "@/lib/editor/sound";
+import { DUCK_LEVEL, separateAudioOps, VOICE_CLEANUP } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import {
   COLOR_REFERENCE,
@@ -16,9 +16,14 @@ import {
   EXAMPLE_TEXT_ANIMATION,
   EXAMPLE_TEXT_CLIP,
   EXAMPLE_TRANSITION,
+  EXAMPLE_KF_PRINTED,
   LIGHT_REFERENCE,
   MOTION_REFERENCE,
+  MUSIC_ALONE,
+  MUSIC_UNDER_VOICE,
+  OPS_BELOW,
   OP_REFERENCE,
+  OWN_IDS,
   SERVER_INSTRUCTIONS,
   SIGHT_REFERENCE,
   SKILLS_INTRO,
@@ -37,20 +42,26 @@ import {
   EXAMPLE_RAMP_UP,
   EXAMPLE_TILT_FLOOR,
   EXAMPLE_TITLE_SPACED,
+  EXAMPLE_TRACK_VOLUME,
 } from "@/lib/mcp/guide-examples";
+import * as GUIDE_EXAMPLES from "@/lib/mcp/guide-examples";
+import * as GUIDE from "@/lib/mcp/guide";
 import { checkAllowedOps } from "@/lib/mcp/op-rules";
-import { PICTURE_CURSOR, lookAtOps } from "@/lib/mcp/picture";
+import { MARKER_TILES, PICTURE_CURSOR, lookAtOps } from "@/lib/mcp/picture";
 import { editTimelineTool } from "@/lib/mcp/tools/edit-timeline";
 import { getEditingGuideTool, type GuideInput } from "@/lib/mcp/tools/get-editing-guide";
 import { createProject } from "@/lib/projects/service";
 import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
+import { applyGain } from "@/lib/export/mix";
+import { soundSchedule } from "@/lib/export/sound-schedule";
 import { FROM_BEFORE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines, skillTopic } from "@/lib/skills";
-import { ADJUST_KEYS, BlendMode, KeyframeProp, LETTER_SPACING_RANGE, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, prepareOps, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { ADJUST_KEYS, BlendMode, KeyframeProp, LETTER_SPACING_RANGE, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, prepareOps, valueAt, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
+import { lastKeyEases } from "../helpers/last-key-eases";
 import { insertAsset } from "../media/context";
 import { toolContext } from "./context";
 
@@ -82,6 +93,34 @@ describe("the op reference", () => {
     expect(OP_REFERENCE).not.toContain("replace_track");
     expect(checkAllowedOps([{ op: "replace_track" }])).not.toBeNull();
     expect(EDIT_DESCRIPTION).toContain(OP_REFERENCE);
+    // The guide's first section names the ops the list leaves out and the guide writes out, so the list is not read
+    // as all there is.
+    const writtenOut = Object.keys(pointed).filter((op) => pointed[op] !== OP_REFERENCE);
+    expect(OPS_BELOW.split(/, | and /).sort()).toEqual(writtenOut.sort());
+    expect(buildEditingGuide()).toContain(`- Every change is a batch of ops (see edit_timeline; ${OPS_BELOW}, which its list leaves out, are below).`);
+  });
+
+  it("lets the guide say a new track or clip may take an id of the agent's own, which the server keeps and a later op in the batch can use", async () => {
+    // edit_timeline's description (frozen with the tool list) says to leave ids out; the guide says they may be given,
+    // as every topic's examples give them.
+    expect(EDIT_DESCRIPTION).toContain('Leave "id" out of new clips and tracks');
+    expect(buildEditingGuide()).toContain(`\n${OWN_IDS}\n`);
+    const db = await makeTestDb();
+    const ctx = await toolContext(db);
+    const { id } = await createProject(db, ctx.actor, { name: "Trailer", format: "long_16x9" });
+    const ops = [
+      { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
+      { op: "add_clip", trackId: "lights", clip: { id: "flare1", type: "light", light: "flare", seed: 7, color: "#ffe2b8", start: 0, duration: 60, blend: "screen", transform: { x: 0.3, y: 0.3, scale: 1, rotation: 0, opacity: 1, fit: "cover" } } },
+      { op: "update_clip", clipId: "flare1", patch: { transitionIn: { kind: "fade", frames: 12 } } },
+    ];
+    const result = await editTimelineTool(ctx, { project_id: id, expected_version: 0, ops });
+    expect(result.isError, result.text).toBe(false);
+    expect(result.text).toContain('Track lights [overlay] "Lights"');
+    expect(result.text).toMatch(/\n {2}flare1 {2}light /);
+    // Only an id the project has already is refused.
+    const again = await editTimelineTool(ctx, { project_id: id, expected_version: 1, ops: [ops[1]] });
+    expect(again.isError).toBe(true);
+    expect(again.text).toContain('clip id "flare1" already exists');
   });
 
   it("shows both forms of set_format", () => {
@@ -398,12 +437,42 @@ describe("the Stock and Sound sections", () => {
     expect(STOCK_REFERENCE).toContain('{"stock_id":"pixabay:video:125"}');
   });
 
-  it("write out only the whole mix's op, the one the op reference leaves out, which the engine takes and the project text shows", () => {
-    // The kit's, the clean-up's and the track volume's ops are in the sound-design and music-and-sound topics, where
-    // tests/skills/library.test.ts applies them.
-    expect(opsIn(SOUND_REFERENCE)).toEqual([EXAMPLE_MIX_DOWN]);
+  it("write out only the two ops the op reference leaves out or under-tells, a track's volume and the whole mix's, which the engine takes and the project text shows", () => {
+    // The kit's and the clean-up's ops are in the sound-design and music-and-sound topics, where
+    // tests/skills/library.test.ts applies them. update_track's line in the op reference names four fields and not the
+    // volume it takes, so the guide shows it.
+    expect(opsIn(SOUND_REFERENCE)).toEqual([EXAMPLE_TRACK_VOLUME, EXAMPLE_MIX_DOWN]);
+    expect(OP_REFERENCE).toContain('{"op":"update_track","trackId":T,"patch":{"name":S,"muted":B,"hidden":B,"locked":B}}  any of the four');
+    expect(describeDoc(run(sampleDoc(), [EXAMPLE_TRACK_VOLUME]), { detail: true })).toMatch(/\nTrack a1 \[audio\] "[^"]*" \(vol=0\.5\)\n/);
     expect(describeDoc(run(sampleDoc(), [EXAMPLE_MIX_DOWN]), { detail: true })).toContain('Mix: {"volume":0.8}');
     expect(SOUND_REFERENCE).toContain('Its expect takes {"volume":V}.');
+  });
+
+  it("say a clip's fades still play over its keyed volume, as the export mixes them", () => {
+    expect(SOUND_REFERENCE).toContain("in place of its volume; fadeIn and fadeOut still apply over it.");
+    const keyed = { keyframes: { volume: [{ at: 0, value: 0.5 }, { at: 30, value: 0.5 }] }, fadeIn: 15 };
+    const d = run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch: keyed }]);
+    const [voice] = soundSchedule(d, { c1: "a" }, 30, 48_000).voices;
+    expect(voice.fadeIn).toBe(24_000);
+    expect(voice.envelope!.map((k) => k.value)).toEqual([0.5, 0.5]);
+    // Halfway through the fade in, the keyed half volume is faded too.
+    const at = 12_000;
+    const ones = () => ({ at: 0, left: new Float32Array(48_000).fill(1), right: new Float32Array(48_000).fill(1) });
+    const fadedOnly = ones();
+    applyGain(fadedOnly, voice.gain, 0, 48_000, { in: voice.fadeIn, out: voice.fadeOut });
+    const both = ones();
+    applyGain(both, voice.gain, 0, 48_000, { in: voice.fadeIn, out: voice.fadeOut }, voice.envelope);
+    expect(fadedOnly.left[at]).toBeLessThan(1);
+    expect(both.left[at]).toBeCloseTo(fadedOnly.left[at] * 0.5, 6);
+  });
+
+  it("give music the levels music-and-sound and final-check give it, and a duck that takes music on its own down to them", () => {
+    expect(SOUND_REFERENCE).toContain(`- Music sits at about ${MUSIC_UNDER_VOICE} under speech and ${MUSIC_ALONE} alone. For both, key it down to ${DUCK_LEVEL} of its level`);
+    expect(skillTopic("music-and-sound")!.body).toContain(`about ${MUSIC_UNDER_VOICE} while someone talks, ${MUSIC_ALONE} when nobody does`);
+    expect(skillTopic("final-check")!.body).toContain(`- Music under a voice at ${MUSIC_UNDER_VOICE}. Music on its own at ${MUSIC_ALONE}.`);
+    // The duck takes music at its own levels down to the range it sits at under speech.
+    const [under, alone] = [MUSIC_UNDER_VOICE, MUSIC_ALONE].map((range) => range.split(" to ").map(Number));
+    expect(alone.map((level) => level * DUCK_LEVEL)).toEqual(under);
   });
 
   it("print the editor's Clean up voice from the code, a sound the engine takes on a clip", () => {
@@ -489,8 +558,15 @@ describe("the Color and effects section", () => {
       expect(needs(patch), JSON.stringify(patch)).toBe(false);
     }
     expect(needsFinisher(run(sampleDoc(), CAMERA_EXAMPLES))).toBe(false);
+    // Every transition kind, in and out, and every light.
+    for (const kind of TransitionKind.options) {
+      const way = kind === "custom" ? { kind, frames: 6, from: { opacity: 0 } } : { kind, frames: 6 };
+      expect(needs({ transitionIn: way, ...(kind !== "crossfade" && kind !== "push" && { transitionOut: way }) }), kind).toBe(false);
+    }
+    const lights = LIGHT_KINDS.map((light, i) => ({ op: "add_clip", trackId: "v1", clip: { type: "light", light, seed: 1, color: "#ffffff", blend: "screen", start: 60 + i * 10, duration: 10, transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" } } }));
+    expect(needsFinisher(run(sampleDoc(), lights))).toBe(false);
     expect(COLOR_REFERENCE).toContain(
-      `- The grade, and ${STYLE_KEYS.slice(0, -1).join(", ")} or ${STYLE_KEYS[STYLE_KEYS.length - 1]} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend and rounding are not.`,
+      `- The grade, and ${STYLE_KEYS.slice(0, -1).join(", ")} or ${STYLE_KEYS[STYLE_KEYS.length - 1]} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend, rounding, transitions and lights are not.`,
     );
     expect(COLOR_REFERENCE).not.toContain("- These are drawn on the graphics card.");
   });
@@ -591,11 +667,17 @@ describe("the Seeing your work section", () => {
     expect(describeDoc(marked, { detail: true })).toContain(`Markers: ${marked.markers![0].id} 1.00s "look"`);
   });
 
-  it("says a marker inside the project gets a frame, as the editor picks them, and leaves how many to the sheet's own text", () => {
-    expect(SIGHT_REFERENCE).toContain("A marker inside the project gets a frame of its own (the sheet's text says how many fit).");
-    // How many fit, and which are kept when there are more, is in the picture's text (tests/mcp/project-picture.test.ts).
-    expect(SIGHT_REFERENCE).not.toContain(`up to ${PREVIEW_SHEET_FRAMES - 1}`);
+  it("says a marker inside the project gets a frame, as many as the editor gives frames to, the last added when there are more", () => {
+    // The number is the picture text's own (picture.ts), pinned in tests/mcp/project-picture.test.ts.
+    expect(SIGHT_REFERENCE).toContain(`A marker inside the project gets a frame of its own, up to ${MARKER_TILES} (with more, the last added).`);
+    expect(MARKER_TILES).toBeLessThanOrEqual(PREVIEW_SHEET_FRAMES);
     expect(previewSheetFrames(run(sampleDoc(), [EXAMPLE_LOOK_MARKER])).markers).toEqual([EXAMPLE_LOOK_MARKER.marker.at]);
+    // One marker more than fit, none on the dashboard picture's frame (15 here): exactly that many show, and the first
+    // one added is the one left out.
+    const many = Array.from({ length: MARKER_TILES + 1 }, (_, i) => ({ op: "add_marker", marker: { at: 2 + i * 7, name: `m${i}` } }));
+    const shown = previewSheetFrames(run(sampleDoc(), many)).markers;
+    expect(shown).toHaveLength(MARKER_TILES);
+    expect(shown).not.toContain(2);
   });
 });
 
@@ -606,6 +688,30 @@ describe("the Effects section", () => {
       const where = (ADJUST_KEYS as readonly string[]).includes(prop) ? COLOR_REFERENCE : EFFECTS_REFERENCE;
       expect(where, prop).toMatch(new RegExp(`\\b${prop}\\b`));
     }
+  });
+
+  it("says a keyframe's ease shapes the way from it to the next, so the last one's does nothing, as the engine reads it", () => {
+    expect(EFFECTS_REFERENCE).toContain("A keyframe's ease (linear when left out) shapes the travel from it to the next, so put it on the first of the two (the last keyframe's does nothing)");
+    const eased = [{ at: 0, value: 0, ease: "ease_out" as const }, { at: 15, value: 1 }];
+    const onTheLast = [{ at: 0, value: 0 }, { at: 15, value: 1, ease: "ease_out" as const }];
+    expect(valueAt(eased, 5)).toBeGreaterThan(5 / 15);
+    expect(valueAt(onTheLast, 5)).toBeCloseTo(5 / 15, 9);
+    expect(EXAMPLE_KEYFRAMES.opacity).toEqual(eased);
+  });
+
+  it("shows a keyed property as get_project prints it, with the ease after the keyframe it leaves from", () => {
+    expect(EFFECTS_REFERENCE).toContain(`e.g. ${EXAMPLE_KF_PRINTED}.`);
+    const pushed = run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch: { keyframes: { scale: [{ at: 0, value: 1, ease: "ease_out" }, { at: 89, value: 1.15 }] } } }]);
+    expect(lineOf(pushed, "c1")).toContain(` ${EXAMPLE_KF_PRINTED}`);
+  });
+
+  it("puts every example's ease on a keyframe with one after it, in the guide and in every example a topic is held to", () => {
+    // Each export of guide.ts and guide-examples.ts: an op, a list of ops, a keyframes object or a clip.
+    const found = [...Object.entries(GUIDE), ...Object.entries(GUIDE_EXAMPLES)].flatMap(([name, value]) => lastKeyEases(value, name));
+    expect(found).toEqual([]);
+    expect(opsIn(buildEditingGuide()).flatMap((op, i) => lastKeyEases(op, `op ${i}`))).toEqual([]);
+    // It would catch one.
+    expect(lastKeyEases({ op: "update_clip", clipId: "c", patch: { keyframes: { x: [{ at: 0, value: 0 }, { at: 9, value: 1, ease: "ease_in_out" }] } } })).toEqual([".patch.keyframes.x"]);
   });
 
   it("says a keyframe's curve is shaped by hand, and leaves its example to transitions-and-motion", () => {

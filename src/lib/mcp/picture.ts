@@ -149,3 +149,6 @@ export function pictureText(
   );
   return lines.join("\n");
 }
+
+// The editing guide gives the number of markers one sheet shows too, so an agent knows it before it places them.
+export { MARKER_TILES };
