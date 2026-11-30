@@ -144,6 +144,33 @@ describe("following what is under a clip", () => {
     expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["move"], []]);
   });
 
+  // What was found is a place of the file at each moment of it: once the video under shows other moments of it,
+  // another file, or draws it elsewhere, the path would put the clip where the thing no longer is.
+  it.each<[string, Record<string, unknown>]>([
+    ["slipped", { in: 30 }],
+    ["sped up", { speed: 2 }],
+    ["made to play another file", { assetId: "b" }],
+    ["moved", { transform: { x: 0.3 } }],
+    ["stretched", { transform: { stretch: 1.5 } }],
+    ["stabilized", { steady: { from: 0, zoom: 1.2, data: packMoves(Array.from({ length: 300 }, () => ({ dx: 0.05, dy: 0 }))) } }],
+  ])("leaves a clip alone, following or sticking, whose video was %s while it was read", async (_name, patch) => {
+    for (const how of ["follow", "stick"] as const) {
+      let change = () => {};
+      const made = setUp({ at: share(line(2)), playhead: 60, where: line, picture: how === "stick" ? (seconds) => ({ rgba: wall(line(seconds), { x: Math.round(seconds * 60), y: 0 }), ...FRAME }) : undefined, after: (read) => read === 10 && change() });
+      change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch }], "change");
+      await (how === "follow" ? made.run() : made.stick());
+      expect([made.store.getState().queue.map((edit) => edit.label), made.notices], how).toEqual([["change"], []]);
+    }
+  });
+
+  it("still follows when the video under only changed in ways that do not move its picture", async () => {
+    let change = () => {};
+    const made = setUp({ at: share(line(2)), playhead: 60, where: line, after: (read) => read === 10 && change() });
+    change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch: { volume: 0.5, transform: { opacity: 0.8 }, adjust: { brightness: 0.2 } } }], "change");
+    await made.run();
+    expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["change", "follow"], [MESSAGES.followed]]);
+  });
+
   it("takes each frame of the clip from its own moment of the file, whatever the video's speed", async () => {
     // At double speed the title's two seconds are four of the file, from 2 s on; the square moves half as fast.
     const slow = (seconds: number) => ({ x: 20 + seconds * 30 * 0.75, y: 30 + seconds * 30 * 0.25 });

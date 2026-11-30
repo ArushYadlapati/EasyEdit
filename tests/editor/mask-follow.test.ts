@@ -284,6 +284,42 @@ describe("a mask following what is under its middle", () => {
     await made.run();
     expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["mask"], []]);
   });
+
+  // What was found is a place of the file at each moment of it: once the video shows other moments of it, another
+  // file, or draws it elsewhere, the path would put the mask where the thing no longer is.
+  const steady = { from: 0, zoom: 1.2, data: packMoves(Array.from({ length: 90 }, () => ({ dx: 0.05, dy: 0 }))) };
+  it.each<[string, Record<string, unknown>]>([
+    ["slipped", { in: 30 }],
+    ["sped up", { speed: 2 }],
+    ["made to play another file", { assetId: "b" }],
+    ["cropped", { transform: { crop: { left: 0.2, top: 0, right: 0, bottom: 0 } } }],
+  ])("leaves a video's own mask alone when the video was %s while it was read", async (_name, patch) => {
+    let change = () => {};
+    const made = setUp({ playhead: 60, mask: share(line(2)), where: line, after: (read) => read === 10 && change() });
+    change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch }], "change");
+    await made.run();
+    expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["change"], []]);
+  });
+  it.each<[string, Record<string, unknown>]>([
+    ["slipped", { in: 30 }],
+    ["sped up", { speed: 2 }],
+    ["moved", { transform: { x: 0.3 } }],
+    ["made larger", { transform: { scale: 1.5 } }],
+    ["stabilized", { steady }],
+  ])("leaves an adjustment layer's mask alone when the video under it was %s while it was read", async (_name, patch) => {
+    let change = () => {};
+    const made = setUp({ mask: null, playhead: 60, where: line, change: (d) => (d.tracks[1].clips = [ADJ({ mask: { ...MASK, ...share(line(2)) } })]), after: (read) => read === 10 && change() });
+    change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch }], "change");
+    await made.run("adj");
+    expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["change"], []]);
+  });
+  it("still follows when the video only changed in ways that do not move its picture", async () => {
+    let change = () => {};
+    const made = setUp({ mask: null, playhead: 60, where: line, change: (d) => (d.tracks[1].clips = [ADJ({ mask: { ...MASK, ...share(line(2)) } })]), after: (read) => read === 10 && change() });
+    change = () => void made.store.getState().edit([{ op: "update_clip", clipId: "c1", patch: { volume: 0.5, transform: { opacity: 0.8 }, adjust: { brightness: 0.2 } } }], "change");
+    await made.run("adj");
+    expect([made.store.getState().queue.map((edit) => edit.label), made.notices]).toEqual([["change", "follow mask"], [MESSAGES.maskFollowed]]);
+  });
 });
 
 describe("a moving mask, as ops anyone could write", () => {

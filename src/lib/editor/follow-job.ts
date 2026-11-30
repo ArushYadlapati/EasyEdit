@@ -3,7 +3,8 @@ import { pace as steadyPace, type Pace } from "@/lib/media/pace";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { sourceSeconds } from "@/lib/render/source-time";
-import { effectiveTransform, isColorClip, type MediaClip } from "@/lib/timeline";
+import { CROP_PROPS, effectiveTransform, isColorClip, type MediaClip } from "@/lib/timeline";
+import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import type { Sizer } from "./clip-box";
 import {
   FOLLOW_SIDE,
@@ -109,12 +110,28 @@ function planned(deps: FollowDeps, clipId: string): { doc: ReturnType<EditorStor
   return null;
 }
 
-// The clip as it is now, if it is still where it was when the job began and may still be changed: the project may
-// have changed while the file was read, and only then is it given the path.
-function stillThere(deps: FollowDeps, clipId: string, follower: { start: number; duration: number }) {
+// What a path found in a video's file was worked out with: which moment of which file each frame of the project
+// shows, and then, `drawn`, where on the frame its picture is drawn (its place, size, stretch, fit, turn and flips,
+// keyed or not, and its steadying), or else the part of its picture its crop leaves, which a video's own mask is
+// placed in.
+function readWith(video: Video, drawn: boolean): string {
+  const t = video.transform;
+  const keys = (video.keyframes ?? {}) as Partial<Record<string, unknown>>;
+  const clock = [video.assetId, video.start, video.duration, video.in, video.speed];
+  const look = drawn ? [video.steady ?? null, t.x, t.y, t.scale, stretchOf(t), t.fit, t.rotation, !!t.flipH, !!t.flipV] : [t.crop ?? NO_CROP];
+  const props = drawn ? ["x", "y", "scale", "rotation"] : CROP_PROPS;
+  return JSON.stringify([...clock, ...look, ...props.map((prop) => keys[prop] ?? [])]);
+}
+
+// The clip as it is now, if it is still where it was when the job began and may still be changed, and the video read
+// still shows the same moments of the same file in the same place: the project may have changed while the file was
+// read, and only then is it given the path.
+function stillThere(deps: FollowDeps, clipId: string, follower: { start: number; duration: number }, video: Video, drawn = true) {
   const state = deps.store.getState();
   const now = findClip(state.doc, clipId);
-  return state.canEdit && now && !now.track.locked && now.clip.start === follower.start && now.clip.duration === follower.duration ? now.clip : null;
+  if (!state.canEdit || !now || now.track.locked || now.clip.start !== follower.start || now.clip.duration !== follower.duration) return null;
+  const read = findClip(state.doc, video.id)?.clip;
+  return read && read.type === "video" && readWith(read as Video, drawn) === readWith(video, drawn) ? now.clip : null;
 }
 
 // A stretch of a video's file read through, and a place of it followed from the frame the playhead shows: forward
@@ -270,7 +287,7 @@ export async function followClip(deps: FollowDeps, clipId: string, run: FollowRu
   }
   const turns = turnsOf(effectiveTransform(follower, plan.at), plan.at, spans);
 
-  const now = stillThere(deps, clipId, follower);
+  const now = stillThere(deps, clipId, follower, video);
   if (!now) return;
   const state = store.getState();
   const ops = followOps(now, found, turns);
@@ -317,8 +334,9 @@ export async function followMask(deps: FollowDeps, clipId: string, run: FollowRu
     if (at) found.push({ frame, ...maskPlace(doc, plan, source, frame, { u: at.x / (size.width - 1), v: at.y / (size.height - 1) }) });
   }
 
-  // Only a clip still where it was, with its mask still on, is given the path.
-  const now = stillThere(deps, clipId, masked);
+  // Only a clip still where it was, with its mask still on, is given the path. A video's own mask is placed in its
+  // picture, wherever that is drawn; an adjustment layer's on the frame.
+  const now = stillThere(deps, clipId, masked, video, !plan.own);
   if (!now || !isColorClip(now) || !now.mask) return;
   const state = store.getState();
   const ops = maskFollowOps(now, found);
@@ -381,7 +399,7 @@ export async function stickClip(deps: FollowDeps, clipId: string, run: FollowRun
   const far = Math.max(...places.map((place) => Math.max(Math.abs(place.x - home.x), Math.abs(place.y - home.y))));
   if (far < STICK_STILL) return store.getState().notify("info", MESSAGES.stickStill);
 
-  const now = stillThere(deps, clipId, follower);
+  const now = stillThere(deps, clipId, follower, video);
   if (!now) return;
   const state = store.getState();
   // The path is kept as it was read: a clip that is to look fixed to the scene has to share the camera's every jolt.
