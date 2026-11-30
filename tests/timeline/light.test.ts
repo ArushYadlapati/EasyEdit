@@ -174,6 +174,15 @@ describe("a light in the ops", () => {
     refused(() => run(d, patch("l1", { type: "video" })), /"type" cannot be changed/);
   });
 
+  it("added with what only a picture, a sound or text takes, is refused as a change to it is, not added without it", () => {
+    const add = (extra: Record<string, unknown>) => run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: light("l1", 0, 60, extra) }]);
+    refused(() => add({ motionBlur: 0.5 }), /add_clip: "motionBlur" is not allowed on a light clip/);
+    refused(() => add({ tilt: { x: 30, y: 0 } }), /add_clip: "tilt" is not allowed on a light clip/);
+    refused(() => add({ grade: {} }), /add_clip: "grade" is not allowed on a light clip/);
+    // What it takes it keeps, and a field spelt out as none is still fine.
+    expect(find(add({ depth: 0.5, blend: "add", mask: null }).doc, "l1")).toMatchObject({ depth: 0.5, blend: "add" });
+  });
+
   it("takes a blend, a group, transitions and keyframes on its place, size, turn and opacity", () => {
     const d = lit();
     const set = run(d, patch("l1", {

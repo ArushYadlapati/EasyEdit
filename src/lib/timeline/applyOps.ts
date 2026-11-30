@@ -179,7 +179,9 @@ function givenKeys(part: unknown, inside?: string): string[] {
 // An empty list of spans is stored as none.
 const orNull = (spans: TextSpan[]): TextSpan[] | null => (spans.length > 0 ? spans : null);
 
-function assertEffectsFit(clip: EffectsHolder, keys: string[], opIndex: number, opName: string) {
+// Refuses any of these keys that is an effect this kind of clip does not take. Also run by prepareOps on what an
+// add_clip gave that its clip's type has no field for, which parsing would otherwise drop without a word.
+export function assertEffectsFit(clip: EffectsHolder, keys: string[], opIndex: number, opName: string) {
   const allowed = clipEffects(clip);
   for (const key of keys) {
     if (Object.hasOwn(CLIP_FILL, key) && !allowed.includes(key)) {

@@ -152,6 +152,12 @@ describe("a camera in the ops", () => {
     refused(() => run(d, patch("k1", { type: "video" })), /"type" cannot be changed/);
     for (const id of ["c1", "x1"]) refused(() => run(d, patch(id, { shake: { amount: 0.5 } })), /"shake" is not allowed on a (video|text) clip/);
     expect(() => prepareOps([{ op: "add_clip", trackId: "o1", clip: camera("k2", 100, 30, { transitionIn: { kind: "fade", frames: 5 } }) as never }])).toThrow(/invalid/);
+    // Added with one of them, it is refused as the change is, not added without it.
+    for (const key of ["depth", "motionBlur", "grade", "pan"]) {
+      refused(() => run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: camera("k2", 100, 30, { [key]: values[key] }) }]), new RegExp(`add_clip: "${key}" is not allowed on a camera clip`));
+    }
+    // One spelt out as none is still fine.
+    expect(find(run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: camera("k2", 100, 30, { mask: null, steady: null }) }]).doc, "k2")).toEqual(camera("k2", 100, 30));
   });
 
   it("takes a group", () => {

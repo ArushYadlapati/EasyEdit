@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LIMITS } from "@/lib/limits";
 import { isStorableText } from "@/lib/text";
 import { OpError } from "./errors";
+import { assertEffectsFit } from "./applyOps";
 import {
   Adjust,
   AdjustmentClip,
@@ -317,6 +318,15 @@ export function prepareOps(ops: OpInput[], genId: () => string = () => nanoid(10
     if (input.op === "add_track") {
       filled = { ...input, track: { ...input.track, id: input.track.id ?? genId() } };
     } else if (input.op === "add_clip") {
+      // Parsing drops what the clip's type has no field for. An effect only other kinds of clip take is refused instead,
+      // as update_clip refuses it, so a light given a motion blur is not added without it as if all were well. A null
+      // is the neutral value, so one spelt out as none is still fine.
+      const given: unknown = (raw as { clip?: unknown }).clip;
+      if (typeof given === "object" && given !== null) {
+        const fields = given as Record<string, unknown>;
+        const dropped = Object.keys(fields).filter((key) => fields[key] !== undefined && fields[key] !== null && !Object.hasOwn(input.clip, key));
+        assertEffectsFit(input.clip, dropped, opIndex, "add_clip");
+      }
       filled = { ...input, clip: { ...input.clip, id: input.clip.id ?? genId() } };
     } else if (input.op === "split_clip") {
       filled = { ...input, newClipId: input.newClipId ?? genId() };
