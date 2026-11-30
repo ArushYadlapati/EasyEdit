@@ -11,7 +11,7 @@ import { shapeToolOf } from "./shapes";
 import { LIGHT_DEFAULTS } from "./lights";
 import { CAMERA_IN_DEFAULT, DEPTH_DEFAULT, depthOf, takesDepth } from "./camera";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
-import { isColorClip } from "./types";
+import { isColorClip, transitionAsDrawn } from "./types";
 import type { CameraClip, Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextAnimationIn, TextAnimationOut, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
 
 const TEXT_PREVIEW_CHARS = 40;
@@ -52,11 +52,10 @@ function slotSuffix(slot: Slot | undefined): string {
 // when it turns anticlockwise, and a custom one's far end as the JSON its `from` takes. Then how it travels when that
 // is not the kind's own way, written as a keyframe's is: ~ease, or ~curve(x1 y1 x2 y2) for the four numbers of `curve`.
 function transitionToken(t: Transition): string {
+  const drawn = transitionAsDrawn(t);
   let detail = "";
-  if (t.kind === "slide" || t.kind === "whip" || t.kind === "wipe" || t.kind === "push") detail = `-${t.direction ?? "left"}`;
-  else if (t.kind === "dip") detail = `-${t.color ?? "#000000"}`;
-  else if (t.kind === "flash") detail = `-${t.color ?? "#ffffff"}`;
-  else if (t.kind === "spin" && t.direction === "left") detail = "-left";
+  if (drawn.direction !== undefined) detail = `-${drawn.direction}`;
+  else if (drawn.color !== undefined) detail = `-${drawn.color}`;
   else if (t.kind === "custom") detail = JSON.stringify(t.from ?? {});
   // A wipe's or an iris's softness, when it has one of its own, as a patch takes it.
   if (t.softness !== undefined) detail += JSON.stringify({ softness: t.softness });

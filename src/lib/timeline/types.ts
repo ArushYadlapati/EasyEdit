@@ -410,6 +410,20 @@ export const Transition = z
   });
 export type Transition = z.infer<typeof Transition>;
 
+// A transition as it changes the picture: a direction only where its kind goes a way (left for a slide, whip, wipe or
+// push that has none; for a spin only left, the way it turns anticlockwise), and a colour only where its kind lays one
+// (black for a dip that has none, white for a flash). The rest as it is. get_project says a transition so, and an
+// expect compares it so, so what is said holds.
+export function transitionAsDrawn<T extends { kind: string; direction?: string; color?: string }>(t: T): Omit<T, "direction" | "color"> & { direction?: string; color?: string } {
+  const { direction, color, ...rest } = t;
+  const out: Omit<T, "direction" | "color"> & { direction?: string; color?: string } = rest;
+  if (t.kind === "slide" || t.kind === "whip" || t.kind === "wipe" || t.kind === "push") out.direction = direction ?? "left";
+  else if (t.kind === "spin" && direction === "left") out.direction = "left";
+  if (t.kind === "dip") out.color = color ?? "#000000";
+  else if (t.kind === "flash") out.color = color ?? "#ffffff";
+  return out;
+}
+
 // The kinds that are nothing without a clip before this one: a crossfade is a blend with it, and a push slides it out.
 const NEEDS_CLIP_BEFORE: readonly TransitionKind[] = ["crossfade", "push"];
 

@@ -77,6 +77,27 @@ group("a transition's ease, curve and new kinds", () => {
     expect(find(run(d, [patch("c1", next, { transitionIn: EXAMPLE_EASED_SLIDE.patch.transitionIn })]).doc, "c1").transitionIn).toEqual(next.transitionIn);
   });
 
+  it("what get_project says of a transition holds as an expect: a spin's way round, and a direction or colour its kind takes when it has none", () => {
+    const stale = expect.objectContaining({ code: "STALE" });
+    const off = { transitionIn: null };
+    // A spin that turns clockwise, written with a direction that says so, is said as a spin.
+    const spun = run(doc0(), [patch("c1", { transitionIn: { kind: "spin", frames: 10, direction: "right" } })]).doc;
+    expect(line(spun, "c1")).toContain(" in=spin 0.33s");
+    expect(() => run(spun, [patch("c1", off, { transitionIn: { kind: "spin", frames: 10 } })])).not.toThrow();
+    expect(() => run(spun, [patch("c1", off, { transitionIn: { kind: "spin", frames: 10, direction: "left" } })])).toThrow(stale);
+    // A wipe and a push with no direction are said going left, and a dip with no colour going through black.
+    for (const kind of ["wipe", "push", "slide", "whip"]) {
+      const d = run(doc0(), [{ op: "add_clip", trackId: "v1", clip: video("c0", 60, 60) }, patch("c0", { transitionIn: { kind, frames: 10 } })]).doc;
+      expect(line(d, "c0"), kind).toContain(` in=${kind}-left 0.33s`);
+      expect(() => run(d, [patch("c0", off, { transitionIn: { kind, frames: 10, direction: "left" } })]), kind).not.toThrow();
+      expect(() => run(d, [patch("c0", off, { transitionIn: { kind, frames: 10, direction: "right" } })]), kind).toThrow(stale);
+    }
+    const dipped = run(doc0(), [patch("c1", { transitionIn: { kind: "dip", frames: 10 } })]).doc;
+    expect(line(dipped, "c1")).toContain(" in=dip-#000000 0.33s");
+    expect(() => run(dipped, [patch("c1", off, { transitionIn: { kind: "dip", frames: 10, color: "#000000" } })])).not.toThrow();
+    expect(() => run(dipped, [patch("c1", off, { transitionIn: { kind: "dip", frames: 10, color: "#ffffff" } })])).toThrow(stale);
+  });
+
   it("a custom transition needs its far end, and no other kind takes one", () => {
     refused(() => run(doc0(), [patch("c1", { transitionIn: { kind: "custom", frames: 10 } })]), /a custom transition needs from/);
     refused(() => run(doc0(), [patch("c1", { transitionIn: { kind: "fade", frames: 10, from: { opacity: 0 } } })]), /only a custom transition takes from/);

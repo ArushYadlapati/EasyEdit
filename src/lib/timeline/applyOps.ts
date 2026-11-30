@@ -25,7 +25,7 @@ import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { footage } from "./time-map";
-import { AdjustmentClip, CameraClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
+import { AdjustmentClip, CameraClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf, transitionAsDrawn } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
 // update_clip re-validates strictly so a typo'd or foreign key is rejected, not dropped.
@@ -218,11 +218,14 @@ function diffFields<T extends object>(before: T, after: T): { old: Partial<T>; n
 // An op's `expect` guard: every listed field must still hold its listed value.
 // transform, style and keyframes compare only their listed sub-keys; any other field compares whole. A grade's
 // colours compare as they change the picture, so a number at 0 is the same as one left out: get_project prints them
-// without their zeros, and what it prints holds as an expect.
+// without their zeros, and what it prints holds as an expect. A way in or out compares as it changes the picture too
+// (transitionAsDrawn), so a spin said with no direction holds for one stored turning right, and a wipe said going left
+// for one stored with no direction.
 function holds(current: Record<string, unknown>, expected: Record<string, unknown>): boolean {
   return Object.entries(expected).every(([key, value]) => {
     if (value === undefined) return true;
     const actual = current[key];
+    if ((key === "transitionIn" || key === "transitionOut") && isTransition(value) && isTransition(actual)) return isEqual(transitionAsDrawn(actual), transitionAsDrawn(value));
     if (MERGED_FIELDS.has(key) && isPlainObject(value) && isPlainObject(actual)) {
       return Object.entries(value).every(([sub, v]) =>
         key === "grade" && sub === "colors" && isPlainObject(v) && isPlainObject(actual[sub]) ? isEqual(bandsSet(actual[sub] as ColorBands), bandsSet(v as ColorBands)) : isEqual(actual[sub], v),
@@ -231,6 +234,8 @@ function holds(current: Record<string, unknown>, expected: Record<string, unknow
     return isEqual(actual, value);
   });
 }
+
+const isTransition = (v: unknown): v is { kind: string; direction?: string; color?: string } => isPlainObject(v) && typeof v.kind === "string";
 
 // The same ids, in any order.
 function sameIds(actual: string[], expected: string[]): boolean {
