@@ -149,6 +149,7 @@ describe("following what is under a clip", () => {
   it.each<[string, Record<string, unknown>]>([
     ["slipped", { in: 30 }],
     ["sped up", { speed: 2 }],
+    ["given a speed ramp", { keyframes: { speed: [{ at: 0, value: 1 }, { at: 120, value: 2 }] } }],
     ["made to play another file", { assetId: "b" }],
     ["moved", { transform: { x: 0.3 } }],
     ["stretched", { transform: { stretch: 1.5 } }],

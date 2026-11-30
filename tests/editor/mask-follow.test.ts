@@ -291,6 +291,7 @@ describe("a mask following what is under its middle", () => {
   it.each<[string, Record<string, unknown>]>([
     ["slipped", { in: 30 }],
     ["sped up", { speed: 2 }],
+    ["given a speed ramp", { keyframes: { speed: [{ at: 0, value: 1 }, { at: 120, value: 2 }] } }],
     ["made to play another file", { assetId: "b" }],
     ["cropped", { transform: { crop: { left: 0.2, top: 0, right: 0, bottom: 0 } } }],
   ])("leaves a video's own mask alone when the video was %s while it was read", async (_name, patch) => {
@@ -303,6 +304,7 @@ describe("a mask following what is under its middle", () => {
   it.each<[string, Record<string, unknown>]>([
     ["slipped", { in: 30 }],
     ["sped up", { speed: 2 }],
+    ["given a speed ramp", { keyframes: { speed: [{ at: 0, value: 1 }, { at: 120, value: 2 }] } }],
     ["moved", { transform: { x: 0.3 } }],
     ["made larger", { transform: { scale: 1.5 } }],
     ["stabilized", { steady }],

@@ -3,6 +3,7 @@ import { pace as steadyPace, type Pace } from "@/lib/media/pace";
 import { playbackFileFor } from "@/lib/media/playback";
 import type { AssetView } from "@/lib/media/types";
 import { sourceSeconds } from "@/lib/render/source-time";
+import { speedKeys } from "@/lib/timeline/time-map";
 import { CROP_PROPS, effectiveTransform, isColorClip, type MediaClip } from "@/lib/timeline";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import type { Sizer } from "./clip-box";
@@ -111,13 +112,13 @@ function planned(deps: FollowDeps, clipId: string): { doc: ReturnType<EditorStor
 }
 
 // What a path found in a video's file was worked out with: which moment of which file each frame of the project
-// shows, and then, `drawn`, where on the frame its picture is drawn (its place, size, stretch, fit, turn and flips,
+// shows (its speed curve too, when its speed is keyed), and then, `drawn`, where on the frame its picture is drawn (its place, size, stretch, fit, turn and flips,
 // keyed or not, and its steadying), or else the part of its picture its crop leaves, which a video's own mask is
 // placed in.
 function readWith(video: Video, drawn: boolean): string {
   const t = video.transform;
   const keys = (video.keyframes ?? {}) as Partial<Record<string, unknown>>;
-  const clock = [video.assetId, video.start, video.duration, video.in, video.speed];
+  const clock = [video.assetId, video.start, video.duration, video.in, video.speed, speedKeys(video) ?? []];
   const look = drawn ? [video.steady ?? null, t.x, t.y, t.scale, stretchOf(t), t.fit, t.rotation, !!t.flipH, !!t.flipV] : [t.crop ?? NO_CROP];
   const props = drawn ? ["x", "y", "scale", "rotation"] : CROP_PROPS;
   return JSON.stringify([...clock, ...look, ...props.map((prop) => keys[prop] ?? [])]);
