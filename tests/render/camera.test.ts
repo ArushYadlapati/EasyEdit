@@ -173,6 +173,20 @@ describe("a camera with nothing to do", () => {
     expect(drawnClips(d, 10)).toEqual([]);
     expect(thumbnailFrame(project([track("v1", [camera("k1", 0, 300)]), track("v2", [image("late", 90, 60)])]))).toBe(120);
   });
+
+  it("made a nest on its own, is still never the thumbnail's frame: the nest shows nothing", () => {
+    const d = project([track("v1", [image("late", 90, 60)]), track("o1", [camera("k1", 0, 30)])]);
+    const nesting = nestOps(d, ["k1"], () => "n1");
+    if (!nesting.ok) throw new Error(nesting.why);
+    const nested = applyOps(d, prepareOps(nesting.ops)).doc;
+    expect(nested.tracks.flatMap((t) => t.clips).find((c) => c.id === "n1")?.type).toBe("nest");
+    expect(thumbnailFrame(nested)).toBe(120);
+    // Held with a picture, the nest is one.
+    const both = project([track("v1", [image("late", 90, 60)]), track("v2", [image("early", 0, 30)]), track("o1", [camera("k1", 0, 30)])]);
+    const withPicture = nestOps(both, ["early", "k1"], () => "n1");
+    if (!withPicture.ok) throw new Error(withPicture.why);
+    expect(thumbnailFrame(applyOps(both, prepareOps(withPicture.ops)).doc)).toBe(15);
+  });
 });
 
 describe("a camera's shake", () => {
