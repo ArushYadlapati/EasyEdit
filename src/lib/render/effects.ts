@@ -434,17 +434,29 @@ export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment
 // Null for a clip that is not pushing in. into: the clip coming in, as drawn. frame: the frame whose shutter the moment
 // is part of, for a push that holds (heldAt).
 export function pushSeam(into: Clip, doc: Doc, moment: number, frame: number = moment): { horizontal: boolean; at: number; toward: -1 | 1 } | null {
+  const moves = pushMoves(into, doc, moment, frame);
+  if (!moves) return null;
+  const [vx, vy] = moves.way;
+  const horizontal = vx !== 0;
+  const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
+  const extent = horizontal ? doc.width : doc.height;
+  return { horizontal, at: (toward < 0 ? extent : 0) + (horizontal ? moves.out.dx : moves.out.dy) * extent, toward };
+}
+
+// How far a push has carried each of its two clips from rest at a moment, in frame sizes: the clip it pushes out
+// (out, as tailLook moves it) and the clip coming in (in, as clipLook moves it), which is one frame further back
+// along the way the push goes (way), the two edge to edge. Null for a clip that is not pushing in. into: the clip
+// coming in, as drawn. frame: as for pushSeam.
+type Move = { dx: number; dy: number };
+export function pushMoves(into: Clip, doc: Doc, moment: number, frame: number = moment): { out: Move; in: Move; way: [number, number] } | null {
   const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
   if (t?.kind !== "push") return null;
   const { inFrames } = effectWindows(into);
   if (inFrames <= 0) return null;
   const when = heldAt(t, into.start, inFrames, frame, moment);
   const pass = mediaEffect({ transitionOut: t }, false, progress(when, into.start, inFrames), inFrames, doc);
-  const [vx, vy] = VECTORS[t.direction ?? DEFAULT_DIRECTION];
-  const horizontal = vx !== 0;
-  const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
-  const extent = horizontal ? doc.width : doc.height;
-  return { horizontal, at: (toward < 0 ? extent : 0) + (horizontal ? pass.dx : pass.dy) * extent, toward };
+  const way = VECTORS[t.direction ?? DEFAULT_DIRECTION];
+  return { out: { dx: pass.dx, dy: pass.dy }, in: { dx: pass.dx - way[0], dy: pass.dy - way[1] }, way };
 }
 
 const SLIDE_PRESETS: Record<string, Dir> = {
