@@ -54,7 +54,7 @@ import { explainOpError } from "@/lib/editor/messages";
 import { TRACK_KIND_LABEL } from "@/lib/editor/placement";
 import { echoReverbOffOps, hasEchoReverbOrWidth, isCleanedUp, mixVolumeOps, soundClipsOf } from "@/lib/editor/sound";
 import { ringOf } from "@/lib/render/clip-sound";
-import { RING_SECONDS_MAX } from "@/lib/audio/clean-dsp";
+import { RING_SECONDS_MAX } from "@/lib/audio/ring";
 import { rateLabel, rateOf, RAMPS, type RampId } from "@/lib/editor/speed";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import type { Units } from "@/lib/editor/settings";

@@ -234,7 +234,6 @@ const FADED = 1e-4;
 const within = (x, low, high, otherwise) => (x >= low ? (x <= high ? x : high) : x < low ? low : otherwise);
 const echoSeconds = (seconds) => within(seconds, ECHO_SECONDS_MIN, ECHO_SECONDS_MAX, ECHO_SECONDS);
 const ECHO_FEEDBACK = 0.4;
-const ECHO_REPEATS = 8;
 const ECHO_DULL_HZ = 5000;
 function createEcho(sampleRate) {
     const size = Math.ceil(ECHO_SECONDS_MAX * sampleRate) + 1;
@@ -435,12 +434,6 @@ function createReverb(sampleRate) {
             }
         },
     };
-}
-const RING_SECONDS_MAX = 3;
-function ringSeconds(fx) {
-    const echo = fx.echo > 0 ? ECHO_REPEATS * echoSeconds(fx.echoTime) : 0;
-    const reverb = fx.reverb > 0 ? reverbSeconds(fx.reverbSize) : 0;
-    return Math.min(RING_SECONDS_MAX, echo + reverb);
 }
 function createChain(sampleRate) {
     let fx = NO_FX;

@@ -192,6 +192,15 @@ describe("the worklet's copy", () => {
     expect(readFileSync(TARGET, "utf8"), "run: node scripts/make-worklet.mjs").toBe(made());
   });
 
+  it("holds nothing it never uses: what only the page or the export needs is kept out of its source", async () => {
+    const { made } = (await import("../../scripts/make-worklet.mjs")) as { made(): string };
+    const code = made();
+    const declared = [...code.matchAll(/^(?:function|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+    expect(declared.length).toBeGreaterThan(20);
+    const unused = declared.filter((name) => (code.match(new RegExp(`\\b${name.replace("$", "\\$")}\\b`, "g")) ?? []).length < 2);
+    expect(unused).toEqual([]);
+  });
+
   it("the processor cleans a clip to the settings it is sent, and limits the mix in its other mode", async () => {
     const registered: Record<string, new (options?: unknown) => { port: { onmessage: ((e: { data: FxSettings }) => void) | null }; process(i: Float32Array[][], o: Float32Array[][]): boolean }> = {};
     // The worklet is a plain script that expects the audio engine's own names around it.

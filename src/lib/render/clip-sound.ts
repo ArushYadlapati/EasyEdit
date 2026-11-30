@@ -1,4 +1,5 @@
-import { NO_FX, isPlainFx, ringSeconds, type FxSettings } from "@/lib/audio/clean-dsp";
+import { NO_FX, isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
+import { ringSeconds } from "@/lib/audio/ring";
 import type { Clip, Keyframe, MediaClip, TimelineDoc, Track } from "@/lib/timeline";
 import { isKeyframed, volumeAt } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";

@@ -339,8 +339,6 @@ export const echoSeconds = (seconds: number) => within(seconds, ECHO_SECONDS_MIN
 
 // What each repeat of an echo keeps of the one before: about 8 dB less each time.
 export const ECHO_FEEDBACK = 0.4;
-// After this many repeats one is 60 dB under the first: gone.
-export const ECHO_REPEATS = 8;
 const ECHO_DULL_HZ = 5000; // each repeat loses a little of its top, as a far wall or a tape gives a sound back
 
 // An echo: the sound comes back after a time, at `amount` of its level, and again and again after that, each repeat
@@ -563,16 +561,6 @@ export function createReverb(sampleRate: number): Ringer {
       }
     },
   };
-}
-
-export const RING_SECONDS_MAX = 3; // the longest a clip's echo or reverb is let ring on after the clip has ended
-
-// How long a clip with these settings goes on sounding after it ends: an echo for its repeats, a reverb until it
-// has died away, one after the other when both are on, and never past RING_SECONDS_MAX. 0 with neither.
-export function ringSeconds(fx: FxSettings): number {
-  const echo = fx.echo > 0 ? ECHO_REPEATS * echoSeconds(fx.echoTime) : 0;
-  const reverb = fx.reverb > 0 ? reverbSeconds(fx.reverbSize) : 0;
-  return Math.min(RING_SECONDS_MAX, echo + reverb);
 }
 
 // One clip's sound: its clean-up, then its echo, its reverb and its width. set() changes its settings without

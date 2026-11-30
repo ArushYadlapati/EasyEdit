@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ringSeconds, NO_FX } from "@/lib/audio/clean-dsp";
+import { NO_FX } from "@/lib/audio/clean-dsp";
+import { ringSeconds } from "@/lib/audio/ring";
 import { editTimelineTool } from "@/lib/mcp/tools/edit-timeline";
 import { createProject, getProject } from "@/lib/projects/service";
 import { soundSchedule } from "@/lib/export/sound-schedule";
