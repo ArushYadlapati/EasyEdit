@@ -168,3 +168,27 @@ export function cameraPeakZoom(tracks: readonly Track[], trackAt: number, clip: 
   });
   return peak;
 }
+
+// Whether the cameras move two clips alike at every frame from `from` up to (not including) `to`: under the same
+// camera, or under none, at the same depth. A clip no camera moves (an adjustment layer, or one at depth 0) counts as
+// under none. Something read through one clip's own place and written to the other's (Follow, a mask that follows)
+// lands on the thing only where this holds.
+export function movedAlike(tracks: readonly Track[], a: Clip, b: Clip, from: number, to: number): boolean {
+  const reach = (clip: Clip) => ({ at: tracks.findIndex((track) => track.clips.includes(clip)), depth: takesDepth(clip) ? depthOf(clip) : 0 });
+  const [one, two] = [reach(a), reach(b)];
+  if ((one.depth <= 0 && two.depth <= 0) || !hasCamera(tracks)) return true;
+  if (one.depth !== two.depth && one.depth > 0 && two.depth > 0) {
+    // Moved alike only where neither is moved at all.
+    for (let frame = from; frame < to; frame++) {
+      const on = camerasAt(tracks, frame);
+      if (cameraOver(on, one.at) || cameraOver(on, two.at)) return false;
+    }
+    return true;
+  }
+  for (let frame = from; frame < to; frame++) {
+    const on = camerasAt(tracks, frame);
+    const seen = (clip: { at: number; depth: number }) => (clip.depth > 0 ? cameraOver(on, clip.at) : null);
+    if (seen(one) !== seen(two)) return false;
+  }
+  return true;
+}

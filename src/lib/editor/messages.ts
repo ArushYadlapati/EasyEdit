@@ -64,6 +64,7 @@ export const MESSAGES = {
     "no-video": "There's no video under it at the playhead to follow.",
     turned: "The video under it is rotated, flipped or moved by keyframes, so nothing in it can be followed yet.",
     "too-long": "That is more than 30 seconds to follow. Trim the clip to the part where it should follow.",
+    camera: "A camera moves this clip and the video under it differently, so nothing in it can be followed yet. Put the two under the same camera at the same depth.",
   },
   followUnreadable: "Couldn't read that video to follow it.",
   followLost: "Couldn't follow anything there. Put the clip on something with clear edges or a pattern, and try again.",

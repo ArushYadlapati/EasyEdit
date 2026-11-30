@@ -1,7 +1,7 @@
 import { LIMITS } from "@/lib/limits";
 import { thinTo } from "@/lib/media/motion";
 import { mediaSize } from "@/lib/render/compositor";
-import { effectiveTransform, type Clip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { effectiveTransform, movedAlike, type Clip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
 // Follow: a text, a shape or an image kept on something in the video under it. Put it where the thing is at the
 // playhead; the thing is then followed through the video's frames, and the clip gets position keyframes that keep it
@@ -12,7 +12,7 @@ export const FOLLOW_TOLERANCE = 0.002; // keyframes are left out while the path 
 const SMOOTH = 2; // frames on each side a found place is evened out with
 
 type Video = MediaClip & { type: "video" };
-export type FollowRefusal = "not-a-follower" | "locked" | "no-video" | "turned" | "too-long";
+export type FollowRefusal = "not-a-follower" | "locked" | "no-video" | "turned" | "too-long" | "camera";
 // u, v: where the follower's middle is in the video's whole picture at the playhead, 0 to 1 each way.
 // from, to: the frames of the project followed through, the end not included.
 export type FollowPlan = { ok: true; follower: Clip; video: Video; from: number; to: number; at: number; u: number; v: number } | { ok: false; why: FollowRefusal };
@@ -40,7 +40,9 @@ export function frameToPicture(doc: TimelineDoc, video: Video, source: { width: 
 // What following `followerId` at the playhead comes to. The video is the nearest one under the follower's track that
 // plays forward at the playhead and has the follower's middle inside its picture; with none under it, the topmost
 // such video anywhere. A video that is turned, flipped or itself moving by keyframes is not followed on: where a
-// place of its picture lands on the frame would change from frame to frame. sourceOf: the picture size of a video's file.
+// place of its picture lands on the frame would change from frame to frame. Nor is one that a camera moves otherwise
+// than the follower (camera.ts movedAlike): the place found in the video would not be where the camera shows it.
+// sourceOf: the picture size of a video's file.
 export function followPlan(doc: TimelineDoc, followerId: string, playhead: number, sourceOf: (clip: Video) => { width: number; height: number } | null): FollowPlan {
   const home = doc.tracks.findIndex((track) => track.clips.some((clip) => clip.id === followerId));
   const follower = home < 0 ? undefined : doc.tracks[home].clips.find((clip) => clip.id === followerId);
@@ -67,6 +69,7 @@ export function followPlan(doc: TimelineDoc, followerId: string, playhead: numbe
   const from = Math.max(follower.start, video.start);
   const to = Math.min(follower.start + follower.duration, video.start + video.duration);
   if (to - from > FOLLOW_MAX_SECONDS * doc.fps) return { ok: false, why: "too-long" };
+  if (!movedAlike(doc.tracks, follower, video, from, to)) return { ok: false, why: "camera" };
   return { ok: true, follower, video, from, to, at: playhead, u, v };
 }
 
