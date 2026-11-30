@@ -1668,7 +1668,7 @@ Read this when you are about to add a transition, a zoom or punch-in, motion blu
 - Add a transition only when it means something: time passed, the place changed, the video starts or ends, or the mood turns.
 - Keep them short. At 30 fps that is 6 to 15 frames for most kinds, and up to 30 for a slow crossfade or a last fade to black. Scale to the project's fps.
 - Follow the space's style. Call \`get_editing_guide\` with the space first. If its transitions say "cuts", add none unless you're asked.
-- At a cut, a crossfade, wipe, iris, blur, push, spin or custom one on the next clip goes from one picture to the other. Anywhere else it brings the clip in over what is under it.
+- At a cut, a crossfade, wipe, iris, blur, push, spin or custom one on the next clip goes from one picture to the other when that clip is a video or image. Anywhere else, and on a nest, shape or light, it brings the clip in over what is under it.
 - Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes. Give a fast move a \`motionBlur\` of 0.5 so it smears like a camera's.
 - Depth is for a few big moments: a tilt lays a title on a floor, and a camera moves layers by their depth for parallax.
 - One effect at a time. Never put a zoom transition, a scale keyframe and a popping title on the same second.
@@ -1728,11 +1728,11 @@ A few things to know:
 
 ## At a cut: from one clip to the next
 
-A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go from one picture to the other. That happens at a cut: the incoming clip starts on the exact frame the outgoing one ends, on the same track, and the transition is the incoming clip's transitionIn.
+A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go from one picture to the other. That happens at a cut: the incoming clip is a video or image, it starts on the exact frame the outgoing one ends, on the same track, and the transition is its transitionIn.
 
-- The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
+- The outgoing clip (a video, image or nest) keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
-- With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
+- With a gap of even one frame, the clips on different tracks, or a nest, shape or light coming in, they bring the clip in over whatever is under it, as a fade does (black on the bottom track), and a push is a slide in. A text's animationIn always comes in that way.
 - A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.
 - A push between two videos or images smears both by itself, as one picture, when neither is tilted and the two share one opacity and blend. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
 
@@ -1967,7 +1967,7 @@ Before you hand it back, read the project with \`get_project\`. Each clip's line
 - A transition on every cut when the style doesn't ask for it. It slows the video down and makes it look like a template. Start from cuts.
 - Fading a Short in from black, or animating its first text in. Frame 0 should show the hook, and a 15-frame fade hides it for half a second.
 - A slide-in with nothing under it, so black shows behind the moving shot. Use a push at the cut, or put the incoming shot on an overlay track over the end of the last one.
-- A crossfade, wipe or push across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
+- A crossfade, wipe or push across a gap, between two tracks or into a nest. The incoming clip has to be a video or image and start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
 - A soft wipe or iris over faces, which ghost over the other shot, or a title that fades in before the transition has ended.
 - A motionBlur put on a push's shots to make it smear. It smears them by itself, and a higher motionBlur only makes the smear heavier.
 - Transitions longer than 20 frames in a fast edit, or a way in and way out longer than the clip itself, which EasyEdit then squeezes.
@@ -2524,7 +2524,7 @@ Start from the kind's own colors, the ones it starts in, unless the person wants
 - A field is a box the size of the frame, centred on the clip's x and y and scaled by its scale, motes and all: at scale 0.25 it is a quarter of the frame wide and a quarter high, and each mote is drawn at a quarter of its size. Embers and sparks spread across its whole width and start in about its lowest fifth: in a 16:9 frame at size 1, between y + 0.3 × scale and y + 0.55 × scale of the frame's height. So at y 0.5 and scale 1 they come up from the bottom of the frame, and at y 0.3 they start between about 60% and 85% of the way down.
 - To put embers or sparks on a fire rather than over the whole frame, set x to the fire's middle, scale to the fire's width as a share of the frame's width, and y to the flames minus about 0.4 × scale. Every mote then crowds into the smaller box, each one smaller, so lower density and raise size.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
-- At a cut where the next shot comes in with a crossfade, wipe, iris, blur, push, spin or custom transition, the shot before plays on under it for the transition's frames. A light over that shot that ends on the cut switches off while the shot still shows. Run the light on to the transition's end and give it a fade out of the same frames, so it leaves with the shot.
+- At a cut where the next video or image comes in with a crossfade, wipe, iris, blur, push, spin or custom transition, the shot before plays on under it for the transition's frames. A light over that shot that ends on the cut switches off while the shot still shows. Run the light on to the transition's end and give it a fade out of the same frames, so it leaves with the shot.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
 
 ## Placing a light

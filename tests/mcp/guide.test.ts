@@ -56,11 +56,12 @@ import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { applyGain } from "@/lib/export/mix";
 import { soundSchedule } from "@/lib/export/sound-schedule";
+import { crossfadeFrom } from "@/lib/render/compositor";
 import { FROM_BEFORE, GLOW_WIDE, MOVE_SHUTTER, glowLayers, moveShutter } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines, skillTopic } from "@/lib/skills";
-import { ADJUST_KEYS, BlendMode, KeyframeProp, LETTER_SPACING_RANGE, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, prepareOps, valueAt, type MediaClip, type TimelineDoc } from "@/lib/timeline";
-import { makeStore, sampleDoc } from "../editor/fixtures";
+import { ADJUST_KEYS, BlendMode, DEFAULT_TRANSFORM, KeyframeProp, LETTER_SPACING_RANGE, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TRACK_ACCEPTS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, newShapeClip, prepareOps, valueAt, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { makeStore, sampleDoc, text, video } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
 import { lastKeyEases } from "../helpers/last-key-eases";
 import { insertAsset } from "../media/context";
@@ -613,7 +614,63 @@ describe("the Motion section", () => {
     for (const kind of TransitionKind.options) expect(EFFECTS_REFERENCE, kind).toContain(`"${kind}"`);
     const cut = [...FROM_BEFORE];
     expect(cut.length).toBeGreaterThan(1);
-    expect(MOTION_REFERENCE).toContain(`a ${cut.slice(0, -1).join(", ")} or ${cut[cut.length - 1]} as the next clip's transitionIn goes from the one picture to the other`);
+    expect(MOTION_REFERENCE).toContain(`a ${cut.slice(0, -1).join(", ")} or ${cut[cut.length - 1]} as that video's or image's transitionIn goes from the one picture to the other`);
+  });
+
+  it("says only a video or image coming in goes from the clip before, a video, image or nest, as the drawing finds that clip", () => {
+    expect(MOTION_REFERENCE).toContain("- At a cut, where a clip ends on the same track exactly where a video or image starts, a ");
+    expect(MOTION_REFERENCE).toContain("the clip before (a video, image or nest) plays on past its end underneath");
+    expect(MOTION_REFERENCE).toContain(
+      "Only videos and images blend so: anywhere else, and on a nest, shape or light, these come in over whatever is under them (black on the bottom track), as a text's animationIn always does, and a push is a slide in.",
+    );
+    // A video's or image's track holds no shape and no text, so neither is ever the clip before one.
+    for (const kind of ["video", "overlay"] as const) {
+      expect(TRACK_ACCEPTS[kind], kind).toEqual(expect.arrayContaining(["video", "image", "nest"]));
+      for (const type of ["shape", "text"] as const) expect(TRACK_ACCEPTS[kind], `${kind} ${type}`).not.toContain(type);
+    }
+    const nest = (id: string, start: number, extra: Record<string, unknown> = {}) =>
+      ({
+        id, type: "nest", start, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra,
+        tracks: [{ id: "nv", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("n", 0, 60)] }],
+      }) as Clip;
+    const shapeAt = (id: string, start: number) => ({ id, ...newShapeClip("rect", { start, duration: 30, x: 0.5, y: 0.5, width: 300, height: 200 }, { width: 1080, height: 1920 }) });
+    // Two shapes on a shape track, r2 starting where r1 ends.
+    const shapes = run(sampleDoc(), [
+      { op: "add_track", track: { id: "s1", kind: "shape", name: "Shapes 1" }, index: 2 },
+      { op: "add_clip", trackId: "s1", clip: shapeAt("r1", 0) },
+      { op: "add_clip", trackId: "s1", clip: shapeAt("r2", 30) },
+    ]);
+    const s1 = () => shapes.tracks.find((t) => t.id === "s1")!;
+    for (const kind of FROM_BEFORE) {
+      const transitionIn = { kind, frames: 10, ...(kind === "custom" ? { from: { opacity: 0 } } : {}) };
+      // A video coming in: c2 of the sample project starts on v1 where c1 ends. An image there finds c1 as well.
+      const cut = run(sampleDoc(), [{ op: "update_clip", clipId: "c2", patch: { transitionIn } }]);
+      const [v1, c1, c2] = [cut.tracks[0], clipIn(cut, "c1"), clipIn(cut, "c2")];
+      expect(crossfadeFrom(v1, c2)?.id, kind).toBe("c1");
+      const still = { ...c2, type: "image" } as Clip;
+      expect(crossfadeFrom({ ...v1, clips: [c1, still] }, still)?.id, kind).toBe("c1");
+      // The clip before may be a nest too.
+      expect(crossfadeFrom({ ...v1, clips: [nest("n1", 0), c2] }, c2)?.id, kind).toBe("n1");
+      // A nest coming in where c1 ends finds none.
+      const nested = nest("n2", 30, { transitionIn });
+      expect(crossfadeFrom({ ...v1, clips: [c1, nested] }, nested), kind).toBeNull();
+      // A shape and a light take no crossfade and no push; with each other kind here they find no clip before either.
+      const light = { id: "l1", type: "light", light: "embers", seed: 1, color: "#ff7a2a", start: 60, duration: 30, blend: "screen", transform: { ...DEFAULT_TRANSFORM }, transitionIn };
+      if (kind === "crossfade" || kind === "push") {
+        expect(() => run(shapes, [{ op: "update_clip", clipId: "r2", patch: { transitionIn } }]), kind).toThrow(kind);
+        expect(() => run(cut, [{ op: "add_clip", trackId: "v1", clip: light }]), kind).toThrow(kind);
+      } else {
+        const shaped = run(shapes, [{ op: "update_clip", clipId: "r2", patch: { transitionIn } }]);
+        expect(crossfadeFrom(shaped.tracks.find((t) => t.id === "s1")!, clipIn(shaped, "r2")), kind).toBeNull();
+        const lit = run(cut, [{ op: "add_clip", trackId: "v1", clip: light }]);
+        expect(crossfadeFrom(lit.tracks[0], clipIn(lit, "l1")), kind).toBeNull();
+      }
+      // Given one by hand, a shape still finds none, and nor does a text, whose way in is its animationIn.
+      const r2 = { ...clipIn(shapes, "r2"), transitionIn } as Clip;
+      expect(crossfadeFrom(s1(), r2), kind).toBeNull();
+      const words = text("x3", 60, 30, { transitionIn });
+      expect(crossfadeFrom({ ...cut.tracks[1], clips: [text("x1", 0, 60), words] }, words), kind).toBeNull();
+    }
   });
 
   it("says a push, and a custom one that moves its clip across or down, smear by themselves, as the drawing opens a shutter for them", () => {

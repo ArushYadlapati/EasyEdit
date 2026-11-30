@@ -194,7 +194,7 @@ The lights were drawn by the real compositor in headless Edge, but no person has
 Motion blur and the new transitions were measured in headless Edge, not looked at in the editor. Do this once after a change to how clips are moved or joined.
 
 1. Key a video's X from off the frame to the middle over 8 frames, and set **Inspect → Position → Motion blur** to 50%: while it moves it is smeared along its way, and at rest it is sharp. A clip that does not move looks the same with or without it.
-2. On two clips that touch on one track, set the second's In to **Wipe**: the second is uncovered over the first by an edge travelling left, with a soft edge of 15%. Set **In softness** to 0: the edge is hard.
+2. On two videos that touch on one track, set the second's In to **Wipe**: the second is uncovered over the first by an edge travelling left, with a soft edge of 15%. Set **In softness** to 0: the edge is hard.
 3. Change it to **Iris**, **Blur** and **Push** in turn: each goes from the first clip's picture to the second's, and the first plays on underneath (blurring out under Blur, sliding out under Push).
 4. Move the second clip one frame later, leaving a gap: the same kinds bring it in over black, and Push is a slide in.
 5. Set In to **Custom** and change **Starts from** (Scale 80%, Opacity 0%): the clip grows in from there. Pick **Custom curve** in **In ease** and drag a handle: the move overshoots and settles.

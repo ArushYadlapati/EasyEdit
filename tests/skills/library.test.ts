@@ -60,7 +60,7 @@ import {
   GLOW_EXAMPLES,
 } from "@/lib/mcp/guide-examples";
 import { fadeCurve, fadeGain } from "@/lib/render/clip-sound";
-import { drawFrame, drawnClips, tailAt } from "@/lib/render/compositor";
+import { crossfadeFrom, drawFrame, drawnClips, tailAt } from "@/lib/render/compositor";
 import { DEFAULT_SOFTNESS, FROM_BEFORE, GLOW_WIDE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { drawLight } from "@/lib/render/lights";
@@ -77,6 +77,7 @@ import {
   LIGHT_RANGE,
   OpInput,
   STYLE_KEYS,
+  TRACK_ACCEPTS,
   TextStyle,
   TransitionKind,
   applyOps,
@@ -867,10 +868,40 @@ describe("what transitions-and-motion says about a cut and an ease", () => {
     const lines = topic().split("\n");
     const sentences = [
       ...lines.flatMap((line) => line.split(/(?<=\.) /)).filter((s) => /goe?s? from one picture to the other/.test(s)),
-      ...lines.filter((line) => line.startsWith("- The outgoing clip keeps playing under the new one")),
+      ...lines.filter((line) => line.startsWith("- The outgoing clip (a video, image or nest) keeps playing under the new one")),
     ];
     expect(sentences.length).toBeGreaterThanOrEqual(3);
     for (const sentence of sentences) expect(new Set(kindsIn(sentence)), sentence).toEqual(FROM_BEFORE);
+  });
+
+  it("says only a video or image coming in goes from the clip before, a video, image or nest, as the drawing finds that clip", () => {
+    for (const words of [
+      "goes from one picture to the other when that clip is a video or image. Anywhere else, and on a nest, shape or light, it brings the clip in over what is under it.",
+      "That happens at a cut: the incoming clip is a video or image, it starts on the exact frame the outgoing one ends, on the same track",
+      "- The outgoing clip (a video, image or nest) keeps playing under the new one",
+      "- With a gap of even one frame, the clips on different tracks, or a nest, shape or light coming in, they bring the clip in over whatever is under it, as a fade does (black on the bottom track), and a push is a slide in. A text's animationIn always comes in that way.",
+      "The incoming clip has to be a video or image and start on the exact frame the outgoing one ends",
+    ]) {
+      expect(topic()).toContain(words);
+    }
+    // c2 of the sample project starts on v1 where c1 ends. Each kind of clip that takes a way in, put in its place.
+    const comingIn = ["video", "image", "nest", "shape", "light", "placeholder", "text"] as const;
+    // Each kind of clip a video's or image's track can hold, put in c1's place. An adjustment layer is found as well,
+    // but has no picture of its own to play on underneath, so the topic names the other three.
+    const before = [...new Set([...TRACK_ACCEPTS.video, ...TRACK_ACCEPTS.overlay, "placeholder"])];
+    for (const kind of FROM_BEFORE) {
+      const doc = runOps(sampleDoc(), [{ op: "update_clip", clipId: "c2", patch: { transitionIn: { kind, frames: 10, ...(kind === "custom" ? { from: { opacity: 0 } } : {}) } } }]);
+      const [v1, c1, c2] = [doc.tracks[0], clipOf(doc, "c1"), clipOf(doc, "c2")];
+      for (const type of comingIn) {
+        const coming = { ...c2, type } as typeof c2;
+        expect(crossfadeFrom({ ...v1, clips: [c1, coming] }, coming)?.id ?? null, `${kind} into a ${type}`).toBe(type === "video" || type === "image" ? "c1" : null);
+      }
+      const found = before.filter((type) => {
+        const from = { ...c1, type } as typeof c1;
+        return crossfadeFrom({ ...v1, clips: [from, c2] }, c2) === from;
+      });
+      expect(found.sort(), kind).toEqual(["adjustment", "image", "nest", "video"]);
+    }
   });
 
   it("says how each kind travels when it is given no ease, as the drawing does", () => {
@@ -1049,7 +1080,7 @@ describe("what the topics teach from a trailer's review, held to the code", () =
 
   it("run a light over a shot on to the end of the transition the next shot blends in with, as the shot plays on under it and the light does not", () => {
     // The bullet's first sentence names the kinds; a later one gives the light a fade.
-    const [kinds] = topicLine("light-and-effects", "- At a cut where the next shot comes in with").split(/(?<=\.) /);
+    const [kinds] = topicLine("light-and-effects", "- At a cut where the next video or image comes in with").split(/(?<=\.) /);
     expect(new Set(TransitionKind.options.filter((kind) => new RegExp(`\\b${kind}\\b`).test(kinds)))).toEqual(FROM_BEFORE);
     // A light that ends on the cut is gone while the shot before still plays under the wipe.
     const ending = wiped([embers({ duration: 30 })]);
