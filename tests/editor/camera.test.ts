@@ -50,6 +50,9 @@ it("a camera shows its keyframes on the timeline, and no transition, speed or vo
 it("a camera belongs on a video or overlay track, and the activity list calls it a camera", () => {
   expect(homeKindOf(camera())).toBe("video");
   expect(summarizeOps(prepareOps([{ op: "add_clip", trackId: "o1", clip: camera() }]), () => "camera")).toBe("Added a camera");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { shake: { amount: 0.4 } } }]), () => "camera")).toBe("Changed a camera: shake");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { transform: { x: 0.6, scale: 1.4 } } }]), () => "camera")).toBe("Changed a camera: position and scale");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "x1", patch: { depth: 0 } }]), () => "text")).toBe("Changed text: depth");
 });
 
 it("a camera is nested with the clips under it, on a track of its own in front of theirs", () => {

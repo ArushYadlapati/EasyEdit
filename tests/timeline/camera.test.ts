@@ -247,3 +247,52 @@ describe("a camera as agents read it", () => {
     expect(find(again, "k1").shake).toEqual(find(d, "k1").shake);
   });
 });
+
+// The example ops in the lane's notes (.superpowers/sdd/2026-11-29-pro-look/notes/camera.md), as written there, on the
+// sample project: v1 [c1, c2], t1 [x1, x2], cap, a1.
+export const CAMERA_EXAMPLES: OpInput[] = [
+  { op: "add_track", track: { id: "cam", kind: "overlay", name: "Camera" }, index: 2 },
+  {
+    op: "add_clip",
+    trackId: "cam",
+    clip: {
+      id: "push",
+      type: "camera",
+      start: 0,
+      duration: 60,
+      transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" },
+      keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 1.3, ease: "ease_in_out" }], x: [{ at: 0, value: 0.5 }, { at: 60, value: 0.56 }] },
+    },
+  },
+  { op: "update_clip", clipId: "x1", patch: { depth: 0 } },
+  { op: "update_clip", clipId: "c1", patch: { depth: 0.5 } },
+  { op: "update_clip", clipId: "push", patch: { shake: { amount: 0.3, speed: 0.8 } } },
+  { op: "update_clip", clipId: "push", patch: { keyframes: { rotation: [{ at: 0, value: 0 }, { at: 60, value: -4, ease: "ease_out" }] } } },
+  { op: "update_clip", clipId: "push", patch: { shake: null }, expect: { shake: { amount: 0.3, speed: 0.8 } } },
+  { op: "split_clip", clipId: "push", at: 30, newClipId: "push2" },
+];
+
+describe("the examples in the lane's notes", () => {
+  it("are taken as written, in order, are what the project then holds and prints, and are undone whole", () => {
+    const start = sampleDoc();
+    let d = start;
+    const undo: Op[][] = [];
+    for (const op of CAMERA_EXAMPLES) {
+      const done = run(d, [op]);
+      d = done.doc;
+      undo.push(roundTrip(done.inverse));
+    }
+    expect(d.tracks.map((t) => t.id)).toEqual(["v1", "t1", "cam", "cap", "a1"]);
+    expect(find(d, "push")).toMatchObject({ start: 0, duration: 30, shake: null, keyframes: { rotation: [{ at: 0, value: 0 }, { at: 60, value: -4, ease: "ease_out" }] } });
+    expect(find(d, "push2")).toMatchObject({ start: 30, duration: 30, keyframes: { scale: [{ at: -30, value: 1 }, { at: 30, value: 1.3, ease: "ease_in_out" }] } });
+    const printed = describeDoc(d, { detail: true });
+    expect(printed).toContain("  push  camera  0.00–1.00s  frames 0–30  x=0.5 y=0.5 kf.x=0:0.5,60:0.56 kf.scale=0:1,60:1.3~ease_in_out kf.rotation=0:0,60:-4~ease_out\n");
+    expect(printed).toMatch(/ {2}x1 {2}text .* depth=0\n/);
+    expect(printed).toMatch(/ {2}c1 {2}video .* depth=0\.5\n/);
+    for (const inverse of undo.reverse()) d = applyOps(d, prepareOps(inverse)).doc;
+    // Back as it was, but for the neutral values the first changes filled in (a depth of 1, no shake).
+    expect(d.tracks.map((t) => t.id)).toEqual(start.tracks.map((t) => t.id));
+    expect(d.tracks[0].clips[0]).toEqual({ ...start.tracks[0].clips[0], depth: 1 });
+    expect(d.tracks[1].clips[0]).toEqual({ ...start.tracks[1].clips[0], depth: 1 });
+  });
+});
