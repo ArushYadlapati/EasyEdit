@@ -3,6 +3,7 @@ import { isMediaClip, isNest, nestLength } from "@/lib/timeline";
 import { moveOps } from "./commands";
 import { trimBounds, trimReach } from "./media-clips";
 import { clipEdges, snap } from "./snap";
+import { soundHitFrame } from "./sound-design";
 
 // Moving and trimming clips with the pointer. A drag records where its clips were when it began;
 // resolveDrag turns a pointer position into ops against the current document. Whether those ops
@@ -135,7 +136,11 @@ export function resolveDrag(doc: TimelineDoc, drag: Drag, input: DragInput): Dra
   let delta = Math.round(input.frame - drag.grabFrame);
 
   if (drag.type === "move") {
-    const snapped = snapTo([primary.start + delta, primary.start + primary.duration + delta], [primary.start, primary.start + primary.duration]);
+    // The grabbed clip's edges snap, and a built-in sound's hit too, so a whoosh's pass or a stinger's hit lands on a cut.
+    const grabbed = doc.tracks.find((t) => t.id === primary.trackId)?.clips.find((c) => c.id === primary.clipId);
+    const hit = grabbed ? soundHitFrame(grabbed, doc.fps) : null;
+    const points = [primary.start, primary.start + primary.duration, ...(hit !== null && grabbed ? [primary.start + hit - grabbed.start] : [])];
+    const snapped = snapTo(points.map((at) => at + delta), points);
     if (snapped) delta += snapped.delta;
     const slid = input.trimMode === "slide" && origins.length === 1 ? slide(doc, drag, primary, delta) : null;
     if (slid) {

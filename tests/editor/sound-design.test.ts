@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { builtInSound } from "@/lib/audio/sfx-catalogue";
 import { addSoundAtCut } from "@/lib/editor/actions";
 import { MESSAGES } from "@/lib/editor/messages";
-import { CUT_SOUNDS, cutSoundOps, type CutSound } from "@/lib/editor/sound-design";
+import { CUT_SOUNDS, cutSoundOps, soundHitFrame, type CutSound } from "@/lib/editor/sound-design";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import { applyOps, prepareOps, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
@@ -124,5 +124,25 @@ describe("Add sound here, from a clip's menu", () => {
     const notices = noticesOf(full);
     expect(addSoundAtCut(full, "c2", "impact")).toBe(false);
     expect(notices).toEqual([MESSAGES.noRoom]);
+  });
+});
+
+describe("where a built-in sound clip's hit falls on the timeline", () => {
+  const sound = (assetId: string, extra: Record<string, unknown> = {}) => video("s", 100, 30, { type: "audio", assetId, ...extra });
+  it("is its anchor's whole frames in, less what is trimmed off its start, at its speed", () => {
+    expect(soundHitFrame(sound("sfx:whoosh-short", { duration: 15 }), 30)).toBe(107); // 0.26 s: 7 frames
+    expect(soundHitFrame(sound("sfx:whoosh-long", { in: 5 }), 30)).toBe(117); // 0.75 s: 22 frames, less 5
+    expect(soundHitFrame(sound("sfx:whoosh-long", { speed: 2, duration: 18 }), 30)).toBe(111); // 22 frames of sound in 11
+    expect(soundHitFrame(sound("sfx:whoosh-short"), 60)).toBe(115); // 15 frames at 60 a second
+  });
+
+  it("is none for a file's sound, a hit on the first frame, a drone, a clip played backward or a hit trimmed off", () => {
+    expect(soundHitFrame(sound("song"), 30)).toBeNull();
+    expect(soundHitFrame(sound("sfx:impact-hard"), 30)).toBeNull();
+    expect(soundHitFrame(sound("sfx:drone-dark"), 30)).toBeNull();
+    expect(soundHitFrame(sound("sfx:whoosh-long", { speed: -1 }), 30)).toBeNull();
+    expect(soundHitFrame(sound("sfx:whoosh-long", { in: 22 }), 30)).toBeNull();
+    expect(soundHitFrame(sound("sfx:riser-long", { duration: 60 }), 30)).toBeNull(); // its top is 118 frames in
+    expect(soundHitFrame(video("x", 0, 30), 30)).toBeNull();
   });
 });
