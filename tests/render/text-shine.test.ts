@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawFrame, type Ctx2D, type LayerUse } from "@/lib/render/compositor";
-import { clipLook, shineAt } from "@/lib/render/effects";
+import { SHINE_BLOOM, SHINE_SHADE, clipLook, shineAt, shineShade } from "@/lib/render/effects";
 import { shineLine } from "@/lib/render/text-layout";
 import { DEFAULT_TRANSFORM, type Clip, type TextClip } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
@@ -90,6 +90,37 @@ describe("the band across the letters' box", () => {
   });
 });
 
+describe("how much pale letters are dimmed away from the band", () => {
+  const look = (p: number, strength = 0.8) => ({ p, angle: 20, width: 0.25, color: "#ffffff", strength });
+
+  it("is most for white letters in the middle of a crossing, a fifth of their light at full strength", () => {
+    expect(SHINE_SHADE).toBe(0.2);
+    expect(shineShade({ color: "#ffffff" }, look(0.5, 1))).toBeCloseTo(0.2);
+    expect(shineShade({ color: "#ffffff" }, look(0.5))).toBeCloseTo(0.16);
+  });
+
+  it("comes on as the band comes in and goes as it leaves, so nothing jumps when a crossing starts or ends", () => {
+    const along = [0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975].map((p) => shineShade({ color: "#ffffff" }, look(p)));
+    expect(along[0]).toBeLessThan(0.02);
+    expect(along[6]).toBeLessThan(0.02);
+    for (let i = 1; i <= 3; i++) expect(along[i]).toBeGreaterThan(along[i - 1]);
+    for (let i = 4; i <= 6; i++) expect(along[i]).toBeLessThan(along[i - 1]);
+  });
+
+  it("is less for paler greys, none for mid and dark colours, and takes the paler end of a gradient", () => {
+    const pale = shineShade({ color: "#d4dee8" }, look(0.5));
+    expect(pale).toBeGreaterThan(0.08);
+    expect(pale).toBeLessThan(0.16);
+    for (const color of ["#ff8a2a", "#808080", "#2a2f36", "#000000"]) expect(shineShade({ color }, look(0.5)), color).toBe(0);
+    expect(shineShade({ color: "#2a2f36", gradientColor: "#ffffff" }, look(0.5))).toBeCloseTo(0.16);
+    expect(shineShade({ color: "#ffffff", gradientColor: null }, look(0.5))).toBeCloseTo(0.16);
+  });
+
+  it("is none for a colour the canvas would have to read for itself", () => {
+    expect(shineShade({ color: "white" }, look(0.5))).toBe(0);
+  });
+});
+
 type Layer = { ctx: Ctx2D; calls: Call[] };
 
 // Draws the clips at a frame on a canvas of the project's own size, with a layer for each use asked for (none when
@@ -141,7 +172,7 @@ describe("drawing a shine", () => {
     expect(dark.frame).toEqual(plain.frame);
   });
 
-  it("while it crosses, the text is painted on its own layer and the band is laid over its letters there", () => {
+  it("while it crosses, the text is painted on its own layer, dimmed a little away from the band, the band's light added to its letters once, and a bloom laid behind them past their edges", () => {
     // Half way across: frame 19.5 of 10 to 30 would be the middle; frame 20 is just past it.
     const { frame, layer, asked, canvasOf } = draw([shiny({ at: 10, frames: 20 })], 20);
     expect(asked).toEqual(["text"]);
@@ -149,39 +180,92 @@ describe("drawing a shine", () => {
     const drawn = body(layer);
     expect(names(drawn)).toEqual([
       "set font", "set fillStyle", "set textAlign", "set textBaseline", "fillText",
-      "save", "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText", "restore",
+      "save",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY",
+      "set shadowBlur", "fillText", "set shadowBlur", "fillText",
+      "restore",
       "restore",
     ]);
-    expect(only(drawn, "set globalCompositeOperation")).toEqual([["set globalCompositeOperation", "source-atop"]]);
-    // The same letters, in the same place, filled with the band.
-    expect(only(drawn, "fillText")).toEqual([["fillText", "hi", 0, 0], ["fillText", "hi", 0, 0]]);
-    const band = only(drawn, "set fillStyle")[1][1] as FakeGradient;
+    // The white letters are dimmed on the letters alone, the band is added to them as light, once, so they take its
+    // strength of it, and its bloom goes behind them: it shows past their edges, on the clear layer, and adds nothing
+    // more to the letters.
+    expect(only(drawn, "set globalCompositeOperation")).toEqual([
+      ["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"], ["set globalCompositeOperation", "destination-over"],
+    ]);
+    // The same letters, in the same place, five times: as they are, dimmed, lit, and casting a tight bloom and a wide one.
+    expect(only(drawn, "fillText")).toEqual(Array.from({ length: 5 }, () => ["fillText", "hi", 0, 0]));
+    // Dimmed most away from the band and not at all in its middle, by as much as shineShade says at p 0.525.
+    const shade = only(drawn, "set fillStyle")[1][1] as FakeGradient;
+    const dim = shineShade({ color: "#ffffff" }, { p: 0.525, angle: 20, width: 0.25, color: "#ffffff", strength: 0.8 });
+    expect(shade.stops).toEqual([[0, `rgba(0,0,0,${dim})`], [0.5, "rgba(0,0,0,0)"], [1, `rgba(0,0,0,${dim})`]]);
+    const band = only(drawn, "set fillStyle")[2][1] as FakeGradient;
+    expect(only(drawn, "set fillStyle")).toHaveLength(3);
     expect(band.stops).toEqual([[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.8)"], [1, "rgba(255,255,255,0)"]]);
-    // The line across the band is where shineLine puts it on the letters' box.
+    // The bloom is the lit letters' own soft light, straight under them in the band's colour, a tight one and a wide
+    // one, each as wide as a share of the font size, so it falls only where the band does.
+    expect(SHINE_BLOOM).toEqual([0.08, 0.3]);
+    expect(only(drawn, "set shadowColor", "set shadowBlur", "set shadowOffsetX", "set shadowOffsetY")).toEqual([
+      ["set shadowColor", "#ffffff"], ["set shadowOffsetX", 0], ["set shadowOffsetY", 0], ["set shadowBlur", 64 * 0.08], ["set shadowBlur", 64 * 0.3],
+    ]);
+    // The line across the band is where shineLine puts it on the letters' box; the shade's runs through the same middle,
+    // twice as long.
     const line = shineLine({ left: -32, top: -38.4, right: 32, bottom: 38.4 }, 0.525, 20, 0.25);
-    const made = only(drawn, "createLinearGradient")[0];
+    const [shaded, made] = only(drawn, "createLinearGradient");
     expect(made[1]).toBeCloseTo(line.x0);
     expect(made[2]).toBeCloseTo(line.y0);
     expect(made[3]).toBeCloseTo(line.x1);
     expect(made[4]).toBeCloseTo(line.y1);
+    expect(shaded[1]).toBeCloseTo(line.x0 - (line.x1 - line.x0) / 2);
+    expect(shaded[2]).toBeCloseTo(line.y0 - (line.y1 - line.y0) / 2);
+    expect(shaded[3]).toBeCloseTo(line.x1 + (line.x1 - line.x0) / 2);
+    expect(shaded[4]).toBeCloseTo(line.y1 + (line.y1 - line.y0) / 2);
+  });
+
+  it("on dark or coloured letters it only adds the band's light and its bloom, with no dimming first", () => {
+    for (const color of ["#303030", "#ff8a2a"]) {
+      const drawn = body(draw([shiny({ at: 10, frames: 20 }, {}, { color })], 20).layer);
+      expect(only(drawn, "set globalCompositeOperation"), color).toEqual([["set globalCompositeOperation", "lighter"], ["set globalCompositeOperation", "destination-over"]]);
+      expect(only(drawn, "fillText"), color).toHaveLength(4);
+    }
+  });
+
+  it("its bloom is the same share of the picture on a smaller canvas", () => {
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [shiny({ at: 10, frames: 20 })];
+    const { ctx, calls } = fakeCtx();
+    (ctx as unknown as { canvas: unknown }).canvas = { width: 540, height: 960 };
+    // A canvas half the project's size, as a small preview is.
+    const half = new Proxy(ctx as object, {
+      get: (target, key) => (key === "getTransform" ? () => ({ a: 0.5, b: 0, c: 0, d: 0.5, e: 0, f: 0 }) : Reflect.get(target, key)),
+      set: (target, key, value) => Reflect.set(target, key, value),
+    }) as Ctx2D;
+    drawFrame(half, d, 20, { finish: null, makeLayer: () => null });
+    expect(only(calls, "set shadowBlur")).toEqual([["set shadowBlur", 64 * 0.08 * 0.5], ["set shadowBlur", 64 * 0.3 * 0.5]]);
   });
 
   it("takes its colour and strength, and joins the frame with the clip's own opacity and blend", () => {
     const clip = shiny({ at: 0, frames: 10, color: "#ffe9a8", strength: 0.5 }, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.4 }, blend: "screen" });
     const { frame, layer, canvasOf } = draw([clip], 4);
-    const band = only(body(layer), "set fillStyle")[1][1] as FakeGradient;
+    const band = only(body(layer), "set fillStyle").at(-1)![1] as FakeGradient;
     expect(band.stops).toEqual([[0, "rgba(255,233,168,0)"], [0.5, "rgba(255,233,168,0.5)"], [1, "rgba(255,233,168,0)"]]);
+    expect(only(body(layer), "set shadowColor").at(-1)).toEqual(["set shadowColor", "#ffe9a8"]);
     expect(frame).toEqual([
       ["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["set globalAlpha", 0.4], ["set globalCompositeOperation", "screen"], ["drawImage", canvasOf("text"), 0, 0], ["restore"],
     ]);
   });
 
-  it("comes after the outline, the glow and the shadow, and lights the letters, not those", () => {
+  it("comes after the outline, the glow and the shadow, and lights the letters, not those (its bloom spills past them)", () => {
     const clip = shiny({ at: 0, frames: 10 }, {}, { outlineColor: "#000000", outlineWidth: 4, shadowColor: "#000000", shadowBlur: 6, glowColor: "#00ffff", glowSize: 10 });
     const drawn = body(draw([clip], 4).layer);
     const marks = only(drawn, "strokeText", "fillText", "set globalCompositeOperation").map(([name]) => name);
-    // Glow, shadow and the clean pass each draw outline then letters; the band is one more fill and no outline.
-    expect(marks).toEqual(["strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText", "set globalCompositeOperation", "fillText"]);
+    // The glow's wide pass and its core, the shadow and the clean pass each draw outline then letters; the white
+    // letters' shade is one more fill, the band one, and its bloom two (a tight one and a wide one), with no outline.
+    expect(marks).toEqual([
+      "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText",
+      "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "fillText",
+    ]);
     // The glow and the shadow are off again by then.
     const before = drawn.slice(0, drawn.findIndex(([name]) => name === "set globalCompositeOperation"));
     expect(only(before, "set shadowColor").pop()).toEqual(["set shadowColor", "transparent"]);
@@ -192,7 +276,7 @@ describe("drawing a shine", () => {
     // The fake canvas adds no room, so the letters count as 48 wide (64 less the 16 after the last). They are drawn 8
     // to the right of where they were laid out, so the band is made 8 to the left of where it stands on their box.
     const line = shineLine({ left: -24, top: -38.4, right: 24, bottom: 38.4 }, 0.45, 0, 0.25);
-    const made = only(drawn, "createLinearGradient")[0];
+    const made = only(drawn, "createLinearGradient")[1];
     expect(only(drawn, "translate")).toEqual([["translate", 8, 0]]);
     expect(made[1]).toBeCloseTo(line.x0 - 8);
     expect(made[3]).toBeCloseTo(line.x1 - 8);
@@ -201,36 +285,43 @@ describe("drawing a shine", () => {
   it("lights only the letters a typewriter has typed so far", () => {
     const clip = shiny({ at: 0, frames: 30 }, { text: "Hello", animationIn: { preset: "typewriter", frames: 10 } });
     const drawn = body(draw([clip], 3).layer);
-    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["He", "He"]);
+    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["He", "He", "He", "He", "He"]);
   });
 
   it("takes the place of a styled word's colour and a lit word's, in the same fonts", () => {
     const clip = shiny({ at: 0, frames: 30 }, { text: "hi yo", spans: [{ from: 0, to: 2, color: "#ff0000", fontWeight: 900 }], emphasis: { preset: "highlight_word", color: "#00ff00" } });
     const drawn = body(draw([clip], 3).layer);
-    const pass = drawn.slice(drawn.findIndex(([name]) => name === "set globalCompositeOperation"));
+    const pass = drawn.slice(drawn.findLastIndex(([name]) => name === "set globalCompositeOperation"));
     const fills = only(pass, "set fillStyle").map((call) => call[1]);
     expect(fills.length).toBeGreaterThan(0);
     for (const fill of fills) expect((fill as FakeGradient).stops).toHaveLength(3);
-    expect(only(pass, "fillText").map((call) => call[1]).join("")).toBe("hi yo");
+    // Twice: the tight bloom and the wide one.
+    expect(only(pass, "fillText").map((call) => call[1]).join("")).toBe("hi yohi yo");
     expect(only(pass, "set font").map((call) => call[1])).toContain('900 64px "Geist", sans-serif');
   });
 
   it("follows the letters of a text that is being built, each where the animation has brought it", () => {
     const clip = shiny({ at: 0, frames: 30 }, { text: "hi", animationIn: { preset: "custom", frames: 10, by: "letter", stagger: 0, ease: "linear", from: { y: 1, opacity: 0 } } });
     const drawn = body(draw([clip], 4).layer);
-    // Half way in: both letters half a font size down and half there, in the letters' pass and in the band's.
-    expect(only(drawn, "translate")).toEqual([["translate", 0, 32], ["translate", 0, 32], ["translate", 0, 32], ["translate", 0, 32]]);
-    expect(only(drawn, "set globalAlpha").map((call) => call[1])).toEqual([0.5, 0.5, 0.5, 0.5]);
-    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["h", "i", "h", "i"]);
+    // Half way in: both letters half a font size down and half there, in the letters' pass, the shade's, the band's
+    // and its bloom's two.
+    expect(only(drawn, "translate")).toEqual(Array.from({ length: 10 }, () => ["translate", 0, 32]));
+    expect(only(drawn, "set globalAlpha").map((call) => call[1])).toEqual(Array.from({ length: 10 }, () => 0.5));
+    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["h", "i", "h", "i", "h", "i", "h", "i", "h", "i"]);
   });
 
-  it("where no layer can be made, the band is laid straight over the letters on the frame", () => {
+  it("where no layer can be made, the shade and the band are laid straight over the letters on the frame, and the bloom behind what the frame holds, where it does not show", () => {
     const { frame, asked } = draw([shiny({ at: 10, frames: 20 })], 20, false);
     expect(asked).toEqual(["text"]);
     expect(names(frame)).toEqual([
       "save", "set globalAlpha", "translate", "rotate", "scale",
       "set font", "set fillStyle", "set textAlign", "set textBaseline", "fillText",
-      "save", "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText", "restore",
+      "save",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY",
+      "set shadowBlur", "fillText", "set shadowBlur", "fillText",
+      "restore",
       "restore",
     ]);
   });

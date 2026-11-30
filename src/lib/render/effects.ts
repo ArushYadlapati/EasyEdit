@@ -32,8 +32,9 @@ export const BLUR_TRANSITION = 0.04;
 
 // The kinds that, as a clip's way in, blend from the clip before it: where a clip ends on the same track exactly where
 // this one starts, that clip plays on underneath until this one has arrived, so the cut goes from one picture to the
-// other and never by way of what is under them. Any other kind brings its clip in over whatever is under it.
-export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "wipe", "iris", "blur", "push"]);
+// other and never by way of what is under them. A spin and a custom one turn, shrink, move or fade the clip in, which
+// at a cut would otherwise show black around it. Any other kind brings its clip in over whatever is under it.
+export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "wipe", "iris", "blur", "push", "spin", "custom"]);
 
 // A shake's three wobbles, in radians a second: across, down and turning. They were once radians a frame, which ran a
 // 60 fps project's shake twice as fast as a 30 fps one; these are those numbers at 30 fps, so that one looks the same.
@@ -98,6 +99,54 @@ export function shineAt(clip: TextClip, frame: number): ShineLook | null {
   const strength = s.strength ?? SHINE_DEFAULTS.strength;
   if (strength <= 0) return null;
   return { p: (n + 0.5) / s.frames, angle: s.angle ?? SHINE_DEFAULTS.angle, width: s.width ?? SHINE_DEFAULTS.width, color: s.color ?? SHINE_DEFAULTS.color, strength };
+}
+
+// A shine's band is light added to the letters, so on white letters it has nothing to be brighter than. It blooms a
+// little past their edges where it crosses them, a tight glint and a wider glow, each reaching that share of the font
+// size, and pale letters are first dimmed a little away from the band: by at most SHINE_SHADE of their light, for
+// white letters at the shine's full strength in the middle of a crossing.
+export const SHINE_BLOOM = [0.08, 0.3] as const;
+export const SHINE_SHADE = 0.2;
+
+// How pale a #rrggbb colour is, 0 to 1: nothing up to a light grey (its brightness 0.65 of white), all of it at white,
+// eased between. A colour written any other way counts as not pale.
+function paleness(color: string | null | undefined): number {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return 0;
+  const n = parseInt(color.slice(1), 16);
+  const light = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  const p = Math.min(1, Math.max(0, (light - 0.65) / 0.35));
+  return p * p * (3 - 2 * p);
+}
+
+// How much a text's letters are dimmed away from its shine's band at a frame, as the opacity of black laid over them:
+// as pale as the paler of its colours makes them, as strong as the shine, and eased in as the band comes on and out
+// as it leaves, so nothing jumps when a crossing starts or ends. 0 for letters that are not pale.
+export function shineShade(style: { color: string; gradientColor?: string | null }, shine: ShineLook): number {
+  const pale = Math.max(paleness(style.color), paleness(style.gradientColor));
+  return Math.round(SHINE_SHADE * pale * shine.strength * Math.sin(Math.PI * shine.p) * 10000) / 10000;
+}
+
+// A text's glow is light, not an even halo round each letter: a wide soft falloff that runs on from letter to letter,
+// reaching GLOW_WIDE of the glow's size, and a tight hot core along the letters' edges, reaching GLOW_CORE of it, in
+// the glow's colour taken GLOW_CORE_WHITE of the way to white.
+export const GLOW_WIDE = 1.5;
+export const GLOW_CORE = 0.35;
+export const GLOW_CORE_WHITE = 0.45;
+
+// One pass of a glow: the letters' own shadow, this soft (in project pixels, as a canvas shadow's blur) and this colour.
+export type GlowPass = { blur: number; color: string };
+
+// The passes a glow is laid down in, in order: a wide one for each share its strength asks for (glowPasses), then a
+// core for each, so the cores lie on top. color: #rrggbb; size: the glow's size in project pixels.
+export function glowLayers(color: string, size: number, shares: readonly number[]): GlowPass[] {
+  const n = parseInt(color.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const hot = rgb.map((c) => Math.round(c + (255 - c) * GLOW_CORE_WHITE));
+  const rgba = ([r, g, b]: number[], alpha: number) => `rgba(${r},${g},${b},${alpha})`;
+  return [
+    ...shares.map((share) => ({ blur: size * GLOW_WIDE, color: rgba(rgb, share) })),
+    ...shares.map((share) => ({ blur: size * GLOW_CORE, color: rgba(hot, share) })),
+  ];
 }
 
 // How one piece of a text stands while it is animated, as it differs from where it rests: moved by dx and dy project
@@ -281,15 +330,16 @@ function mediaEffect(clip: Transitioned, isIn: boolean, p: number, frames: numbe
       break;
     }
     case "wipe": {
-      // The edge crosses the same way in and out: in, it brings the clip with it; out, it takes the clip away.
-      const crossed = within(along("linear"));
+      // The edge crosses the same way in and out: in, it brings the clip with it; out, it takes the clip away. Unless
+      // told otherwise it eases in and out, as a hand would move it: an edge at one even speed reads as a machine.
+      const crossed = within(along("ease_in_out"));
       // Nothing is cut once a clip is all in, nor before any of it has gone.
       if (isIn ? crossed < 1 : crossed > 0) out.wipe = { shape: "edge", direction: dir, along: crossed, softness: t.softness ?? DEFAULT_SOFTNESS, ahead: !isIn };
       break;
     }
     case "iris": {
-      // In, the circle opens on the clip; out, it closes on it.
-      const gone = within(along("linear"));
+      // In, the circle opens on the clip; out, it closes on it. It eases in and out unless told otherwise, as a wipe does.
+      const gone = within(along("ease_in_out"));
       const open = isIn ? gone : 1 - gone;
       if (open < 1) out.wipe = { shape: "circle", open, softness: t.softness ?? DEFAULT_SOFTNESS };
       break;
@@ -330,11 +380,39 @@ export function transitionScalePeak(clip: Transitioned): number {
   return peak;
 }
 
+// A push and a custom transition that slides its clip carry the whole picture a long way in a few frames: drawn sharp,
+// that strobes. While one moves its clip, the clip is drawn with motion blur of at least this share of a frame (a
+// shutter open half the time, as most cameras film), as a whip is always drawn smeared. A clip's own wider motionBlur
+// wins; its own narrower one, 0 included, gives way to this while the transition runs, and is its own again after.
+export const MOVE_SHUTTER = 0.5;
+
+// Whether a transition carries its clip across the frame: a push, or a custom one whose far end is moved across or
+// down.
+const slides = (t: Transitioned["transitionIn"]) => !!t && (t.kind === "push" || (t.kind === "custom" && ((t.from?.x ?? 0) !== 0 || (t.from?.y ?? 0) !== 0)));
+
+// The shutter a clip's own way in or out gives it at a frame: MOVE_SHUTTER while one that slides it runs, 0 at any
+// other frame and for every other kind. clip: as drawn (asDrawn), so a way out the cut leaves out gives none.
+export function moveShutter(clip: Clip, frame: number): number {
+  if (clip.type !== "video" && clip.type !== "image" && clip.type !== "shape" && clip.type !== "nest") return 0;
+  const { inFrames, outFrames } = effectWindows(clip);
+  const end = clip.start + clip.duration;
+  const coming = frame >= clip.start && frame - clip.start < inFrames && slides(clip.transitionIn);
+  const going = frame < end && frame >= end - outFrames && slides(clip.transitionOut);
+  return coming || going ? MOVE_SHUTTER : 0;
+}
+
+// And the shutter of the clip that plays on under a cut, while the clip coming in over it (into, as drawn) pushes it
+// out: it slides as far and as fast as the new one, so it is smeared as the new one is. 0 under any other kind.
+export function tailShutter(into: Clip, frame: number): number {
+  return (into.type === "video" || into.type === "image") && into.transitionIn?.kind === "push" ? moveShutter(into, frame) : 0;
+}
+
 // How the outgoing clip is drawn while the clip that blends from it comes in over it: where it is placed, and how
 // much it is blurred, in project pixels (no blur, no key). It plays on as it is, its own way out left to the cut, but
 // for what the new clip's transition asks of it: under a blur it blurs as the new clip clears, by as much as that one
 // has yet to lose, so the two together are always one whole blur; under a push it slides out the way the new clip
-// slides in, the two edge to edge. Under a crossfade, a wipe and an iris it stays as it is: the new clip covers it.
+// slides in, the two edge to edge. Under a crossfade, a wipe, an iris, a spin and a custom one it stays as it is: the
+// new clip covers it.
 // into: the clip coming in, as drawn. moment: where in time it is read, as for clipLook.
 export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment: number = frame): { transform: Transform; blur?: number } {
   const transform = transformAt(tail, frame, moment);
@@ -356,17 +434,29 @@ export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment
 // Null for a clip that is not pushing in. into: the clip coming in, as drawn. frame: the frame whose shutter the moment
 // is part of, for a push that holds (heldAt).
 export function pushSeam(into: Clip, doc: Doc, moment: number, frame: number = moment): { horizontal: boolean; at: number; toward: -1 | 1 } | null {
+  const moves = pushMoves(into, doc, moment, frame);
+  if (!moves) return null;
+  const [vx, vy] = moves.way;
+  const horizontal = vx !== 0;
+  const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
+  const extent = horizontal ? doc.width : doc.height;
+  return { horizontal, at: (toward < 0 ? extent : 0) + (horizontal ? moves.out.dx : moves.out.dy) * extent, toward };
+}
+
+// How far a push has carried each of its two clips from rest at a moment, in frame sizes: the clip it pushes out
+// (out, as tailLook moves it) and the clip coming in (in, as clipLook moves it), which is one frame further back
+// along the way the push goes (way), the two edge to edge. Null for a clip that is not pushing in. into: the clip
+// coming in, as drawn. frame: as for pushSeam.
+type Move = { dx: number; dy: number };
+export function pushMoves(into: Clip, doc: Doc, moment: number, frame: number = moment): { out: Move; in: Move; way: [number, number] } | null {
   const t = into.type === "video" || into.type === "image" ? into.transitionIn : null;
   if (t?.kind !== "push") return null;
   const { inFrames } = effectWindows(into);
   if (inFrames <= 0) return null;
   const when = heldAt(t, into.start, inFrames, frame, moment);
   const pass = mediaEffect({ transitionOut: t }, false, progress(when, into.start, inFrames), inFrames, doc);
-  const [vx, vy] = VECTORS[t.direction ?? DEFAULT_DIRECTION];
-  const horizontal = vx !== 0;
-  const toward = (horizontal ? vx : vy) < 0 ? -1 : 1;
-  const extent = horizontal ? doc.width : doc.height;
-  return { horizontal, at: (toward < 0 ? extent : 0) + (horizontal ? pass.dx : pass.dy) * extent, toward };
+  const way = VECTORS[t.direction ?? DEFAULT_DIRECTION];
+  return { out: { dx: pass.dx, dy: pass.dy }, in: { dx: pass.dx - way[0], dy: pass.dy - way[1] }, way };
 }
 
 const SLIDE_PRESETS: Record<string, Dir> = {

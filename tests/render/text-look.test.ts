@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawFrame, type Ctx2D } from "@/lib/render/compositor";
+import { GLOW_CORE, GLOW_CORE_WHITE, GLOW_WIDE, glowLayers } from "@/lib/render/effects";
 import { alignShift, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, textFont, textRect, type StyledMeasure } from "@/lib/render/text-layout";
 import { DEFAULT_TRANSFORM, type Clip, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { text } from "../editor/fixtures";
@@ -391,23 +392,40 @@ describe("a text filled with a gradient", () => {
 describe("a glow around a text", () => {
   const GLOW = { glowColor: "#00ffff", glowSize: 20 };
 
-  it("is the letters' own soft shadow, straight under them, and the letters drawn with it are the letters", () => {
+  // Cyan's core, nearer white: 0 + 255 × 0.45 is 115.
+  const WIDE = "rgba(0,255,255,1)";
+  const CORE = "rgba(115,255,255,1)";
+
+  it("is light: a wide soft pass that runs on from letter to letter, and a tight core nearer white along their edges", () => {
+    expect([GLOW_WIDE, GLOW_CORE, GLOW_CORE_WHITE]).toEqual([1.5, 0.35, 0.45]);
+    expect(glowLayers("#00ffff", 20, [1])).toEqual([{ blur: 20 * GLOW_WIDE, color: WIDE }, { blur: 20 * GLOW_CORE, color: CORE }]);
+    // Every wide pass goes down before any core, so the cores lie on top; a share of a pass is that much fainter.
+    expect(glowLayers("#ff5a00", 30, [1, 0.5])).toEqual([
+      { blur: 45, color: "rgba(255,90,0,1)" }, { blur: 45, color: "rgba(255,90,0,0.5)" },
+      { blur: 30 * GLOW_CORE, color: "rgba(255,164,115,1)" }, { blur: 30 * GLOW_CORE, color: "rgba(255,164,115,0.5)" },
+    ]);
+    expect(glowLayers("#ffffff", 10, [])).toEqual([]);
+  });
+
+  it("is the letters' own soft shadow, straight under them, and the letters drawn with its core are the letters", () => {
     expect(draw(styled(GLOW)).slice(4)).toEqual([
-      ["set shadowBlur", 20], ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
-      ["set shadowColor", "rgba(0,255,255,1)"],
+      ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
+      ["set shadowBlur", 20 * GLOW_WIDE], ["set shadowColor", WIDE],
+      ["fillText", "hi", 0, 0],
+      ["set shadowBlur", 20 * GLOW_CORE], ["set shadowColor", CORE],
       ["fillText", "hi", 0, 0],
       ["set shadowColor", "transparent"],
       ["restore"],
     ]);
   });
 
-  it("is laid down once for each whole part of its strength, and once more at what is left over", () => {
+  it("is laid down once for each whole part of its strength, and once more at what is left over, the wide passes and then the cores", () => {
     const passes = (glowStrength: number) => draw(styled({ ...GLOW, glowStrength })).filter(([name, value]) => name === "set shadowColor" && value !== "transparent").map((call) => call[1]);
-    expect(passes(1)).toEqual(["rgba(0,255,255,1)"]);
-    expect(passes(3)).toEqual(["rgba(0,255,255,1)", "rgba(0,255,255,1)", "rgba(0,255,255,1)"]);
-    expect(passes(2.5)).toEqual(["rgba(0,255,255,1)", "rgba(0,255,255,1)", "rgba(0,255,255,0.5)"]);
-    expect(passes(0.4)).toEqual(["rgba(0,255,255,0.4)"]);
-    expect(draw(styled({ ...GLOW, glowStrength: 2.5 })).filter(([name]) => name === "fillText")).toHaveLength(3);
+    expect(passes(1)).toEqual([WIDE, CORE]);
+    expect(passes(3)).toEqual([WIDE, WIDE, WIDE, CORE, CORE, CORE]);
+    expect(passes(2.5)).toEqual([WIDE, WIDE, "rgba(0,255,255,0.5)", CORE, CORE, "rgba(115,255,255,0.5)"]);
+    expect(passes(0.4)).toEqual(["rgba(0,255,255,0.4)", "rgba(115,255,255,0.4)"]);
+    expect(draw(styled({ ...GLOW, glowStrength: 2.5 })).filter(([name]) => name === "fillText")).toHaveLength(6);
   });
 
   it("with no size, no strength or no colour is no glow at all", () => {
@@ -431,23 +449,28 @@ describe("a glow around a text", () => {
       set: (target, key, value) => Reflect.set(target, key, value),
     }) as Ctx2D;
     drawFrame(half, d, 10);
-    expect(calls).toContainEqual(["set shadowBlur", 10]);
+    expect(calls).toContainEqual(["set shadowBlur", 20 * GLOW_WIDE * 0.5]);
+    expect(calls).toContainEqual(["set shadowBlur", 20 * GLOW_CORE * 0.5]);
   });
 
   it("falls from an outline too, and the outline and letters are then drawn clean on top", () => {
     const calls = draw(styled({ ...GLOW, outlineColor: "#000000", outlineWidth: 6 }));
     expect(names(calls.slice(4))).toEqual([
       "set lineJoin", "set lineWidth", "set strokeStyle",
-      "set shadowBlur", "set shadowOffsetX", "set shadowOffsetY", "set shadowColor",
-      "strokeText", "fillText", "set shadowColor", "strokeText", "fillText", "restore",
+      "set shadowOffsetX", "set shadowOffsetY",
+      "set shadowBlur", "set shadowColor", "strokeText", "fillText",
+      "set shadowBlur", "set shadowColor", "strokeText", "fillText",
+      "set shadowColor", "strokeText", "fillText", "restore",
     ]);
   });
 
   it("lies under the drop shadow, which lies under the letters", () => {
     const calls = draw(styled({ ...GLOW, shadowColor: "#102030", shadowBlur: 10, shadowX: 4, shadowY: 8, shadowOpacity: 0.5 }));
     expect(calls.slice(4)).toEqual([
-      ["set shadowBlur", 20], ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
-      ["set shadowColor", "rgba(0,255,255,1)"],
+      ["set shadowOffsetX", 0], ["set shadowOffsetY", 0],
+      ["set shadowBlur", 20 * GLOW_WIDE], ["set shadowColor", WIDE],
+      ["fillText", "hi", 0, 0],
+      ["set shadowBlur", 20 * GLOW_CORE], ["set shadowColor", CORE],
       ["fillText", "hi", 0, 0],
       ["set shadowColor", "transparent"],
       ["set shadowColor", "rgba(16,32,48,0.5)"], ["set shadowBlur", 10], ["set shadowOffsetX", 4], ["set shadowOffsetY", 8],
@@ -461,7 +484,7 @@ describe("a glow around a text", () => {
     const calls = draw(styled({ ...GLOW, gradientColor: "#ff0000", underline: true, backgroundColor: "#0000ff" }));
     const from = names(calls).indexOf("set shadowColor");
     expect(names(calls).indexOf("fill")).toBeLessThan(from);
-    expect(names(calls.slice(from))).toEqual(["set shadowColor", "fillRect", "fillText", "set shadowColor", "restore"]);
+    expect(names(calls.slice(from))).toEqual(["set shadowColor", "fillRect", "fillText", "set shadowBlur", "set shadowColor", "fillRect", "fillText", "set shadowColor", "restore"]);
     expect(fills(calls).at(-1)).toEqual(gradientOf([0, "#ffffff"], [1, "#ff0000"]));
   });
 
@@ -469,8 +492,8 @@ describe("a glow around a text", () => {
     const cropped = (style: Record<string, unknown>) =>
       draw(styled(style, { transform: { ...DEFAULT_TRANSFORM, crop: { left: 0.5, top: 0, right: 0, bottom: 0 } } })).find(([name]) => name === "rect")!.slice(1) as number[];
     const [left, top, width, height] = cropped({});
-    // The cut side stays where it is; each uncut side moves out by the glow's size.
-    expect(cropped(GLOW)).toEqual([left, top - 20, width + 20, height + 40]);
+    // The cut side stays where it is; each uncut side moves out by as far as the glow's wide pass reaches.
+    expect(cropped(GLOW)).toEqual([left, top - 30, width + 30, height + 60]);
     expect(cropped({ ...GLOW, glowStrength: 0 })).toEqual([left, top, width, height]);
   });
 });

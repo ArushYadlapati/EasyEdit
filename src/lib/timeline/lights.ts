@@ -83,8 +83,8 @@ export function newLightClip(kind: LightKind, at: { start: number; duration: num
 }
 
 // The most motes a field of each kind draws, at a density of 1. None is more than LIMITS.lightMotes.
-const MOTES_MOST = { dust: 320, sparks: 160, embers: 240, snow: LIMITS.lightMotes, bokeh: 48 } as const;
-const FLARE_RINGS_MOST = 10;
+const MOTES_MOST = { dust: 320, sparks: 200, embers: 300, snow: LIMITS.lightMotes, bokeh: 48 } as const;
+const FLARE_RINGS_MOST = 12;
 const LEAK_PATCHES = { fewest: 2, most: 4 };
 const RAYS = { fewest: 3, most: 15 };
 

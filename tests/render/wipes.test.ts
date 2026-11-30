@@ -22,13 +22,13 @@ const outAt = (transitionOut: Record<string, unknown>, frame: number) => clipLoo
 describe("a wipe's look", () => {
   it("is an edge that has crossed a share of the frame the way of its direction, the clip showing behind it", () => {
     expect(DEFAULT_SOFTNESS).toBe(0.15);
-    expect(inAt({ kind: "wipe" }, 103).wipe).toEqual({ shape: "edge", direction: "left", along: 0.4, softness: 0.15, ahead: false });
-    expect(inAt({ kind: "wipe", direction: "down", softness: 0.5 }, 100).wipe).toEqual({ shape: "edge", direction: "down", along: 0.1, softness: 0.5, ahead: false });
-    expect(inAt({ kind: "wipe", softness: 0 }, 108).wipe).toEqual({ shape: "edge", direction: "left", along: 0.9, softness: 0, ahead: false });
+    expect(inAt({ kind: "wipe" }, 103).wipe).toEqual({ shape: "edge", direction: "left", along: ease("ease_in_out", 0.4), softness: 0.15, ahead: false });
+    expect(inAt({ kind: "wipe", direction: "down", softness: 0.5 }, 100).wipe).toEqual({ shape: "edge", direction: "down", along: ease("ease_in_out", 0.1), softness: 0.5, ahead: false });
+    expect(inAt({ kind: "wipe", softness: 0 }, 108).wipe).toEqual({ shape: "edge", direction: "left", along: ease("ease_in_out", 0.9), softness: 0, ahead: false });
   });
 
   it("on the way out the edge crosses the same way, and the clip shows ahead of it until it is gone", () => {
-    expect(outAt({ kind: "wipe", direction: "right" }, 153).wipe).toEqual({ shape: "edge", direction: "right", along: 0.4, softness: 0.15, ahead: true });
+    expect(outAt({ kind: "wipe", direction: "right" }, 153).wipe).toEqual({ shape: "edge", direction: "right", along: ease("ease_in_out", 0.4), softness: 0.15, ahead: true });
     expect(outAt({ kind: "wipe" }, 159).wipe).toEqual({ shape: "edge", direction: "left", along: 1, softness: 0.15, ahead: true });
   });
 
@@ -43,7 +43,11 @@ describe("a wipe's look", () => {
     expect(clipLook(media(), 103, doc)).not.toHaveProperty("wipe");
   });
 
-  it("travels evenly, or by its ease or curve, and never past either end of the frame", () => {
+  it("eases in and out when it says nothing, else travels by its ease or curve, and never past either end of the frame", () => {
+    // Slow off the mark, quickest through the middle, slow into the far side: a cut that reads as a move.
+    const along = Array.from({ length: 10 }, (_, i) => (inAt({ kind: "wipe" }, 100 + i).wipe as Extract<Wipe, { shape: "edge" }> | undefined)?.along ?? 1);
+    expect(along.map((a) => +a.toFixed(4))).toEqual([0.004, 0.032, 0.108, 0.256, 0.5, 0.744, 0.892, 0.968, 0.996, 1]);
+    expect(inAt({ kind: "wipe", ease: "linear" }, 103).wipe).toMatchObject({ along: 0.4 });
     expect(inAt({ kind: "wipe", ease: "ease_out" }, 103).wipe).toMatchObject({ along: ease("ease_out", 0.4) });
     const curve = [0.6, 0, 0.9, 0.4];
     expect(outAt({ kind: "wipe", curve }, 153).wipe).toMatchObject({ along: bezierAt(curve as never, 0.4) });
@@ -62,16 +66,17 @@ describe("a wipe's look", () => {
 
 describe("an iris's look", () => {
   it("is a circle about the frame's middle that opens on the way in and closes on the way out", () => {
-    expect(inAt({ kind: "iris" }, 103).wipe).toEqual({ shape: "circle", open: 0.4, softness: 0.15 });
-    expect(inAt({ kind: "iris", softness: 1 }, 100).wipe).toEqual({ shape: "circle", open: 0.1, softness: 1 });
+    expect(inAt({ kind: "iris" }, 103).wipe).toEqual({ shape: "circle", open: ease("ease_in_out", 0.4), softness: 0.15 });
+    expect(inAt({ kind: "iris", softness: 1 }, 100).wipe).toEqual({ shape: "circle", open: ease("ease_in_out", 0.1), softness: 1 });
     expect(inAt({ kind: "iris" }, 109)).not.toHaveProperty("wipe");
-    expect(outAt({ kind: "iris" }, 153).wipe).toEqual({ shape: "circle", open: 0.6, softness: 0.15 });
+    expect(outAt({ kind: "iris" }, 153).wipe).toEqual({ shape: "circle", open: 1 - ease("ease_in_out", 0.4), softness: 0.15 });
     expect(outAt({ kind: "iris", softness: 0 }, 159).wipe).toEqual({ shape: "circle", open: 0, softness: 0 });
     expect(outAt({ kind: "iris" }, 149)).not.toHaveProperty("wipe");
   });
 
-  it("takes no direction, moves nothing, and follows its ease", () => {
-    expect(inAt({ kind: "iris", direction: "up" }, 103).wipe).toEqual({ shape: "circle", open: 0.4, softness: 0.15 });
+  it("takes no direction, moves nothing, eases in and out when it says nothing, and follows its ease", () => {
+    expect(inAt({ kind: "iris", direction: "up" }, 103).wipe).toEqual({ shape: "circle", open: ease("ease_in_out", 0.4), softness: 0.15 });
+    expect(inAt({ kind: "iris", ease: "linear" }, 103).wipe).toEqual({ shape: "circle", open: 0.4, softness: 0.15 });
     expect(inAt({ kind: "iris" }, 103).transform).toEqual(effectiveTransform(media(), 103));
     expect(inAt({ kind: "iris", ease: "ease_in" }, 103).wipe).toMatchObject({ open: ease("ease_in", 0.4) });
     expect(outAt({ kind: "iris", ease: "ease_in" }, 153).wipe).toMatchObject({ open: 1 - ease("ease_in", 0.4) });
@@ -255,9 +260,9 @@ describe("a wipe on the frame", () => {
     const { onFrame, layers, asked, canvasOf } = drawn(project([wipeIn({ transform: { ...DEFAULT_TRANSFORM, x: 0.25, scale: 0.5, opacity: 0.5 }, blend: "screen" })]), 3);
     expect(asked).toEqual(["wipe"]);
     const layer = layers.get("wipe")!.calls;
-    // Four of ten frames in, over a frame 1080 wide with a band of 162: the front is at 0.4 × 1242.
+    // Four of ten frames in, over a frame 1080 wide with a band of 162: the front has eased to 0.256 of 1242.
     const band = 0.15 * 1080;
-    const front = 0.4 * (1080 + band);
+    const front = ease("ease_in_out", 0.4) * (1080 + band);
     expect(layer.map((call): Call => (call[0] === "set fillStyle" ? ["set fillStyle"] : call))).toEqual([
       ["save"],
       ["setTransform", 1, 0, 0, 1, 0, 0],

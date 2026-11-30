@@ -406,7 +406,9 @@ describe("how many motes a light has", () => {
     expect(lightMotes({ light: "dust", density: 0.5 })).toBe(160);
     expect(lightMotes({ light: "bokeh", density: 0.5 })).toBe(24);
     // A flare's rings, a leak's patches and its rays are counted the same way.
-    expect([0, 0.5, 1].map((density) => lightMotes({ light: "flare", density }))).toEqual([0, 5, 10]);
+    expect(lightMotes({ light: "embers", density: 0.5 })).toBe(150);
+    expect(lightMotes({ light: "sparks", density: 0.5 })).toBe(100);
+    expect([0, 0.5, 1].map((density) => lightMotes({ light: "flare", density }))).toEqual([0, 6, 12]);
     expect([0, 0.5, 1].map((density) => lightMotes({ light: "leak", density }))).toEqual([2, 3, 4]);
     expect([0, 0.5, 1].map((density) => lightMotes({ light: "rays", density }))).toEqual([3, 9, 15]);
   });

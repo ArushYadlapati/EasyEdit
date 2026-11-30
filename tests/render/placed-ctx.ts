@@ -6,13 +6,15 @@ export type PlacedCanvas = { width: number; height: number; name: string };
 
 // One picture drawn on a context: what was drawn (a picture, or another context's canvas), drawImage's numbers after
 // it, and the transform, opacity, blend and clip in force as it was drawn. seq: when, counted across every context
-// that shares a clock, since a layer is used again and again in one frame.
-export type Drawn = { image: unknown; args: number[]; m: Matrix; alpha: number; composite: string; clipped: boolean; seq: number };
+// that shares a clock, since a layer is used again and again in one frame. box: the box the clip leaves to draw in,
+// in the context's own pixels (the bounds of the rectangles clipped to, under their transforms), or null for none.
+export type Box = { x0: number; y0: number; x1: number; y1: number };
+export type Drawn = { image: unknown; args: number[]; m: Matrix; alpha: number; composite: string; clipped: boolean; box: Box | null; seq: number };
 
 // cleared: when the context was emptied (clearRect), on the same clock.
 export type Placed = { ctx: Ctx2D; canvas: PlacedCanvas; drawn: Drawn[]; cleared: number[] };
 
-type State = { m: Matrix; alpha: number; composite: string; clipped: boolean };
+type State = { m: Matrix; alpha: number; composite: string; clipped: boolean; box: Box | null };
 
 const IDENTITY: Matrix = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
 
@@ -24,8 +26,10 @@ export function placedCtx(width: number, height: number, name: string, start: Ma
   const canvas: PlacedCanvas = { width, height, name };
   const drawn: Drawn[] = [];
   const cleared: number[] = [];
-  let state: State = { m: { ...start }, alpha: 1, composite: "source-over", clipped: false };
+  let state: State = { m: { ...start }, alpha: 1, composite: "source-over", clipped: false, box: null };
   const kept: State[] = [];
+  // The rectangles of the path being made, each as its bounds on the context.
+  let path: Box[] = [];
   const props: Record<string, unknown> = { font: "10px sans-serif" };
   const then = (n: Matrix) => (state.m = multiply(state.m, n));
   const methods: Record<string, (...args: never[]) => unknown> = {
@@ -48,10 +52,23 @@ export function placedCtx(width: number, height: number, name: string, start: Ma
     translate: (x: number, y: number) => then({ a: 1, b: 0, c: 0, d: 1, e: x, f: y }),
     rotate: (r: number) => then({ a: Math.cos(r), b: Math.sin(r), c: -Math.sin(r), d: Math.cos(r), e: 0, f: 0 }),
     scale: (x: number, y: number) => then({ a: x, b: 0, c: 0, d: y, e: 0, f: 0 }),
-    clip: () => (state.clipped = true),
+    beginPath: () => (path = []),
+    rect: (x: number, y: number, w: number, h: number) => {
+      const corners = [applyTo(state.m, x, y), applyTo(state.m, x + w, y), applyTo(state.m, x, y + h), applyTo(state.m, x + w, y + h)];
+      const xs = corners.map((p) => p.x);
+      const ys = corners.map((p) => p.y);
+      path.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) });
+    },
+    clip: () => {
+      state.clipped = true;
+      if (path.length === 0) return;
+      const around = { x0: Math.min(...path.map((b) => b.x0)), y0: Math.min(...path.map((b) => b.y0)), x1: Math.max(...path.map((b) => b.x1)), y1: Math.max(...path.map((b) => b.y1)) };
+      const was = state.box;
+      state.box = was ? { x0: Math.max(was.x0, around.x0), y0: Math.max(was.y0, around.y0), x1: Math.min(was.x1, around.x1), y1: Math.min(was.y1, around.y1) } : around;
+    },
     clearRect: () => cleared.push(clock.n++),
     drawImage: (image: unknown, ...args: number[]) =>
-      drawn.push({ image, args, m: { ...state.m }, alpha: state.alpha, composite: state.composite, clipped: state.clipped, seq: clock.n++ }),
+      drawn.push({ image, args, m: { ...state.m }, alpha: state.alpha, composite: state.composite, clipped: state.clipped, box: state.box, seq: clock.n++ }),
     measureText: (s: string) => ({ width: (s.length * parseFloat(/([\d.]+)px/.exec(String(props.font))![1])) / 2 }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),

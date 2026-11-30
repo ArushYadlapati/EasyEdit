@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTo, multiply, placement, type Matrix } from "@/lib/render/affine";
 import { drawFrame, drawnClips, type ResolvedSource } from "@/lib/render/compositor";
+import { pushSeam, tailLook } from "@/lib/render/effects";
 import type { FinishPass } from "@/lib/render/finish-gl";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
@@ -9,7 +10,7 @@ import { rangeDoc } from "@/lib/editor/export-range";
 import { nestOps, unnestOps } from "@/lib/editor/nest";
 import { text, video } from "../editor/fixtures";
 import { fakeCtx, type Call } from "./fake-ctx";
-import { landing, placedCtx, placedFrame, type Placed } from "./placed-ctx";
+import { landing, placedCtx, placedFrame, type Drawn, type Placed } from "./placed-ctx";
 
 // What a camera does to the frame: every clip on the tracks under its own is drawn where the camera's move, at the
 // clip's own depth, puts it; nothing else changes.
@@ -365,12 +366,69 @@ describe("motion blur under a camera", () => {
   });
 });
 
+describe("an outgoing clip under a cut, under a camera", () => {
+  // A on Video 1 to frame 30, B from 30 coming in by `kind` over 10 frames; a camera over the track from 0 for `length`
+  // frames, pushing in and drifting right over its first 30 frames, shaking a little.
+  const pushing = (length: number) =>
+    camera("k1", 0, length, { shake: { amount: 0.4 }, keyframes: { scale: [{ at: 0, value: 1 }, { at: 29, value: 1.3 }], x: [{ at: 0, value: 0.5 }, { at: 29, value: 0.56 }] } });
+  const cut = (kind: string, cameras: CameraClip[]) =>
+    project([track("v1", [image("A", 0, 30, { transform: at(0.5, 0.5, { scale: 1.05 }) }), image("B", 30, 30, { transitionIn: { kind, frames: 10 } })]), track("cam", cameras)]);
+  const landsAt = (d: TimelineDoc, frame: number, id: string) => CORNERS.map(([x, y]) => draw(d, frame).lands(id, x, y)!);
+  const moved = (d: TimelineDoc, k: CameraClip, frame: number, t: Transform) =>
+    CORNERS.map(([x, y]) => expected(t, cameraMatrix(cameraView(k, effectiveTransform(k, frame), frame, d), 1, d), 1, x, y));
+  const close = (got: { x: number; y: number }[], want: { x: number; y: number }[], what: string) =>
+    got.forEach((p, i) => {
+      expect(p.x, what).toBeCloseTo(want[i].x, 6);
+      expect(p.y, what).toBeCloseTo(want[i].y, 6);
+    });
+
+  it("is seen through the camera as it was on that clip's last frame when the camera ends on the cut, so the shot does not jump back to its own framing", () => {
+    for (const kind of ["crossfade", "wipe", "push"]) {
+      const k = pushing(30);
+      const d = cut(kind, [k]);
+      const last = landsAt(d, 29, "A");
+      close(last, moved(d, k, 29, at(0.5, 0.5, { scale: 1.05 })), `${kind} at 29`);
+      // Under a crossfade and a wipe the outgoing shot stays exactly where the camera last had it, shake and all.
+      if (kind !== "push") for (const frame of [30, 34, 39]) close(landsAt(d, frame, "A"), last, `${kind} at ${frame}`);
+      // Under a push it slides out from there, through the same held camera. (A push is drawn smeared along its slide,
+      // so here it holds, which leaves the old shot where it stands, drawn once, until the push's last frame.)
+      if (kind === "push") {
+        const held = cut(kind, [k]);
+        (held.tracks[0].clips[1] as unknown as { transitionIn: Record<string, unknown> }).transitionIn.ease = "hold";
+        for (const frame of [30, 34, 38]) close(landsAt(held, frame, "A"), last, `${kind} at ${frame}`);
+        const [a, b] = held.tracks[0].clips;
+        expect(tailLook(a, b, 34, held).transform).toEqual(effectiveTransform(a, 34));
+      }
+      // The clip coming in has no camera over it: it is drawn as it is.
+      close(landsAt(d, 40, "B"), CORNERS.map(([x, y]) => ({ x, y })), `${kind} B at 40`);
+    }
+  });
+
+  it("goes on moving with a camera that goes on past the cut, held where that camera ends, and is not taken by a camera that starts at the cut", () => {
+    // On past the cut: as the camera is at each frame.
+    const longer = camera("k1", 0, 60, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 59, value: 1.6 }] } });
+    const on = cut("crossfade", [longer]);
+    close(landsAt(on, 35, "A"), moved(on, longer, 35, at(0.5, 0.5, { scale: 1.05 })), "on past the cut");
+    // Ending four frames into the crossfade: as it is while it is on, then as on its own last frame.
+    const short = camera("k1", 0, 34, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 33, value: 1.4 }] } });
+    const ends = cut("crossfade", [short]);
+    close(landsAt(ends, 32, "A"), moved(ends, short, 32, at(0.5, 0.5, { scale: 1.05 })), "while it is on");
+    for (const frame of [34, 37]) close(landsAt(ends, frame, "A"), moved(ends, short, 33, at(0.5, 0.5, { scale: 1.05 })), `held at ${frame}`);
+    // A camera that starts at the cut moves the clip coming in, and leaves the outgoing one as it was on its last frame.
+    const late = camera("k2", 30, 30, { transform: at(0.6, 0.5, { scale: 1.5 }) });
+    const starts = cut("crossfade", [late]);
+    close(landsAt(starts, 34, "A"), CORNERS.map(([x, y]) => expected(at(0.5, 0.5, { scale: 1.05 }), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, 1, x, y)), "not taken by a later camera");
+    close(landsAt(starts, 34, "B"), moved(starts, late, 34, at(0.5, 0.5)), "the later camera moves B");
+  });
+});
+
 describe("a push with motion blur under a camera", () => {
   it("lays the old clip's floor under the line where the camera shows it", () => {
     const view = { x: 0.55, y: 0.5, zoom: 1.2, roll: 10 };
     const look = camera("k1", 0, 90, { transform: at(view.x, view.y, { scale: view.zoom, rotation: view.roll }) });
+    // The new clip a little see-through, so the two are drawn apart and the floor is laid.
     const pushed = (cameras: Track[]) =>
-      project([track("v1", [image("A", 0, 30, { motionBlur: 0.5 }), image("B", 30, 30, { motionBlur: 0.5, transitionIn: { kind: "push", frames: 10 } })]), ...cameras]);
+      project([track("v1", [image("A", 0, 30, { motionBlur: 0.5 }), image("B", 30, 30, { motionBlur: 0.5, transitionIn: { kind: "push", frames: 10 }, transform: at(0.5, 0.5, { opacity: 0.9 }) })]), ...cameras]);
     const transforms = (calls: Call[]) => calls.filter(([name]) => name === "transform");
     const m = cameraMatrix(view, 1, pushed([]));
     const under = callsOf(pushed([track("cam", [look])]), 35, true);
@@ -378,6 +436,98 @@ describe("a push with motion blur under a camera", () => {
     expect(under[strip - 2]).toEqual(["transform", m.a, m.b, m.c, m.d, m.e, m.f]);
     expect(under.slice(strip + 1, strip + 3).map(([name]) => name)).toEqual(["clip", "setTransform"]);
     expect(transforms(callsOf(pushed([]), 35, true))).toEqual([]);
+  });
+});
+
+describe("a push between two shots the camera frames apart", () => {
+  // A on Video 1 to frame 30, B from 30 pushing in from the right over 10 frames; `cameras` frame one shot or both.
+  const push = (cameras: CameraClip[], ease: string | null, b: Record<string, unknown> = {}, a: Record<string, unknown> = {}) =>
+    project([
+      track("v1", [image("A", 0, 30, a), image("B", 30, 30, { transitionIn: { kind: "push", frames: 10, direction: "left", ...(ease ? { ease } : {}) }, ...b })]),
+      track("cam", cameras),
+    ]);
+  // A camera pushing in and drifting right that ends on the cut, and one looking right of middle, closer, from it.
+  const ends = camera("k1", 0, 30, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 29, value: 1.3 }], x: [{ at: 0, value: 0.5 }, { at: 29, value: 0.56 }] } });
+  const starts = camera("k2", 30, 30, { transform: at(0.6, 0.5, { scale: 1.5 }) });
+  const spans = camera("k3", 0, 60, { transform: at(0.5, 0.5, { scale: 1.3 }) });
+  // Where a drawing of a picture shows across the frame: its own width on its context, cut to the box its clip leaves.
+  const across = (one: Drawn, size: { width: number; height: number }) => {
+    const [dx, dy, dw, dh] = one.args.length === 4 ? one.args : [0, 0, size.width, size.height];
+    const xs = [applyTo(one.m, dx, dy).x, applyTo(one.m, dx + dw, dy + dh).x];
+    return { left: Math.max(Math.min(...xs), one.box?.x0 ?? -Infinity), right: Math.min(Math.max(...xs), one.box?.x1 ?? Infinity) };
+  };
+  const shotsAt = (d: TimelineDoc, frame: number) => {
+    const drawn = draw(d, frame);
+    const last = (id: string) => drawn.frame.drawn.filter((one) => one.image === pictureOf(id).image).at(-1)!;
+    return { drawn, a: last("A"), b: last("B") };
+  };
+  const seamAt = (d: TimelineDoc, frame: number) => pushSeam(d.tracks[0].clips[1], d, frame)!.at;
+  const seen = (d: TimelineDoc, k: CameraClip, frame: number, t: Transform, px: number, py: number) =>
+    expected(t, cameraMatrix(cameraView(k, effectiveTransform(k, frame), frame, d), 1, d), 1, px, py);
+  // Drawn sharp (the new clip a little see-through, so no shutter of the push's own), each shows its whole window.
+  const apart = { transform: at(0.5, 0.5, { opacity: 0.9 }) };
+  const cases: [string, CameraClip[]][] = [
+    ["a camera that ends on the cut", [ends]],
+    ["a camera that starts at it", [starts]],
+    ["both", [ends, starts]],
+  ];
+
+  it("keeps them edge to edge: each shot as its own camera frames it, slid across the frame by the push and cut to its own window, the two meeting on the line", () => {
+    for (const [what, cameras] of cases) {
+      for (const ease of [null, "linear"]) {
+        const d = push(cameras, ease, apart);
+        for (const frame of [30, 31, 33, 35, 37, 39]) {
+          const { a, b } = shotsAt(d, frame);
+          const line = seamAt(d, frame);
+          expect(across(a, d).right, `${what} ${ease} ${frame} A`).toBeCloseTo(line, 6);
+          expect(across(b, d).left, `${what} ${ease} ${frame} B`).toBeCloseTo(line, 6);
+          // Its window is the frame's own, slid as far: what lay past the frame's edges is never brought into view.
+          expect(across(a, d).left, `${what} ${ease} ${frame}`).toBeCloseTo(line - W, 6);
+        }
+      }
+    }
+  });
+
+  it("the old shot keeps the framing its camera had on its last frame, and the new one has its own camera's, each moved only by the push", () => {
+    const d = push([ends, starts], "linear", apart);
+    const { a, b } = shotsAt(d, 34);
+    const slid = seamAt(d, 34) - W;
+    const lands = (one: Drawn, px: number, py: number) => applyTo(one.m, one.args[0] + px, one.args[1] + py);
+    for (const [px, py] of CORNERS) {
+      const held = seen(d, ends, 29, DEFAULT_TRANSFORM, px, py);
+      expect(lands(a, px, py).x).toBeCloseTo(held.x + slid, 6);
+      expect(lands(a, px, py).y).toBeCloseTo(held.y, 6);
+      const own = seen(d, starts, 34, DEFAULT_TRANSFORM, px, py);
+      expect(lands(b, px, py).x).toBeCloseTo(own.x + slid + W, 6);
+      expect(lands(b, px, py).y).toBeCloseTo(own.y, 6);
+    }
+  });
+
+  it("smeared as one picture, each of their copies is cut to its own window at that moment, the two meeting on the line", () => {
+    for (const [what, cameras] of cases) {
+      const motion = draw(push(cameras, null), 35).layers.get("motion")!;
+      const copies = motion.drawn.filter((one) => one.image === pictureOf("A").image || one.image === pictureOf("B").image);
+      expect(copies.map((one) => (one.image === pictureOf("A").image ? "A" : "B")), what).toEqual(Array.from({ length: 16 }, (_, i) => (i % 2 ? "B" : "A")));
+      for (let i = 0; i < 16; i += 2) expect(across(copies[i], motion.canvas).right, `${what} ${i}`).toBeCloseTo(across(copies[i + 1], motion.canvas).left, 6);
+    }
+  });
+
+  it("two depths under one camera are framed apart too", () => {
+    const d = push([spans], "linear", { ...apart, depth: 0.5 });
+    for (const frame of [31, 35, 39]) {
+      const { a, b } = shotsAt(d, frame);
+      expect(across(a, d).right, `${frame}`).toBeCloseTo(seamAt(d, frame), 6);
+      expect(across(b, d).left, `${frame}`).toBeCloseTo(seamAt(d, frame), 6);
+    }
+  });
+
+  it("under one camera move, or none, the push happens under it as it always did, with no window", () => {
+    for (const cameras of [[spans], []]) {
+      const d = push(cameras, "linear", apart);
+      const { a, b } = shotsAt(d, 35);
+      expect([a.box, b.box]).toEqual([null, null]);
+      expect(across(a, d).right).toBeCloseTo(across(b, d).left, 6);
+    }
   });
 });
 

@@ -14,14 +14,14 @@ import { slowAt } from "@/lib/timeline/speed";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
-import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
+import { affineThrough, applyTo, invert, multiply, placement, toward, type Matrix } from "./affine";
 import { glowSpill } from "@/lib/color/glow";
 import { zoomSpill } from "@/lib/color/smear";
 import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { project, tiltMatrix, tiltWarp, type Axes } from "./tilt";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { FROM_BEFORE, SHINE_DEFAULTS, clipLook, effectWindows, pushSeam, tailLook, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
+import { FROM_BEFORE, GLOW_WIDE, SHINE_BLOOM, SHINE_DEFAULTS, clipLook, effectWindows, moveShutter, glowLayers, pushMoves, pushSeam, shineShade, tailLook, tailShutter, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { cutToWipe } from "./wipe";
 import { TEXT_BOX_WIDTH, alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
@@ -123,8 +123,12 @@ export function crossfadeFrom(track: Track, clip: Clip): Clip | null {
 // the next one crossfades in from draws as if it had no out-transition. Everything that times a crossfade or draws a
 // clip reads the clip as drawn, so the incoming clip's window and its outgoing clip's tail always match.
 // A nest plays on under the cut only where its own timeline goes on past its end (a nest trimmed at its end); one
-// that has played to the end of its timeline has nothing to show there, so it keeps its way out and still fades.
+// that has played to the end of its timeline has nothing to show there, so it keeps its way out and still fades. A
+// shape and a text always have something to show, so each plays on as a video does, without its way out (a text's is
+// its animation out).
 export function asDrawn(track: Track, clip: Clip): Clip {
+  if (clip.type === "shape" && clip.transitionOut && crossfadeInto(track, clip)) return { ...clip, transitionOut: null };
+  if (clip.type === "text" && clip.animationOut && crossfadeInto(track, clip)) return { ...clip, animationOut: null };
   if ((clip.type !== "video" && clip.type !== "image" && clip.type !== "nest") || !clip.transitionOut) return clip;
   const into = crossfadeInto(track, clip);
   if (!into || (clip.type === "nest" && !playsOnPast(clip, crossfadeFrames(track, into)))) return clip;
@@ -542,6 +546,19 @@ function shineFill(ctx: Ctx2D, shine: ShineLook, box: LocalRect, shift: number):
   return band;
 }
 
+// The shade laid over pale letters during a shine: black at `shade` away from the band, clear in its middle, along a
+// line through the band's middle twice as long as the band is thick, so it fades out across the band's soft edges.
+function shadeFill(ctx: Ctx2D, shine: ShineLook, box: LocalRect, shift: number, shade: number): Fill {
+  const line = shineLine(box, shine.p, shine.angle, shine.width);
+  const dx = (line.x1 - line.x0) / 2;
+  const dy = (line.y1 - line.y0) / 2;
+  const dark = ctx.createLinearGradient(line.x0 - dx - shift, line.y0 - dy, line.x1 + dx - shift, line.y1 + dy);
+  dark.addColorStop(0, `rgba(0,0,0,${shade})`);
+  dark.addColorStop(0.5, "rgba(0,0,0,0)");
+  dark.addColorStop(1, `rgba(0,0,0,${shade})`);
+  return dark;
+}
+
 // A rounded box path made with arcTo, so every canvas can take it.
 function roundedBox(ctx: Ctx2D, box: LocalRect, r: number): void {
   const { left: l, top: t } = box;
@@ -622,7 +639,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     const out =
       fontSize +
       (outlined ? extras.outlineWidth : 0) +
-      (glowing ? extras.glowSize : 0) +
+      (glowing ? extras.glowSize * GLOW_WIDE : 0) +
       (shadowed ? extras.shadowBlur + Math.max(Math.abs(extras.shadowX), Math.abs(extras.shadowY)) : 0) +
       (boxed ? extras.backgroundPadding * fontSize : 0);
     if (crop.left === 0) k.left -= out;
@@ -706,15 +723,37 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   };
   // The band of light of a shine, laid over the letters once everything else of the text is down.
   const shining = () => {
-    if (!look.shine) return;
-    // The letters are filled once more with the band in place of their colours, so it falls on the letters alone,
-    // on the ones a typewriter has typed so far and where an animation has brought each. It only ever lights what is
-    // already painted: on the text's own layer that is the text itself.
+    const shine = look.shine;
+    if (!shine) return;
+    // The letters are filled again in place of their colours, so it falls on the letters, on the ones a typewriter
+    // has typed so far and where an animation has brought each. Pale letters are first dimmed a little away from the
+    // band, on the letters alone (source-atop: on the text's own layer that is the text itself).
     ctx.save();
-    ctx.globalCompositeOperation = "source-atop";
-    const band = shineFill(ctx, look.shine, lettersBox(), shift);
+    const shade = shineShade(clip.style, shine);
+    if (shade > 0) {
+      ctx.globalCompositeOperation = "source-atop";
+      const dark = shadeFill(ctx, shine, lettersBox(), shift, shade);
+      ctx.fillStyle = dark;
+      letters(false, dark);
+    }
+    // Then the band is added to them as light, once, so at its middle the letters take its strength of it.
+    ctx.globalCompositeOperation = "lighter";
+    const band = shineFill(ctx, shine, lettersBox(), shift);
     ctx.fillStyle = band;
     letters(false, band);
+    // And it blooms past their edges where it crosses them: the lit letters' own soft light, straight under them,
+    // which comes only from where the band is, so it is as wide as the band. A tight glint, then a wider glow, each
+    // laid behind what the text has drawn, so it shows past the letters (the text's own layer is clear there) and
+    // adds nothing more to them.
+    ctx.globalCompositeOperation = "destination-over";
+    const k = canvasScale(ctx);
+    ctx.shadowColor = shine.color;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    for (const reach of SHINE_BLOOM) {
+      ctx.shadowBlur = fontSize * reach * k;
+      letters(false, band);
+    }
     ctx.restore();
   };
   if (!outlined && !shadowed && !glowing) {
@@ -736,15 +775,17 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   const k = m ? Math.hypot(m.a, m.b) : 1;
   if (glowing) {
     // A glow is the letters' own shadow, soft and straight under them, in the glow's colour: the one way every
-    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow, once for
-    // each pass its strength asks for; a pass that is a share of one is that much fainter.
-    ctx.shadowBlur = extras.glowSize * k;
+    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow: a wide
+    // soft pass and a tight hot core (glowLayers), each once for each pass its strength asks for; a pass that is a
+    // share of one is that much fainter.
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-    glowShares.forEach((share, n) => {
-      ctx.shadowColor = withAlpha(extras.glowColor, share);
+    const passes = glowLayers(extras.glowColor, extras.glowSize, glowShares);
+    passes.forEach((pass, n) => {
+      ctx.shadowBlur = pass.blur * k;
+      ctx.shadowColor = pass.color;
       // Without an outline or a shadow, the last glow's letters are the letters.
-      const last = !outlined && !shadowed && n === glowShares.length - 1;
+      const last = !outlined && !shadowed && n === passes.length - 1;
       if (outlined) letters(true, null, 0, last);
       letters(false, null, 0, last);
     });
@@ -1487,7 +1528,114 @@ function drawMoved(
     sum.drawImage(one.canvas, 0, 0);
   });
   sum.restore();
-  return sum;
+  // A fast move leaves its copies further apart than that: they are smeared along it until they meet.
+  const corners = (t: Transform) => cornersOf(measured.box).map(([x, y]) => tiltedPoint(placed(t), tiltAxes(onCanvas, draw.camera), tilt, eye, x, y));
+  const step = widestStep(moments.map((moment) => corners(shutter.at(moment))));
+  return step && step.gap > MOTION_GAP ? fillGaps(sum, one, step.move, step.gap, !whole) : sum;
+}
+
+// A motion blur's copies sit at most MOTION_GAP canvas pixels apart where MOTION_SAMPLES_MAX of them will do it. A
+// faster move leaves them further apart: separate copies with bare stripes between, which do not read as one smear.
+// So the added copies are then smeared again along the move from one copy to the next, in steps that each double
+// them, until they meet, in at most SPREAD_STEPS_MAX steps (64 for each copy).
+const SPREAD_STEPS_MAX = 6;
+
+// The move from one copy to the next where they sit furthest apart, in canvas pixels, and how far apart that is at
+// the corner that goes furthest. places: where each copy has the clip's corners, in the order of their moments. Null
+// for fewer than two copies. Copies on either side of a hold's jump are read at the frame (transformAt), so the jump
+// is never smeared.
+function widestStep(places: { x: number; y: number }[][]): { move: Matrix; gap: number } | null {
+  let widest = -1;
+  let gap = 0;
+  for (let i = 0; i + 1 < places.length; i++) {
+    const far = Math.max(...places[i].map((p, c) => Math.hypot(places[i + 1][c].x - p.x, places[i + 1][c].y - p.y)));
+    if (far > gap) [widest, gap] = [i, far];
+  }
+  if (widest < 0) return null;
+  const [from, to] = [places[widest], places[widest + 1]];
+  // Three corners give the whole move, its turn and growth too; a box with no width or height gives only its travel.
+  const move = affineThrough([from[0], from[1], from[3]], [to[0], to[1], to[3]]) ?? { a: 1, b: 0, c: 0, d: 1, e: to[0].x - from[0].x, f: to[0].y - from[0].y };
+  return { move, gap };
+}
+
+// The copies added up on `sum`, each smeared along `move` (one copy to the next, canvas pixels to canvas pixels) over
+// the gap about it: k steps, each adding the picture to itself moved a share of that move either way at half
+// strength, make each copy 2^k evenly weighted ones spread over one gap, the way a whip's smear is spread. Hands back
+// the layer the smear ends on. edges: the clip may reach the canvas's edge, and a moved copy then leaves a strip
+// there bare, across which the edge's own pixels are stretched, as a whip's are.
+function fillGaps(sum: Ctx2D, spare: Ctx2D, move: Matrix, gap: number, edges: boolean): Ctx2D {
+  const steps = Math.min(SPREAD_STEPS_MAX, Math.ceil(Math.log2(gap / MOTION_GAP)));
+  let from = sum;
+  let to = spare;
+  for (let j = 0; j < steps; j++) {
+    // A share of the move each way: an eighth of a gap and then a quarter make four copies at −3/8, −1/8, 1/8, 3/8.
+    spreadAlong(from, to, move, 2 ** j / 2 ** (steps + 1), edges);
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
+// One step of that smear: the picture on `from` added to itself moved `share` of `move` back and on, each copy at
+// half strength, onto `to`.
+function spreadAlong(from: Ctx2D, to: Ctx2D, move: Matrix, share: number, edges: boolean): void {
+  const source = from.canvas;
+  const { width, height } = to.canvas;
+  to.save();
+  to.setTransform(1, 0, 0, 1, 0, 0);
+  to.clearRect(0, 0, width, height);
+  to.globalCompositeOperation = "lighter";
+  to.globalAlpha = 0.5;
+  for (const s of [-share, share]) {
+    const m = toward(move, s);
+    if (edges) drawClamped(to, source, m, width, height);
+    else {
+      to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+      to.drawImage(source, 0, 0);
+    }
+  }
+  to.restore();
+}
+
+// A canvas-sized picture drawn moved by m (a small move) as if it went on past the canvas: what the move leaves bare
+// at a side is filled with that side's own pixels stretched across it, under the same move. A picture moved by part
+// of a pixel is not drawn with a soft edge but takes in what lies past its edge, which is nothing, so the pixels just
+// inside a moved edge come out faint. So the picture itself is drawn only over the whole pixels it covers fully, and
+// each side's stretched pixels fill the rest up to the canvas's edge, the top and bottom across the corners: every
+// pixel is drawn once, and a flat picture stays flat to the edge.
+function drawClamped(to: Ctx2D, source: CanvasImageSource, m: Matrix, width: number, height: number): void {
+  const [tl, tr, bl, br] = [applyTo(m, 0, 0), applyTo(m, width, 0), applyTo(m, 0, height), applyTo(m, width, height)];
+  // The whole pixels the moved picture covers at every row and column.
+  const x0 = Math.max(0, Math.ceil(Math.max(tl.x, bl.x)));
+  const x1 = Math.min(width, Math.floor(Math.min(tr.x, br.x)));
+  const y0 = Math.max(0, Math.ceil(Math.max(tl.y, tr.y)));
+  const y1 = Math.min(height, Math.floor(Math.min(bl.y, br.y)));
+  if (x0 >= x1 || y0 >= y1 || m.a < 0.5 || m.d < 0.5) {
+    to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    to.drawImage(source, 0, 0);
+    return;
+  }
+  const drawn = (clip: [number, number, number, number], from: [number, number, number, number], onto: [number, number, number, number]) => {
+    to.save();
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.beginPath();
+    to.rect(...clip);
+    to.clip();
+    to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    to.drawImage(source, ...from, ...onto);
+    to.restore();
+  };
+  drawn([x0, y0, x1 - x0, y1 - y0], [0, 0, width, height], [0, 0, width, height]);
+  // How far each side's pixels are stretched, in the picture's own pixels: out past the canvas's edge, and in under
+  // the picture as far as the whole pixels it covers begin.
+  const out = (bare: number, scale: number) => Math.ceil(Math.max(0, bare) / scale) + 1;
+  const [left, right] = [out(Math.max(tl.x, bl.x), m.a), out(width - Math.min(tr.x, br.x), m.a)];
+  const [top, bottom] = [out(Math.max(tl.y, tr.y), m.d), out(height - Math.min(bl.y, br.y), m.d)];
+  const [inLeft, inRight] = [Math.ceil((x0 - Math.min(tl.x, bl.x)) / m.a) + 1, Math.ceil((Math.max(tr.x, br.x) - x1) / m.a) + 1];
+  const [inTop, inBottom] = [Math.ceil((y0 - Math.min(tl.y, tr.y)) / m.d) + 1, Math.ceil((Math.max(bl.y, br.y) - y1) / m.d) + 1];
+  if (x0 > 0) drawn([0, y0, x0, y1 - y0], [0, 0, 1, height], [-left, 0, left + inLeft, height]);
+  if (x1 < width) drawn([x1, y0, width - x1, y1 - y0], [width - 1, 0, 1, height], [width - inRight, 0, inRight + right, height]);
+  if (y0 > 0) drawn([0, 0, width, y0], [0, 0, width, 1], [-left, -top, width + left + right, top + inTop]);
+  if (y1 < height) drawn([0, y1, width, height - y1], [0, height - 1, width, 1], [-left, height - inBottom, width + left + right, inBottom + bottom]);
 }
 
 // A transition's blur in canvas pixels, or 0 when it is too little to see. A filter counts canvas pixels, so the blur,
@@ -1830,12 +1978,12 @@ const shutterOpen = (clip: Clip): number => ("motionBlur" in clip ? (clip.motion
 // moment of that time when it reached across all of the strip: what shows through the two fading edges is then the
 // old clip and not what is under it. Only that strip is drawn, so the floor shows nowhere else. Null with no motion
 // blur on either, or when the line does not move while the shutter is open. strip: x, y, width and height on the
-// frame, in project pixels. t: where the old clip is placed for it. tail: the outgoing clip. coming: the clip
-// pushing in, as drawn. Under a camera the two are moved by it: seen places the old clip as the camera shows it at a
-// moment, and `through` is the camera's move of the line at this frame, which the strip is laid through.
+// frame, in project pixels. t: where the old clip is placed for it. coming: the clip pushing in, as drawn. open: the
+// wider of the two clips' shutters, a push's own included (moveShutter). placeAt: where the old clip is at a moment,
+// as the camera shows it under one. Under a camera that moves both, `through` is its move of the line at this frame,
+// which the strip is laid through; a push laid on the frame (two camera moves) has its line on the frame itself.
 type Floor = { strip: [x: number, y: number, width: number, height: number]; t: Transform; through?: Matrix };
-function pushFloor(doc: TimelineDoc, tail: Clip, coming: Clip, frame: number, seen?: (t: Transform, moment: number) => Transform, through?: Matrix): Floor | null {
-  const open = Math.max(shutterOpen(tail), shutterOpen(coming));
+function pushFloor(doc: TimelineDoc, coming: Clip, frame: number, open: number, placeAt: (moment: number) => Transform, through?: Matrix): Floor | null {
   if (open <= 0) return null;
   const opening = pushSeam(coming, doc, frame - open / 2, frame);
   const closing = pushSeam(coming, doc, frame + open / 2, frame);
@@ -1844,8 +1992,7 @@ function pushFloor(doc: TimelineDoc, tail: Clip, coming: Clip, frame: number, se
   const furthest = (closing.at - opening.at) * opening.toward >= 0 ? frame - open / 2 : frame + open / 2;
   const from = Math.min(opening.at, closing.at);
   const size = Math.abs(closing.at - opening.at);
-  const placed = tailLook(tail, coming, frame, doc, furthest).transform;
-  const t = seen ? seen(placed, furthest) : placed;
+  const t = placeAt(furthest);
   const strip: Floor["strip"] = opening.horizontal ? [from, 0, size, doc.height] : [0, from, doc.width, size];
   return through ? { strip, t, through } : { strip, t };
 }
@@ -1905,8 +2052,83 @@ function drawFloored(
   joinLayer(ctx, layer, { alpha: draw.alpha, composite });
 }
 
-// A camera that moves a clip, and the clip's depth (above 0).
-type Lens = { camera: CameraClip; depth: number };
+// One clip of a push and how it is drawn at this frame, as drawClip takes it. pane: for a push laid on the frame
+// (drawTracks), the frame-sized box the clip is cut to at a moment, in project pixels.
+type Rect = [x: number, y: number, width: number, height: number];
+type PushPart = { clip: Clip; draw: { t: Transform; alpha: number; text: TextLook; blur?: number; wipe?: Wipe; shutter?: Shutter | null; camera?: Axes }; pane?: (moment: number) => Rect };
+
+// A push and its blur. The clip going out and the clip coming in travel edge to edge as one picture, so they are
+// smeared as one: both painted together at each moment of the shutter, added up on one layer, the gaps between the
+// copies filled, and that joins the frame once. Each smeared on its own, the two would fade out against each other
+// along the line between them, and what is under the pair would show through there (a sharp floor laid under the
+// line, drawFloored, shows its own sharp picture there instead). For two videos or images drawn alike (the same
+// opacity and blend) with nothing else on them this frame (no blur, wipe or tilt). False for any other pair, when
+// neither moves a canvas pixel, or with no layers: the caller then draws them apart.
+function drawPushed(ctx: Ctx2D, doc: TimelineDoc, frame: number, parts: [PushPart, PushPart], options: DrawOptions, resolveFont: (family: string) => string): boolean {
+  if (smearing) return false;
+  const alike = parts.every(({ clip, draw }) => (clip.type === "video" || clip.type === "image") && draw.shutter && !draw.blur && !draw.wipe && !turnedAt(clip, frame));
+  const [out, coming] = parts;
+  const blendOf = (clip: Clip) => (clip.type === "placeholder" || clip.type === "adjustment" ? null : compositeOf(clip.blend));
+  if (!alike || out.draw.alpha !== coming.draw.alpha || blendOf(out.clip) !== blendOf(coming.clip)) return false;
+  const boxes = parts.map(({ clip, draw }) => motionBox(doc, clip, frame, draw.t, options));
+  if (boxes.some((box) => !box)) return false;
+  // One shutter for the pair: the wider of the two.
+  const from = Math.min(out.draw.shutter!.from, coming.draw.shutter!.from);
+  const to = Math.max(out.draw.shutter!.to, coming.draw.shutter!.to);
+  const m = ctx.getTransform();
+  const onCanvas: Matrix = { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
+  // Where each clip's corners are on the canvas at a moment, the old clip's first.
+  const cornersAt = (moment: number) => parts.flatMap(({ draw }, i) => cornersOf(boxes[i]!.box).map(([x, y]) => applyTo(multiply(onCanvas, placement(draw.shutter!.at(moment), doc)), x, y)));
+  const [opening, now, closing] = [cornersAt(from), cornersAt(frame), cornersAt(to)];
+  const travel = Math.max(...now.map((p, c) => Math.hypot(p.x - opening[c].x, p.y - opening[c].y) + Math.hypot(closing[c].x - p.x, closing[c].y - p.y)));
+  if (!(travel >= 1)) return false;
+  const one = layerFor(ctx, options, "motion");
+  const sum = one && layerFor(ctx, options, "motion-spread");
+  if (!one || !sum) return false;
+  const { width, height } = ctx.canvas;
+  // Two pictures that fill or pass the frame: painted afresh at each moment, as many as for one such picture.
+  const count = Math.min(MOTION_PAINTS_MAX, Math.max(2, Math.ceil(travel / MOTION_GAP)));
+  const moments = Array.from({ length: count }, (_, i) => from + ((to - from) * (i + 0.5)) / count);
+  sum.save();
+  sum.setTransform(1, 0, 0, 1, 0, 0);
+  sum.clearRect(0, 0, width, height);
+  sum.fillStyle = "#000000";
+  moments.forEach((moment, i) => {
+    paintOn(ctx, one, (layer) =>
+      whileSmearing(() => {
+        for (const { clip, draw, pane } of parts) {
+          layer.save();
+          if (pane) {
+            layer.beginPath();
+            layer.rect(...pane(moment));
+            layer.clip();
+          }
+          placeClip(layer, doc, clip, frame, { t: draw.shutter!.at(moment), text: PLAIN_TEXT, alpha: 1, camera: draw.camera }, options, resolveFont);
+          layer.restore();
+        }
+      }),
+    );
+    // Kept as a running average, as drawMoved keeps its copies.
+    const share = 1 / (i + 1);
+    if (i > 0) {
+      sum.globalCompositeOperation = "destination-out";
+      sum.globalAlpha = share;
+      sum.fillRect(0, 0, width, height);
+    }
+    sum.globalCompositeOperation = "lighter";
+    sum.globalAlpha = share;
+    sum.drawImage(one.canvas, 0, 0);
+  });
+  sum.restore();
+  const step = widestStep(moments.map(cornersAt));
+  const smeared = step && step.gap > MOTION_GAP ? fillGaps(sum, one, step.move, step.gap, true) : sum;
+  joinLayer(ctx, smeared, { alpha: out.draw.alpha, composite: blendOf(out.clip) });
+  return true;
+}
+
+// A camera that moves a clip, and the clip's depth (above 0). until: the last frame the camera is read at, for an
+// outgoing clip that plays on under a cut after its camera has ended: past it, the camera is as it was then.
+type Lens = { camera: CameraClip; depth: number; until?: number };
 // A place no camera moves.
 const asItIs = (t: Transform): Transform => t;
 
@@ -1947,11 +2169,24 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     }
   };
   // With motion blur, a clip's shutter is open for that share of a frame, half of it before the frame and half after.
-  // at: where the clip is placed at a moment in that time.
-  const shutterOf = (clip: Clip, at: (moment: number) => Transform, build?: (moment: number) => Build | undefined): Shutter | null => {
-    const open = shutterOpen(clip);
+  // at: where the clip is placed at a moment in that time. moving: the shutter a push or a custom slide gives the clip
+  // while it runs (moveShutter), which a narrower one of the clip's own gives way to. build: a text's custom way in or
+  // out of the whole text at a moment (Shutter's build).
+  const shutterOf = (clip: Clip, at: (moment: number) => Transform, moving = 0, build?: (moment: number) => Build | undefined): Shutter | null => {
+    const open = Math.max(shutterOpen(clip), moving);
     if (!(open > 0)) return null;
     return build ? { from: frame - open / 2, to: frame + open / 2, at, build } : { from: frame - open / 2, to: frame + open / 2, at };
+  };
+  // Whether the two clips of a push are smeared as one picture (drawPushed): two videos or images, neither tilted, at
+  // one opacity and in one blend. Only such a push has a shutter of its own (MOVE_SHUTTER). Drawn apart, each would
+  // fade out along the line between them, over what is under the pair or over the sharp floor laid there, which then
+  // shows its own sharp picture through the two, so a pair that cannot be one is drawn as it always was: sharp, unless
+  // a clip's own motion blur asks. tail: the clip pushed out; coming: the clip pushing in, as drawn.
+  const pushedAsOne = (tail: Clip, coming: Clip): boolean => {
+    if ((tail.type !== "video" && tail.type !== "image") || (coming.type !== "video" && coming.type !== "image")) return false;
+    if (turnedAt(tail, frame) || turnedAt(coming, frame) || compositeOf(tail.blend) !== compositeOf(coming.blend)) return false;
+    const look = clipLook(coming, frame, doc);
+    return tailLook(tail, coming, frame, doc).transform.opacity === look.transform.opacity * look.alpha;
   };
   // The cameras on at this frame: none in a project that has no camera, which pays nothing more for them.
   const cameras = camerasAt(doc.tracks, frame);
@@ -1963,12 +2198,55 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const depth = depthOf(clip);
     return camera && depth > 0 ? { camera, depth } : null;
   };
+  // The camera an outgoing clip is seen through while it plays on under the cut: the one that was over its track on
+  // its own last frame, as that camera is now while it is still on, and as it was on its own last frame once it has
+  // ended (a camera that ends on the cut), so the shot keeps its framing to the end of the cut. A camera that starts
+  // at the cut or later is not the shot's.
+  const tailLensOf = (track: Track, clip: Clip): Lens | null => {
+    if (!takesDepth(clip) || depthOf(clip) <= 0) return null;
+    const camera = cameraOver(camerasAt(doc.tracks, clip.start + clip.duration - 1), place(track));
+    return camera ? { camera, depth: depthOf(clip), until: camera.start + camera.duration - 1 } : null;
+  };
   // A clip's place as the camera shows it at a moment of the frame: the camera's move at that moment (a camera that
   // holds jumps, as any clip does), laid over the clip's own place at that moment. So a motion blur sees the camera
   // move as it sees the clip move.
-  const seenBy = (lens: Lens | null): ((t: Transform, moment?: number) => Transform) =>
-    lens ? (t, moment = frame) => throughCamera(t, cameraView(lens.camera, transformAt(lens.camera, frame, moment), moment, doc), lens.depth, doc) : asItIs;
-  const moveOf = (lens: Lens) => cameraMatrix(cameraView(lens.camera, transformAt(lens.camera, frame, frame), frame, doc), lens.depth, doc);
+  const viewOf = (lens: Lens, moment: number) => {
+    const [f, m] = lens.until === undefined ? [frame, moment] : [Math.min(frame, lens.until), Math.min(moment, lens.until)];
+    return cameraView(lens.camera, transformAt(lens.camera, f, m), m, doc);
+  };
+  const seenBy = (lens: Lens | null): ((t: Transform, moment?: number) => Transform) => (lens ? (t, moment = frame) => throughCamera(t, viewOf(lens, moment), lens.depth, doc) : asItIs);
+  const moveOf = (lens: Lens) => cameraMatrix(viewOf(lens, frame), lens.depth, doc);
+  // The two shots of a push travel edge to edge. Seen through one camera move, or none, the push happens under it, as
+  // anything it films moves. Seen through two (a camera that ends on the cut holds the old shot's framing, one that
+  // starts at it frames the new shot, two depths under one camera), they would slide by different amounts and part or
+  // cover each other. So such a push is laid on the frame: each shot as its own camera frames it, slid across the
+  // frame by the push, and cut to its own frame-sized pane, so the two always meet on the one line.
+  const oneMove = (a: Lens | null, b: Lens | null) => (!a && !b) || (!!a && !!b && a.camera.id === b.camera.id && a.depth === b.depth && (a.until === undefined || a.until >= frame));
+  const slid = (t: Transform, move: { dx: number; dy: number }): Transform => ({ ...t, x: t.x + move.dx, y: t.y + move.dy });
+  // A shot's frame-sized pane, slid by a push, in project pixels; and every pane it passes through while its
+  // shutter is open, as one box (a smear reaches that far).
+  const paneOf = (move: { dx: number; dy: number }): Rect => [move.dx * doc.width, move.dy * doc.height, doc.width, doc.height];
+  const panesOver = (pane: (moment: number) => Rect, shutter: Shutter | null | undefined): Rect => {
+    const boxes = (shutter ? [shutter.from, frame, shutter.to] : [frame]).map(pane);
+    const [x0, y0] = [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1]))];
+    return [x0, y0, Math.max(...boxes.map((b) => b[0] + b[2])) - x0, Math.max(...boxes.map((b) => b[1] + b[3])) - y0];
+  };
+  // Draws with the frame cut to a box, or as it is with none.
+  const within = (box: Rect | null, paint: () => void) => {
+    if (!box) return paint();
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(...box);
+    ctx.clip();
+    try {
+      paint();
+    } finally {
+      ctx.restore();
+    }
+  };
+  const boxOf = (part: { pane?: (moment: number) => Rect; draw: { shutter?: Shutter | null } }) => (part.pane ? panesOver(part.pane, part.draw.shutter) : null);
+  // An outgoing clip a push slides out, kept to be drawn with the clip pushing it (drawPushed), which comes next.
+  let pushedOut: (PushPart & { floor: Floor; into: Clip }) | null = null;
   for (const { track, clip, tail, into } of drawnClips(doc, frame)) {
     if (layers.length > 0) adjustUpTo(place(track));
     if (!captionsDrawn && doc.tracks.indexOf(track) > captionAt) {
@@ -1980,24 +2258,43 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       // Under the clip that blends from it the outgoing clip plays on, solid: its own out-transition belongs to the
       // cut, not the blend. What the new clip's transition asks of it (a blur, a push's slide) is all that changes it.
       const coming = into ? asDrawn(track, into) : clip;
-      const lens = lensOf(track, clip);
-      const seen = seenBy(lens);
-      const under = tailLook(clip, coming, frame, doc);
-      const t = seen(under.transform);
-      const shutter = shutterOf(clip, (moment) => seen(tailLook(clip, coming, frame, doc, moment).transform, moment));
-      const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter, camera: lens ? moveOf(lens) : undefined };
-      // The line between the two lies where the clip pushing in has it, as the camera shows that clip.
+      const lens = tailLensOf(track, clip);
       const comingLens = lensOf(track, coming);
-      const floor = pushFloor(doc, clip, coming, frame, lens ? seen : undefined, comingLens ? moveOf(comingLens) : undefined);
-      if (floor) drawFloored(ctx, doc, clip, frame, draw, floor, options, resolveFont);
-      else drawClip(ctx, doc, clip, frame, draw, options, resolveFont);
+      const seen = seenBy(lens);
+      const onFrame = !oneMove(lens, comingLens) && !!pushMoves(coming, doc, frame);
+      // Where it is at a moment of the frame, as its camera shows it; on the frame, the push's slide comes after that.
+      const placeAt = (moment: number): Transform =>
+        onFrame ? slid(seen(transformAt(clip, frame, moment), moment), pushMoves(coming, doc, moment, frame)!.out) : seen(tailLook(clip, coming, frame, doc, moment).transform, moment);
+      const under = tailLook(clip, coming, frame, doc);
+      const t = onFrame ? placeAt(frame) : seen(under.transform);
+      const pushing = tailShutter(coming, frame);
+      const pushed = pushing > 0 && pushedAsOne(clip, coming) ? pushing : 0;
+      const shutter = shutterOf(clip, placeAt, pushed);
+      const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter, camera: lens ? moveOf(lens) : undefined };
+      const pane = onFrame ? (moment: number) => paneOf(pushMoves(coming, doc, moment, frame)!.out) : undefined;
+      // The line between the two lies where the clip pushing in has it, as the camera that moves both shows it.
+      const open = Math.max(shutterOpen(clip), pushed, shutterOpen(coming));
+      const floor = pushFloor(doc, coming, frame, open, placeAt, !onFrame && comingLens ? moveOf(comingLens) : undefined);
+      // A push that moves while the shutter is open waits for the clip pushing in, which comes next, to be drawn with it.
+      if (floor && into && into.id !== options.hideClipId) pushedOut = { clip, draw, floor, into, pane };
+      else within(boxOf({ pane, draw }), () => (floor ? drawFloored(ctx, doc, clip, frame, draw, floor, options, resolveFont) : drawClip(ctx, doc, clip, frame, draw, options, resolveFont)));
       continue;
     }
     const shown = asDrawn(track, clip);
     const look = clipLook(shown, frame, doc);
     const lens = lensOf(track, clip);
     const seen = seenBy(lens);
-    const t = seen(look.transform);
+    // The clip a push pushes out, and whether the two are seen through two camera moves (the push laid on the frame).
+    const before = pushMoves(shown, doc, frame) ? tailAt(track, clip, frame) : null;
+    const onFrame = !!before && !oneMove(tailLensOf(track, before), lens);
+    // Where it is at a moment of the frame, as its camera shows it; on the frame, the push's slide comes after that.
+    const placeAt = (moment: number): Transform => {
+      const at = clipLook(shown, frame, doc, moment).transform;
+      if (!onFrame) return seen(at, moment);
+      const move = pushMoves(shown, doc, moment, frame)!.in;
+      return slid(seen(slid(at, { dx: -move.dx, dy: -move.dy }), moment), move);
+    };
+    const t = onFrame ? placeAt(frame) : seen(look.transform);
     // The camera's move at the clip's depth: its roll and zoom, which a tilt is seen through.
     const camera = lens ? moveOf(lens) : undefined;
     // A whip is smeared along its move as the camera draws it: longer for a zoom in, turned with its roll.
@@ -2010,8 +2307,18 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
             return at?.by === "clip" ? at : undefined;
           }
         : undefined;
-    const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment), build);
-    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter, camera }, options, resolveFont);
+    // A push's own shutter only where the clip it pushes out goes with it as one picture.
+    const opens = before && !pushedAsOne(before, shown) ? 0 : moveShutter(shown, frame);
+    const shutter = look.smear ? null : shutterOf(clip, placeAt, opens, build);
+    const draw = { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter, camera };
+    const pane = onFrame ? (moment: number) => paneOf(pushMoves(shown, doc, moment, frame)!.in) : undefined;
+    // The clip pushing in, with the one it pushes out: as one picture where they can be, else the old one on its floor.
+    const pair = pushedOut?.into === clip ? pushedOut : null;
+    pushedOut = null;
+    if (!pair || !drawPushed(ctx, doc, frame, [pair, { clip, draw, pane }], options, resolveFont)) {
+      if (pair) within(boxOf(pair), () => drawFloored(ctx, doc, pair.clip, frame, pair.draw, pair.floor, options, resolveFont));
+      within(boxOf({ pane, draw }), () => drawClip(ctx, doc, clip, frame, draw, options, resolveFont));
+    }
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();
       ctx.globalAlpha = look.dip.alpha;
@@ -2022,6 +2329,9 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       ctx.restore();
     }
   }
+  // The clip pushing in always comes right after the one it pushes out; were it ever not drawn, the old one still is.
+  const left = pushedOut;
+  if (left) within(boxOf(left), () => drawFloored(ctx, doc, left.clip, frame, left.draw, left.floor, options, resolveFont));
   if (layers.length > 0) adjustUpTo(Infinity);
   if (!captionsDrawn) drawCaptions(ctx, doc, frame, resolveFont, options.hideCue);
 }

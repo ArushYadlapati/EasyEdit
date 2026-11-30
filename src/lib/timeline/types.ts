@@ -363,8 +363,9 @@ const EffectFrames = z.number().int().min(1).max(LIMITS.effectFramesMax);
 // wipe is a straight edge that crosses the frame, the clip showing behind it; iris a circle about the frame's middle
 // that opens on the clip (and, as a way out, closes on it); push slides the clip in a whole frame, the clip before it
 // sliding out the same way.
-// As a way in, a crossfade, a wipe, an iris, a blur and a push blend from the clip that ends on the same track exactly
-// where this one starts, when there is one: that clip plays on underneath until this one has arrived.
+// As a way in, a crossfade, a wipe, an iris, a blur, a push, a spin and a custom one blend from the clip that ends on
+// the same track exactly where this one starts, when there is one: that clip plays on underneath until this one has
+// arrived.
 export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip", "spin", "blur", "flash", "wipe", "iris", "push", "custom"]);
 export type TransitionKind = z.infer<typeof TransitionKind>;
 
@@ -389,8 +390,8 @@ export type TransitionFrom = z.infer<typeof TransitionFrom>;
 // of how far the edge travels (the frame's width or height for a wipe, from its middle to a corner for an iris).
 // 0 is a hard edge. Absent: 0.15. Only a wipe and an iris take it.
 // ease is how the transition travels through its length, in place of the kind's own way (a slide, a spin and a custom
-// one slow into rest and speed up out of it, a whip eases in and out, the others run evenly). curve shapes the travel
-// by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
+// one slow into rest and speed up out of it, a whip, a wipe, an iris and a push ease in and out, the others run
+// evenly). curve shapes the travel by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
 // from is a custom transition's far end; only a custom one takes it, and it needs one.
 export const Transition = z
   .strictObject({
@@ -425,6 +426,8 @@ export function transitionAsDrawn<T extends { kind: string; direction?: string; 
 }
 
 // The kinds that are nothing without a clip before this one: a crossfade is a blend with it, and a push slides it out.
+// The other kinds that blend from a clip before (a wipe, an iris, a blur, a spin, a custom one) bring their clip in
+// over whatever is under it when there is none, so a shape or a light takes them.
 const NEEDS_CLIP_BEFORE: readonly TransitionKind[] = ["crossfade", "push"];
 
 // So they only make sense at a clip's start.
@@ -509,8 +512,8 @@ export type TextAnimationOut = z.infer<typeof TextAnimationOut>;
 // every: the frames from the start of one crossing to the start of the next; absent, it crosses once.
 // angle: how far the band leans off upright, in degrees, its top to the right; absent, 20.
 // width: how wide the band is, as a share of the text's width; absent, 0.25.
-// color: the light's colour; absent, white. strength: how much of it the letters take at the band's middle, 0 to 1;
-// absent, 0.8.
+// color: the light's colour; absent, white. strength: how much light the band adds to the letters at its middle, 0 to
+// 1, and with it how bright it blooms past them and how much pale letters are dimmed away from it; absent, 0.8.
 export const Shine = z
   .strictObject({
     at: z.number().int(),
@@ -654,9 +657,12 @@ export const TextStyle = z.object({
   // absent: the one colour.
   gradientColor: HexColor.nullable().optional(),
   gradientAngle: z.number().min(-180).max(180).optional(), // degrees, the way the colour travels: 0 left to right, 90 top to bottom
-  // A soft light around the letters, in this colour. null or absent: none. It also needs a size above 0.
+  // A light around the letters, in this colour: a hot core along their edges, nearer white, and a soft falloff that
+  // runs on from letter to letter. null or absent: none. It also needs a size above 0.
   glowColor: HexColor.nullable().optional(),
-  glowSize: z.number().min(0).max(400).optional(), // project pixels, how far it reaches out from the letters
+  // Project pixels, how far it reaches out from the letters: the falloff fades out by about one and a half times this,
+  // the core within about a third of it.
+  glowSize: z.number().min(0).max(400).optional(),
   // How strong: each whole 1 lays the glow down once more and the rest once more at that share, so 1 is soft and 3 hot.
   glowStrength: z.number().min(0).max(3).optional(),
   outlineColor: HexColor.nullable().optional(),
