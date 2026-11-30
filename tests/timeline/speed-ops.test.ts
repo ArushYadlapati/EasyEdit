@@ -49,12 +49,12 @@ const ADD_RAMPED: OpInput = {
 
 describe("a clip's speed keyframes in the ops", () => {
   it("are a keyframe property after the colours and before the crop sides", () => {
-    // After every colour key and the mask's four, which came in before it, and before a text's letter spacing, which
-    // came in after it.
+    // After every colour key and the mask's four, which came in before it, and before a text's letter spacing and the
+    // tilt's two turns, which came in after it.
     expect(KEYFRAME_PROPS.indexOf("speed")).toBeGreaterThan(Math.max(...ADJUST_KEYS.map((key) => KEYFRAME_PROPS.indexOf(key))));
     expect(KEYFRAME_PROPS.indexOf("speed")).toBe(KEYFRAME_PROPS.indexOf("maskHeight") + 1);
     expect(KEYFRAME_PROPS.indexOf("speed")).toBe(KEYFRAME_PROPS.indexOf("letterSpacing") - 1);
-    expect(KEYFRAME_PROPS.indexOf("letterSpacing")).toBe(KEYFRAME_PROPS.indexOf("cropLeft") - 1);
+    expect(KEYFRAME_PROPS.slice(KEYFRAME_PROPS.indexOf("letterSpacing"))).toEqual(["letterSpacing", "tiltX", "tiltY", "cropLeft", "cropTop", "cropRight", "cropBottom"]);
   });
   it("are set, undone back to none through JSON, and set again by the redo", () => {
     const before = sampleDoc();
