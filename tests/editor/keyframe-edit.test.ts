@@ -55,6 +55,16 @@ describe("toggleKeyframeOps", () => {
     expect(out.keyframes).toEqual({ x: [] });
     expect(out.transform.x).toBe(0.2);
   });
+
+  it("keys a speed past what a keyed speed may be at the nearest one it may be, so the change is taken", () => {
+    // A clip's own speed has no bounds (an agent may set 20); a speed keyframe is 0.1 to 16.
+    for (const [speed, value] of [[20, 16], [0.05, 0.1], [2, 2]]) {
+      const clip = { ...c2(), speed } as Clip;
+      const ops = toggleKeyframeOps(clip, "speed", 40);
+      expect(ops).toEqual([{ op: "update_clip", clipId: "c2", patch: { keyframes: { speed: [{ at: 10, value }] } } }]);
+      expect(applied(clip, ops).keyframes).toEqual({ speed: [{ at: 10, value }] });
+    }
+  });
 });
 
 describe("writeTransformOps", () => {
