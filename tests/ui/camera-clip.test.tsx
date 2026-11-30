@@ -142,15 +142,30 @@ it("the Effects tab lists its keyframes by the names its fields go by", () => {
   expect(screen.queryByText("Transitions")).toBeNull();
 });
 
-it("on the timeline it is named and has its own colour", () => {
-  const clip = camera();
-  const track = { id: "o1", kind: "overlay" as const, name: "Overlay 1", muted: false, hidden: false, locked: false, clips: [clip] };
-  render(
-    <EditorProvider store={makeStore({ doc: filmed() })}>
-      <ClipView clip={clip} track={track} zoom={4} fps={30} selected={false} hidden={false} locked={false} still />
-    </EditorProvider>,
-  );
-  const box = screen.getByRole("button", { name: "Camera clip, 0:00:00 to 0:02:00" });
-  expect(box.textContent).toBe("Camera");
-  expect(box.className).toContain("bg-ed-clip-camera");
+describe("on the timeline", () => {
+  const show = (zoom: number) => {
+    const clip = camera();
+    const track = { id: "o1", kind: "overlay" as const, name: "Overlay 1", muted: false, hidden: false, locked: false, clips: [clip] };
+    render(
+      <EditorProvider store={makeStore({ doc: filmed() })}>
+        <ClipView clip={clip} track={track} zoom={zoom} fps={30} selected={false} hidden={false} locked={false} still />
+      </EditorProvider>,
+    );
+    return screen.getByRole("button", { name: "Camera clip, 0:00:00 to 0:02:00" });
+  };
+
+  it("it is named, has its own colour, and shows a film camera before its name where it has the room", () => {
+    const box = show(4);
+    expect(box.textContent).toBe("Camera");
+    expect(box.className).toContain("bg-ed-clip-camera");
+    const sample = box.querySelector("[data-clip-sample]")!;
+    expect(sample.getAttribute("aria-hidden")).toBe("true");
+    expect(sample.querySelector("svg")).toBeTruthy();
+  });
+
+  it("a narrow one keeps its room for the name", () => {
+    const box = show(1);
+    expect(box.querySelector("[data-clip-sample]")).toBeNull();
+    expect(box.textContent).toBe("Camera");
+  });
 });

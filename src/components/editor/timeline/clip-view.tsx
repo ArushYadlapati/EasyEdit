@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageOff, Link2, VolumeX } from "lucide-react";
+import { ImageOff, Link2, Video, VolumeX } from "lucide-react";
 import { memo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { FADE, FOCUS_RING_INSET, cx } from "@/components/ui/cx";
 import { splitClipAt } from "@/lib/editor/actions";
@@ -236,6 +236,7 @@ export const ClipView = memo(function ClipView({ clip, track, zoom, fps, selecte
       {showLook && clip.type === "text" && <TextSample style={clip.style} />}
       {showLook && clip.type === "shape" && <ShapeSample color={clip.stroke ?? clip.fill ?? "#000000"} round={clip.shape === "ellipse"} line={clip.shape === "arrow"} />}
       {showLook && clip.type === "light" && <LightSample color={clip.color} color2={clip.color2 ?? null} />}
+      {showLook && clip.type === "camera" && <CameraSample />}
       {clip.group && width >= MIN_LABEL_PX && <Link2 size={11} aria-hidden data-clip-linked className="relative ml-1.5 shrink-0 text-ed-text" />}
       {width >= MIN_LABEL_PX && <span className="relative min-w-0 truncate px-1.5 text-xs leading-4 text-ed-text">{clipLabel(clip, assetName, track)}</span>}
       {marks.speed !== null && width >= MIN_VOLUME_PX && <SpeedBadge speed={marks.speed} last={marks.volume === null} />}
@@ -346,6 +347,15 @@ function LightSample({ color, color2 }: { color: string; color2: string | null }
   return (
     <span data-clip-sample aria-hidden className="ml-2 flex size-6 shrink-0 items-center justify-center rounded-[2px] bg-ed-bg">
       <span className="size-5 rounded-full" style={{ backgroundImage: glow }} />
+    </span>
+  );
+}
+
+// A camera's sample: a film camera, as it has no picture of its own to show.
+function CameraSample() {
+  return (
+    <span data-clip-sample aria-hidden className="ml-2 flex size-6 shrink-0 items-center justify-center rounded-[2px] bg-ed-bg text-ed-text">
+      <Video size={14} strokeWidth={1.75} />
     </span>
   );
 }
