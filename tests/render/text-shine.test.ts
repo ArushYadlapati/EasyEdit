@@ -172,7 +172,7 @@ describe("drawing a shine", () => {
     expect(dark.frame).toEqual(plain.frame);
   });
 
-  it("while it crosses, the text is painted on its own layer, dimmed a little away from the band, and the band's light added to its letters with a bloom past their edges", () => {
+  it("while it crosses, the text is painted on its own layer, dimmed a little away from the band, the band's light added to its letters once, and a bloom laid behind them past their edges", () => {
     // Half way across: frame 19.5 of 10 to 30 would be the middle; frame 20 is just past it.
     const { frame, layer, asked, canvasOf } = draw([shiny({ at: 10, frames: 20 })], 20);
     expect(asked).toEqual(["text"]);
@@ -182,15 +182,20 @@ describe("drawing a shine", () => {
       "set font", "set fillStyle", "set textAlign", "set textBaseline", "fillText",
       "save",
       "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
-      "set globalCompositeOperation", "createLinearGradient", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY", "set fillStyle",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY",
       "set shadowBlur", "fillText", "set shadowBlur", "fillText",
       "restore",
       "restore",
     ]);
-    // The white letters are dimmed on the letters alone, then the band is added as light.
-    expect(only(drawn, "set globalCompositeOperation")).toEqual([["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"]]);
-    // The same letters, in the same place, four times: as they are, dimmed, and lit with a tight bloom and a wide one.
-    expect(only(drawn, "fillText")).toEqual(Array.from({ length: 4 }, () => ["fillText", "hi", 0, 0]));
+    // The white letters are dimmed on the letters alone, the band is added to them as light, once, so they take its
+    // strength of it, and its bloom goes behind them: it shows past their edges, on the clear layer, and adds nothing
+    // more to the letters.
+    expect(only(drawn, "set globalCompositeOperation")).toEqual([
+      ["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"], ["set globalCompositeOperation", "destination-over"],
+    ]);
+    // The same letters, in the same place, five times: as they are, dimmed, lit, and casting a tight bloom and a wide one.
+    expect(only(drawn, "fillText")).toEqual(Array.from({ length: 5 }, () => ["fillText", "hi", 0, 0]));
     // Dimmed most away from the band and not at all in its middle, by as much as shineShade says at p 0.525.
     const shade = only(drawn, "set fillStyle")[1][1] as FakeGradient;
     const dim = shineShade({ color: "#ffffff" }, { p: 0.525, angle: 20, width: 0.25, color: "#ffffff", strength: 0.8 });
@@ -218,11 +223,11 @@ describe("drawing a shine", () => {
     expect(shaded[4]).toBeCloseTo(line.y1 + (line.y1 - line.y0) / 2);
   });
 
-  it("on dark or coloured letters it only adds the band's light, with no dimming first", () => {
+  it("on dark or coloured letters it only adds the band's light and its bloom, with no dimming first", () => {
     for (const color of ["#303030", "#ff8a2a"]) {
       const drawn = body(draw([shiny({ at: 10, frames: 20 }, {}, { color })], 20).layer);
-      expect(only(drawn, "set globalCompositeOperation"), color).toEqual([["set globalCompositeOperation", "lighter"]]);
-      expect(only(drawn, "fillText"), color).toHaveLength(3);
+      expect(only(drawn, "set globalCompositeOperation"), color).toEqual([["set globalCompositeOperation", "lighter"], ["set globalCompositeOperation", "destination-over"]]);
+      expect(only(drawn, "fillText"), color).toHaveLength(4);
     }
   });
 
@@ -256,10 +261,10 @@ describe("drawing a shine", () => {
     const drawn = body(draw([clip], 4).layer);
     const marks = only(drawn, "strokeText", "fillText", "set globalCompositeOperation").map(([name]) => name);
     // The glow's wide pass and its core, the shadow and the clean pass each draw outline then letters; the white
-    // letters' shade is one more fill and the band two (its tight bloom and its wide one), with no outline.
+    // letters' shade is one more fill, the band one, and its bloom two (a tight one and a wide one), with no outline.
     expect(marks).toEqual([
       "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText",
-      "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "fillText",
+      "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "fillText",
     ]);
     // The glow and the shadow are off again by then.
     const before = drawn.slice(0, drawn.findIndex(([name]) => name === "set globalCompositeOperation"));
@@ -280,7 +285,7 @@ describe("drawing a shine", () => {
   it("lights only the letters a typewriter has typed so far", () => {
     const clip = shiny({ at: 0, frames: 30 }, { text: "Hello", animationIn: { preset: "typewriter", frames: 10 } });
     const drawn = body(draw([clip], 3).layer);
-    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["He", "He", "He", "He"]);
+    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["He", "He", "He", "He", "He"]);
   });
 
   it("takes the place of a styled word's colour and a lit word's, in the same fonts", () => {
@@ -298,14 +303,14 @@ describe("drawing a shine", () => {
   it("follows the letters of a text that is being built, each where the animation has brought it", () => {
     const clip = shiny({ at: 0, frames: 30 }, { text: "hi", animationIn: { preset: "custom", frames: 10, by: "letter", stagger: 0, ease: "linear", from: { y: 1, opacity: 0 } } });
     const drawn = body(draw([clip], 4).layer);
-    // Half way in: both letters half a font size down and half there, in the letters' pass, the shade's and the
-    // band's two.
-    expect(only(drawn, "translate")).toEqual(Array.from({ length: 8 }, () => ["translate", 0, 32]));
-    expect(only(drawn, "set globalAlpha").map((call) => call[1])).toEqual(Array.from({ length: 8 }, () => 0.5));
-    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["h", "i", "h", "i", "h", "i", "h", "i"]);
+    // Half way in: both letters half a font size down and half there, in the letters' pass, the shade's, the band's
+    // and its bloom's two.
+    expect(only(drawn, "translate")).toEqual(Array.from({ length: 10 }, () => ["translate", 0, 32]));
+    expect(only(drawn, "set globalAlpha").map((call) => call[1])).toEqual(Array.from({ length: 10 }, () => 0.5));
+    expect(only(drawn, "fillText").map((call) => call[1])).toEqual(["h", "i", "h", "i", "h", "i", "h", "i", "h", "i"]);
   });
 
-  it("where no layer can be made, the shade and the band are laid straight over the letters on the frame", () => {
+  it("where no layer can be made, the shade and the band are laid straight over the letters on the frame, and the bloom behind what the frame holds, where it does not show", () => {
     const { frame, asked } = draw([shiny({ at: 10, frames: 20 })], 20, false);
     expect(asked).toEqual(["text"]);
     expect(names(frame)).toEqual([
@@ -313,7 +318,8 @@ describe("drawing a shine", () => {
       "set font", "set fillStyle", "set textAlign", "set textBaseline", "fillText",
       "save",
       "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
-      "set globalCompositeOperation", "createLinearGradient", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY", "set fillStyle",
+      "set globalCompositeOperation", "createLinearGradient", "set fillStyle", "fillText",
+      "set globalCompositeOperation", "set shadowColor", "set shadowOffsetX", "set shadowOffsetY",
       "set shadowBlur", "fillText", "set shadowBlur", "fillText",
       "restore",
       "restore",

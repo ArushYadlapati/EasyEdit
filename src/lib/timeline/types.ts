@@ -499,7 +499,7 @@ export type TextAnimationOut = z.infer<typeof TextAnimationOut>;
 // angle: how far the band leans off upright, in degrees, its top to the right; absent, 20.
 // width: how wide the band is, as a share of the text's width; absent, 0.25.
 // color: the light's colour; absent, white. strength: how much light the band adds to the letters at its middle, 0 to
-// 1, and with it how far it blooms past them and how much pale letters are dimmed away from it; absent, 0.8.
+// 1, and with it how bright it blooms past them and how much pale letters are dimmed away from it; absent, 0.8.
 export const Shine = z
   .strictObject({
     at: z.number().int(),

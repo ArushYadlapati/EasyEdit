@@ -129,10 +129,12 @@ describe("the examples in the looks lane's notes", () => {
 });
 
 describe("the light and text examples in the looks lane's notes", () => {
-  it("a shine on white letters dims them a little away from the band, then adds its light with a bloom past their edges", () => {
+  it("a shine on white letters dims them a little away from the band, then adds its light once, with a bloom behind them past their edges", () => {
     const d = run(sampleDoc(), [EXAMPLE_SHINE]);
     const layer = drawn(d, 10).layers.get("text")!.calls;
-    expect(only(layer, "set globalCompositeOperation")).toEqual([["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"]]);
+    expect(only(layer, "set globalCompositeOperation")).toEqual([
+      ["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"], ["set globalCompositeOperation", "destination-over"],
+    ]);
     expect(only(layer, "set shadowColor")).toEqual([["set shadowColor", "#ffffff"]]);
     expect(only(layer, "set shadowBlur")).toHaveLength(2);
   });

@@ -736,16 +736,20 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
       ctx.fillStyle = dark;
       letters(false, dark);
     }
-    // Then the band is added to them as light, and blooms past their edges where it crosses them: the lit letters'
-    // own soft light, straight under them, which comes only from where the band is, so it is as wide as the band. A
-    // tight glint first, then a wider glow.
+    // Then the band is added to them as light, once, so at its middle the letters take its strength of it.
     ctx.globalCompositeOperation = "lighter";
     const band = shineFill(ctx, shine, lettersBox(), shift);
+    ctx.fillStyle = band;
+    letters(false, band);
+    // And it blooms past their edges where it crosses them: the lit letters' own soft light, straight under them,
+    // which comes only from where the band is, so it is as wide as the band. A tight glint, then a wider glow, each
+    // laid behind what the text has drawn, so it shows past the letters (the text's own layer is clear there) and
+    // adds nothing more to them.
+    ctx.globalCompositeOperation = "destination-over";
     const k = canvasScale(ctx);
     ctx.shadowColor = shine.color;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-    ctx.fillStyle = band;
     for (const reach of SHINE_BLOOM) {
       ctx.shadowBlur = fontSize * reach * k;
       letters(false, band);
