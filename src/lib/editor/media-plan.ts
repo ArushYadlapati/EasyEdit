@@ -1,4 +1,4 @@
-import type { FxSettings } from "@/lib/audio/clean-dsp";
+import { isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
 import { carriesOn, clipFadeAt, fxOf, gainAt, panOf, playsInPreview, ringOf } from "@/lib/render/clip-sound";
 import { tailAt } from "@/lib/render/compositor";
 import { sourceSeconds } from "@/lib/render/source-time";
@@ -51,6 +51,16 @@ export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boo
     }
   }
   return wants;
+}
+
+// A clip's sound settings for an element that stands still under the playhead (paused, scrubbed, at a speed it cannot
+// play, or waiting to start): its clean-up as it is, but no echo or reverb, which would only go on working on
+// silence. They are given back when it plays, starting empty, as an element just started would. Null when nothing is
+// left on.
+export function stillFx(fx: FxSettings | null): FxSettings | null {
+  if (!fx || (!(fx.echo > 0) && !(fx.reverb > 0))) return fx;
+  const still = { ...fx, echo: 0, reverb: 0 };
+  return isPlainFx(still) ? null : still;
 }
 
 // A clip that has ended while its echo or reverb still rings: its element stands still, silent, and its line into the

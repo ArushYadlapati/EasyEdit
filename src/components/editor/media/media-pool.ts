@@ -1,6 +1,6 @@
 import { ringSeconds, type FxSettings } from "@/lib/audio/clean-dsp";
 import type { SoundLine } from "@/lib/audio/sound-bus";
-import { PRELOAD_SECONDS, mediaWants, needsSeek, type MediaWant, type Ringing } from "@/lib/editor/media-plan";
+import { PRELOAD_SECONDS, mediaWants, needsSeek, stillFx, type MediaWant, type Ringing } from "@/lib/editor/media-plan";
 import type { MediaFiles } from "@/lib/media/media-files";
 import { PLACEHOLDER_LABELS, playbackFileFor } from "@/lib/media/playback";
 import { IMAGE_MAX_SIDE } from "@/lib/media/preview-spec";
@@ -242,12 +242,14 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   // Makes an element do what is wanted of it. What the browser refuses is left as it is, and the rest is still done.
   // A moment at or past the end of the file (a crossfade's tail runs on past its out point) holds the last frame:
   // play() on an ended element starts it over from 0, and seeking past the end again would only loop it there.
+  // An element that stands still gives its echo and reverb nothing to work on, so its line has them off until it plays.
   function follow(held: Held, want: MediaWant): void {
     const { el } = held;
+    const fx = want.rate > 0 ? (want.fx ?? null) : stillFx(want.fx ?? null);
     const end = el.duration !== undefined && Number.isFinite(el.duration) ? el.duration : el.ended ? el.currentTime : null;
     if (end !== null && want.seconds >= end) {
       if (!el.paused) el.pause();
-      loud(held, want.volume, want.pan, want.fx ?? null);
+      loud(held, want.volume, want.pan, fx);
       if (!el.ended && el.currentTime < end) el.currentTime = end;
       return;
     }
@@ -267,7 +269,7 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
     } else if (!el.paused) {
       el.pause();
     }
-    loud(held, want.volume, want.pan, want.fx ?? null);
+    loud(held, want.volume, want.pan, fx);
     if (needsSeek(el.currentTime, want)) el.currentTime = want.seconds;
   }
 
@@ -309,12 +311,14 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
         loud(held, ring.volume, ring.pan, ring.fx);
       }
       // The rest are paused, and all but the few used last let go of their file. A line that may still ring, and should
-      // not, is turned down.
+      // not, is turned down, and its echo and reverb are taken off, so they do not go on working on silence for as long
+      // as the element is kept.
       const idle = [...elements].filter(([clipId]) => !following.has(clipId)).sort(([, a], [, b]) => b.usedAt - a.usedAt);
       for (const [, held] of idle) if (!held.el.paused) held.el.pause();
       for (const [clipId, held] of idle) {
         if (!held.rings || rang.has(clipId)) continue;
         held.line?.setGain(0);
+        held.line?.setFx(null);
         held.rings = false;
       }
       for (const [clipId, held] of idle.slice(MAX_IDLE_ELEMENTS)) {
