@@ -8,6 +8,7 @@ import { POLL_IDLE_LIMIT_MS } from "@/lib/editor/sync";
 import { DEFAULT_TEXT_SECONDS, TEXT_FONT, TOOL_PRESETS } from "@/lib/editor/text-presets";
 import { LIMITS } from "@/lib/limits";
 import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
+import { FROM_BEFORE } from "@/lib/render/effects";
 import { safeAreaMargins } from "@/lib/render/safe-zones";
 import { skillIndexLines } from "@/lib/skills";
 import {
@@ -161,6 +162,8 @@ A video, image or text transform may also have "crop":${JSON.stringify(EXAMPLE_C
 A video, image or text transform may also have "stretch":${EXAMPLE_STRETCH}: the clip is drawn ${EXAMPLE_STRETCH} times as wide for its height (below 1 is narrower). scale still sizes the whole clip; 1, or no stretch, keeps its own shape.`;
 
 const quotedList = (names: readonly string[]) => names.map((name) => `"${name}"`).join("|");
+// "crossfade, wipe or push".
+const orList = (names: readonly string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`);
 
 // Effects are explained in the editing guide, not in the op reference, which is part of the tool list every
 // conversation loads, and the list has a size cap.
@@ -318,7 +321,8 @@ export const MOTION_REFERENCE = [
   `- Every transition may take ease (${quotedList(["linear", "ease_in", "ease_out", "ease_in_out", "hold"])}) or curve [x1,y1,x2,y2], as a keyframe's; a curve wins over ease, even over "hold". Left out, slide, spin and custom slow into rest (and speed up on the way out), whip and push ease in and out, and the others run evenly.`,
   '- spin is half a turn from half size, fading; direction "left" turns it anticlockwise. blur is a fade through a blur. flash is a dip that adds its color as light (white when left out). wipe is a straight edge crossing the whole frame the way of direction; iris is a circle opening from the frame\'s middle (as a way out, it closes). wipe and iris take softness (0 a hard edge to 1; 0.15 when left out), and no other kind does. push (in only) slides the clip in a whole frame while the clip before it slides out the same way.',
   '- custom travels between the clip at rest and from {"x","y" (in frame widths and heights, -2 to 2), "scale" (a factor, 0 to 8), "rotation" (degrees, -720 to 720), "opacity" (0 to 1), "blur" (0 to 200 project px)}: as a way in from it to rest, as a way out from rest to it. custom needs from, and only custom takes it. A part left out does not differ from the clip at rest.',
-  "- At a cut, where a clip ends on the same track exactly where the next one starts, a crossfade, wipe, iris, blur or push as the next clip's transitionIn goes from the one picture to the other: the clip before plays on past its end underneath, for the transition's length (where its file runs out, its last frame holds), and its own transitionOut is ignored. Anywhere else these bring the clip in over whatever is under it, and a push is a slide in. Shapes and lights take neither a crossfade nor a push.",
+  // The kinds come from the drawing's own list, so what agents read is what a cut does.
+  `- At a cut, where a clip ends on the same track exactly where the next one starts, a ${orList([...FROM_BEFORE])} as the next clip's transitionIn goes from the one picture to the other: the clip before plays on past its end underneath, for the transition's length (where its file runs out, its last frame holds), and its own transitionOut is ignored. Anywhere else these bring the clip in over whatever is under it, and a push is a slide in. Shapes and lights take neither a crossfade nor a push.`,
   `- tilt {"x":X,"y":Y,"perspective":P} turns a video, image, text, shape or nest in depth, as a card seen in perspective. It is sent whole, with both turns. x leans it back (positive takes its top away, like a floor) and y turns it (positive takes its right side away), each ${TILT_RANGE.turn.min} to ${TILT_RANGE.turn.max} degrees; perspective is how far the eye is, ${TILT_RANGE.perspective.min} to ${TILT_RANGE.perspective.max} frame heights (${TILT_PERSPECTIVE} when left out; small is a strong wide lens). null is flat. keyframes tiltX and tiltY animate the turns: a swing in like a door is tiltY from -80 to 0 with ease_out.`,
   "- A title on a floor reads best low in the frame (transform y about 0.7) with x 55 to 70. On a wide frame a far-turned clip's near edge is drawn larger than it was painted and looks soft. A tilt is drawn on the graphics card; the box round it in the editor stays flat.",
   `- A camera is a clip with no picture that moves every clip on the tracks under it, each by its depth: add_clip of type "camera" on a video or overlay track that comes after the tracks it should move (a later track draws on top). Captions, adjustment layers and dips are never moved. Its transform is the move: x and y the point it looks at (0.5, 0.5 the middle; 0.6 looks right of it, so the picture slides left), scale the zoom (1.3 a push in, 0.8 pulled back), rotation its roll in degrees (the picture turns the other way). Keyframes take those four only. shake {"amount":${CAMERA_SHAKE.amount.min} to ${CAMERA_SHAKE.amount.max},"speed":${CAMERA_SHAKE.speed.min} to ${CAMERA_SHAKE.speed.max}} is a hand-held feel (speed 1 when left out); null holds it steady. It takes no transitions.`,

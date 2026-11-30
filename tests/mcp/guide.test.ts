@@ -65,10 +65,15 @@ import { PICTURE_CURSOR, lookAtOps } from "@/lib/mcp/picture";
 import { editTimelineTool } from "@/lib/mcp/tools/edit-timeline";
 import { getEditingGuideTool, type GuideInput } from "@/lib/mcp/tools/get-editing-guide";
 import { createProject } from "@/lib/projects/service";
+import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
+import { previewSheetFrames } from "@/lib/editor/preview-sheet";
+import { FROM_BEFORE } from "@/lib/render/effects";
+import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines } from "@/lib/skills";
 import { BlendMode, KeyframeProp, LIGHT_KINDS, NO_CROP, OpInput, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, isHeld, isReversed, prepareOps, sourceRange, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
+import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 import { insertAsset } from "../media/context";
 import { toolContext } from "./context";
 
@@ -551,9 +556,17 @@ describe("the Motion section", () => {
     expect(clipIn(d, "push").type).toBe("camera");
   });
 
-  it("names every transition kind, and which go from the clip before", () => {
+  it("names every transition kind, and which go from the clip before, as the drawing's own list has them", () => {
     for (const kind of TransitionKind.options) expect(EFFECTS_REFERENCE, kind).toContain(`"${kind}"`);
-    expect(MOTION_REFERENCE).toContain("a crossfade, wipe, iris, blur or push as the next clip's transitionIn goes from the one picture to the other");
+    const cut = [...FROM_BEFORE];
+    expect(cut.length).toBeGreaterThan(1);
+    expect(MOTION_REFERENCE).toContain(`a ${cut.slice(0, -1).join(", ")} or ${cut[cut.length - 1]} as the next clip's transitionIn goes from the one picture to the other`);
+  });
+
+  it("says how each kind travels when it is given no ease, as the drawing does", () => {
+    const { slow, inOut, other } = defaultEaseGroups();
+    expect(other, "a kind that slows into rest, eases in and out, or runs evenly").toEqual([]);
+    expect(MOTION_REFERENCE).toContain(`Left out, ${andList(slow)} slow into rest (and speed up on the way out), ${andList(inOut)} ease in and out, and the others run evenly.`);
   });
 });
 
@@ -601,6 +614,22 @@ describe("the Seeing your work section", () => {
     const marker = marked.markers![0];
     expect(describeDoc(marked, { detail: true })).toContain(`Markers: ${marker.id} 1.00s "look"`);
     expect(run(marked, [{ ...EXAMPLE_LOOK_MARKER_GONE, markerId: marker.id }]).markers ?? []).toEqual([]);
+  });
+
+  it("says which frames the sheet shows as the editor picks them: the dashboard picture's, and the markers added last", () => {
+    expect(SIGHT_REFERENCE).toContain(
+      `with the dashboard picture's frame always among them and one at every marker inside the project (up to ${PREVIEW_SHEET_FRAMES - 1}; with more, only the last ones in the project's list of markers)`,
+    );
+    // One marker more than the sheet has tiles, eight frames apart, none on the dashboard picture's frame.
+    const ats = Array.from({ length: PREVIEW_SHEET_FRAMES + 1 }, (_, i) => 5 + 8 * i);
+    const doc = run(sampleDoc(), ats.map((at, i) => ({ op: "add_marker", marker: { id: `m${i}`, at, name: `m${i}` } })));
+    expect(ats).not.toContain(thumbnailFrame(doc));
+    const sheet = previewSheetFrames(doc);
+    expect(sheet.frames).toHaveLength(PREVIEW_SHEET_FRAMES);
+    expect(sheet.frames).toContain(thumbnailFrame(doc));
+    expect(sheet.markers).toEqual(ats.slice(-(PREVIEW_SHEET_FRAMES - 1)));
+    // With room for every marker, every one is shown.
+    expect(previewSheetFrames(run(sampleDoc(), [EXAMPLE_LOOK_MARKER])).markers).toEqual([EXAMPLE_LOOK_MARKER.marker.at]);
   });
 });
 

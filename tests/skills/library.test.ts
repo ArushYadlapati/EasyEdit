@@ -13,8 +13,10 @@ import { AGENT_SHEETS } from "@/lib/style/service";
 import { suggestStyle } from "@/lib/style/suggest";
 import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
 import { EXAMPLE_ARROW_CLIP } from "@/lib/mcp/guide";
-import { DEFAULT_TRANSFORM, FormatId, OpInput, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
+import { FROM_BEFORE } from "@/lib/render/effects";
+import { DEFAULT_TRANSFORM, FormatId, OpInput, TransitionKind, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
+import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 
 type Skill = { skill: string; topics: Record<string, string> };
 type Script = {
@@ -511,6 +513,30 @@ describe("what the topics say about the built-in sounds", () => {
       }
     }
     expect(named).toBeGreaterThan(30);
+  });
+});
+
+describe("what transitions-and-motion says about a cut and an ease", () => {
+  const topic = () => disk.topics["transitions-and-motion"];
+  // The transition kinds a sentence names, as whole words.
+  const kindsIn = (sentence: string) => TransitionKind.options.filter((kind) => new RegExp(`\\b${kind}\\b`).test(sentence));
+
+  it("names as going from the clip before, and as leaving it playing underneath, exactly the kinds the drawing blends from it", () => {
+    // Each sentence that says which kinds go from one picture to the other, and the whole bullet that says what each
+    // does to the clip before.
+    const lines = topic().split("\n");
+    const sentences = [
+      ...lines.flatMap((line) => line.split(/(?<=\.) /)).filter((s) => /goe?s? from one picture to the other/.test(s)),
+      ...lines.filter((line) => line.startsWith("- The outgoing clip keeps playing under the new one")),
+    ];
+    expect(sentences.length).toBeGreaterThanOrEqual(3);
+    for (const sentence of sentences) expect(new Set(kindsIn(sentence)), sentence).toEqual(FROM_BEFORE);
+  });
+
+  it("says how each kind travels when it is given no ease, as the drawing does", () => {
+    const { slow, inOut, other } = defaultEaseGroups();
+    expect(other).toEqual([]);
+    expect(topic()).toContain(`Left out, ${andList(slow)} slow into rest, ${andList(inOut)} ease in and out, and the others run evenly.`);
   });
 });
 
