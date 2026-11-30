@@ -102,15 +102,18 @@ describe("picking a kind", () => {
     // The two that are nothing without a clip before this one are ways in only.
     expect(TRANSITION_KINDS.filter((k) => !k.out).map((k) => k.value)).toEqual(["crossfade", "push"]);
   });
-  it("a side's menu is the kinds that go that way, and a shape, which has no clip before it, is offered neither way-in-only kind", () => {
+  it("a side's menu is the kinds that go that way, and a shape or a light, which has no clip before it, is offered neither way-in-only kind", () => {
     const values = (kinds: { value: string }[]) => kinds.map((k) => k.value);
     expect(values(transitionKinds("in", "video"))).toEqual(TransitionKind.options);
     expect(values(transitionKinds("out", "video"))).toEqual(TransitionKind.options.filter((kind) => kind !== "crossfade" && kind !== "push"));
     expect(values(transitionKinds("in", "shape"))).toEqual(values(transitionKinds("out", "video")));
     expect(values(transitionKinds("out", "shape"))).toEqual(values(transitionKinds("out", "video")));
+    expect(values(transitionKinds("in", "light"))).toEqual(values(transitionKinds("out", "video")));
+    expect(values(transitionKinds("out", "light"))).toEqual(values(transitionKinds("out", "video")));
     expect(values(transitionKinds("in", undefined))).toEqual(TransitionKind.options);
     // Whatever a menu offers a shape, the project takes on one.
     for (const side of ["in", "out"] as const) for (const kind of transitionKinds(side, "shape")) expect(kind[side], kind.value).toBe(true);
+    for (const side of ["in", "out"] as const) for (const kind of transitionKinds(side, "light")) expect(kind[side], kind.value).toBe(true);
   });
   it("a wipe and a push go left unless told another way, keeping a slide's direction but not a spin's; an iris has none", () => {
     expect(pickTransition(null, "wipe", 30)).toEqual({ kind: "wipe", frames: 15, direction: "left" });

@@ -144,14 +144,15 @@ it("the Effects tab lists its keyframes", () => {
   expect(screen.getAllByText("Opacity").length).toBeGreaterThan(0);
 });
 
-it("the Effects tab gives it a way in and a way out, every kind but a crossfade", () => {
+it("the Effects tab gives it a way in and a way out, every kind but a crossfade and a push", () => {
   const store = makeStore({ doc: lit() });
   store.getState().select(["l1"]);
   render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
   expect(screen.getByText("Transitions")).toBeTruthy();
   const way = (side: "in" | "out") => screen.getByLabelText(`Transition ${side}`) as HTMLSelectElement;
-  expect([...way("in").options].map((option) => option.textContent)).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color"]);
-  expect([...way("out").options].map((option) => option.textContent)).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color"]);
+  const kinds = ["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Custom"];
+  expect([...way("in").options].map((option) => option.textContent)).toEqual(kinds);
+  expect([...way("out").options].map((option) => option.textContent)).toEqual(kinds);
   fireEvent.change(way("in"), { target: { value: "fade" } });
   fireEvent.change(way("out"), { target: { value: "slide" } });
   expect(light(store)).toMatchObject({ transitionIn: { kind: "fade", frames: 15 }, transitionOut: { kind: "slide", frames: 15, direction: "left" } });

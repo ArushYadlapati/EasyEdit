@@ -165,8 +165,8 @@ describe("a light in the ops", () => {
       refused(() => run(d, patch("c1", { [key]: value })), /update_clip: clip "c1" patch is invalid/);
       refused(() => run(d, patch("x1", { [key]: value })), /update_clip: clip "x1" patch is invalid/);
     }
-    for (const key of ["adjust", "grade", "chroma", "mask", "rounding", "captions", "sound", "fadeIn", "pan", "steady", "animationIn", "emphasis", "spans", "name"]) {
-      refused(() => run(d, patch("l1", { [key]: key === "rounding" || key === "fadeIn" || key === "pan" ? 0.5 : key === "captions" ? true : {} })), new RegExp(`"${key}" is not allowed on a light clip`));
+    for (const key of ["adjust", "grade", "chroma", "mask", "rounding", "captions", "sound", "fadeIn", "pan", "steady", "animationIn", "emphasis", "spans", "name", "motionBlur"]) {
+      refused(() => run(d, patch("l1", { [key]: key === "rounding" || key === "fadeIn" || key === "pan" || key === "motionBlur" ? 0.5 : key === "captions" ? true : {} })), new RegExp(`"${key}" is not allowed on a light clip`));
     }
     for (const key of ["assetId", "volume", "text", "style", "slot", "width", "stroke"]) {
       refused(() => run(d, patch("l1", { [key]: key === "volume" || key === "width" ? 1 : key === "slot" ? { name: "hero" } : "a" })), /update_clip: clip "l1" patch is invalid/);
@@ -188,10 +188,12 @@ describe("a light in the ops", () => {
     expect(find(undone, "l1")).toMatchObject({ blend: "normal", group: null, transitionIn: null, transitionOut: null, keyframes: { x: [], scale: [], rotation: [], opacity: [] } });
   });
 
-  it("takes no crossfade, since it has nothing to blend from, and no crop, colour or volume keyframes", () => {
+  it("takes no crossfade and no push, since it has nothing to blend from, and no crop, colour or volume keyframes", () => {
     const d = lit();
-    refused(() => run(d, patch("l1", { transitionIn: { kind: "crossfade", frames: 10 } })), /crossfade is only an in-transition/);
+    refused(() => run(d, patch("l1", { transitionIn: { kind: "crossfade", frames: 10 } })), /a light takes no crossfade: it has no clip before it to blend from/);
+    refused(() => run(d, patch("l1", { transitionIn: { kind: "push", frames: 10 } })), /a light takes no push: it has no clip before it to blend from/);
     refused(() => run(d, patch("l1", { transitionOut: { kind: "crossfade", frames: 10 } })), /crossfade is only an in-transition/);
+    refused(() => run(d, patch("l1", { transitionOut: { kind: "push", frames: 10 } })), /push is only an in-transition/);
     refused(() => run(d, patch("l1", { keyframes: { cropLeft: [{ at: 0, value: 0.1 }] } })), /a light takes no crop keyframes/);
     refused(() => run(d, patch("l1", { keyframes: { blur: [{ at: 0, value: 4 }] } })), /only a video or image takes blur keyframes/);
     refused(() => run(d, patch("l1", { keyframes: { volume: [{ at: 0, value: 1 }] } })), /only a video or audio clip takes volume keyframes/);

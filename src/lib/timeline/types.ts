@@ -311,6 +311,7 @@ const transitionInAlone = (what: string) =>
     if (NEEDS_CLIP_BEFORE.includes(t.kind)) ctx.addIssue({ code: "custom", message: `${what} takes no ${t.kind}: it has no clip before it to blend from` });
   });
 const ShapeTransitionIn = transitionInAlone("a shape");
+const LightTransitionIn = transitionInAlone("a light");
 
 export const TextAnimationIn = z.strictObject({
   preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch"]),
@@ -588,7 +589,7 @@ export const LightClip = z.object({
   // speed of 1), so a change of speed never moves it. A split and a start trim carry it on. Absent = 0.
   in: z.number().int().min(0).optional(),
   keyframes: Keyframes.optional(), // its place, size, turn and opacity only (checked in the ops)
-  transitionIn: TransitionOut.nullable().optional(), // no crossfade: a light has nothing to blend from
+  transitionIn: LightTransitionIn.nullable().optional(), // no crossfade and no push: a light has nothing to blend from
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
 });
