@@ -2,7 +2,8 @@ import type { OpInput } from "@/lib/timeline";
 
 // Example ops for agents, as the notes of the work that built each feature give them, kept in one place so that what
 // agents are shown is what the tests apply. Each list is applied, as written and in its order, by the test named
-// above it, on that test's sample project (so its clip and track ids are that project's).
+// above it, on that test's sample project (so its clip and track ids are that project's). The editing guide prints
+// some of them word for word (guide.ts).
 
 // The transform a clip is added with when it is placed as the frame's middle: as DEFAULT_TRANSFORM.
 const MIDDLE = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" } as const;
@@ -285,6 +286,12 @@ export const EXAMPLE_ADD_RAMPED = {
   clip: { id: "r1", type: "video", assetId: "a", start: 60, duration: 60, in: 0, speed: 1, volume: 1, keyframes: { speed: [{ at: 0, value: 1 }, { at: 60, value: 3 }] }, transform: { ...MIDDLE } },
 } satisfies OpInput;
 
+// Backward and held: tests/mcp/guide.test.ts, "the Speed section", on the same sample project. A video played
+// backward shows its footage from `in` down, so `in` is the latest frame it uses: c2 here plays its first 30 frames
+// in reverse. A speed of 0 holds one frame, the frame at `in`.
+export const EXAMPLE_BACKWARD = { op: "update_clip", clipId: "c2", patch: { speed: -1, in: 29 } } satisfies OpInput;
+export const EXAMPLE_FREEZE = { op: "update_clip", clipId: "c1", patch: { speed: 0, in: 12 } } satisfies OpInput;
+
 // Built-in sounds: tests/mcp/built-in-sounds.test.ts, "a plain add_clip takes one", sent through the connector at 30
 // frames a second. A sound starts floor(anchor × fps) frames before the cut it is for.
 // - hit: an impact (anchor 0.016 s, under a frame) starts on its cut, frame 120.
@@ -324,3 +331,7 @@ export const MIX_EXAMPLES: OpInput[] = [
   EXAMPLE_MIX_UP_IF_STILL,
 ];
 
+// Seeing your work: tests/mcp/guide.test.ts, "the Seeing your work section". A marker one second in at 30 frames a
+// second, and the op that takes it away again (its id is the one the project's Markers line shows).
+export const EXAMPLE_LOOK_MARKER = { op: "add_marker", marker: { at: 30, name: "look" } } satisfies OpInput;
+export const EXAMPLE_LOOK_MARKER_GONE = { op: "remove_marker", markerId: "M" } satisfies OpInput;
