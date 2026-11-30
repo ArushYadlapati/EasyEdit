@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_ADJUST_KEYS, FILM_GLOW_KEYS, FILM_LOOKS, filmLookMatch, filmLookOfGrade, filmLookPatch, type FilmLook } from "@/lib/color/film-looks";
+import { FILM_ADJUST_KEYS, FILM_GLOW_KEYS, FILM_LOOKS, filmLookBefore, filmLookMatch, filmLookOfGrade, filmLookPatch, type FilmLook } from "@/lib/color/film-looks";
 import { BANDS, areBandsSet, bandNumbers, curveTable, gradeColor, isCurveSet, isWheelSet, wheelNumbers, type Baked, type Rgb } from "@/lib/color/grade";
 
 const look = (id: string) => FILM_LOOKS.find((l) => l.id === id)!;
@@ -132,6 +132,23 @@ describe("which film look a picture has", () => {
     expect(filmLookOfGrade(undefined)).toBeNull();
     expect(filmLookOfGrade(filmLookPatch(null).grade)).toBeNull();
     expect(filmLookOfGrade({ ...filmLookPatch(look("film_print")).grade, curve: [] })).toBeNull();
+  });
+});
+
+describe("the film look a picture had until now", () => {
+  const hand = { gain: { x: 0.1, y: 0, level: 0.2 } };
+  it("is the look whose grade it has, whatever its numbers", () => {
+    for (const l of FILM_LOOKS) expect(filmLookBefore(filmLookPatch(l).grade, { grain: 0.5, saturation: 0.3 }), l.id).toBe(l);
+  });
+  it("once its grade was changed by hand, is the look whose own numbers it still has, every one of them", () => {
+    for (const l of FILM_LOOKS.filter((one) => Object.keys(one.adjust).length > 0)) expect(filmLookBefore(hand, { ...l.adjust, blur: 3 }), l.id).toBe(l);
+    // Warm film's numbers hold film print's one number too: the look with the most is the one.
+    expect(filmLookBefore(hand, look("warm_film").adjust)).toBe(look("warm_film"));
+    // One of them changed, or none of a look's: the numbers are the picture's own.
+    expect(filmLookBefore(hand, { ...look("bleach_bypass").adjust, grain: 0.2 })).toBeNull();
+    expect(filmLookBefore(hand, { brightness: 0.2, grain: 0.3 })).toBeNull();
+    expect(filmLookBefore(hand, undefined)).toBeNull();
+    expect(filmLookBefore(undefined, undefined)).toBeNull();
   });
 });
 

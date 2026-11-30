@@ -414,14 +414,14 @@ it("says Custom while the grade is no film look's, and None takes any grade off 
   expect(shownFilmLook()).toBe(FILM_LOOKS[2].label);
   expect([...filmMenu().options].map((o) => o.text)).not.toContain("Custom");
   expect(clip().grade).toMatchObject({ lut: "gone", lutAmount: 0.5 });
-  // A wheel's brightness changed by hand: no look's again, and the grade is now the picture's own.
+  // A wheel's brightness changed by hand: no look's again.
   type("Highlights", "30");
   expect(shownFilmLook()).toBe("Custom");
   fireEvent.change(filmMenu(), { target: { value: "none" } });
   expect(shownFilmLook()).toBe("None");
   expect(clip().grade).toMatchObject({ gain: { x: 0, y: 0, level: 0 }, curve: [], colors: {}, lut: "gone", lutAmount: 0.5 });
-  // So are the numbers beside it, which stay.
-  expect(clip().adjust).toEqual({ grain: 0.1 });
+  // The film print's grain is still the look's, and goes with it.
+  expect(clip().adjust).toEqual({ grain: 0 });
 });
 
 it("a film look sets only its own numbers, and None takes them off again, while the picture's own stay", () => {

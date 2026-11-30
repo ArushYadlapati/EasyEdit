@@ -238,6 +238,21 @@ export function filmLookOfGrade(grade: GradeOf): FilmLook | null {
   return FILM_LOOKS.find((look) => sameGrade(grade, filmLookPatch(look).grade)) ?? null;
 }
 
+// The look whose numbers a picture may still carry, which the next look (or None) takes back to 0: the look whose
+// wheels, curves and colours it has, or, once those were changed by hand, the look whose own numbers it still has,
+// every one of them (the one with the most, where several fit). Null when neither: its numbers are its own.
+export function filmLookBefore(grade: GradeOf, adjust: Partial<Record<string, number>> | undefined): FilmLook | null {
+  const byGrade = filmLookOfGrade(grade);
+  if (byGrade) return byGrade;
+  let best: FilmLook | null = null;
+  for (const look of FILM_LOOKS) {
+    const own = Object.entries(look.adjust);
+    if (own.length === 0 || !own.every(([key, value]) => (adjust?.[key] ?? 0) === value)) continue;
+    if (!best || own.length > Object.keys(best.adjust).length) best = look;
+  }
+  return best;
+}
+
 // The look a picture has: the one whose wheels, curves, colours and own numbers it has, whatever table it has and
 // whatever its other numbers are. "none" while no wheel is moved, no curve bent and no colour changed; null when
 // those are no look's (a grade made by hand, or a look changed since).

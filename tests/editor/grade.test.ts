@@ -197,6 +197,13 @@ describe("a film look in the editor", () => {
     expect(c1(run(tuned, filmLookOps(c1(tuned), "teal_orange")!)).adjust).toEqual({ brightness: 0.2, sharpen: 0.3, saturation: 0, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
     // And picked again, a look changed by hand gets its own numbers back.
     expect(c1(run(tuned, filmLookOps(c1(tuned), "golden_hour")!)).adjust).toEqual(c1(golden).adjust);
+    // Once its wheels were moved by hand, the numbers it still has say which look it was.
+    const moved = run(golden, patch({ grade: { gain: { x: 0, y: 0, level: 0.2 } } }));
+    expect(filmLookOf(c1(moved))).toBeNull();
+    expect(c1(run(moved, filmLookOps(c1(moved), "teal_orange")!)).adjust).toEqual({ brightness: 0.2, sharpen: 0.3, saturation: 0, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+    const plain = run(moved, filmLookOps(c1(moved), null)!);
+    expect(filmLookOf(c1(plain))).toBe("none");
+    expect(c1(plain).adjust).toEqual({ brightness: 0.2, sharpen: 0.3, saturation: 0, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
   });
   it("None takes the look off: the wheels, curves and colours at rest and the look's numbers at 0, the table kept", () => {
     const d = run(sampleDoc(), patch({ grade: { lut: "L1", lutAmount: 0.5 }, adjust: { blur: 2 } }));
@@ -210,10 +217,10 @@ describe("a film look in the editor", () => {
     expect(filmLookOps(c1(d), null)).toEqual([]);
     expect(filmLookOps(c1(run(d, patch({ adjust: { saturation: 0.4 } }))), null)).toEqual([]);
     // A grade made by hand is taken off by None too, and the numbers beside it are the picture's own and stay.
-    const hand = run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } }, adjust: { grain: 0.1, vignette: 0.3 } }));
+    const hand = run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } }, adjust: { grain: 0.2, vignette: 0.3 } }));
     const plain = run(hand, filmLookOps(c1(hand), null)!);
     expect(filmLookOf(c1(plain))).toBe("none");
-    expect(c1(plain).adjust).toEqual({ blur: 2, grain: 0.1, vignette: 0.3 });
+    expect(c1(plain).adjust).toEqual({ blur: 2, grain: 0.2, vignette: 0.3 });
   });
   it("is refused for a clip with no picture and for a look there is not", () => {
     const d = sampleDoc();
