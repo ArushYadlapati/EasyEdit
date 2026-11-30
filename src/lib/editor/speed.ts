@@ -158,6 +158,12 @@ export function hasVideo(doc: TimelineDoc, clipIds: string[]): boolean {
   return videosOf(doc, clipIds).length > 0;
 }
 
+// Whether any of these clips is a video on an unlocked track whose speed is keyed: one Reverse leaves as it is, since
+// a speed curve only plays forward.
+export function hasRampedVideo(doc: TimelineDoc, clipIds: string[]): boolean {
+  return videosOf(doc, clipIds).some(({ clip }) => speedKeys(clip) !== null);
+}
+
 // Speed ramps: a clip that changes speed as it plays. Its speed is keyed (keyframes.speed, which take the place of
 // the clip's own speed), so a ramp is one clip: a preset writes the keyframes, and each one's speed, time and curve
 // can then be changed by hand in the Effects tab. Ramps made before speed could be keyed are rows of short clips,

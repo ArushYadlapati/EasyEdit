@@ -46,7 +46,7 @@ import { placeClips } from "./placement";
 import { cleanUpOps, duckOps, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "./sound";
 import { angleSoundOps, anglesOf, cutToAngleOps } from "./multicam";
 import { nestOps, unnestOps } from "./nest";
-import { freezeFrameOps, rampOps, removeRampOps, reverseOps, type RampId } from "./speed";
+import { freezeFrameOps, hasRampedVideo, rampOps, removeRampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
 import { findClip, type EditorStore } from "./store";
@@ -332,7 +332,8 @@ export function reverseSelection(store: EditorStore): void {
   const state = store.getState();
   if (!state.canEdit) return;
   const ops = reverseOps(state.doc, state.selection.clipIds);
-  if (ops.length === 0) state.notify("info", MESSAGES.nothingToReverse);
+  // A video whose speed changes as it plays is selected, but only plays forward: say what has to come off first.
+  if (ops.length === 0) state.notify("info", hasRampedVideo(state.doc, state.selection.clipIds) ? MESSAGES.rampedNoReverse : MESSAGES.nothingToReverse);
   else state.edit(ops, "reverse");
 }
 

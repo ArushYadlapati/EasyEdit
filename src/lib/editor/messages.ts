@@ -97,6 +97,7 @@ export const MESSAGES = {
     "not-a-clip": "A speed ramp needs a video clip that plays forward, on an unlocked track.",
     "too-short": "That clip is too short to ramp: it needs a few frames for each change of speed.",
   },
+  rampedNoReverse: "A clip whose speed changes only plays forward. Remove the ramp to reverse it.",
   noRoomForLayer: "This project has as many tracks as it can hold. Remove one, or clear room on the top video track, to add an adjustment layer.",
   lutTooLarge: "That file is too large to read as a look-up table.",
   lutsFull: "This project already keeps as many LUTs as it can. Remove one from the project first.",
