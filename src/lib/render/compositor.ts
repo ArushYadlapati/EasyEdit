@@ -1277,8 +1277,9 @@ type Shutter = { from: number; to: number; at: (moment: number) => Transform; bu
 
 // A clip with motion blur is drawn as many times as it takes for its copies to sit at most MOTION_GAP canvas pixels
 // apart at the part of it that travels furthest, from 2 to MOTION_SAMPLES_MAX of them. Where each copy has to be
-// painted afresh and painting is not cheap (a picture or a nest that fills the frame or passes its edge), at most
-// MOTION_PAINTS_MAX: each may be a pass through the graphics card.
+// painted afresh and painting is not cheap (a picture or a nest that fills the frame or passes its edge, a tilted
+// clip, a text with a soft light round it), at most MOTION_PAINTS_MAX: each may be a pass through the graphics card,
+// or a blur of the canvas's own.
 const MOTION_GAP = 2;
 const MOTION_SAMPLES_MAX = 16;
 const MOTION_PAINTS_MAX = 8;
@@ -1303,26 +1304,30 @@ function pieceMoved(state: UnitState | null, box: LocalRect, x: number, y: numbe
   return [cx + state.dx + px * Math.cos(turn) - py * Math.sin(turn), cy + state.dy + px * Math.sin(turn) + py * Math.cos(turn)];
 }
 
-// The box a clip's travel is measured by, in its own pixels about its middle, and whether a picture of the clip can
-// stand in for it. A video, an image and a nest are one picture, costly to paint and no larger than this box (but for
-// a blur's soft edge, a glow's light and a smear, which `reach` allows for), so one painted whole can be placed again. Text and shapes are quick
-// to draw afresh and stay sharp that way, so their box only says how far their corners go: the lines' own width is
-// not measured, the widest they can be is near enough.
-function motionBox(doc: TimelineDoc, clip: Clip, frame: number, t: Transform, options: DrawOptions): { box: LocalRect; reach: number; picture: boolean } | null {
+// The box a clip's travel is measured by, in its own pixels about its middle, whether a picture of the clip can
+// stand in for it, and whether it is quick to paint afresh. A video, an image and a nest are one picture, costly to
+// paint and no larger than this box (but for a blur's soft edge, a glow's light and a smear, which `reach` allows
+// for), so one painted whole can be placed again. Text and shapes stay sharp drawn afresh, so their box only says how
+// far their corners go: the lines' own width is not measured, the widest they can be is near enough. They are quick
+// to draw, but for a text that casts a soft light round its letters (a glow, a blurred shadow): the canvas blurs that
+// light again for each copy, a pass or more each, so it is painted afresh no more often than a picture is.
+function motionBox(doc: TimelineDoc, clip: Clip, frame: number, t: Transform, options: DrawOptions): { box: LocalRect; reach: number; picture: boolean; quick: boolean } | null {
   if (clip.type === "text") {
     const lines = clip.text.split("\n").length;
     const size = { width: doc.width * TEXT_BOX_WIDTH, height: lines * clip.style.fontSize * lineHeightOf(clip.style) };
-    return { box: centred(size), reach: 0, picture: false };
+    const extras = textExtras(clip.style);
+    const soft = hasGlow(extras) || (hasShadow(extras) && extras.shadowBlur > 0);
+    return { box: centred(size), reach: 0, picture: false, quick: !soft };
   }
-  if (clip.type === "shape") return { box: shapeBox(clip), reach: 0, picture: false };
+  if (clip.type === "shape") return { box: shapeBox(clip), reach: 0, picture: false, quick: true };
   if (clip.type === "nest") {
     const box = cropRect(centred(doc), t.crop);
-    return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true };
+    return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true, quick: false };
   }
   if (clip.type !== "video" && clip.type !== "image") return null;
   const source = options.resolveSource?.(clip, frame) ?? null;
   const box = cropRect(centred(mediaSize(doc, clip, source)), t.crop);
-  return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true };
+  return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true, quick: false };
 }
 
 // How far past its own box a picture paints, in its own pixels: a blur's soft edge, and what the card lays past the
@@ -1399,7 +1404,7 @@ function drawMoved(
       const p = applyTo(now, x, y);
       return p.x >= -0.5 && p.y >= -0.5 && p.x <= width + 0.5 && p.y <= height + 0.5;
     });
-  const most = whole || (!measured.picture && !tilted) ? MOTION_SAMPLES_MAX : MOTION_PAINTS_MAX;
+  const most = whole || (measured.quick && !tilted) ? MOTION_SAMPLES_MAX : MOTION_PAINTS_MAX;
   const count = Math.min(most, Math.max(2, Math.ceil(travel / MOTION_GAP)));
   // Both layers are asked for before anything is painted: without either, the clip is drawn as it is.
   const one = layerFor(ctx, options, "motion");

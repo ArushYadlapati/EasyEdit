@@ -322,6 +322,33 @@ describe("motion blur on text and shapes", () => {
     expect(drawn(project([], [flying({ motionBlur: 1 })]), 5).paints).toBe(16);
   });
 
+  it("a text that casts a soft light round its letters, a glow or a blurred shadow, is painted afresh no more than 8 times, as a picture is", () => {
+    const style = { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center" };
+    // Each copy of a glow of strength 3 with an outline is six strokes and fills under a 120 pixel canvas blur.
+    const blurred = (calls: Call[]) => {
+      let blur = 0;
+      let lit = false;
+      let n = 0;
+      for (const call of calls) {
+        if (call[0] === "set shadowBlur") blur = call[1] as number;
+        if (call[0] === "set shadowColor") lit = call[1] !== "transparent";
+        if ((call[0] === "fillText" || call[0] === "strokeText") && blur > 0 && lit) n++;
+      }
+      return n;
+    };
+    const glowing = drawn(project([], [flying({ motionBlur: 1, style: { ...style, glowColor: "#ff00ff", glowSize: 120, glowStrength: 3, outlineColor: "#000000", outlineWidth: 6 } })]), 5);
+    expect(glowing.paints).toBe(8);
+    expect(glowing.copies).toHaveLength(8);
+    expect(blurred(glowing.motion)).toBe(8 * 6);
+    const shadowed = drawn(project([], [flying({ motionBlur: 1, style: { ...style, shadowColor: "#000000", shadowBlur: 18 } })]), 5);
+    expect(shadowed.paints).toBe(8);
+    expect(blurred(shadowed.motion)).toBe(8);
+    // A hard shadow, an outline and plain letters are quick to draw: 16 copies, as before.
+    expect(drawn(project([], [flying({ motionBlur: 1, style: { ...style, shadowColor: "#000000", shadowBlur: 0, shadowY: 6 } })]), 5).paints).toBe(16);
+    expect(drawn(project([], [flying({ motionBlur: 1, style: { ...style, outlineColor: "#000000", outlineWidth: 6 } })]), 5).paints).toBe(16);
+    expect(drawn(project([], [flying({ motionBlur: 1, style })]), 5).paints).toBe(16);
+  });
+
   it("a shake is not blurred: the letters wobble as sharp as ever, and a move under the shake is blurred with the shake's own place for the frame", () => {
     const shaken = text("t", 0, 30, { text: "Hello", emphasis: { preset: "shake" }, motionBlur: 1 } as never);
     expect(drawn(project([], [shaken]), 7).asked).toEqual([]);
