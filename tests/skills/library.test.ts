@@ -498,6 +498,22 @@ describe("what the topics say about the built-in sounds", () => {
     }
   });
 
+  it("separate a video's sound with its speed keys too, as the editor's Separate audio does, so a ramped clip's sound keeps up", () => {
+    let told = 0;
+    for (const [file, text] of everyFile()) {
+      for (const line of text.split("\n").filter((l) => /audio clip of the same (video )?asset/.test(l))) {
+        told++;
+        expect(line, file).toContain("keyframes.speed");
+      }
+    }
+    expect(told).toBeGreaterThanOrEqual(3);
+  });
+
+  it("never say get_project leaves out a track's volume or a clip's pan, which it prints", () => {
+    for (const [file, text] of everyFile()) expect(text, file).not.toMatch(/doesn't (list|show) a track's volume|doesn't list a track's volume or a clip's pan/);
+    expect(disk.topics["music-and-sound"]).toContain("`get_project` shows each clip's vol, pan, fades and sound settings, and a track's volume as vol= after its name.");
+  });
+
   it("name only sounds the kit has, and never run a clip of one past its length", () => {
     let named = 0;
     for (const [file, text] of everyFile()) {

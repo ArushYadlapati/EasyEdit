@@ -150,7 +150,7 @@ You can't hear the mix. Check the numbers, then ask the person to listen once.
 - A video whose sound was split off has vol=0, or the sound plays twice and sounds hollow.
 - A clip with kf.volume ignores its vol. To change its level, edit the keyframes.
 - Music fades in over about 15 frames, unless it starts right on the hook, and out over 30 to 60 at the end. Voice clips cut from a longer take get a 2- or 3-frame fade at each end, so the cuts don't click.
-- `get_project` doesn't list a track's volume. If you set one, say what you set.
+- `get_project` shows a track's volume as `vol=` on its line. If you set one, say what you set.
 
 A cooking creator's music c8 sits at vol=0.6 under a voice the whole way, with no fades:
 

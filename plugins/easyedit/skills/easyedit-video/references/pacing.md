@@ -169,7 +169,7 @@ Most J and L cuts run 0.3 to 1 s, which is 9 to 30 frames at 30 fps.
 
 First, separate the sound. In the editor, that's Separate audio (Shift+S), in a video clip's Sound section or its right-click menu. It links the video with its new audio clip. To do it with ops:
 
-- Add an audio clip of the same asset on an audio track with room at those times, with the same start, duration, in and speed.
+- Add an audio clip of the same asset on an audio track with room at those times, with the same start, duration, in and speed, and its keyframes.speed if it has any.
 - Give the video and the audio clip one group name: the video's own group if it has one, or else a name the project doesn't use yet.
 - Copy the video's volume and fades to the audio clip, then set the video's volume to 0.
 - If the video shows captions=on, move the captions too: add the audio clip with "captions": true, and set the video's captions to false in the same batch.

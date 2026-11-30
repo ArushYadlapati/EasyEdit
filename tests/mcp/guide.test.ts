@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookMatch, filmLookPatch } from "@/lib/color/film-looks";
+import { separateAudioOps } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import {
   COLOR_REFERENCE,
@@ -48,6 +49,7 @@ import {
   EXAMPLE_MIX_DOWN,
   EXAMPLE_MOTION_BLUR,
   EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE,
+  EXAMPLE_RAMP_UP,
   EXAMPLE_RISER,
   EXAMPLE_SHINE,
   EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE,
@@ -189,7 +191,7 @@ describe("the guide", () => {
       "- add_media lays clips end to end in the order you give them. To use part of a video, give in_seconds and duration_seconds.",
       "- A video's own sound plays with it, unless its track is hidden or muted. volume runs from 0 (silent) through 1 (as recorded) to 4 (four times as loud); sound past full scale distorts, so go above 1 only for quiet footage. A clip at another speed keeps its pitch.",
       "- fadeIn and fadeOut (video and audio clips, set with update_clip) are the frames a clip's sound fades over at its start and end; 0 removes one. get_project shows them after vol.",
-      "- To use a video's sound apart from its picture, add an audio clip of the same video asset on an audio track (same start, duration, in and speed) and set the video clip's volume to 0.",
+      "- To use a video's sound apart from its picture, add an audio clip of the same video asset on an audio track (same start, duration, in and speed, and its keyframes.speed if it has any) and set the video clip's volume to 0.",
       "- A clip cannot run past the end of its footage. A trim that would is refused.",
       "- Captions show what is said in a captioned clip (see Captions below).",
     ].join("\n"));
@@ -605,6 +607,15 @@ describe("the Speed section", () => {
     expect(sourceRange(clipIn(freeze, "c1") as MediaClip)).toEqual({ from: 12, to: 13 });
     expect(clipIn(ramp, "c2")).toMatchObject({ duration: 40 });
     expect(sourceRange(clipIn(ramp, "c2") as MediaClip)).toEqual({ from: 0, to: 30 });
+  });
+
+  it("separates a ramped video's sound as the editor's Separate audio does, its speed keys copied, so the two never part", () => {
+    const ramped = run(sampleDoc(), [EXAMPLE_RAMP_UP]);
+    const separated = separateAudioOps(ramped, ["c1"], () => "s1");
+    expect(separated.ok).toBe(true);
+    const added = separated.ok ? separated.ops.find((op) => op.op === "add_clip") : undefined;
+    expect(added?.op === "add_clip" && added.clip).toMatchObject({ type: "audio", keyframes: { speed: EXAMPLE_RAMP_UP.patch.keyframes.speed } });
+    expect(buildEditingGuide()).toContain("(same start, duration, in and speed, and its keyframes.speed if it has any)");
   });
 
   it("says frame blending blends and makes no frames, and that in + duration × speed is for one speed", () => {
