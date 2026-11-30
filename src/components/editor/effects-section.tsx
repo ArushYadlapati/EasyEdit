@@ -61,7 +61,7 @@ import { useEditor, useEditorStore } from "./context";
 import { EaseCurve } from "./ease-curve";
 import { useLiveEdit } from "./use-live-edit";
 
-// type: a shape has nothing to blend from, so it is offered no crossfade and no push.
+// type: a shape and a light have no picture before them to blend from, so neither is offered a crossfade or a push.
 type Transitioned = Parameters<typeof transitionOps>[0] & { type?: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
