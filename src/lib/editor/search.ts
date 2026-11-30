@@ -62,6 +62,7 @@ export type SearchInput = TopMenuInput & {
   hasCaptions: boolean;
   canSaveTemplate: boolean;
   guide?: readonly GuideLink[]; // the guide's lessons, on a server that has it
+  trackOrGuideSelected?: boolean; // Inspect then shows the track or the guide, not the project
 };
 
 // Other words people use for a thing, so "blade" finds the Razor and "fade" the Effects tab.
@@ -204,7 +205,8 @@ const PANEL_WORDS: Record<string, string[]> = {
 
 // The parts of the side panels found by name: each opens the tab that holds it. needsClip: it is set on a selected
 // clip, so without one it is there but greyed, with why. needsNone: it is the project's own and shows while nothing is
-// selected, so with a clip selected it is greyed, with why. Only what the editor has: a part added to a panel is added here.
+// selected, so with a clip, a track or a guide selected it is greyed, with why. Only what the editor has: a part added
+// to a panel is added here.
 type PanelFeature = {
   id: string;
   label: string;
@@ -462,7 +464,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
   for (const feature of PANEL_FEATURES) {
     if (!tabs.has(`${feature.side}:${feature.tab}`)) continue;
     const noClip = feature.needsClip === true && !input.hasSelection;
-    const taken = feature.needsNone === true && input.hasSelection;
+    const taken = feature.needsNone === true && (input.hasSelection || input.trackOrGuideSelected === true);
     items.push({
       id: `feature:${feature.id}`,
       label: feature.label,

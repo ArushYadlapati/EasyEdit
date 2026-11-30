@@ -198,3 +198,27 @@ it("a part of a clip's panel says what it needs, and with a clip selected opens 
   act(() => key(field, "Enter"));
   expect(props.onOpenPanel).toHaveBeenCalledWith("right", "inspect");
 });
+
+it("the mix's volume, the project's own, says where it went while a track or a guide is selected, as Inspect then shows that", () => {
+  const { store, field, props } = setup();
+  act(() => store.getState().edit([{ op: "add_guide", guide: { id: "gd1", axis: "x", at: 0.5 } }], "guide"));
+  for (const choose of [() => store.getState().selectTrack(store.getState().doc.tracks[0].id), () => store.getState().selectGuide("gd1")]) {
+    act(choose);
+    expect(store.getState().selection.clipIds).toEqual([]);
+    act(() => field.focus());
+    act(() => type(field, ""));
+    act(() => type(field, "mix volume"));
+    expect(options()[0]).toBe("Mix volumeClick an empty part of the timeline firstInspect");
+    act(() => key(field, "Enter"));
+    expect(props.onOpenPanel).not.toHaveBeenCalled();
+  }
+  expect(store.getState().guideId).toBe("gd1");
+
+  act(() => store.getState().selectGuide(null));
+  act(() => field.focus());
+  act(() => type(field, ""));
+  act(() => type(field, "mix volume"));
+  expect(options()[0]).toBe("Mix volumeInspect");
+  act(() => key(field, "Enter"));
+  expect(props.onOpenPanel).toHaveBeenCalledWith("right", "inspect");
+});

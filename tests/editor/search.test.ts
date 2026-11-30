@@ -280,6 +280,8 @@ describe("the newer features", () => {
     expect(item("feature:mix-volume")).toMatchObject({ disabled: false, action: { kind: "panel", side: "right", tab: "inspect" } });
     expect(item("feature:mix-volume")?.note).toBeUndefined();
     expect(item("feature:mix-volume", selected)).toMatchObject({ disabled: true, note: "Click an empty part of the timeline first" });
+    // A track or a guide selected has Inspect show that instead.
+    expect(item("feature:mix-volume", { trackOrGuideSelected: true })).toMatchObject({ disabled: true, note: "Click an empty part of the timeline first" });
     // A clip's own volume is still what plain "volume" finds first with a clip selected.
     expect(labels("volume", selected)[0]).not.toBe("Mix volume");
   });
