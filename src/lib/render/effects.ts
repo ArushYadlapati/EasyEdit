@@ -32,8 +32,9 @@ export const BLUR_TRANSITION = 0.04;
 
 // The kinds that, as a clip's way in, blend from the clip before it: where a clip ends on the same track exactly where
 // this one starts, that clip plays on underneath until this one has arrived, so the cut goes from one picture to the
-// other and never by way of what is under them. Any other kind brings its clip in over whatever is under it.
-export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "wipe", "iris", "blur", "push"]);
+// other and never by way of what is under them. A spin and a custom one turn, shrink, move or fade the clip in, which
+// at a cut would otherwise show black around it. Any other kind brings its clip in over whatever is under it.
+export const FROM_BEFORE: ReadonlySet<TransitionKind> = new Set<TransitionKind>(["crossfade", "wipe", "iris", "blur", "push", "spin", "custom"]);
 
 // A shake's three wobbles, in radians a second: across, down and turning. They were once radians a frame, which ran a
 // 60 fps project's shake twice as fast as a 30 fps one; these are those numbers at 30 fps, so that one looks the same.
@@ -335,7 +336,8 @@ export function transitionScalePeak(clip: Transitioned): number {
 // much it is blurred, in project pixels (no blur, no key). It plays on as it is, its own way out left to the cut, but
 // for what the new clip's transition asks of it: under a blur it blurs as the new clip clears, by as much as that one
 // has yet to lose, so the two together are always one whole blur; under a push it slides out the way the new clip
-// slides in, the two edge to edge. Under a crossfade, a wipe and an iris it stays as it is: the new clip covers it.
+// slides in, the two edge to edge. Under a crossfade, a wipe, an iris, a spin and a custom one it stays as it is: the
+// new clip covers it.
 // into: the clip coming in, as drawn. moment: where in time it is read, as for clipLook.
 export function tailLook(tail: Clip, into: Clip, frame: number, doc: Doc, moment: number = frame): { transform: Transform; blur?: number } {
   const transform = transformAt(tail, frame, moment);

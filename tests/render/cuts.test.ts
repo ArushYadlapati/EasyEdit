@@ -55,8 +55,8 @@ function drawn(d: TimelineDoc, frame: number, k = 1) {
 }
 
 describe("the kinds that blend from the clip before", () => {
-  it("are a crossfade, a wipe, an iris, a blur and a push; every other kind brings its clip in over whatever is under it", () => {
-    expect([...FROM_BEFORE]).toEqual(["crossfade", "wipe", "iris", "blur", "push"]);
+  it("are a crossfade, a wipe, an iris, a blur, a push, a spin and a custom one; every other kind brings its clip in over whatever is under it", () => {
+    expect([...FROM_BEFORE]).toEqual(["crossfade", "wipe", "iris", "blur", "push", "spin", "custom"]);
     for (const kind of TransitionKind.options) {
       const d = cut(kind === "custom" ? { kind, from: { opacity: 0 } } : { kind });
       const [a, b] = d.tracks[0].clips;
@@ -142,6 +142,25 @@ describe("the outgoing clip under a wipe and an iris", () => {
         ["drawImage", canvasOf("wipe"), 0, 0],
       ]);
       expect(only(layers.get("wipe")!.calls, "set globalCompositeOperation"), kind).toEqual([["set globalCompositeOperation", "destination-in"]]);
+    }
+  });
+});
+
+describe("the outgoing clip under a spin and a custom one", () => {
+  it("plays on as it is, whole, while the new clip turns or travels in over it, so the cut never goes by way of black", () => {
+    for (const transitionIn of [{ kind: "spin" }, { kind: "custom", from: { x: 0.2, scale: 1.3, rotation: -6, opacity: 0, blur: 30 }, curve: [0.16, 0.84, 0.3, 1] }]) {
+      const d = cut(transitionIn, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.8 } });
+      const [a, b] = d.tracks[0].clips;
+      expect(names(d, 33), transitionIn.kind).toEqual(["A tail", "B"]);
+      expect(tailLook(a, b, 33, size), transitionIn.kind).toEqual({ transform: effectiveTransform(a, 33) });
+      const { onFrame } = drawn(d, 33);
+      // A straight onto the frame at its own opacity, where it sits, before anything of B.
+      const first = onFrame.findIndex(([name]) => name === "drawImage");
+      expect(onFrame[first], transitionIn.kind).toEqual(["drawImage", PICTURE.image, -540, -960, 1080, 1920]);
+      expect(only(onFrame.slice(0, first), "set globalAlpha").at(-1), transitionIn.kind).toEqual(["set globalAlpha", 0.8]);
+      expect(only(onFrame.slice(0, first), "translate"), transitionIn.kind).toEqual([["translate", 540, 960]]);
+      // Once B has arrived, A is gone.
+      expect(names(d, 40), transitionIn.kind).toEqual(["B"]);
     }
   });
 });

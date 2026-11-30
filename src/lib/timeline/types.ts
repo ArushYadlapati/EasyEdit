@@ -363,8 +363,9 @@ const EffectFrames = z.number().int().min(1).max(LIMITS.effectFramesMax);
 // wipe is a straight edge that crosses the frame, the clip showing behind it; iris a circle about the frame's middle
 // that opens on the clip (and, as a way out, closes on it); push slides the clip in a whole frame, the clip before it
 // sliding out the same way.
-// As a way in, a crossfade, a wipe, an iris, a blur and a push blend from the clip that ends on the same track exactly
-// where this one starts, when there is one: that clip plays on underneath until this one has arrived.
+// As a way in, a crossfade, a wipe, an iris, a blur, a push, a spin and a custom one blend from the clip that ends on
+// the same track exactly where this one starts, when there is one: that clip plays on underneath until this one has
+// arrived.
 export const TransitionKind = z.enum(["fade", "crossfade", "slide", "zoom", "whip", "dip", "spin", "blur", "flash", "wipe", "iris", "push", "custom"]);
 export type TransitionKind = z.infer<typeof TransitionKind>;
 
@@ -411,6 +412,8 @@ export const Transition = z
 export type Transition = z.infer<typeof Transition>;
 
 // The kinds that are nothing without a clip before this one: a crossfade is a blend with it, and a push slides it out.
+// The other kinds that blend from a clip before (a wipe, an iris, a blur, a spin, a custom one) bring their clip in
+// over whatever is under it when there is none, so a shape or a light takes them.
 const NEEDS_CLIP_BEFORE: readonly TransitionKind[] = ["crossfade", "push"];
 
 // So they only make sense at a clip's start.
