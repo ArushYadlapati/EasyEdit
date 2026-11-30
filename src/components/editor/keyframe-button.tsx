@@ -42,6 +42,8 @@ export const PROP_LABEL: Record<KeyframeProp, string> = {
   maskHeight: "Mask height",
   speed: "Speed",
   letterSpacing: "Letter spacing",
+  tiltX: "Lean back",
+  tiltY: "Turn",
   cropLeft: "Crop left",
   cropTop: "Crop top",
   cropRight: "Crop right",

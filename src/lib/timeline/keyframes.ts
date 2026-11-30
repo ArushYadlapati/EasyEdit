@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { LETTER_SPACING_RANGE, SPEED_KEY_MAX, SPEED_KEY_MIN, isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Transform } from "./types";
+import { LETTER_SPACING_RANGE, SPEED_KEY_MAX, SPEED_KEY_MIN, TILT_PERSPECTIVE, TILT_RANGE, isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Tilt, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -15,9 +15,15 @@ export type MaskProp = "maskX" | "maskY" | "maskWidth" | "maskHeight";
 export const MASK_PROPS: readonly MaskProp[] = ["maskX", "maskY", "maskWidth", "maskHeight"];
 export const MASK_PART: Record<MaskProp, "x" | "y" | "width" | "height"> = { maskX: "x", maskY: "y", maskWidth: "width", maskHeight: "height" };
 
+// The two turns of its tilt, each with the part of the tilt it sets.
+export type TiltProp = "tiltX" | "tiltY";
+export const TILT_PROPS: readonly TiltProp[] = ["tiltX", "tiltY"];
+const TILT_AXIS: Record<TiltProp, "x" | "y"> = { tiltX: "x", tiltY: "y" };
+
 // Every property a clip can key: those, a video's or audio clip's volume, a picture's colour changes and stylised
-// effects, its mask's middle and size, the speed of a clip that plays forward, and the room between a text's letters.
-export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, "speed", "letterSpacing", ...CROP_PROPS];
+// effects, its mask's middle and size, the speed of a clip that plays forward, the room between a text's letters, and
+// its turns in depth.
+export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, "speed", "letterSpacing", ...TILT_PROPS, ...CROP_PROPS];
 
 export function isCropProp(prop: KeyframeProp): prop is CropProp {
   return (CROP_PROPS as readonly string[]).includes(prop);
@@ -25,6 +31,10 @@ export function isCropProp(prop: KeyframeProp): prop is CropProp {
 
 export function isMaskProp(prop: KeyframeProp): prop is MaskProp {
   return (MASK_PROPS as readonly string[]).includes(prop);
+}
+
+export function isTiltProp(prop: KeyframeProp): prop is TiltProp {
+  return (TILT_PROPS as readonly string[]).includes(prop);
 }
 
 export function isAdjustProp(prop: KeyframeProp): prop is AdjustKey {
@@ -226,6 +236,40 @@ export function widestSpacing(clip: TextClip): number | null {
   return keptSpacing(most);
 }
 
+// The kinds of clip that are turned in depth: a video, an image, text, a shape and a nest. (A visual slot carries
+// the keys for the clip that fills it, and draws nothing itself.)
+function tiltable(clip: Clip): clip is Extract<Clip, { type: "video" | "image" | "text" | "shape" | "nest" }> {
+  return clip.type === "video" || clip.type === "image" || clip.type === "text" || clip.type === "shape" || clip.type === "nest";
+}
+
+// A clip's own tilt: null for one that has none, and for every kind of clip that takes none.
+function tiltOf(clip: Clip): Tilt | null {
+  return tiltable(clip) ? (clip.tilt ?? null) : null;
+}
+
+// A clip's tilt at a timeline frame: each turn its keyframed value there, else the tilt's own, else 0, and how far
+// away the eye is, in frame heights. A turn that a hand-shaped curve carries past the range is held at its end. A clip
+// that takes no tilt is flat. Flat is both turns at 0.
+export function tiltAt(clip: Clip, frame: number): { x: number; y: number; perspective: number } {
+  const own = tiltOf(clip);
+  const turn = (prop: TiltProp) => {
+    const list = tiltable(clip) ? clip.keyframes?.[prop] : undefined;
+    if (!list || list.length === 0) return own?.[TILT_AXIS[prop]] ?? 0;
+    return Math.min(TILT_RANGE.turn.max, Math.max(TILT_RANGE.turn.min, valueAt(list, frame - clip.start)));
+  };
+  return { x: turn("tiltX"), y: turn("tiltY"), perspective: own?.perspective ?? TILT_PERSPECTIVE };
+}
+
+// False only when the clip is flat for its whole length, so a flat one never asks for the graphics card. A keyed turn
+// takes the place of the tilt's own, and keys that all sit at 0 never leave it (no ease or curve leaves a value both
+// its ends share).
+export function mayTilt(clip: Clip): boolean {
+  if (!tiltable(clip)) return false;
+  const own = tiltOf(clip);
+  const turns = (prop: TiltProp) => (isKeyframed(clip, prop) ? clip.keyframes![prop]!.some((k) => k.value !== 0) : (own?.[TILT_AXIS[prop]] ?? 0) !== 0);
+  return turns("tiltX") || turns("tiltY");
+}
+
 // A property's value at a timeline frame, keyframes counted in.
 export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number {
   if (prop === "volume") return volumeAt(clip, frame);
@@ -233,19 +277,28 @@ export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number
   if (prop === "letterSpacing") return letterSpacingAt(clip, frame);
   if (isAdjustProp(prop)) return adjustAt(clip, frame)[prop];
   if (isMaskProp(prop)) return maskAt(clip, frame)?.[MASK_PART[prop]] ?? MASK_WHOLE[prop];
+  if (isTiltProp(prop)) return tiltAt(clip, frame)[TILT_AXIS[prop]];
   const t = effectiveTransform(clip, frame);
   return isCropProp(prop) ? (t.crop?.[CROP_SIDE[prop]] ?? 0) : t[prop];
 }
 
 // The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, the
-// speed, the colour changes, the mask, or a text's style. A crop is one value in the transform, so a side is set with
-// the clip's other three; a mask is one value too, sent whole, and with no mask there is nowhere to set it.
+// speed, the colour changes, the mask, a text's style, or the tilt. A crop is one value in the transform, so a side is
+// set with the clip's other three; a mask is one value too, sent whole, and with no mask there is nowhere to set it. A
+// tilt is one value too, so a turn is set with its other turn and its eye. A tilt left flat with no eye of its own is
+// none (null), as on a clip never tilted; and a visual slot, which takes the turn's keys but no tilt, has nowhere to
+// set a turn, so nothing is set.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
   if (prop === "speed") return { speed: value };
   if (prop === "letterSpacing") return { style: { letterSpacing: value } };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
   if (isMaskProp(prop)) return isColorClip(clip) && clip.mask ? { mask: { ...clip.mask, [MASK_PART[prop]]: value } } : {};
+  if (isTiltProp(prop)) {
+    if (!tiltable(clip)) return {};
+    const tilt = { ...(tiltOf(clip) ?? { x: 0, y: 0 }), [TILT_AXIS[prop]]: value };
+    return { tilt: tilt.x === 0 && tilt.y === 0 && tilt.perspective === undefined ? null : tilt };
+  }
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };
   return { transform: { [prop]: value } };
 }

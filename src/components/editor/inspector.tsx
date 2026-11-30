@@ -34,7 +34,9 @@ import {
   fieldContext,
   parseNumber,
   scrubBounds,
+  showsTiltEye,
   takesMotionBlur,
+  takesTilt,
   type ClipField, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
 import { LIGHT_HINT, secondColorStart } from "@/lib/editor/lights";
 import type { Guide } from "@/lib/timeline";
@@ -62,13 +64,13 @@ import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS, copyHasFewerFrames } from "@/lib/media/playback";
 import { PREVIEW } from "@/lib/media/preview-spec";
-import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TILT_RANGE, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
 import type { SteadyStrength } from "@/lib/media/steady";
 import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/lib/timeline/shapes";
-import { CROP_PROPS, speedValueAt, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, mayTilt, speedValueAt, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
 import { isSlowed } from "@/lib/timeline/speed";
 import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import { hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
@@ -201,7 +203,11 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "rotation":
     case "opacity":
     case "radius":
+    case "tiltX":
+    case "tiltY":
       return { scrub: 1, decimals: 1 };
+    case "tiltPerspective":
+      return { scrub: 0.01, decimals: 2 };
     case "strokeWidth":
       return { scrub: 0.5, decimals: 1 };
     case "headSize":
@@ -384,6 +390,10 @@ function NumberField(props: {
     scrubRange = () => ({ min: -100, max: 100 });
   } else if (field === "soundEchoTime") {
     scrubRange = () => ECHO_TIME;
+  } else if (field === "tiltX" || field === "tiltY") {
+    scrubRange = () => TILT_RANGE.turn;
+  } else if (field === "tiltPerspective") {
+    scrubRange = () => TILT_RANGE.perspective;
   } else if (Object.hasOwn(ADJUST_RANGE, field)) {
     const { min, max } = ADJUST_RANGE[field as keyof typeof ADJUST_RANGE];
     scrubRange = () => ({ min, max });
@@ -861,18 +871,22 @@ function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp;
 // lengthLabel: an arrow's or line's single size field, named so it is not taken for Timing's Length.
 // sized: false for a light, which has no width or height to give: it is sized by its scale.
 // motionBlur: the clip is one that can have motion blur. blurred: it has some. Left out: neither.
+// tilt: the clip is one that can be tilted, with whether it is turned at some time (turned) and whether its eye can be
+// set (eye: it is turned, or has an eye of its own). Null or left out: it cannot.
 function PositionSection({
   clipId,
   lengthLabel,
   sized = true,
   motionBlur = false,
   blurred = false,
+  tilt = null,
 }: {
   clipId: string;
   lengthLabel?: string;
   sized?: boolean;
   motionBlur?: boolean;
   blurred?: boolean;
+  tilt?: { turned: boolean; eye: boolean } | null;
 }) {
   const settings = useSettingsStore();
   const units = useSettings((s) => s.units);
@@ -919,7 +933,38 @@ function PositionSection({
         {motionBlur && <NumberField clipId={clipId} field="motionBlur" label="Motion blur" suffix="%" min={0} max={100} step={5} />}
       </div>
       {blurred && <Hint>Blurs the clip along its way while keyframes or a transition move, turn or resize it, as a camera&apos;s shutter does. 50% is how most cameras film.</Hint>}
+      {tilt && <TiltGroup clipId={clipId} turned={tilt.turned} eye={tilt.eye} />}
     </Section>
+  );
+}
+
+// The clip turned in depth, as a card seen at an angle: Lean back lays its top away (a title on a floor), Turn takes
+// its right side away (a picture on a wall), each in degrees and keyed with its diamond. Perspective is how far away
+// the eye is, in frame heights: small is a strong wide-lens look, large nearly flat. It shows once the clip is turned,
+// or has an eye of its own; the hint, while it is turned. eye: the clip as it is shown has Perspective. The saved clip
+// is asked too, so a value typed into Perspective that would hide it keeps it under the hand until it is saved.
+function TiltGroup({ clipId, turned, eye }: { clipId: string; turned: boolean; eye: boolean }) {
+  const kept = useEditor((s) => {
+    const clip = findClip(s.doc, clipId)?.clip;
+    return clip ? showsTiltEye(clip) : false;
+  });
+  const turn = { suffix: "°", min: TILT_RANGE.turn.min, max: TILT_RANGE.turn.max };
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label="Tilt">
+      <span className={CAPTION}>Tilt</span>
+      <div className="grid grid-cols-2 gap-2">
+        <Keyed clipId={clipId} prop="tiltX">
+          <NumberField clipId={clipId} field="tiltX" label="Lean back" {...turn} />
+        </Keyed>
+        <Keyed clipId={clipId} prop="tiltY">
+          <NumberField clipId={clipId} field="tiltY" label="Turn" {...turn} />
+        </Keyed>
+        {(eye || kept) && (
+          <NumberField clipId={clipId} field="tiltPerspective" label="Perspective" suffix="×" min={TILT_RANGE.perspective.min} max={TILT_RANGE.perspective.max} step={0.1} />
+        )}
+      </div>
+      {turned && <Hint>Leans and turns the clip in depth, like a card seen at an angle. Its box on the preview stays flat, as the clip is before the tilt.</Hint>}
+    </div>
   );
 }
 
@@ -1802,6 +1847,7 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
           lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined}
           motionBlur={takesMotionBlur(clip)}
           blurred={takesMotionBlur(clip) && (clip.motionBlur ?? 0) > 0}
+          tilt={takesTilt(clip) ? { turned: mayTilt(clip), eye: showsTiltEye(clip) } : null}
         />
       ) : null;
     case "crop":

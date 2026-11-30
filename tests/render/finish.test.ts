@@ -5,7 +5,7 @@ import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib
 import { GLOW_KNEE, GLOW_TAPS } from "@/lib/color/glow";
 import { BANDS, BAND_AT, GREY_FROM, GREY_TO, LIGHT_REACH, PALE_TO } from "@/lib/color/grade";
 import { SMEAR_TAPS } from "@/lib/color/smear";
-import { FRAGMENT, GLOW_FRAGMENT, GLOW_UNIFORMS, UNIFORMS, createFinisher, type FinishPass } from "@/lib/render/finish-gl";
+import { FRAGMENT, GLOW_FRAGMENT, GLOW_UNIFORMS, STYLE_OFF, UNIFORMS, WARP_FRAGMENT, WARP_UNIFORMS, createFinisher, type FinishPass } from "@/lib/render/finish-gl";
 import { bakeGrade, lutOf } from "@/lib/render/grade";
 import type { Clip, Lut, TimelineDoc } from "@/lib/timeline";
 import { video } from "../editor/fixtures";
@@ -347,8 +347,21 @@ describe("the shader", () => {
     expect(order.every((at) => at > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
+  it("sees a tilted clip through its warp: smooth where it is squeezed, soft at its edge, nothing behind the eye", () => {
+    expect(WARP_FRAGMENT.startsWith("#version 300 es")).toBe(true);
+    // Each pixel's place on the flat picture, undone by its own third number.
+    expect(WARP_FRAGMENT).toContain("vec3 at = vec3(vUv * uRes, 1.0)");
+    expect(WARP_FRAGMENT).toContain("uWarp * at");
+    // Read through the picture's smaller copies, by how fast the place moves from pixel to pixel.
+    expect(WARP_FRAGMENT).toContain("textureGrad(uPicture");
+    // Behind the eye and past the flat picture's edge there is nothing: each edge measured as the straight line it is.
+    expect(WARP_FRAGMENT).toContain("step(1e-6, h.z)");
+    expect(WARP_FRAGMENT).toContain("transpose(uWarp)");
+    // A pass that only sees a picture tilted hands over every effect off: the same list as the one above.
+    expect(STYLE_OFF).toEqual(OFF);
+  });
   it("names every number it is handed, so none is left without a place to go", () => {
-    for (const [text, names] of [[FRAGMENT, UNIFORMS], [GLOW_FRAGMENT, GLOW_UNIFORMS]] as const) {
+    for (const [text, names] of [[FRAGMENT, UNIFORMS], [GLOW_FRAGMENT, GLOW_UNIFORMS], [WARP_FRAGMENT, WARP_UNIFORMS]] as const) {
       const declared = [...text.matchAll(/^uniform \w+ (\w+)/gm)].map((m) => m[1]).sort();
       expect([...names].sort()).toEqual(declared);
     }

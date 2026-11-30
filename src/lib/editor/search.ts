@@ -234,6 +234,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("reframe", "Reframe", ["vertical", "portrait", "shorts", "reels", "tiktok", "9:16", "auto", "crop"]),
   inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("motion-blur", "Motion blur", ["shutter", "smear", "streak", "moving", "movement"]),
+  inspect("tilt", "Tilt", ["3d", "perspective", "floor", "wall", "lean back", "turn", "swing in", "in depth"]),
   inspect("nest", "Nest", ["group", "compound", "precompose", "sequence"]),
   inspect("scenes", "Scenes", ["scene detection", "detect", "shots", "cuts", "split"]),
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),

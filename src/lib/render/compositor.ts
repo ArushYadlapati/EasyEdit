@@ -7,7 +7,7 @@ import type { AdjustmentClip, Clip, Crop, Grade, LightClip, Mask, MediaClip, Nes
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { shapeBox } from "@/lib/timeline/shapes";
 import { moveAt } from "@/lib/media/steady";
-import { adjustAt, effectiveTransform, maskAt, textAt, widestSpacing } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, maskAt, textAt, tiltAt, widestSpacing } from "@/lib/timeline/keyframes";
 import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { slowAt } from "@/lib/timeline/speed";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
@@ -16,7 +16,8 @@ import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjus
 import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
 import { glowSpill } from "@/lib/color/glow";
 import { zoomSpill } from "@/lib/color/smear";
-import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
+import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./finish-gl";
+import { project, tiltMatrix, tiltWarp } from "./tilt";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { FROM_BEFORE, SHINE_DEFAULTS, clipLook, effectWindows, pushSeam, tailLook, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
@@ -33,7 +34,7 @@ export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 // slower than recorded the two are mixed before anything else is done to the picture. Left out, or on any other
 // frame, the picture is drawn as it is.
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number; next?: { image: CanvasImageSource; mix: number } };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "light" | "blur" | "wipe" | "seam" | "text";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "light" | "blur" | "wipe" | "seam" | "text" | "tilt";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -53,8 +54,9 @@ export type DrawOptions = {
   // "light" for a light clip's glows and motes adding up before they join the frame as one picture, "blur" for a
   // clip drawn whole before a transition blurs it, "wipe" for one drawn whole before a wipe or an iris cuts it,
   // "seam" for a see-through or blended clip being pushed out, drawn with the floor laid under the line where the
-  // clip pushing in meets it, and "text" for a text whose glow, shine, outline or shadow has to join the frame as one
-  // picture with its letters. Default: an OffscreenCanvas; null where there is none.
+  // clip pushing in meets it, "text" for a text whose glow, shine, outline or shadow has to join the frame as one
+  // picture with its letters, and "tilt" for a clip painted flat before the graphics card turns it in depth. Default:
+  // an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -1337,23 +1339,29 @@ function drawMoved(
   const onCanvas: Matrix = { a: m.a, b: m.b, c: m.c, d: m.d, e: m.e, f: m.f };
   const placed = (t: Transform) => multiply(onCanvas, placement(t, doc));
   const [opening, now, closing] = [placed(first), placed(draw.t), placed(last)];
+  // A tilted clip is seen tilted at each moment, about where it is then: its corners are measured as seen so.
+  const tilt = tiltAt(clip, frame);
+  const tilted = tilt.x !== 0 || tilt.y !== 0;
+  const eye = tilt.perspective * doc.height;
   // How far the corner that goes furthest travels, in canvas pixels, by way of where the frame has it.
   let travel = 0;
   for (const [x, y] of cornersOf(measured.box)) {
-    const [a, b, c] = [applyTo(opening, x, y), applyTo(now, x, y), applyTo(closing, x, y)];
+    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, onCanvas, tilt, eye, x, y));
     travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y));
   }
   if (!(travel >= 1)) return null;
   const { width, height } = ctx.canvas;
   // One painting can be placed again only when all of it is on the canvas, and when its placement can be undone.
-  const back = measured.picture ? invert(now) : null;
+  // A tilted one cannot: moving the tilted picture is not tilting the moved clip, so each copy is painted afresh, and
+  // as each is a pass through the graphics card, no more of them than a picture that passes the frame's edge has.
+  const back = measured.picture && !tilted ? invert(now) : null;
   const whole =
     back !== null &&
     cornersOf(measured.box, measured.reach).every(([x, y]) => {
       const p = applyTo(now, x, y);
       return p.x >= -0.5 && p.y >= -0.5 && p.x <= width + 0.5 && p.y <= height + 0.5;
     });
-  const most = whole || !measured.picture ? MOTION_SAMPLES_MAX : MOTION_PAINTS_MAX;
+  const most = whole || (!measured.picture && !tilted) ? MOTION_SAMPLES_MAX : MOTION_PAINTS_MAX;
   const count = Math.min(most, Math.max(2, Math.ceil(travel / MOTION_GAP)));
   // Both layers are asked for before anything is painted: without either, the clip is drawn as it is.
   const one = layerFor(ctx, options, "motion");
@@ -1558,6 +1566,8 @@ function placeClip(
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
+  // Turned in depth: painted flat on a layer of its own, and seen tilted from there.
+  if (drawTilted(ctx, doc, clip, frame, draw, options, resolveFont)) return;
   const { t } = draw;
   // A nest's clips are drawn where they sit on the frame, before the nest itself is placed; unless that is done
   // already, for a nest placed more than once in a frame.
@@ -1575,6 +1585,66 @@ function placeClip(
   else if (shown.type === "video" || shown.type === "image") drawMedia(ctx, doc, shown as MediaClip & { type: "video" | "image" }, frame, options);
   else if (shown.type === "nest") drawNest(ctx, doc, shown, frame, options, frameTransform ? nestPicture(ctx, doc, shown, frame, options, frameTransform) : (draw.nest ?? null));
   else if (shown.type === "light") drawLit(ctx, doc, shown, frame, draw, options);
+}
+
+// Set while a tilted clip is painted flat, so what is painted then is painted flat, and the one layer is never
+// wanted twice at once.
+let tilting = false;
+
+// A clip turned in depth (its tilt, render/tilt.ts): painted flat and whole on a layer of its own, as it would be
+// drawn on the frame, then seen tilted by the graphics card, and that picture drawn onto the frame once, with the
+// opacity and blend the frame already carries for the clip. It turns about its own place on the canvas (the point it
+// also turns and scales about), with the eye in front of that place, its distance a number of frame heights. Being
+// part of how the clip is painted, it comes before a smear, a motion blur, a wipe's cut and a blur, which then work
+// on the tilted picture. A nest's clips are drawn before the layer is in use, so one tilted inside it keeps its own
+// tilt. Where the card cannot do it the clip is drawn flat, from the layer. False when the clip is flat at this frame,
+// or there is no layer: the caller then draws it as it is.
+function drawTilted(
+  ctx: Ctx2D,
+  doc: TimelineDoc,
+  clip: Clip,
+  frame: number,
+  draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null },
+  options: DrawOptions,
+  resolveFont: (family: string) => string,
+): boolean {
+  if (tilting) return false;
+  const tilt = tiltAt(clip, frame);
+  if (tilt.x === 0 && tilt.y === 0) return false;
+  const layer = layerFor(ctx, options, "tilt");
+  if (!layer) return false;
+  const m = ctx.getTransform();
+  const nest = clip.type === "nest" && draw.nest === undefined ? nestPicture(ctx, doc, clip, frame, options, m) : draw.nest;
+  paintOn(ctx, layer, (target) => {
+    tilting = true;
+    try {
+      placeClip(target, doc, clip, frame, { ...draw, nest }, options, resolveFont);
+    } finally {
+      tilting = false;
+    }
+  });
+  const { width, height } = ctx.canvas;
+  const px = draw.t.x * doc.width;
+  const py = draw.t.y * doc.height;
+  const middle = { x: m.a * px + m.c * py + m.e, y: m.b * px + m.d * py + m.f };
+  // Turned in the frame's own axes, the eye that many frame heights away, and seen as the canvas has the frame.
+  const warp = tiltWarp(middle, tilt, tilt.perspective * doc.height, { width, height }, { a: m.a, b: m.b, c: m.c, d: m.d });
+  const finisher = options.finish === undefined ? (sharedFinisher ??= createFinisher()) : options.finish;
+  const pass: FinishPass = { style: STYLE_OFF, grade: null, project: { width: doc.width, height: doc.height }, scale: width / doc.width, time: frame / doc.fps, warp };
+  const seen = finisher?.(layer.canvas, width, height, pass) ?? layer.canvas;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(seen, 0, 0);
+  ctx.setTransform(m);
+  return true;
+}
+
+// Where a point of a clip lands on the canvas once it is tilted: placed is the clip's own pixels to the canvas, flat,
+// and frame the frame's (the canvas's transform), whose axes it is turned in. A point behind the eye is taken where
+// it lies flat (for measuring, not drawing).
+function tiltedPoint(placed: Matrix, frame: Matrix, tilt: { x: number; y: number; perspective: number }, eye: number, x: number, y: number): { x: number; y: number } {
+  const flat = applyTo(placed, x, y);
+  if (tilt.x === 0 && tilt.y === 0) return flat;
+  return project(tiltMatrix(applyTo(placed, 0, 0), tilt, eye, frame), flat.x, flat.y) ?? flat;
 }
 
 // A light: its glows and motes are painted on a layer of their own, where they add up as light does ("lighter"), and

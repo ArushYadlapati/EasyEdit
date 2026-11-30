@@ -2,12 +2,13 @@ import type { Baked } from "@/lib/color/grade";
 import { BANDS, BAND_AT, CURVE_STEPS, GREY_FROM, GREY_TO, LIGHT_REACH, PALE_TO } from "@/lib/color/grade";
 import { GLOW_GAIN, GLOW_KNEE, GLOW_TAPS, gaussWeights, glowPlan, type Size } from "@/lib/color/glow";
 import { SMEAR_TAPS, ZOOM_REACH, smearVector } from "@/lib/color/smear";
+import type { Mat3 } from "./tilt";
 
 // The last step of drawing a picture, done on the graphics card (WebGL 2): the colour grade (wheels, curves, a change
 // for each of eight colours, look-up table) and the stylised effects (sharpen, grain, pixelate, colour split, glitch, VHS, glow, a blur along a line and
-// a blur towards the middle). A 2D canvas can do none of these. The picture comes in as a canvas the size of the
-// frame, with everything else already drawn into it, and goes out as another canvas of the same size. The preview,
-// the export worker and a thumbnail all run this same shader.
+// a blur towards the middle), and a clip turned in depth (its tilt, render/tilt.ts). A 2D canvas can do none of these.
+// The picture comes in as a canvas the size of the frame, with everything else already drawn into it, and goes out as
+// another canvas of the same size. The preview, the export worker and a thumbnail all run this same shader.
 
 // How much of each stylised effect, as the clip's adjust has them (timeline/adjust.ts): the effects themselves, each
 // off at 0, and the numbers that shape a glow and a blur along a line.
@@ -28,7 +29,14 @@ export type FinishPass = {
   // The middle a zoom blur closes in on, as shares of the frame from its top left: the middle of the clip's own
   // picture. Left out, it is the frame's middle.
   middle?: { x: number; y: number };
+  // A clip seen tilted (render/tilt.ts tiltWarp): for each canvas pixel of the result, the place on the picture handed
+  // over that it shows, as shares of that picture from its top left. With it the picture is only seen so: it is the
+  // clip painted flat, its own grade and effects already worked on it, and style and grade here are not read.
+  warp?: Mat3;
 };
+
+// Every stylised effect off: the style of a pass that does nothing but see a picture tilted.
+export const STYLE_OFF: Style = { sharpen: 0, grain: 0, pixelate: 0, split: 0, glitch: 0, vhs: 0, glow: 0, glowSpread: 0, glowThreshold: 0, dirBlur: 0, dirBlurAngle: 0, zoomBlur: 0 };
 
 // source: a canvas of width × height. The result is a canvas of that size, good until the next call; null where the
 // graphics card is not there to do it.
@@ -300,6 +308,47 @@ void main() {
   outColor = vec4(sum, 1.0);
 }`;
 
+// The tilt's own program: the clip, painted flat on a picture the size of the canvas, seen as a card turned in depth.
+// Each pixel looks up the place on the flat picture it shows (the warp, render/tilt.ts tiltWarp). Past the picture's
+// edge and behind the eye there is nothing to see, so those pixels are see-through. Where one pixel spans many of the
+// flat picture (the far side of a steep tilt) it is read from the picture's smaller copies, so the far side is smooth
+// and does not shimmer; the card edge is drawn soft over one pixel, not cut.
+export const WARP_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uPicture; // the clip, flat; its colours already multiplied by how solid they are
+uniform mat3 uWarp;         // from a canvas pixel of the result to the place on the flat picture it shows
+uniform vec2 uRes;          // the canvas, in its own pixels
+uniform float uWiden;       // how much wider it may be read along a slant: 2 where the card reads slanted pixels, else 1
+
+void main() {
+  vec3 at = vec3(vUv * uRes, 1.0);
+  vec3 h = uWarp * at;
+  // The place is worked out for every pixel, behind the eye too, so the card's measure of how fast it changes from
+  // one pixel to the next is whole everywhere.
+  vec2 uv = h.xy / max(h.z, 1e-6);
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  // Along the slant (the way one pixel here spans more of the flat picture) it is read wider again, up to twice as
+  // wide where a pixel spans twice as much one way as the other, so fine lines that run across the slant come out an
+  // even grey and do not band. Where the card faces the eye, a pixel spans as much each way and nothing is widened.
+  // A card that cannot read slanted pixels reads them as wide across as along already, so there it is not widened.
+  float across = length(dx * uRes);
+  float down = length(dy * uRes);
+  float wider = clamp(max(across, down) / max(min(across, down), 1e-6), 1.0, uWiden);
+  vec4 c = textureGrad(uPicture, clamp(uv, 0.0, 1.0), across > down ? dx * wider : dx, across > down ? dy : dy * wider);
+  // How far inside each of the flat picture's four edges this pixel is, in pixels of the result. Each edge is a
+  // straight line on the canvas too, so this is exact however steep the tilt: the card's edge is drawn soft over one
+  // pixel, and nothing past it is drawn, not even along the line its far side vanishes into.
+  mat3 rows = transpose(uWarp);
+  vec3 right = rows[2] - rows[0];
+  vec3 bottom = rows[2] - rows[1];
+  vec4 inside = vec4(dot(rows[0], at), dot(right, at), dot(rows[1], at), dot(bottom, at)) / max(vec4(length(rows[0].xy), length(right.xy), length(rows[1].xy), length(bottom.xy)), vec4(1e-12));
+  float cover = clamp(min(min(inside.x, inside.y), min(inside.z, inside.w)) + 0.5, 0.0, 1.0) * step(1e-6, h.z);
+  outColor = c * cover;
+}`;
+
 type GlCanvas = OffscreenCanvas | HTMLCanvasElement;
 type Places = Record<string, WebGLUniformLocation | null>;
 // A picture the card draws into, and what it is drawn through.
@@ -321,6 +370,10 @@ type State = {
   bright: Target;
   across: Target;
   blurred: Target;
+  // The tilt's program, and the flat picture it reads, with its smaller copies.
+  warp: WebGLProgram;
+  warpAt: Places;
+  picture: WebGLTexture;
 };
 
 export const UNIFORMS = [
@@ -328,6 +381,7 @@ export const UNIFORMS = [
   "uWheels", "uLift", "uGamma", "uGain", "uHasCurves", "uHasBands", "uBands", "uLutAmount", "uLutSize", "uGlowMap", "uGlow", "uSmear", "uZoom", "uMiddle",
 ] as const;
 export const GLOW_UNIFORMS = ["uMap", "uMode", "uThreshold", "uStep", "uLod", "uWeights"] as const;
+export const WARP_UNIFORMS = ["uPicture", "uWarp", "uRes", "uWiden"] as const;
 
 // The most look-up tables kept on the graphics card at once; a project has at most a handful.
 const LUTS_KEPT = 12;
@@ -396,20 +450,30 @@ function resize(gl: WebGL2RenderingContext, made: Target, size: Size): void {
 
 // The slot the glow's pictures are read through, by both programs.
 const GLOW_SLOT = 3;
+// The slot the tilt's flat picture is read through.
+const WARP_SLOT = 4;
+// How many places along a slanted pixel's footprint the card may read, where it can: the far side of a steep tilt
+// stays sharp across while it is smoothed along the slant. (Measured on an Apple card: the smaller copies alone keep
+// a third of the detail across a floor's far edge; with this and the shader's widening along the slant, all of it,
+// with fine lines along that edge as even as an exact average gives.)
+const WARP_ANISOTROPY = 16;
 
 function start(canvas: GlCanvas): State | null {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null;
   if (!gl) return null;
   const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
   if (!vertex) return null;
-  // Both programs or neither: where one will not build (or, below, the card will not draw into a picture of its
-  // own), nothing is finished here, and an export says so.
+  // Every program or none: where one will not build (or, below, the card will not draw into a picture of its own),
+  // nothing is finished here, and an export says so.
   const glow = link(gl, vertex, GLOW_FRAGMENT, GLOW_UNIFORMS);
+  const warp = link(gl, vertex, WARP_FRAGMENT, WARP_UNIFORMS);
   const main = link(gl, vertex, FRAGMENT, UNIFORMS);
-  if (!glow || !main) return null;
+  if (!glow || !warp || !main) return null;
   gl.bindVertexArray(gl.createVertexArray());
   gl.useProgram(glow.program);
   gl.uniform1i(glow.at.uMap, GLOW_SLOT);
+  gl.useProgram(warp.program);
+  gl.uniform1i(warp.at.uPicture, WARP_SLOT);
   const { program, at } = main;
   gl.useProgram(program);
   gl.uniform1i(at.uSource, 0);
@@ -433,7 +497,41 @@ function start(canvas: GlCanvas): State | null {
   const across = target(gl, false);
   const blurred = target(gl, false);
   if (!bright || !across || !blurred) return null;
-  return { canvas, gl, program, at, source, curves, curvesOf: null, luts: new Map(), glow: glow.program, glowAt: glow.at, bright, across, blurred };
+  // The tilt's flat picture, in a slot of its own, with smaller copies to read from (made afresh for each picture).
+  gl.activeTexture(gl.TEXTURE0 + WARP_SLOT);
+  const picture = plainTexture(gl, gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const slanted = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (slanted) gl.texParameterf(gl.TEXTURE_2D, slanted.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(WARP_ANISOTROPY, gl.getParameter(slanted.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.useProgram(warp.program);
+  gl.uniform1f(warp.at.uWiden, slanted ? 2 : 1);
+  gl.useProgram(program);
+  gl.activeTexture(gl.TEXTURE0);
+  return { canvas, gl, program, at, source, curves, curvesOf: null, luts: new Map(), glow: glow.program, glowAt: glow.at, bright, across, blurred, warp: warp.program, warpAt: warp.at, picture };
+}
+
+// A clip painted flat, seen tilted (FinishPass.warp): handed over with its smaller copies, drawn through the tilt's
+// program onto the whole canvas, which is then handed back. width, height: the canvas. The main program is put back.
+function seenTilted(state: State, source: TexImageSource, width: number, height: number, warp: Mat3): GlCanvas {
+  const { gl, warpAt } = state;
+  gl.useProgram(state.warp);
+  gl.activeTexture(gl.TEXTURE0 + WARP_SLOT);
+  gl.bindTexture(gl.TEXTURE_2D, state.picture);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, width, height);
+  gl.uniform2f(warpAt.uRes, width, height);
+  // The card reads a matrix by its columns.
+  gl.uniformMatrix3fv(warpAt.uWarp, false, [warp[0], warp[3], warp[6], warp[1], warp[4], warp[7], warp[2], warp[5], warp[8]]);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.useProgram(state.program);
+  return state.canvas;
 }
 
 // The glow's light for the picture just handed over, left in the glow's slot for the main program to lay on: the
@@ -521,6 +619,8 @@ export function createFinisher(makeCanvas: (width: number, height: number) => Gl
       canvas.width = width;
       canvas.height = height;
     }
+    // A clip turned in depth is only seen tilted, by a program of its own.
+    if (pass.warp) return seenTilted(state, source, width, height, pass.warp);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, state.source);

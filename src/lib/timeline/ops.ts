@@ -79,6 +79,7 @@ const ClipExpect = z
     steady: MediaClip.shape.steady,
     motionBlur: MediaClip.shape.motionBlur,
     frameBlend: MediaClip.shape.frameBlend,
+    tilt: MediaClip.shape.tilt,
     animationIn: TextClip.shape.animationIn,
     animationOut: TextClip.shape.animationOut,
     emphasis: TextClip.shape.emphasis,

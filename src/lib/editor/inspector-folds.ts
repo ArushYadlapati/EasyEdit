@@ -1,6 +1,6 @@
 import { isCleanedUp } from "@/lib/editor/sound";
 import { isGraded } from "@/lib/editor/grade";
-import { CROP_PROPS, MASK_PROPS } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, MASK_PROPS, TILT_PROPS, mayTilt } from "@/lib/timeline/keyframes";
 import { blendsFrames } from "@/lib/timeline/speed";
 import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import { LIGHT_DEFAULTS, STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
@@ -159,7 +159,8 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add(t.rotation !== 0, "Rotation");
       add(t.opacity !== 1, "Opacity");
       add("motionBlur" in clip && (clip.motionBlur ?? 0) > 0, "Motion blur");
-      add(keyed(clip, ["x", "y", "scale", "rotation", "opacity"]), "Keyframes");
+      add(mayTilt(clip), "Tilt");
+      add(keyed(clip, ["x", "y", "scale", "rotation", "opacity", ...TILT_PROPS]), "Keyframes");
       break;
     case "crop":
       add(isCropped(t.crop) || keyed(clip, CROP_PROPS), "Crop");
