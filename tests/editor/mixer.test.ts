@@ -215,6 +215,18 @@ describe("a clip's echo and reverb ringing on, in the preview as in the export",
     const other = split({ fadeOut: 30, assetId: "other" });
     expect(ringingAt(other, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(other)) }]);
     expect(ringingAt(other, 200, playing).map((r) => r.clipId)).toEqual(["m1"]);
+    // A right piece whose speed changes along it is a voice of its own in the export, so the left piece rings over it
+    // unfaded and on past it, in the preview as in the export.
+    const ramped = split({ fadeOut: 30, keyframes: { speed: [{ at: 0, value: 1 }, { at: 44, value: 2 }] } });
+    const voices = soundSchedule(ramped, { m1: "song", m2: "song" }, 30, 48_000).voices;
+    expect(voices.map((v) => v.clipIds)).toEqual([["m1"], ["m2"]]);
+    expect(voices[0].ring).toBe(2 * 48_000);
+    expect(ringingAt(ramped, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(ramped)) }]);
+    expect(ringingAt(ramped, 200, playing).map((r) => r.clipId)).toEqual(["m1"]);
+    // Keyframes that all say one speed are that speed: the two still carry on as one.
+    const steady = split({ fadeOut: 30, keyframes: { speed: [{ at: 0, value: 1 }] } });
+    expect(soundSchedule(steady, { m1: "song", m2: "song" }, 30, 48_000).voices.map((v) => v.clipIds)).toEqual([["m1", "m2"]]);
+    expect(ringingAt(steady, 195, playing)).toEqual([]);
   });
 
   it("is none for a clip that fades out, a clip without an echo or reverb, a muted track or one turned down to nothing", () => {
