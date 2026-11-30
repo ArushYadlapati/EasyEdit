@@ -434,6 +434,8 @@ describe("a light's own fields", () => {
     }
     // Only the two with a source can be dragged on the preview, and their lines say so.
     expect(LIGHT_KINDS.filter((kind) => LIGHT_HINT[kind].includes("on the preview"))).toEqual(["flare", "rays"]);
+    // Sparks and embers say where they come from, and how to move it.
+    expect(LIGHT_KINDS.filter((kind) => LIGHT_HINT[kind].includes("from the lower part of the frame"))).toEqual(["sparks", "embers"]);
   });
 });
 

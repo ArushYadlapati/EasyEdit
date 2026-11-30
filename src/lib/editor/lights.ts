@@ -21,9 +21,9 @@ export const LIGHT_HINT: Record<LightKind, string> = {
   flare: "A bright source with a streak and soft rings across the frame. Drag its box on the preview to move the source.",
   leak: "Warm patches of light that drift in over one edge. Direction turns the edge they come from.",
   rays: "A fan of soft beams from a source. Drag its box on the preview to move the source. Direction turns the beams.",
-  dust: "Small soft motes that drift slowly. Direction turns the way they drift.",
-  sparks: "Quick bright streaks that rise, fall and die. Direction turns the way they are thrown.",
-  embers: "Slow rising glows that flicker and sway. Direction turns the way they rise.",
+  dust: "Small motes catching the light as they drift slowly, a few near enough to blur. Direction turns the way they drift.",
+  sparks: "Quick bright streaks thrown up from the lower part of the frame, that rise, fall and die. Position Y moves where they start. Direction turns the way they are thrown.",
+  embers: "Slow glows that rise from the lower part of the frame, flicker and sway, and burn out. Position Y moves where they start. Direction turns the way they rise.",
   snow: "Falling flakes, near and far. Direction turns the way they fall.",
   bokeh: "Large soft discs that drift and breathe. Direction turns the way they drift.",
 };
