@@ -19,8 +19,9 @@ export const SHEET_COMES_SECONDS = { least: 10, most: 40 } as const;
 // A sheet still behind this long after the project's last change will not come by itself: no editor showing the
 // project has heard of the change.
 export const SHEET_OVERDUE_MS = 60_000;
-// The markers one sheet can show: every tile but the dashboard picture's.
-const MARKER_TILES = PREVIEW_SHEET_FRAMES - 1;
+// The markers one sheet can show: every tile. With that many markers, the dashboard picture's frame steps aside
+// (previewSheetFrames).
+const MARKER_TILES = PREVIEW_SHEET_FRAMES;
 
 type Named = { id: string; name: string };
 // Who is asking: whether the person the agent acts for may edit the project (only an editor's tab draws a sheet), and
