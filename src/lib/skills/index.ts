@@ -35,6 +35,12 @@ const WHEN_TO_READ: Record<SkillTopicId, string> = {
   "your-style": "When you edit for a space with a saved Style.",
   "learn-a-style": "When you learn someone's style and save it.",
   accessibility: "When you check a video works for everyone.",
+  "music-video": "When you cut a music video or performance edit to a song.",
+  montage: "When you build a montage, fan edit or recap reel to music.",
+  trailer: "When you cut a trailer or teaser.",
+  ad: "When you cut an ad or a product video.",
+  "talking-head": "When someone talks to camera.",
+  taste: "When you add effects or finish.",
   "final-check": "When the edit is done and needs a last pass.",
 };
 

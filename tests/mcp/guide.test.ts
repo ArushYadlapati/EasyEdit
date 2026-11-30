@@ -31,6 +31,7 @@ import {
   SPEED_REFERENCE,
   STOCK_REFERENCE,
   TEXT_LOOKS_REFERENCE,
+  THEMES_LINE,
   buildEditingGuide,
 } from "@/lib/mcp/guide";
 import {
@@ -169,7 +170,7 @@ describe("the guide", () => {
     expect(guide).toContain("## Media");
     // An agent can look at a project now, as still frames an open editor draws; it still cannot hear or see motion.
     expect(guide).toContain(
-      "- Look at a project: a contact sheet of still frames that an open editor draws (see Seeing your work below). You cannot hear footage, watch it move or see inside library media, and you cannot export or post. A space's style may include facts and frames from the person's own videos. Say so when asked. Never make up an asset id.",
+      "- Look at a project: a contact sheet of still frames that an open editor draws (see Seeing your work below). You can see inside media the editor has measured (see Media below). You cannot play footage, and you cannot export or post. A space's style may include facts and frames from the person's own videos. Never make up an asset id.",
     );
     expect(guide).not.toContain("You cannot watch or hear footage");
     expect(guide).not.toContain("Not yet: seeing inside footage");
@@ -200,7 +201,9 @@ describe("the guide", () => {
       "- Footage shorter than its slot leaves a gap after it. The answer says so; fill the rest with add_media after it.",
       "",
       "## Media",
-      "- Find media with list_assets. You cannot see or hear it yet: go by names, events and lengths, and ask the person which moments they want.",
+      "- Find media with list_assets. Each video or audio line says how many shots it has, a song's tempo, or that it is not measured yet.",
+      '- See inside one with fetch "asset:<id>": a video\'s shots (numbered, with start and end seconds), its average colour and a sheet of its frames as a picture; anything\'s sound (quiet stretches, loudest moments, loudness each second); a song\'s BPM, the second each bar starts, its parts by loudness (the peak marked) and its hardest hits. Use them to pick shots (in_seconds, duration_seconds) and to cut on bars.',
+      "- The editor measures a space's media in the background while someone who can edit has it open. Not measured yet: go by names, events and lengths, and ask the person which moments they want.",
       "- add_media lays clips end to end in the order you give them. To use part of a video, give in_seconds and duration_seconds.",
       "- A video's own sound plays with it, unless its track is hidden or muted. volume runs from 0 (silent) through 1 (as recorded) to 4 (four times as loud); sound past full scale distorts, so go above 1 only for quiet footage. A clip at another speed keeps its pitch.",
       "- fadeIn and fadeOut (video and audio clips, set with update_clip) are the frames a clip's sound fades over at its start and end; 0 removes one. get_project shows them after vol.",
@@ -317,7 +320,8 @@ describe("the guide", () => {
       "- When someone states a lasting preference, offer to save it with save_style; save only after they agree. The notes and each list replace the saved ones whole, so read the style first and send back the full text with the new part added.",
     );
     // Seeing inside media is still out: only a style's frames come from the person's videos.
-    expect(guide).toContain("You cannot see or hear it yet: go by names, events and lengths");
+    expect(guide).toContain('See inside one with fetch "asset:<id>"');
+    expect(guide).toContain("Not measured yet: go by names, events and lengths");
   });
 
   it("teaches the caption ops in a short Captions section, and keeps them out of the tool list", () => {
@@ -362,7 +366,8 @@ describe("the guide's skills", () => {
   it("end the guide with an index: one line per topic, in order, each naming its id and title", () => {
     const section = guide.slice(guide.indexOf("\n## Skills\n") + 1);
     expect(guide.indexOf("\n## Skills\n")).toBeGreaterThan(guide.indexOf("## Captions"));
-    expect(section.split("\n")).toEqual(["## Skills", SKILLS_INTRO, ...skillIndexLines()]);
+    expect(section.split("\n")).toEqual(["## Skills", SKILLS_INTRO, ...skillIndexLines(), THEMES_LINE]);
+    expect(THEMES_LINE.length).toBeLessThanOrEqual(90);
     expect(SKILLS_INTRO).toBe("For more on a kind of change, call get_editing_guide with its topic:");
     expect(skillIndexLines()).toHaveLength(SKILL_TOPICS.length);
     SKILL_TOPICS.forEach((topic, i) => {
@@ -388,7 +393,7 @@ describe("the guide's skills", () => {
 
   it("answer an unknown topic with the ids there are, and keep the echo on one line", async () => {
     const ctx = await toolContext(await makeTestDb());
-    expect(await getEditingGuideTool(ctx, { topic: "lighting" })).toEqual({ isError: true, text: `No topic "lighting". Topics: ${TOPIC_IDS.join(", ")}, and style (with a space).` });
+    expect(await getEditingGuideTool(ctx, { topic: "lighting" })).toEqual({ isError: true, text: `No topic "lighting". Topics: ${TOPIC_IDS.join(", ")}, themes, and style (with a space).` });
     const odd = await getEditingGuideTool(ctx, { topic: 'a"b\nc' });
     expect(odd.isError).toBe(true);
     expect(odd.text.split("\n")).toHaveLength(1);
@@ -745,5 +750,22 @@ describe("the guide's pointers to topics", () => {
     const named = [...buildEditingGuide().matchAll(/\btopic "([a-z0-9-]+)"/g)].map((m) => m[1]);
     expect(named.length).toBeGreaterThanOrEqual(4);
     for (const id of named) expect(TOPIC_IDS, id).toContain(id);
+  });
+});
+
+describe("the themes topic", () => {
+  it("lists every built-in theme with fields save_style takes, and the guide points at it", async () => {
+    const { getEditingGuideTool } = await import("@/lib/mcp/tools/get-editing-guide");
+    const { THEMES } = await import("@/lib/style/themes");
+    const { buildEditingGuide } = await import("@/lib/mcp/guide");
+    const ctx = { now: () => new Date() } as never;
+    const result = await getEditingGuideTool(ctx, { topic: "Themes" });
+    expect(result.isError).toBe(false);
+    for (const theme of THEMES) {
+      expect(result.text).toContain(`## ${theme.name} (${theme.id})`);
+      expect(result.text).toContain(`profile: ${JSON.stringify(theme.profile)}`);
+    }
+    expect(buildEditingGuide()).toContain(THEMES_LINE);
+    expect((await getEditingGuideTool(ctx, { topic: "nope" })).text).toContain(", themes, and style (with a space).");
   });
 });

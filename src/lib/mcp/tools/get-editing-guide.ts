@@ -7,6 +7,7 @@ import { buildEditingGuide } from "../guide";
 import { oneLine } from "../one-line";
 import { stylePageUrl, styleSpace } from "../style-space";
 import { isStyleSaved, noStyleLine, noStyleYet, sheetLines, STYLE_TOPIC, styleSection } from "../style-text";
+import { THEMES_TOPIC, themesText } from "../themes-text";
 import { fail, ok, okWithImages, type ToolContext, type ToolImage, type ToolResult } from "../types";
 
 // What get_editing_guide takes: optionally, a topic of the video skill by its id (or "style"), and a space whose
@@ -36,9 +37,10 @@ export async function getEditingGuideTool(ctx: ToolContext, input: GuideInput): 
   const topic = given(input.topic);
   const space = given(input.space);
   if (topic !== undefined && topicId(topic) === STYLE_TOPIC) return space === undefined ? fail(STYLE_NEEDS_SPACE) : styleTopic(ctx, space);
+  if (topic !== undefined && topicId(topic) === THEMES_TOPIC) return ok(themesText());
   if (topic !== undefined) {
     const found = skillTopic(topicId(topic));
-    if (!found) return fail(`No topic "${escapeQuoted(oneLine(topic))}". Topics: ${TOPIC_IDS.join(", ")}, and ${STYLE_TOPIC} (with a space).`);
+    if (!found) return fail(`No topic "${escapeQuoted(oneLine(topic))}". Topics: ${TOPIC_IDS.join(", ")}, ${THEMES_TOPIC}, and ${STYLE_TOPIC} (with a space).`);
     return ok(found.body);
   }
   if (space === undefined) return ok(buildEditingGuide());

@@ -4,7 +4,7 @@ Read this when you change how footage looks: matching clips, adding a look like 
 
 ## The short version
 
-- Grade gently, then look. With the editor open and showing, `get_project` with cursor 1000000000 gives a contact sheet of small frames. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
+- Grade gently, then look. Before, `fetch` with "asset:<id>" gives each clip's measured colour (brightness, saturation, warmth) and a sheet of its frames; after, with the editor open and showing, `get_project` with cursor 1000000000 gives a contact sheet of small frames. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
 - Match first, then style. Fix the one or two clips that stand out with small `adjust` changes on those clips. Then put one look over the whole video.
 - Put a whole-video look on an adjustment layer: one "adjustment" clip on its own overlay track, right above the footage and below text, captions and shapes.
 - A look is a set of adjust numbers. For a strength, multiply each number. Always send all six look keys (brightness, contrast, saturation, temperature, hue, vignette) so nothing from an old look stays behind.
@@ -29,6 +29,7 @@ Clips from the same phone, in the same place, in the same hour usually match alr
 
 Look first. A contact sheet shows a frame from through the project, so a clip that is darker or bluer than its neighbours often shows. Its frames are small and come only while the editor is open and showing, so check it another way too:
 
+- Read each clip's file with `fetch` "asset:<id>": its colour on average (dark, mid-bright or bright; muted or vivid; warm, neutral or cool, with the numbers) and a sheet of its frames. A clip whose brightness or warmth sits well apart from the rest is the one to fix.
 - Ask. "Do any shots look darker, bluer or more orange than the rest?" Name clips by their time so the person can answer quickly.
 - Read names and events from `list_assets`. A file called "gym_tube_lights" or "pier_sunset" tells you a lot.
 - Pick an anchor: the clip people see most, usually the face talking to camera. Match the others to it, not the other way around.

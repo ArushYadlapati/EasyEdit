@@ -11,6 +11,7 @@ import { LearnSection } from "./learn-section";
 import type { StyleProject } from "./pick-projects-dialog";
 import { BROWSER_STYLE_API, type StyleApi } from "./style-api";
 import { StyleForm } from "./style-form";
+import { ThemeSection } from "./theme-section";
 
 export type { StyleProject } from "./pick-projects-dialog";
 
@@ -87,6 +88,8 @@ export function StylePage({
   const [references, setReferences] = useState(initialReferences);
   const [style, setStyle] = useState(initialStyle);
   const [unsaved, setUnsaved] = useState(false);
+  // A theme saved from the row of themes: the form starts again from it.
+  const [formStart, setFormStart] = useState<{ key: number; style: typeof initialStyle }>({ key: 0, style: initialStyle });
   const [looking, setLooking] = useState(false);
   useEffect(() => {
     media.library.getState().refresh("open").catch(() => {});
@@ -110,10 +113,23 @@ export function StylePage({
           now={now}
           onLooking={setLooking}
         />
+        {canEdit && (
+          <ThemeSection
+            spaceId={spaceId}
+            style={style}
+            unsaved={unsaved}
+            save={calls.saveStyle}
+            onSaved={(saved) => {
+              setStyle(saved);
+              setFormStart((start) => ({ key: start.key + 1, style: saved }));
+            }}
+          />
+        )}
         <StyleForm
+          key={formStart.key}
           spaceId={spaceId}
           canEdit={canEdit}
-          initial={initialStyle}
+          initial={formStart.style}
           references={references}
           save={calls.saveStyle}
           now={now}

@@ -273,7 +273,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "List media",
       description:
-        'List the uploaded video, images and audio in all of the person\'s spaces, newest first, with each asset\'s id, kind, length and size. Filter by kind, or by a word in the name or event. Use an id from here in add_media, or as "assetId" in a media clip for edit_timeline. You cannot see inside footage yet: go by names, events and lengths.',
+        'List the uploaded video, images and audio in all of the person\'s spaces, newest first, with each asset\'s id, kind, length and size. Filter by kind, or by a word in the name or event. Use an id from here in add_media, or as "assetId" in a media clip for edit_timeline. Read what is inside one (shots, frames, sound, beat) with fetch.',
       inputSchema: z.object({
         kind: z.enum(["video", "image", "audio"]).optional(),
         search: z.string().max(100).optional(),
@@ -380,7 +380,7 @@ export function registerTools(server: McpServer, ctx: ToolContext): void {
     {
       title: "Fetch a project or media",
       description:
-        'Read one search result by its id ("project:<id>" or "asset:<id>"). A project comes back as its timeline in text, like get_project; media as its kind, length, size and event. Returns JSON {"id","title","text","url","metadata"}.',
+        'Read one search result by its id ("project:<id>" or "asset:<id>"). A project comes back as its timeline in text, like get_project; media with its details and what is inside. Returns JSON {"id","title","text","url","metadata"}.',
       inputSchema: z.object({ id: z.string().min(1) }),
       outputSchema: FetchOutput,
       annotations: { readOnlyHint: true, openWorldHint: false },

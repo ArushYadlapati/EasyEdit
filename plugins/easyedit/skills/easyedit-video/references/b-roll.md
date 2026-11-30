@@ -11,7 +11,7 @@ Read this when you lay other footage over someone talking: to hide jump cuts, sh
 - To show what is said, read the caption lines in `get_project` and start the shot on the line that names the thing.
 - Hold each shot 1.5 to 3 seconds in a short (45 to 90 frames at 30 fps) and 2 to 5 seconds in long-form, or what the space's style gives. Come back to the face for the hook, the main point and the ending.
 - For picture-in-picture, set `fit` to "contain" and `scale` to 0.3 to 0.5, and keep the whole box inside the safe area.
-- You can't watch footage. Go by names, events, lengths and caption lines, and ask when the right shot isn't clear.
+- You can't watch footage, but `fetch` with "asset:<id>" lists a clip's shots with their times and shows a sheet of its frames. Pick b-roll by shot from those, with names, events and caption lines, and ask when the right shot isn't clear.
 
 ## How the layers work
 

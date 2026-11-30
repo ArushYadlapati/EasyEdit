@@ -486,7 +486,8 @@ export async function removeAsset(deps: MediaDeps, actor: Actor, assetId: string
   if (canceled.length > 0) return cancelQuietly(deps, canceled[0].uploadUrl);
 
   // One statement looks for a project that uses the asset and marks it, so none can take it up in between. A removed
-  // video never comes back, so what a style learned from it (its strip of frames above all) goes in the same statement.
+  // video never comes back, so what a style learned from it (its strip of frames above all) and what the editor measured
+  // in it for agents go in the same statement.
   const marked = rowsOf<Record<string, string | null>>(
     await db.execute(sql`
       with marked as (
@@ -496,7 +497,8 @@ export async function removeAsset(deps: MediaDeps, actor: Actor, assetId: string
           and not exists (select 1 from ${templates} where ${usedByTemplate(assetId, actor.spaceId)})
         returning id, drive_file_id, preview_file_id, poster_file_id
       ),
-      unstyled as (delete from style_reference where asset_id in (select id from marked))
+      unstyled as (delete from style_reference where asset_id in (select id from marked)),
+      unmeasured as (delete from asset_analysis where asset_id in (select id from marked))
       select drive_file_id, preview_file_id, poster_file_id from marked
     `),
   );

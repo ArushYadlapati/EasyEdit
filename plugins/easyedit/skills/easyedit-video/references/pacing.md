@@ -83,11 +83,11 @@ When a movement carries across two shots, cut partway through it. The eye follow
 - A guitarist raises an arm for the last chord. Cut on the strum.
 - Let the next shot repeat 2 or 3 frames of the movement. A cut that matches to the exact frame can look like a skip.
 
-You can't see the footage, so you can't find the exact frame yourself. Place the cut where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
+You can't play the footage, so the exact frame of an action is hard to find. Read the clip with `fetch` "asset:<id>": its shot list gives each shot's start and end, its frame sheet shows a few moments, and its loudest moments often mark the action. Place the cut there, or where the file names, events and the person's notes point. Then tell them which cuts to check, and ask about a moment when it matters ("When does the lid come off in clip 3?").
 
 Cutting to music:
 
-- You can't hear the music either. Ask for the tempo in beats a minute (BPM) and where the first beat lands, or ask them to press B on the beats while it plays. That drops a marker at the playhead, and `get_project` lists every marker with its time on a Markers line.
+- You can't hear the music either, but `fetch` with "asset:<id>" gives a measured song's tempo in beats a minute (BPM), its first beat and the second each bar starts. For a song not measured yet, ask for the tempo and where the first beat lands, or ask them to press B on the beats while it plays. That drops a marker at the playhead, and `get_project` lists every marker with its time on a Markers line.
 - A beat lasts 60 ÷ BPM seconds. At 120 BPM that's 0.5 s, or 15 frames at 30 fps. At that tempo, a cut every 2 beats (1 s) is rapid, every 4 beats (2 s) is quick, and every 8 beats (4 s) is steady.
 - Count every cut from the first beat. Don't keep adding a rounded beat, because the cuts drift. The beat math is in `get_editing_guide` with topic "music-and-sound".
 - Not every cut needs a beat. Cutting on every beat for 20 s gets tiring, so let a shot run across a bar now and then.

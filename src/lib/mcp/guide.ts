@@ -159,6 +159,8 @@ export const SERVER_INSTRUCTIONS =
 
 // The line above the guide's index of the video skill's topics.
 export const SKILLS_INTRO = "For more on a kind of change, call get_editing_guide with its topic:";
+// After the skill's topics: the built-in themes, a topic of the guide rather than of the skill.
+export const THEMES_LINE = "- themes: Built-in starting styles. When someone asks for a look and has no style.";
 
 // Stock and sound are explained in the guide, not in the tool list, which has a size cap.
 export const STOCK_REFERENCE = [
@@ -250,7 +252,7 @@ export const SIGHT_REFERENCE = [
   `- The editor draws it, and only while someone who may edit the project has it open in the editor and showing on their screen (not in a background tab, or one untouched for ${POLL_IDLE_LIMIT_MS / 60_000} minutes). When looks matter, say early: "Keep the editor open in its own window beside this chat, so I can see what I make."`,
   `- After a change to how something looks, look. A sheet comes ${SHEET_COMES_SECONDS.least} to ${SHEET_COMES_SECONDS.most} seconds after a change; if it is behind, ask again once about 20 seconds later, then ask the person to bring the editor to the front. Do not ask over and over.`,
   `- A marker inside the project gets a frame of its own, up to ${MARKER_TILES} (with more, the last added). To see a moment, add one there, ${JSON.stringify(EXAMPLE_LOOK_MARKER)}, look once a new sheet has come, then remove_marker it by the id the Markers line shows.`,
-  "- The frames are small: good for framing, color and where text sits; not for small type or motion. You still cannot hear or see inside library media. Never describe frames you have not seen.",
+  "- The frames are small: good for framing, color and where text sits; not for small type or motion. You still cannot hear; a library file's own shots and frames come from fetch (see Media). Never describe frames you have not seen.",
 ].join("\n");
 
 // The ops edit_timeline's list leaves out (its description is in the size-capped tool list) that the guide writes out.
@@ -280,7 +282,7 @@ export function buildEditingGuide(): string {
     "- Create projects. Add and style text. Add video, images and audio from the library. Move, trim, split and delete clips. Add, rename, lock, hide, reorder and remove tracks. Change the format. Crop and stretch video, images and text.",
     "- Draw arrows, lines, boxes and ellipses to point at things or outline them (see Shapes below).",
     "- Also, each in its section below: free stock, built-in sounds and the mix, designed titles, grades and film looks, lights, motion blur, tilt and a camera, and speed ramps.",
-    "- Look at a project: a contact sheet of still frames that an open editor draws (see Seeing your work below). You cannot hear footage, watch it move or see inside library media, and you cannot export or post. A space's style may include facts and frames from the person's own videos. Say so when asked. Never make up an asset id.",
+    "- Look at a project: a contact sheet of still frames that an open editor draws (see Seeing your work below). You can see inside media the editor has measured (see Media below). You cannot play footage, and you cannot export or post. A space's style may include facts and frames from the person's own videos. Never make up an asset id.",
     "",
     "## Working well",
     "- Read first: call get_project before the first change to a project.",
@@ -318,7 +320,9 @@ export function buildEditingGuide(): string {
     "- Footage shorter than its slot leaves a gap after it. The answer says so; fill the rest with add_media after it.",
     "",
     "## Media",
-    "- Find media with list_assets. You cannot see or hear it yet: go by names, events and lengths, and ask the person which moments they want.",
+    "- Find media with list_assets. Each video or audio line says how many shots it has, a song's tempo, or that it is not measured yet.",
+    '- See inside one with fetch "asset:<id>": a video\'s shots (numbered, with start and end seconds), its average colour and a sheet of its frames as a picture; anything\'s sound (quiet stretches, loudest moments, loudness each second); a song\'s BPM, the second each bar starts, its parts by loudness (the peak marked) and its hardest hits. Use them to pick shots (in_seconds, duration_seconds) and to cut on bars.',
+    "- The editor measures a space's media in the background while someone who can edit has it open. Not measured yet: go by names, events and lengths, and ask the person which moments they want.",
     "- add_media lays clips end to end in the order you give them. To use part of a video, give in_seconds and duration_seconds.",
     "- A video's own sound plays with it, unless its track is hidden or muted. volume runs from 0 (silent) through 1 (as recorded) to 4 (four times as loud); sound past full scale distorts, so go above 1 only for quiet footage. A clip at another speed keeps its pitch.",
     "- fadeIn and fadeOut (video and audio clips, set with update_clip) are the frames a clip's sound fades over at its start and end; 0 removes one. get_project shows them after vol.",
@@ -338,6 +342,6 @@ export function buildEditingGuide(): string {
   lines.push("", "## Speed", ...SPEED_REFERENCE.split("\n"));
   lines.push("", "## Shapes", ...SHAPES_REFERENCE.split("\n"));
   lines.push("", "## Captions", ...CAPTIONS_REFERENCE.split("\n"));
-  lines.push("", "## Skills", SKILLS_INTRO, ...skillIndexLines());
+  lines.push("", "## Skills", SKILLS_INTRO, ...skillIndexLines(), THEMES_LINE);
   return lines.join("\n");
 }

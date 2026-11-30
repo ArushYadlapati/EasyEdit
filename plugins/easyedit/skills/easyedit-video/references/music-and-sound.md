@@ -5,7 +5,7 @@ Read this when you add music or sound effects, set how loud voices and songs are
 ## The short version
 
 - Voice comes first. Keep speech at volume 1, or where Level volume put it. Music sits under it: about 0.15 to 0.25 while someone talks, 0.6 to 1 when nobody does.
-- Pick the music's energy from the space's style (its music field) and the video's pace. You can't hear files, so go by names, events and lengths, and ask which song when there's a choice.
+- Pick the music's energy from the space's style (its music field) and the video's pace. You can't hear files, but `fetch` with "asset:<id>" gives a measured song's tempo, its loud and quiet parts and its hardest hits. Go by those, names, events and lengths, and ask which song when there's a choice.
 - Times are whole frames. At 30 fps, 0.5 s is 15 frames and 2 s is 60. Read the fps from the Format line at the top of `get_project` and use that.
 - Fade music in over about 0.5 s and out over 1 to 2 s (15, and 30 to 60 frames at 30 fps), unless it starts right on the hook or ends with the song's own ending.
 - Duck music under talking with volume keyframes. `at` counts from the music clip's start, and each ramp takes about 0.3 s (9 frames at 30 fps).
@@ -162,7 +162,7 @@ Now you can cut the picture to close-ups while the voice runs on, or duck and cl
 
 Ask the person for a longer track first. If one has to repeat, never lay each copy from its top: the opening phrase then comes back at every join, mid-shot and on no bar.
 
-- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start minus its in. Ask for the tempo, as End on the beat says.
+- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start minus its in. Take the tempo and the bar starts from `fetch` "asset:<id>", as End on the beat says.
 - Two copies that overlap with a fadeOut and a fadeIn dip in the middle. A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full. A 15-frame overlap leaves a hole you can hear: a trailer's dipped about 6 dB at each join.
 - A long overlap, a bar or more, makes the dip slow enough to pass. Better, set both fades to 0 and key both volumes across the overlap, through 0.7 of the volume at its middle, which holds the level.
 
@@ -211,7 +211,7 @@ The same sound field also takes echo, reverb and stereo width. A reverb of 0.2 t
 
 Cuts that land on the beat feel right, even when people can't say why. The ending matters most: a song cut off mid-phrase makes a video feel unfinished.
 
-- You can't hear the beat. Ask for the song's tempo (BPM), or ask the person to play the music in the editor and press B on the beats they like. B drops a marker at the playhead, and `get_project` lists markers with their times on a Markers line.
+- You can't hear the beat, but the editor measures it: `fetch` with "asset:<id>" gives a song's tempo (BPM), its first beat, the second each bar starts, its parts by loudness and its hardest hits, in seconds into the file. On the timeline, t seconds into the file falls at frame start + round(t × fps) − in, with the clip's start and in from `get_project`, at speed 1. For a song not measured yet, or one it calls a loose beat, ask for the tempo, or ask the person to play the music in the editor and press B on the beats they like. B drops a marker at the playhead, and `get_project` lists markers with their times on a Markers line.
 - From a tempo, one beat is 60 ÷ BPM seconds. At 120 BPM that's 0.5 s, or 15 frames at 30 fps, and a bar of 4 beats is 60 frames. At 90 BPM a beat is 20 frames and a bar is 80.
 - Count each beat from the first one instead of adding a rounded beat over and over, or the cuts drift. At 128 BPM and 30 fps a beat is 14.0625 frames, so beat 16 is 225 frames after the first, not 16 × 14 = 224.
 - Land the last cut on a strong beat (the first beat of a bar). Hold that final shot, like a logo, an end card or the finished cake, for 1 to 2 s, and fade the music out over the hold.

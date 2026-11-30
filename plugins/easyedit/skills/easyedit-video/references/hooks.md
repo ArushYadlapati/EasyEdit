@@ -11,7 +11,7 @@ Read this when you are shaping the first 1–3 seconds of a short video: the ope
 - Change something by second 2 or 3: a new shot, a punch-in, or a second line of text.
 - In 9:16, put hook text high in the safe area (y about 0.3), clear of the captions and the app's buttons.
 - Read the space's style first. How they say they open beats every default here.
-- You can't watch the footage. Use caption lines, file names, events and lengths, and ask which moment is the best one.
+- You can't watch the footage, but `fetch` with "asset:<id>" shows each clip's shots and a sheet of its frames, and a song's loudest moments and hits. Use them with caption lines, names and lengths, and ask which moment is the best one when they don't settle it.
 
 Numbers here assume 30 fps. Ops take whole frames, so multiply seconds by the project's fps from the first line of `get_project`: 1.5 seconds is 45 frames at 30 fps, 36 at 24 and 90 at 60.
 
@@ -27,7 +27,7 @@ Openers that work:
 - **Straight to the claim.** A study channel opens mid-thought on the promise, with no greeting.
 - **The news.** A student council opens on "Spring formal tickets: Friday", not on the school logo.
 
-You can't see or hear the media, so find the moment another way:
+You can't play the media, so find the moment from what the editor measured in it (`fetch` with "asset:<id>": its shots, frames, loudest moments) and these:
 
 - When a clip has captions on, `get_project` lists each caption line with its time. The line that says the result or the surprise is often your opener.
 - File names and events from `list_assets` help: "final-whistle.mp4" or "cake-reveal.mov" tell you a lot.

@@ -84,6 +84,8 @@ A study channel's last shot ends at frame 1350 (45 s). The music c12 runs to 150
 
 Behind every track the frame is black. Wherever nothing is drawn, people see black.
 
+A gap you put there on purpose is fine: a title card on black in a trailer, a beat of black before the drop. Keep those, and say in the hand-back that they are meant. Every other gap is a mistake.
+
 Walk the main video track: the first track of kind video, usually v1. `get_project` gives each clip's frames, like `frames 0–84`. The first starts at 0, and each one starts on the frame the one before it ends: 0–84, 84–150, 150–212. A clip that starts at 152 instead leaves a 2-frame black flash. Slivers of one or two frames are common when clips were placed in seconds and the times rounded.
 
 Other ways black gets in:
@@ -201,7 +203,7 @@ After the last fix, read the project once more. Check the version is the one you
 - Start with the editor link and one line on what it is. `create_project`'s answer has the link, `search` results carry it as url, and `list_projects` names the pattern: the site's /editor/ followed by the project id.
 - Say what changed in plain words, with times in seconds. "Closed two tiny black flashes at 0:09 and 0:17", not "trimmed c4".
 - Name what you chose that they might want different, one line each.
-- Say what you couldn't check. You can't watch it play or listen, and the contact sheet's frames are small and still. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
+- Say what you couldn't check. You can't watch it play or listen: you saw measured shots, a few frames of each clip and the contact sheet's small still frames, not the finished video. Ask them to play it once with sound, look at the first frame, and pick a View as option in the preview (TikTok, Instagram Reels or YouTube Shorts) to see what the app's buttons cover.
 - Say what's left for them: Auto captions for a clip with no words yet, Level volume, picking the song, exporting. You can't export or post yet.
 - Tell them every change is a line in the Activity list, so any one of them can be undone.
 
@@ -214,7 +216,7 @@ A bike shop's Reel, handed back:
 > - Captions are on for all four talking clips. I fixed "through" to "true" in two places.
 > - The music sits low (20%) under your voice and comes up to 70% over the last shot.
 > - It follows your style: karaoke captions in caps, straight cuts, under 35 seconds.
-> - I can't watch it play or listen. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
+> - I can't watch the finished video or listen to it. Could you play it once with sound, and try View as: TikTok to check nothing sits under the buttons?
 >
 > Each change is a line in the Activity list if you want one back.
 

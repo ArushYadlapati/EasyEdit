@@ -141,7 +141,7 @@ Use them as a checklist. Before you start, pick out the items this edit touches.
 
 - "End on the shop sign for 2 seconds": find the image with `list_assets` and place it last with `add_media`, duration_seconds 2.
 - "No music while someone explains a repair": no music under those lines at all. End the song before them, or take its volume to 0 there with volume keyframes (topic "music-and-sound"). Turning it down isn't enough.
-- Some items you can't check, because you can't see or hear the footage, like "show the product in the first second". Ask which clip shows it, or tell them you couldn't check that one.
+- Some items are hard to check, like "show the product in the first second". Look for it in the clips' frame sheets (`fetch` "asset:<id>"), ask which clip shows it when they don't, or tell them you couldn't check that one.
 
 ## Use the references
 
@@ -179,7 +179,7 @@ Ask when:
 
 - they say "our usual style" and the space has no Style. Ask for a past project to copy, read it with `get_project`, and match its numbers. Mention that an editor or admin can save a Style under Settings → Style.
 - a never item or a notes rule would block the main thing they asked for.
-- the Style needs something you can't see or hear, like "cut on the beat" with no BPM or markers, or "open on the product" without knowing which clip shows it.
+- the Style needs something you can't find in what was measured, like "cut on the beat" for a song not measured yet, or "open on the product" without knowing which clip shows it.
 - two fields pull apart in a way that changes the edit, like pace rapid with a typical shot of 6 seconds.
 - you're about to call `save_style`. Always ask first.
 

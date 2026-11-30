@@ -51,7 +51,7 @@ The people who rely on captions are the ones a wrong word hurts most. A misheard
 
 ## Contrast you can count on
 
-You can't see the footage, so assume part of it is bright and part of it is dark. Plain white text with nothing behind it will get lost somewhere.
+A clip's measured colour (`fetch` "asset:<id>") gives its brightness on average, but not where the bright parts are, so assume part of it is bright and part of it is dark. Plain white text with nothing behind it will get lost somewhere.
 
 - **Shadow** for big, bold titles: `shadowColor` #000000, `shadowBlur` about 15% of the font size, `shadowY` about 6%, and `shadowOpacity` 0.6 or more. A shadow color alone does nothing you can see, because blur and offset start at 0.
 - **Outline** for bold display fonts: `outlineColor` and `outlineWidth`, about 8% of the font size (8 px at 96 px). Thin fonts get fuzzy with an outline, so give them a box.
@@ -151,7 +151,7 @@ If they want a hit on the beat, one soft brighten that settles over 9 frames, on
 
 - The glitch and VHS effects change 12 times a second. They jitter rather than flash, but on a full frame for long they bother people who are sensitive to flicker. Keep them to short accents.
 - Strong motion can make some people feel sick. Keep whips and big zooms to moments, not every cut. Leave text still: if one line has a shake or pulse emphasis, keep its amount small.
-- You can't see the footage. When names or events hint at strobes (a gig, a party, fireworks, a storm), ask. If the flashing stays in, put a warning at the start and in the post's description. Use `add_text` with preset "subtitle", text "Contains flashing lights", start_seconds 0 and duration_seconds 3. Then, with the id from the result, lift it to the top of the safe area and give it a box:
+- You can't play the footage. When names, events or a frame sheet hint at strobes (a gig, a party, fireworks, a storm), ask. If the flashing stays in, put a warning at the start and in the post's description. Use `add_text` with preset "subtitle", text "Contains flashing lights", start_seconds 0 and duration_seconds 3. Then, with the id from the result, lift it to the top of the safe area and give it a box:
 
 ```json
 {"op":"update_clip","clipId":"c8","patch":{"transform":{"y":0.2},"style":{"backgroundColor":"#000000","backgroundOpacity":0.8}}}

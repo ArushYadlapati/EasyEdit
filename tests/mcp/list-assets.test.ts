@@ -32,13 +32,14 @@ async function threeAssets(db: DB) {
     image,
     lines: {
       image: `${image}  image  "field"  4032x3024  uploaded just now by Grace Hopper  Space: "Seattle Solvers"`,
-      audio: `${audio}  audio  "theme"  95.00s (2850 frames at 30 fps)  uploaded 3 hours ago by Ada Lovelace  Space: "Seattle Solvers"`,
-      video: `${video}  video  "IMG_4821"  12.50s (375 frames at 30 fps)  1080x1920  with sound  event "Qualifier 2026-11-08"  uploaded 2 days ago by Ada Lovelace  Space: "Seattle Solvers"`,
+      audio: `${audio}  audio  "theme"  95.00s (2850 frames at 30 fps)  not measured yet  uploaded 3 hours ago by Ada Lovelace  Space: "Seattle Solvers"`,
+      video: `${video}  video  "IMG_4821"  12.50s (375 frames at 30 fps)  1080x1920  with sound  not measured yet  event "Qualifier 2026-11-08"  uploaded 2 days ago by Ada Lovelace  Space: "Seattle Solvers"`,
     },
   };
 }
 
-const CLOSING = "Put one on a timeline with add_media. You cannot see inside footage yet: go by names, events and lengths, and ask the person when unsure.";
+const CLOSING =
+  'Put one on a timeline with add_media. To see inside a video or song (its shots, a sheet of frames, its sound, and a song\'s beat, bars and loud parts), read it with fetch "asset:<id>". Media not measured yet: go by names, events and lengths, and ask the person when unsure.';
 const assetLines = (text: string) => text.split("\n").filter((line) => /^\S+ {2}(video|image|audio) {2}"/.test(line));
 
 describe("list_assets", () => {
@@ -133,7 +134,7 @@ describe("list_assets", () => {
     const silent = await insertAsset(db, { name: "drone", durationMs: 2_000, hasAudio: false, width: 1920, height: 1080 });
     const image = await insertAsset(db, { ...IMAGE_ROW, name: "pit", width: 800, height: 600, event: "Worlds" });
     const text = (await listAssetsTool(ctx, { kind: "video" })).text;
-    expect(text).toContain(`${silent}  video  "drone"  2.00s (60 frames at 30 fps)  1920x1080  no sound  uploaded just now by Ada Lovelace`);
+    expect(text).toContain(`${silent}  video  "drone"  2.00s (60 frames at 30 fps)  1920x1080  no sound  not measured yet  uploaded just now by Ada Lovelace`);
     expect((await listAssetsTool(ctx, { kind: "image" })).text).toContain(`${image}  image  "pit"  800x600  event "Worlds"  uploaded just now by Ada Lovelace`);
   });
 
