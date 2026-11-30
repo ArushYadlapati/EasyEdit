@@ -662,7 +662,7 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
           </div>
         </>
       )}
-      <Toggle label="Glow" data-edit-control checked={glowing} disabled={!canEdit} onChange={(on) => toggle("glow", on)} />
+      <Toggle label="Glow" data-edit-control checked={glowing} disabled={!canEdit} onChange={(on) => toggle("textGlow", on)} />
       {glowing && (
         <>
           <ColorField clip={clip} canEdit={canEdit} field="glowColor" label="Glow color" />

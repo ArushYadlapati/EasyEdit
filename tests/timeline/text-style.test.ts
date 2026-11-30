@@ -263,10 +263,10 @@ describe("the inspector's fields for a text's look", () => {
 
   it("show a new text's gradient, glow and wrapping as off, off and on", () => {
     const d = sampleDoc();
-    expect((["gradient", "gradientColor", "gradientAngle", "glow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(d, f)))
+    expect((["gradient", "gradientColor", "gradientAngle", "textGlow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(d, f)))
       .toEqual(["off", "", "90", "off", "", "0", "100", "on"]);
     const set = run(d, style({ gradientColor: "#FFAA00", gradientAngle: -45.5, glowColor: "#00FFFF", glowSize: 24, glowStrength: 2.5, wrap: false })).doc;
-    expect((["gradient", "gradientColor", "gradientAngle", "glow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(set, f)))
+    expect((["gradient", "gradientColor", "gradientAngle", "textGlow", "glowColor", "glowSize", "glowStrength", "wrap"] as const).map((f) => shown(set, f)))
       .toEqual(["on", "#ffaa00", "-45.5", "on", "#00ffff", "24", "250", "off"]);
   });
 
@@ -302,28 +302,28 @@ describe("the inspector's fields for a text's look", () => {
   });
 
   it("Glow turns on in the text's own colour at a size that suits it, and comes back at the size it had", () => {
-    const on = after(sampleDoc(), "glow", "on");
+    const on = after(sampleDoc(), "textGlow", "on");
     expect(x1(on).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
     expect(hasGlow(textExtras(x1(on).style))).toBe(true);
-    expect(field(on, "glow", "on")).toEqual([]);
+    expect(field(on, "textGlow", "on")).toEqual([]);
     const wide = after(after(on, "glowSize", "40"), "glowColor", "#00FFFF");
-    const off = after(wide, "glow", "off");
+    const off = after(wide, "textGlow", "off");
     expect(x1(off).style).toMatchObject({ glowColor: null, glowSize: 40 });
-    expect(x1(after(off, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 40 });
+    expect(x1(after(off, "textGlow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 40 });
     // A text in a colour of its own glows in it.
     const gold = run(sampleDoc(), style({ color: "#FFCC00" })).doc;
-    expect(x1(after(gold, "glow", "on")).style.glowColor).toBe("#ffcc00");
-    expect(x1(after(run(sampleDoc(), style({ color: "gold" })).doc, "glow", "on")).style.glowColor).toBe("#ffffff");
+    expect(x1(after(gold, "textGlow", "on")).style.glowColor).toBe("#ffcc00");
+    expect(x1(after(run(sampleDoc(), style({ color: "gold" })).doc, "textGlow", "on")).style.glowColor).toBe("#ffffff");
   });
 
   it("a glow that is turned on always shows: one left with no size or no strength gets them back", () => {
     const sizeless = run(sampleDoc(), style({ glowColor: "#00ffff", glowSize: 0 })).doc;
-    expect(shown(sizeless, "glow")).toBe("off");
-    expect(x1(after(sizeless, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
+    expect(shown(sizeless, "textGlow")).toBe("off");
+    expect(x1(after(sizeless, "textGlow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
     const faint = run(sampleDoc(), style({ glowSize: 30, glowStrength: 0 })).doc;
-    expect(x1(after(faint, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
+    expect(x1(after(faint, "textGlow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
     const fainter = run(sampleDoc(), style({ glowSize: 30, glowStrength: 0.0004 })).doc;
-    expect(x1(after(fainter, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
+    expect(x1(after(fainter, "textGlow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
   });
 
   it("the gradient's angle and the glow's size and strength are kept in range", () => {
@@ -345,7 +345,7 @@ describe("the inspector's fields for a text's look", () => {
     const c1 = d.tracks[0].clips[0];
     expect(clipFieldOps(c1, "italic", "on", fieldContext(d, c1))).toBeNull();
     expect(clipFieldValue(c1, "outlineColor", fieldContext(d, c1))).toBe("");
-    for (const name of ["gradient", "glow", "wrap"] as const) {
+    for (const name of ["gradient", "textGlow", "wrap"] as const) {
       expect(clipFieldOps(c1, name, "on", fieldContext(d, c1))).toBeNull();
       expect(clipFieldValue(c1, name, fieldContext(d, c1))).toBe("");
     }

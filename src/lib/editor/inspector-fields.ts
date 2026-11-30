@@ -42,7 +42,7 @@ export type ClipField =
   | "gradient"
   | "gradientColor"
   | "gradientAngle"
-  | "glow"
+  | "textGlow"
   | "glowColor"
   | "glowSize"
   | "glowStrength"
@@ -190,7 +190,7 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   gradient: "style change",
   gradientColor: "style change",
   gradientAngle: "style change",
-  glow: "style change",
+  textGlow: "style change",
   glowColor: "style change",
   glowSize: "style change",
   glowStrength: "style change",
@@ -621,7 +621,7 @@ function textLookValue(clip: TextClip, field: ClipField): string {
       return onOff(look[field]);
     case "gradient":
       return onOff(hasGradient(look));
-    case "glow":
+    case "textGlow":
       return onOff(hasGlow(look));
     case "outline":
       return onOff(hasOutline(look));
@@ -721,7 +721,7 @@ function textLookOps(clip: TextClip, field: ClipField, raw: string): OpInput[] |
       if (on === hasGradient(look)) return [];
       // The angle is the text's own and stays; the second colour starts as a shade of the first.
       return style(on ? gradientStart(clip.style.color) : { gradientColor: null });
-    case "glow": {
+    case "textGlow": {
       if (raw !== "on" && raw !== "off") return null;
       if (on === hasGlow(look)) return [];
       if (!on) return style({ glowColor: null });
