@@ -281,15 +281,16 @@ function mediaEffect(clip: Transitioned, isIn: boolean, p: number, frames: numbe
       break;
     }
     case "wipe": {
-      // The edge crosses the same way in and out: in, it brings the clip with it; out, it takes the clip away.
-      const crossed = within(along("linear"));
+      // The edge crosses the same way in and out: in, it brings the clip with it; out, it takes the clip away. Unless
+      // told otherwise it eases in and out, as a hand would move it: an edge at one even speed reads as a machine.
+      const crossed = within(along("ease_in_out"));
       // Nothing is cut once a clip is all in, nor before any of it has gone.
       if (isIn ? crossed < 1 : crossed > 0) out.wipe = { shape: "edge", direction: dir, along: crossed, softness: t.softness ?? DEFAULT_SOFTNESS, ahead: !isIn };
       break;
     }
     case "iris": {
-      // In, the circle opens on the clip; out, it closes on it.
-      const gone = within(along("linear"));
+      // In, the circle opens on the clip; out, it closes on it. It eases in and out unless told otherwise, as a wipe does.
+      const gone = within(along("ease_in_out"));
       const open = isIn ? gone : 1 - gone;
       if (open < 1) out.wipe = { shape: "circle", open, softness: t.softness ?? DEFAULT_SOFTNESS };
       break;

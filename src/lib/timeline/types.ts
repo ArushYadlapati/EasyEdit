@@ -389,8 +389,8 @@ export type TransitionFrom = z.infer<typeof TransitionFrom>;
 // of how far the edge travels (the frame's width or height for a wipe, from its middle to a corner for an iris).
 // 0 is a hard edge. Absent: 0.15. Only a wipe and an iris take it.
 // ease is how the transition travels through its length, in place of the kind's own way (a slide, a spin and a custom
-// one slow into rest and speed up out of it, a whip eases in and out, the others run evenly). curve shapes the travel
-// by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
+// one slow into rest and speed up out of it, a whip, a wipe, an iris and a push ease in and out, the others run
+// evenly). curve shapes the travel by hand, as a keyframe's does, and wins over ease. Absent: the kind's own.
 // from is a custom transition's far end; only a custom one takes it, and it needs one.
 export const Transition = z
   .strictObject({
