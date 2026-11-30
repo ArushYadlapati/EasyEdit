@@ -31,6 +31,12 @@ vi.mock("@/components/editor/media/frame-decode", async (original) => ({
     return true;
   },
 }));
+// The camera's check walks every frame of the clip, so it is counted, to see when it runs.
+const cameraChecks = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@/lib/timeline/camera", async (original) => {
+  const real = await original<typeof import("@/lib/timeline/camera")>();
+  return { ...real, movedAlike: (...args: Parameters<typeof real.movedAlike>) => (cameraChecks.count++, real.movedAlike(...args)) };
+});
 function holdAt(frame: number): () => Promise<void> {
   let go!: () => void;
   held = { frame, wait: new Promise<void>((resolve) => (go = resolve)) };
@@ -103,6 +109,26 @@ it("says why a clip a camera moves can't be reframed, and changes nothing", asyn
   expect(notices).toEqual([MESSAGES.reframeRefused.camera]);
   expect(MESSAGES.reframeRefused.camera).toBe("A camera moves this clip, so it can't be reframed yet: the camera would carry it off the action again. Set its Depth to 0, or reframe it with no camera in front.");
   expect(store.getState().queue).toEqual([]);
+});
+
+it("looks at what a camera does on each frame only when Reframe is pressed, not each time the section is drawn", async () => {
+  const { store, notices } = show({
+    change: (d) =>
+      void d.tracks.splice(1, 0, {
+        id: "o1", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false,
+        clips: [{ id: "k1", type: "camera", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM, scale: 1.3 } }],
+      }),
+  });
+  cameraChecks.count = 0;
+  // Drawn again on every change to the project, and on every step of a drag.
+  act(() => void store.getState().edit([{ op: "update_clip", clipId: "c2", patch: { volume: 0.5 } }], "volume"));
+  act(() => store.getState().setGesture([{ op: "update_clip", clipId: "c2", patch: { volume: 0.4 } }]));
+  expect(button()!.disabled).toBe(false);
+  expect(cameraChecks.count).toBe(0);
+  fireEvent.click(button()!);
+  await flush();
+  expect(notices).toEqual([MESSAGES.reframeRefused.camera]);
+  expect(cameraChecks.count).toBe(1);
 });
 
 it("says so when the file can't be read", async () => {

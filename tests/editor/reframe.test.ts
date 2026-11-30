@@ -80,6 +80,13 @@ describe("under a camera", () => {
   it("a video that already fits says so first, as without a camera, so its section stays hidden", () => {
     expect(planOf(filmed(), { width: 1080, height: 1920 })).toEqual({ ok: false, why: "fits" });
   });
+
+  it("left out when asked, for the section that only needs to know whether to show: the rest of the plan is the same", () => {
+    const without = reframePlan(filmed(), "c1", WIDE, { camera: false });
+    expect(without).toEqual(good(filmed({ keyframes: undefined })));
+    expect(reframePlan(filmed(), "c1", { width: 1080, height: 1920 }, { camera: false })).toEqual({ ok: false, why: "fits" });
+    expect(reframePlan(filmed(), "c1", WIDE, { camera: true })).toEqual({ ok: false, why: "camera" });
+  });
 });
 
 describe("where the picture goes", () => {

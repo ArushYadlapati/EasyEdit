@@ -1117,7 +1117,8 @@ function ReframeSection({ clipId, assetId }: { clipId: string; assetId: string }
   const width = useLibrary((s) => s.assets[assetId]?.width ?? null);
   const height = useLibrary((s) => s.assets[assetId]?.height ?? null);
   const { run, cancel, step, busy } = useReframe(clipId);
-  const plan = reframePlan(doc, clipId, width && height ? { width, height } : null);
+  // Whether to show, without the camera's check: that one walks every frame of the clip, and only the press needs it.
+  const plan = reframePlan(doc, clipId, width && height ? { width, height } : null, { camera: false });
   if (!plan.ok && (plan.why === "fits" || plan.why === "no-size" || plan.why === "not-a-video")) return null;
   return (
     <Section title="Reframe" fold="reframe">

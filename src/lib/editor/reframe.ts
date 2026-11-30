@@ -17,7 +17,9 @@ export type ReframeRefusal = "not-a-video" | "locked" | "fits" | "turned" | "bac
 // first, last: the frames of its file the clip plays.
 export type ReframePlan = { ok: true; clip: Video; axis: "x" | "y"; shown: number; first: number; last: number } | { ok: false; why: ReframeRefusal };
 
-export function reframePlan(doc: TimelineDoc, clipId: string, source: { width: number; height: number } | null): ReframePlan {
+// camera: false leaves out the camera's check, which walks every frame of the clip: for the Reframe section, which is
+// drawn again on every change and only needs to know whether to show. The press always makes it.
+export function reframePlan(doc: TimelineDoc, clipId: string, source: { width: number; height: number } | null, { camera = true }: { camera?: boolean } = {}): ReframePlan {
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clipId));
   const clip = track?.clips.find((c) => c.id === clipId);
   if (!track || !clip || clip.type !== "video") return { ok: false, why: "not-a-video" };
@@ -37,7 +39,7 @@ export function reframePlan(doc: TimelineDoc, clipId: string, source: { width: n
   // Reframing writes the video's own place, and a camera in front would then move the result again, off what it
   // follows: refused where a camera moves the video on any of its frames, as Follow is (camera.ts movedAlike). The
   // video at depth 0 is one no camera moves, so the two are moved alike only where no camera moves it.
-  if (!movedAlike(doc, video, { ...video, depth: 0 }, video.start, video.start + video.duration)) return { ok: false, why: "camera" };
+  if (camera && !movedAlike(doc, video, { ...video, depth: 0 }, video.start, video.start + video.duration)) return { ok: false, why: "camera" };
   return across >= down ? { ok: true, clip: video, axis: "x", shown: across, first, last } : { ok: true, clip: video, axis: "y", shown: down, first, last };
 }
 
