@@ -244,6 +244,25 @@ function painted(calls: Call[]): { text: unknown; x: unknown; font: unknown; fil
   }
   return out;
 }
+// Each fillText and strokeText with what a real canvas draws it with: its opacity, its shadow's colour and its
+// shadow's sideways offset, and how far right of where it stands it is thrown (away; the fake context's own place is
+// never moved by setTransform, so any it is given here throws the letter off the canvas to cast only its shadow).
+type Landed = { text: unknown; kind: string; alpha: number; shadow: unknown; offsetX: number; away: number };
+function landed(calls: Call[]): Landed[] {
+  let now = { alpha: 1, shadow: "transparent" as unknown, offsetX: 0, away: 0 };
+  const saved: (typeof now)[] = [];
+  const out: Landed[] = [];
+  for (const [name, a, , , , e] of calls) {
+    if (name === "save") saved.push({ ...now });
+    else if (name === "restore") now = saved.pop() ?? now;
+    else if (name === "set globalAlpha") now.alpha = a as number;
+    else if (name === "set shadowColor") now.shadow = a;
+    else if (name === "set shadowOffsetX") now.offsetX = a as number;
+    else if (name === "setTransform") now.away = e as number;
+    else if (name === "fillText" || name === "strokeText") out.push({ text: a, kind: name, ...now });
+  }
+  return out;
+}
 const HEAD: Call[] = [["set font", '700 64px "Geist", sans-serif'], ["set fillStyle", "#ffffff"], ["set textAlign", "center"], ["set textBaseline", "middle"]];
 
 describe("drawing a text that is being built", () => {
@@ -375,11 +394,77 @@ describe("drawing a text that is being built", () => {
     expect(only(calls, "translate")).toEqual([["translate", 0, 64], ["translate", 0, 64], ["translate", 0, 64], ["translate", 0, 64]]);
   });
 
-  it("a glow and a shadow are laid down piece by piece too, in the same passes", () => {
-    const calls = draw(titled({ text: "hi", animationOut: { preset: "fade", frames: 10, by: "letter", stagger: 0 } }, { glowColor: "#00ffff", glowSize: 10, shadowColor: "#000000", shadowBlur: 4 }), 24);
-    // One glow pass, one shadow pass: the letters twice, each time at its own opacity.
-    expect(only(calls, "fillText").map((call) => call[1])).toEqual(["h", "i", "h", "i"]);
-    expect(only(calls, "set globalAlpha").map((call) => call[1])).toEqual([0.5, 0.5, 0.5, 0.5]);
+  it("a glow and a shadow are laid down piece by piece too, in the same passes, each letter casting its light at its own opacity", () => {
+    const calls = draw(titled({ text: "hi", animationOut: { preset: "fade", frames: 10, by: "letter", stagger: 0 } }, { glowColor: "#00ffff", glowSize: 10, shadowColor: "#000000", shadowBlur: 4, shadowX: 3 }), 24);
+    // One glow pass, then one shadow pass, the last. In the glow's, a half-faded letter only casts the glow, drawn off
+    // the canvas with its shadow brought back; in the last it is drawn as always, with the shadow under it. Each at
+    // the letter's own opacity.
+    const drawn = landed(calls).map((d) => [d.text, d.away > 0 ? "cast" : "fill", d.alpha, d.shadow, d.away > 0 ? d.offsetX + d.away : d.offsetX]);
+    expect(drawn).toEqual([
+      ["h", "cast", 0.5, "rgba(0,255,255,1)", 0], ["i", "cast", 0.5, "rgba(0,255,255,1)", 0],
+      ["h", "fill", 0.5, "rgba(0,0,0,0.6)", 3], ["i", "fill", 0.5, "rgba(0,0,0,0.6)", 3],
+    ]);
+    // Thrown wholly off the canvas, which here has no width: past the left of the letters' box (32 left of the
+    // middle), a font size more for ink that runs past it, and 8 pixels to spare.
+    for (const d of landed(calls).filter((d) => d.away > 0)) expect(d.away).toBe(32 + 64 + 8);
+  });
+
+  it("a letter fading on its own reaches the opacity its fade has, however many passes its look takes", () => {
+    const fading = { animationOut: { preset: "fade", frames: 10, by: "letter", stagger: 0 } };
+    const GLOW = { glowColor: "#00ffff", glowSize: 10 };
+    const OUTLINE = { outlineColor: "#000000", outlineWidth: 4 };
+    const SHADOW = { shadowColor: "#000000", shadowBlur: 4 };
+    const looks: Record<string, unknown>[] = [
+      { ...GLOW, glowStrength: 3 },
+      { ...GLOW, ...OUTLINE },
+      { ...SHADOW, ...OUTLINE },
+      { ...GLOW, ...SHADOW },
+      { ...GLOW, glowStrength: 2.5, ...SHADOW, ...OUTLINE },
+      GLOW,
+      SHADOW,
+      OUTLINE,
+    ];
+    for (const look of looks) {
+      const drawn = landed(draw(titled({ text: "hi", ...fading }, look), 24));
+      for (const letter of ["h", "i"]) {
+        for (const kind of ["fillText", "strokeText"]) {
+          // What lands on the canvas, one coat over another: half, as the fade asks, never more.
+          const coats = drawn.filter((d) => d.text === letter && d.kind === kind && d.away === 0);
+          if (kind === "strokeText" && !("outlineColor" in look)) expect(coats).toEqual([]);
+          else expect(1 - coats.reduce((left, d) => left * (1 - d.alpha), 1)).toBeCloseTo(0.5, 9);
+        }
+        // Drawn off the canvas, only to cast a light.
+        for (const cast of drawn.filter((d) => d.text === letter && d.away > 0)) {
+          expect(cast.shadow).not.toBe("transparent");
+          expect(cast.alpha).toBe(0.5);
+        }
+      }
+    }
+  });
+
+  it("a letter below its full opacity casts the light of every pass but is filled and outlined only in the last", () => {
+    const look = { glowColor: "#00ffff", glowSize: 10, glowStrength: 3, outlineColor: "#000000", outlineWidth: 4 };
+    const fading = landed(draw(titled({ text: "hi", animationOut: { preset: "custom", frames: 10, by: "letter", stagger: 0, from: { opacity: 0.999 } } }, look), 29));
+    const h = fading.filter((d) => d.text === "h");
+    // Three glow passes, each its outline's light and its letter's; then the clean pass, outline and letter.
+    expect(h.map((d) => [d.kind, d.away > 0, d.shadow])).toEqual([
+      ...Array.from({ length: 3 }, () => [["strokeText", true, "rgba(0,255,255,1)"], ["fillText", true, "rgba(0,255,255,1)"]]).flat(),
+      ["strokeText", false, "transparent"], ["fillText", false, "transparent"],
+    ]);
+    for (const d of h) expect(d.alpha).toBe(0.999);
+    // A letter at rest beside it, and the text at rest, are drawn as they always were: a coat in every pass.
+    const half = landed(draw(titled({ text: "hi", animationIn: { preset: "fade", frames: 10, by: "letter", stagger: 1 } }, look), 7));
+    expect(half.filter((d) => d.text === "h").map((d) => [d.kind, d.away, d.alpha])).toEqual(Array.from({ length: 4 }, () => [["strokeText", 0, 1], ["fillText", 0, 1]]).flat());
+  });
+
+  it("a look of one pass draws a fading letter in it as it always did, with nothing cast off the canvas", () => {
+    const fading = { animationOut: { preset: "fade", frames: 10, by: "letter", stagger: 0 } };
+    for (const look of [{ glowColor: "#00ffff", glowSize: 10 }, { shadowColor: "#000000", shadowBlur: 4 }, { outlineColor: "#000000", outlineWidth: 4 }]) {
+      const calls = draw(titled({ text: "hi", ...fading }, look), 24);
+      expect(only(calls, "setTransform")).toEqual([]);
+      expect(only(calls, "fillText").map((call) => call[1])).toEqual(["h", "i"]);
+      expect(landed(calls).filter((d) => d.kind === "fillText").map((d) => d.alpha)).toEqual([0.5, 0.5]);
+    }
   });
 
   it("styled words keep their own font and colour in every piece, and a lit word its colour", () => {

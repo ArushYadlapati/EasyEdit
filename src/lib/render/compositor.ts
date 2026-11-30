@@ -305,8 +305,24 @@ type UnitPlan = { pieces: TextPiece[]; states: (UnitState | null)[]; alpha: numb
 
 // What those pieces are drawn with. fill: the text's own colour or gradient. lit: the colour of a lit word. over: one
 // fill that takes the place of every colour, a span's and a lit word's too. fontOf: a styled stretch's font, for a
-// text that has styled spans. k: canvas pixels to a project pixel, which a blur is measured in.
-type UnitPaint = { fill: Fill; lit: string | null; over: Fill | null; fontOf: ((span: TextSpan | null) => string) | null; k: number };
+// text that has styled spans. k: canvas pixels to a project pixel, which a blur is measured in. box: the letters' box
+// at rest, given for a pass that casts a light, and reach: how far past it, in the clip's pixels, the letters' ink and
+// outline may go.
+type UnitPaint = { fill: Fill; lit: string | null; over: Fill | null; fontOf: ((span: TextSpan | null) => string) | null; k: number; box: LocalRect | null; reach: number };
+
+// One of the passes a text's look is laid down in. outline: the pieces' outlines are drawn, not the pieces. cast: the
+// sideways offset, in canvas pixels, of the light the pass casts from them (a glow's or a shadow's, which is set on
+// the canvas); null when it casts none. last: no pass after it fills the letters (or strokes their outlines) again.
+type UnitPass = { outline: boolean; cast: number | null; last: boolean };
+
+// How far right, in canvas pixels, a piece standing where the context stands now must be drawn to be wholly off the
+// canvas, so that only its shadow, brought back by as much, is seen. box: what it covers in the clip's pixels; reach:
+// how far past that it may be seen, in canvas pixels (a blur's spread).
+function offCanvas(ctx: Ctx2D, m: DOMMatrix, box: LocalRect, reach: number): number {
+  const xs = [box.left, box.right].flatMap((x) => [box.top, box.bottom].map((y) => m.a * x + m.c * y + m.e));
+  const width = ctx.canvas?.width;
+  return Math.ceil(Math.max(0, (typeof width === "number" ? width : 0) - Math.min(...xs)) + reach);
+}
 
 // A piece moved to where its state puts it: shifted, and turned and scaled about its own middle (cx, cy). What is
 // drawn after it is drawn where it rests, so a gradient across the text travels with the piece.
@@ -327,10 +343,15 @@ const blurFilter = (blur: number, k: number) => `blur(${Math.round(blur * k * 10
 
 // A text drawn piece by piece while an animation builds it or takes it apart: each line, word or letter where its own
 // share of the animation has brought it. A piece at rest is drawn as it is; one that is fully see-through or scaled
-// to nothing is left out. outline: the pieces' outlines are drawn, not the pieces, each moved as its piece is, so
+// to nothing is left out. pass.outline: the pieces' outlines are drawn, not the pieces, each moved as its piece is, so
 // every outline can go under every letter. It expects the fill to be set (paint.over, else paint.fill) and leaves the
 // font, fill and alignment as the clip's own.
-function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPaint, outline: boolean): void {
+// A look of several passes fills every letter once in each, which at rest is one solid letter. A piece below its full
+// opacity is filled only in the last of them, so it is as see-through as it should be and not one coat over another;
+// in each pass before that it only casts the pass's light, at its own opacity, drawn off the canvas with the shadow
+// brought back, so its glow and shadow are laid down as at rest and fade with it.
+function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPaint, pass: UnitPass): void {
+  const { outline } = pass;
   const { pieces, states, alpha } = plan;
   const base = paint.over ?? paint.fill;
   const ownFont = paint.fontOf ? paint.fontOf(null) : null;
@@ -362,38 +383,59 @@ function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPa
       continue;
     }
     const kept = { font, filled };
+    // The pieces from i to j, as they stand now.
+    const group = () => {
+      for (let n = i; n < j; n++) {
+        const piece = pieces[n];
+        if (paint.fontOf) {
+          const want = paint.fontOf(piece.span);
+          if (want !== font) {
+            ctx.font = want;
+            font = want;
+          }
+        }
+        if (outline) {
+          ctx.strokeText(piece.text, piece.x, piece.y);
+          continue;
+        }
+        const want = paintOf(piece);
+        if (want !== filled) {
+          ctx.fillStyle = want;
+          filled = want;
+        }
+        if (underlined(piece) && n > done) {
+          let last = n;
+          while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && alike(stateOf(pieces[last + 1]), state) && paintOf(pieces[last + 1]) === want) last++;
+          underline(ctx, clip, piece.underX, piece.y, pieces[last].underX + pieces[last].under - piece.underX);
+          done = last;
+        }
+        ctx.fillText(piece.text, piece.x, piece.y);
+      }
+    };
+    // A piece below its full opacity, in a pass before the last: it only casts the pass's light, or, in a pass that
+    // casts none, waits for the last.
+    const early = state !== null && state.alpha < 1 && !pass.last;
+    if (early && (pass.cast === null || paint.box === null)) {
+      i = j;
+      continue;
+    }
     if (state) {
       ctx.save();
       placeUnit(ctx, state, pieces[i].cx, pieces[i].cy);
       if (state.alpha < 1) ctx.globalAlpha = alpha * state.alpha;
       if (state.blur > 0) ctx.filter = blurFilter(state.blur, paint.k);
+      if (early) {
+        // The light alone: the piece is drawn off the canvas, and its shadow is brought back to where it stands.
+        const m = ctx.getTransform();
+        const r = paint.reach;
+        const rest = paint.box!;
+        const box = { left: rest.left - r, top: rest.top - r, right: rest.right + r, bottom: rest.bottom + r };
+        const away = offCanvas(ctx, m, box, state.blur * paint.k * 3 + 8);
+        ctx.setTransform(m.a, m.b, m.c, m.d, m.e + away, m.f);
+        ctx.shadowOffsetX = pass.cast! - away;
+      }
     }
-    for (let n = i; n < j; n++) {
-      const piece = pieces[n];
-      if (paint.fontOf) {
-        const want = paint.fontOf(piece.span);
-        if (want !== font) {
-          ctx.font = want;
-          font = want;
-        }
-      }
-      if (outline) {
-        ctx.strokeText(piece.text, piece.x, piece.y);
-        continue;
-      }
-      const want = paintOf(piece);
-      if (want !== filled) {
-        ctx.fillStyle = want;
-        filled = want;
-      }
-      if (underlined(piece) && n > done) {
-        let last = n;
-        while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && alike(stateOf(pieces[last + 1]), state) && paintOf(pieces[last + 1]) === want) last++;
-        underline(ctx, clip, piece.underX, piece.y, pieces[last].underX + pieces[last].under - piece.underX);
-        done = last;
-      }
-      ctx.fillText(piece.text, piece.x, piece.y);
-    }
+    group();
     if (state) {
       // The piece's place, opacity, blur, font and colour all go back with this.
       ctx.restore();
@@ -585,10 +627,19 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     const states = Array.from({ length: cut.count }, (_, i) => unitState(build, i, cut.count));
     if (states.some((state) => state !== null)) plan = { pieces: cut.pieces, states, alpha: ctx.globalAlpha };
   }
-  // over: one fill, already set, in place of every colour the letters have: a shine's band.
-  const letters = (outline: boolean, over: Fill | null = null) => {
+  // The glow's passes, one for each whole part of its strength and one for what is left over.
+  const glowShares = glowing ? glowPasses(extras.glowStrength) : [];
+  // over: one fill, already set, in place of every colour the letters have: a shine's band, which is laid on once.
+  // cast: the sideways offset, in canvas pixels, of the glow's or the shadow's light the pass casts; null for none.
+  // last: no pass after this one fills the letters again.
+  const letters = (outline: boolean, over: Fill | null = null, cast: number | null = null, last = true) => {
     if (plan) {
-      drawTextUnits(ctx, clip, plan, { fill, lit: look.litColor, over, fontOf: styled ? fontOf : null, k: blurScale }, outline);
+      const pass = { outline, cast, last };
+      // The letters' box is measured before any piece changes the canvas's font, and only for a pass a piece may only
+      // cast its light in.
+      const box = cast !== null && !last ? lettersBox() : null;
+      const paint = { fill, lit: look.litColor, over, fontOf: styled ? fontOf : null, k: blurScale, box, reach: fontSize + (outlined ? extras.outlineWidth : 0) };
+      drawTextUnits(ctx, clip, plan, paint, pass);
       return;
     }
     if (styled) {
@@ -651,11 +702,13 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.shadowBlur = extras.glowSize * k;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-    for (const share of glowPasses(extras.glowStrength)) {
+    glowShares.forEach((share, n) => {
       ctx.shadowColor = withAlpha(extras.glowColor, share);
-      if (outlined) letters(true);
-      letters(false);
-    }
+      // Without an outline or a shadow, the last glow's letters are the letters.
+      const last = !outlined && !shadowed && n === glowShares.length - 1;
+      if (outlined) letters(true, null, 0, last);
+      letters(false, null, 0, last);
+    });
     ctx.shadowColor = "transparent";
   }
   if (shadowed) {
@@ -663,8 +716,8 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.shadowBlur = extras.shadowBlur * k;
     ctx.shadowOffsetX = extras.shadowX * k;
     ctx.shadowOffsetY = extras.shadowY * k;
-    if (outlined) letters(true);
-    letters(false);
+    if (outlined) letters(true, null, extras.shadowX * k, false);
+    letters(false, null, extras.shadowX * k, !outlined);
     ctx.shadowColor = "transparent";
   }
   // With an outline the letters are drawn again with no glow and no shadow, so no letter's glow or shadow is left
