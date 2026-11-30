@@ -248,6 +248,17 @@ describe("a picture that glows or is smeared", () => {
     draw(pictured({ mask: { ...mask, feather: 0.2 }, adjust: { blur: 10, glow: 0.5 } }), { layers: { finish: layerOf(), mask: soft } });
     expect(filterAtFill(soft.calls)).toBe("blur(54px)");
   });
+  it("is cut to a moving mask where the mask is at the frame drawn, as a picture that does not glow is", () => {
+    // Keyed from 0.25 to 0.75 across over 20 frames, so 0.5 at frame 10; the mask's own x is 0.2.
+    const mask = { shape: "rect", x: 0.2, y: 0.5, width: 0.5, height: 0.5, feather: 0 };
+    const keyframes = { maskX: [{ at: 0, value: 0.25 }, { at: 20, value: 0.75 }] };
+    const rectOf = (layer: Layer) => layer.calls.find(([name]) => name === "rect");
+    for (const adjust of [{ glow: 0.5 }, { dirBlur: 20 }, { zoomBlur: 0.3 }, { grain: 0.5 }]) {
+      const masked = layerOf();
+      draw(pictured({ mask, keyframes, adjust }), { layers: { finish: layerOf(), mask: masked } });
+      expect(rectOf(masked)).toEqual(["rect", -270, -480, 540, 960]);
+    }
+  });
   it("with no layer to work on is drawn plain, inside its own corners", () => {
     expect(draw(pictured({ rounding: 0.5, adjust: { glow: 0.5 } })).onFrame).toEqual([["save"], ...ROUNDED, WHOLE, ["restore"]]);
     expect(draw(pictured({ adjust: { glow: 0.5, contrast: 0.5 } })).onFrame).toEqual([["save"], ["set filter", "contrast(1.5)"], WHOLE, ["restore"]]);

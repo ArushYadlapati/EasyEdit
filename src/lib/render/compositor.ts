@@ -790,10 +790,12 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
         tone(target);
         target.restore();
       };
+      // The mask as it is at this frame, when it moves.
+      const mask = maskAt(clip, frame);
       const shaped = (target: Ctx2D) => {
         target.save();
         shape(target);
-        if (!clip.mask || !drawMasked(target, clip.mask, k, kept, options)) tone(target);
+        if (!mask || !drawMasked(target, mask, k, kept, options)) tone(target);
         target.restore();
       };
       if (!drawFinished(ctx, pass, shaped, options)) shaped(ctx);
