@@ -228,8 +228,10 @@ function rampKeys(ramp: (typeof RAMPS)[number], base: number, used: number): Key
 }
 
 // The ops that turn one forward video or audio clip into a ramp: its speed keyed along the ramp, the clip made as
-// long as its footage lasts along that curve, and every later clip on its track moved by the difference. It shows
-// the same footage as before, start to end. A clip that already has a ramp gets the new one in its place.
+// long as its footage lasts along that curve, and every later clip on its track moved by the difference. It starts
+// on the same frame of its file and never plays past the frame it ended on; a ramp that ends fast can stop short of
+// that frame by less than its last frame's worth of footage, since the clip ends on a whole frame (at 4× up to 3 file
+// frames). A clip that already has a ramp gets the new one in its place.
 export function rampOps(doc: TimelineDoc, clipId: string, rampId: RampId): Ramped {
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clipId));
   const clip = track?.clips.find((c) => c.id === clipId);
