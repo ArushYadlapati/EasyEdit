@@ -241,8 +241,8 @@ describe("a clip's echo and reverb ringing on, in the preview as in the export",
   });
 
   it("goes by the speed a keyed clip ends at, not the speed it waits with, as its element played it", () => {
-    // Keyed from as recorded up to eight times by its end: at twice the playhead's speed its element ran at about
-    // sixteen times by the end and was heard; at four times it ran past what an element can play and was not.
+    // Keyed from as recorded up to eight times by its end: at one and a half times the playhead's speed its element ran
+    // at twelve times by the end and was heard; at four times it ran past what an element can play and was not.
     const ramped = echoing({ keyframes: { speed: [{ at: 0, value: 1 }, { at: 299, value: 8 }] } });
     expect(ringingAt(ramped, 300, { playing: true, rate: 1.5 }).map((r) => r.clipId)).toEqual(["m1"]);
     expect(ringingAt(ramped, 300, { playing: true, rate: 4 })).toEqual([]);
