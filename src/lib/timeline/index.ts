@@ -7,6 +7,7 @@ export * from "./applyOps";
 export * from "./describe";
 export * from "./slots";
 export * from "./shapes";
+export * from "./lights";
 export * from "./captions";
 export * from "./speed";
 export * from "./text-style";

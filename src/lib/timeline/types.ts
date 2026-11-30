@@ -494,12 +494,50 @@ export const AdjustmentClip = z.object({
 });
 export type AdjustmentClip = z.infer<typeof AdjustmentClip>;
 
+// A light: a clip that draws light by itself, with no file (render/lights.ts). Its kind is one of eight: a lens
+// flare, a light leak, light rays, and five fields of motes (dust, sparks, embers, snow, bokeh). The transform's x, y
+// is the source of a flare and of rays, and the middle of the field for the others; its scale, rotation and opacity
+// work as on any clip. What it draws is worked out from its seed and how far it is into its own motion, so the same
+// frame is always the same picture.
+export const LightKind = z.enum(["flare", "leak", "rays", "dust", "sparks", "embers", "snow", "bokeh"]);
+export type LightKind = z.infer<typeof LightKind>;
+// What each of a light's numbers may be. Absent, each is the value in LIGHT_DEFAULTS (lights.ts).
+export const LIGHT_RANGE = {
+  seed: { min: 0, max: 999_999 },
+  size: { min: 0.1, max: 4 },
+  density: { min: 0, max: 1 },
+  speed: { min: 0, max: 4 },
+  angle: { min: -180, max: 180 },
+} as const;
+export const LightClip = z.object({
+  ...ClipBase,
+  type: z.literal("light"),
+  light: LightKind,
+  seed: z.number().int().min(LIGHT_RANGE.seed.min).max(LIGHT_RANGE.seed.max), // a whole number: another seed is another scatter of the same light
+  color: HexColor,
+  color2: HexColor.nullable().optional(), // the second tint; null or absent: one colour
+  size: z.number().min(LIGHT_RANGE.size.min).max(LIGHT_RANGE.size.max).optional(), // the light's own size, as a factor: a flare's glare, a mote's size; absent = 1
+  density: z.number().min(LIGHT_RANGE.density.min).max(LIGHT_RANGE.density.max).optional(), // how many: motes, a flare's rings, a leak's patches, rays; absent = 0.5
+  speed: z.number().min(LIGHT_RANGE.speed.min).max(LIGHT_RANGE.speed.max).optional(), // how fast it lives, as a factor; 0 holds it still; absent = 1
+  // Degrees, turning clockwise away from the kind's own way: motes drift, rays point, a leak travels and a flare's
+  // streak lies that much turned. Absent = 0.
+  angle: z.number().min(LIGHT_RANGE.angle.min).max(LIGHT_RANGE.angle.max).optional(),
+  // How far into its own motion it is at the clip's start, in frames of that motion (as many as go by in a frame at a
+  // speed of 1), so a change of speed never moves it. A split and a start trim carry it on. Absent = 0.
+  in: z.number().int().min(0).optional(),
+  keyframes: Keyframes.optional(), // its place, size, turn and opacity only (checked in the ops)
+  transitionIn: TransitionOut.nullable().optional(), // no crossfade: a light has nothing to blend from
+  transitionOut: TransitionOut.nullable().optional(),
+  blend: BlendMode.optional(),
+});
+export type LightClip = z.infer<typeof LightClip>;
+
 // A nest: several clips made into one. It holds a small timeline of its own (tracks of clips, starting at frame 0)
 // and plays `duration` frames of it from frame `in`, at the speed it was made. On the frame it is one picture: its
 // tracks are drawn together first, then placed, faded, graded and masked as a whole. Its sound is its clips' sound.
 // A nest holds every kind of clip but an empty slot and another nest. Its clips' ids are its own: two nests (the
 // halves of a split one, say) can hold clips of the same ids. See nest.ts.
-const NestedClip = z.discriminatedUnion("type", [MediaClip, TextClip, ShapeClip, AdjustmentClip]);
+const NestedClip = z.discriminatedUnion("type", [MediaClip, TextClip, ShapeClip, AdjustmentClip, LightClip]);
 export type NestedClip = z.infer<typeof NestedClip>;
 export const NestTrack = z.object({
   id: z.string().min(1),
@@ -546,7 +584,7 @@ export const CaptionClip = z.object({
 });
 export type CaptionClip = z.infer<typeof CaptionClip>;
 
-export const Clip = z.discriminatedUnion("type", [MediaClip, TextClip, PlaceholderClip, ShapeClip, AdjustmentClip, NestClip, CaptionClip]);
+export const Clip = z.discriminatedUnion("type", [MediaClip, TextClip, PlaceholderClip, ShapeClip, AdjustmentClip, NestClip, CaptionClip, LightClip]);
 export type Clip = z.infer<typeof Clip>;
 
 export function isCaptionClip(clip: Clip): clip is CaptionClip {
@@ -562,9 +600,9 @@ export function isMediaClip<C extends Pick<Clip, "type">>(clip: C): clip is Extr
   return clip.type === "video" || clip.type === "image" || clip.type === "audio";
 }
 
-// A clip's slot, if it has one. Shapes, adjustment layers and nests never do.
+// A clip's slot, if it has one. Shapes, adjustment layers, nests and lights never do.
 export function slotOf(clip: Clip): Slot | undefined {
-  return clip.type === "shape" || clip.type === "adjustment" || clip.type === "nest" ? undefined : clip.slot;
+  return clip.type === "shape" || clip.type === "adjustment" || clip.type === "nest" || clip.type === "light" ? undefined : clip.slot;
 }
 
 // A clip that takes colour changes, stylised effects and a grade: a video, an image, an adjustment layer or a nest.

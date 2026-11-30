@@ -237,7 +237,8 @@ export function importPlan(doc: TimelineDoc, sequence: Sequence, files: readonly
 export type ExportResult = { text: string; notes: string[]; clips: number };
 
 // The project as a timeline file for another editor. Its video, image and audio clips go, on their tracks in order,
-// each named by its file in the library; text, shapes, adjustment layers, empty slots and every effect stay behind.
+// each named by its file in the library; text, shapes, lights, adjustment layers, empty slots and every effect stay
+// behind.
 export function exportTimeline(doc: TimelineDoc, name: string, files: readonly LibraryFile[], format: InterchangeFormat): ExportResult {
   const fps = doc.fps;
   const byId = new Map(files.map((f) => [f.id, f]));
@@ -270,7 +271,7 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
       clips.push(seq);
     }
   }
-  if (left > 0) notes.push(`${left} ${left === 1 ? "clip that is" : "clips that are"} text, a shape, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.`);
+  if (left > 0) notes.push(`${left} ${left === 1 ? "clip that is" : "clips that are"} text, a shape, a light, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.`);
   if (held > 0) notes.push(`${held} freeze ${held === 1 ? "frame is" : "frames are"} written as plain clips.`);
   notes.push("Colors, effects, crops, positions and keyframes are not part of these files. Relink the media by file name in the other program.");
   const sequence: Sequence = { name, fps, width: doc.width, height: doc.height, clips, markers: (doc.markers ?? []).map((m) => ({ at: m.at / fps, name: m.name })), notes: [] };

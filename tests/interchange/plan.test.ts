@@ -3,7 +3,7 @@ import { writeFcp7 } from "@/lib/interchange/fcp7";
 import type { SeqClip, Sequence } from "@/lib/interchange/model";
 import { exportTimeline, foldSound, importPlan, matchFile, readTimeline, type LibraryFile } from "@/lib/interchange/plan";
 import { LIMITS } from "@/lib/limits";
-import { DEFAULT_TRANSFORM, applyOps, createEmptyDoc, prepareOps, type Clip, type TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, createEmptyDoc, newLightClip, prepareOps, type Clip, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "../editor/fixtures";
 
 const file = (id: string, fileName: string, over: Partial<LibraryFile> = {}): LibraryFile => ({ id, kind: "video", name: fileName.replace(/\.\w+$/, ""), fileName, durationMs: 20_000, hasAudio: true, ...over });
@@ -174,7 +174,7 @@ describe("writing the project out", () => {
     expect(xml.clips).toBe(5);
     expect(xml.text).toContain("<name>My cut</name>");
     expect(xml.notes).toEqual([
-      "1 clip that is text, a shape, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.",
+      "1 clip that is text, a shape, a light, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.",
       "1 freeze frame is written as plain clips.",
       "Colors, effects, crops, positions and keyframes are not part of these files. Relink the media by file name in the other program.",
     ]);
@@ -182,6 +182,16 @@ describe("writing the project out", () => {
     const edl = exportTimeline(project(), "My cut", LIBRARY, "edl");
     expect(edl.text).toContain("TITLE: My cut");
     expect(edl.notes[0]).toBe("Clips that play faster, slower or backward are listed at normal speed.");
+  });
+  it("a light stays behind with the rest that is no file, and the note counts it", () => {
+    const d = project();
+    d.tracks[0].clips.push({ id: "l1", ...newLightClip("flare", { start: 300, duration: 60, seed: 1 }) });
+    for (const format of ["fcp7", "otio", "edl"] as const) {
+      const written = exportTimeline(d, "My cut", LIBRARY, format);
+      expect(written.clips, format).toBe(5);
+      expect(written.notes, format).toContain("2 clips that are text, a shape, a light, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.");
+      expect(written.text, format).not.toMatch(/flare/i);
+    }
   });
   it("and what was written comes back into an empty project as the same cut", () => {
     const original = project();

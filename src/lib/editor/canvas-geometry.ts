@@ -18,7 +18,7 @@ import { clipRects, type Sizer } from "./clip-box";
 export type CanvasItem = {
   clipId: string;
   trackId: string;
-  type: "video" | "image" | "text" | "placeholder" | "shape" | "nest" | "caption";
+  type: "video" | "image" | "text" | "placeholder" | "shape" | "nest" | "caption" | "light"; // a light: the box round its source
   slot?: string; // an empty slot's name
   shape?: ShapeClip; // a shape's clip, which picking and an arrow's end handles read
   cue?: CueKey; // a caption line's own key, for typing it in place
@@ -44,6 +44,7 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
       captionsIn = true;
     }
     // Captions are not boxes of their own: their lines are found by captionItems.
+    // A light that fills the frame has no box either (clipRects), so it is not an item to pick or drag.
     if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) continue;
     // Keyframes move the box with the picture, and a keyed crop cuts it. Transitions do not: they play for a moment
     // and the box stays at rest.

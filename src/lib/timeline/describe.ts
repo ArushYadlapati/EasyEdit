@@ -6,9 +6,10 @@ import { NO_STRETCH, docDuration, isCropped, safeAreaOf, stretchOf } from "./pre
 import { KEYFRAME_PROPS } from "./keyframes";
 import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
+import { LIGHT_DEFAULTS } from "./lights";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { isColorClip } from "./types";
-import type { Clip, Emphasis, Grade, Keyframe, KeyframeProp, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
+import type { Clip, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
 
 const TEXT_PREVIEW_CHARS = 40;
 
@@ -129,6 +130,14 @@ function describeShape(clip: ShapeClip): string {
     .join(" ");
 }
 
+// A light's own fields as key=value pairs an update_clip patch can copy: its kind, seed and colour always, and each
+// of the others only when it is set to something other than what leaving it out means. `in` is in whole frames.
+function describeLight(clip: LightClip): string {
+  const keys = ["color2", "size", "density", "speed", "angle", "in"] as const;
+  const set = keys.filter((k) => clip[k] !== undefined && clip[k] !== LIGHT_DEFAULTS[k]).map((k) => ` ${k}=${typeof clip[k] === "number" ? clip[k] : JSON.stringify(clip[k])}`);
+  return `light="${clip.light}" seed=${clip.seed} color="${clip.color}"${set.join("")}`;
+}
+
 // A sound fade is only worth a word when the clip has one, in frames as update_clip takes them.
 function fadeSuffix(clip: MediaClip): string {
   return `${(clip.fadeIn ?? 0) > 0 ? ` fadeIn=${clip.fadeIn}` : ""}${(clip.fadeOut ?? 0) > 0 ? ` fadeOut=${clip.fadeOut}` : ""}`;
@@ -152,6 +161,8 @@ function describeClip(clip: Clip, fps: number): string {
   if (clip.type === "nest") return `  ${clip.id}  nest  ${range}  ${nestSummary(clip, fps)}${describeEffects(clip, fps, false)}`;
   // Captions of one file, shown while it lasts.
   if (clip.type === "caption") return `  ${clip.id}  caption  ${range}  asset=${clip.assetId}`;
+  // A light draws itself: its kind and its colour say what.
+  if (clip.type === "light") return `  ${clip.id}  light(${clip.light})  ${range}  ${clip.color}${describeEffects(clip, fps, false)}`;
   return `  ${clip.id}  ${clip.type}  ${range}  asset=${clip.assetId} in=${framesToSeconds(clip.in, fps)}s speed=${clip.speed} vol=${clip.volume}${fadeSuffix(clip)}${captionsSuffix(clip)}${slotSuffix(clip.slot)}${describeEffects(clip, fps, false)}`;
 }
 
@@ -217,6 +228,7 @@ function describeClipInDetail(clip: Clip, fps: number): string {
   if (clip.type === "shape") return `${head}  ${describeShape(clip)}  x=${t.x} y=${t.y}` + describeTransformChanges(t, clip.type) + describeEffects(clip, fps, true);
   if (clip.type === "adjustment") return `${head}  amount=${t.opacity}` + describeEffects(clip, fps, true);
   if (clip.type === "caption") return `${head}  asset="${escapeQuoted(clip.assetId)}"`;
+  if (clip.type === "light") return `${head}  ${describeLight(clip)}  x=${t.x} y=${t.y}` + describeTransformChanges(t, clip.type) + describeEffects(clip, fps, true);
   if (clip.type === "nest") {
     // Its own line, then what it holds, each clip as it is on the nest's own timeline (which starts at 0).
     const inner = clip.tracks.flatMap((track) => track.clips.map((held) => `\n      in ${track.kind} "${track.name}": ${describeClipInDetail(held, fps).trimStart()}`));

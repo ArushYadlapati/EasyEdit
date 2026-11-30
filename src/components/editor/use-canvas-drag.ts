@@ -92,10 +92,11 @@ export function createCanvasDrag(store: EditorStore, surface: PreviewSurface, pa
     if (cropping.getState().clipId !== clipId) cropping.setState({ clipId }, true);
   }
 
-  // A handle drag crops while Ctrl is down or while the clip menu's Crop has armed its clip.
+  // A handle drag crops while Ctrl is down or while the clip menu's Crop has armed its clip. A light's never does: it
+  // has no sides to cut.
   function crops(s: Session): boolean {
     const state = store.getState();
-    return s.drag?.type === "resize" && (s.ctrl || state.cropArmed === s.clipId || state.tool === "crop");
+    return s.drag?.type === "resize" && !s.drag.source && (s.ctrl || state.cropArmed === s.clipId || state.tool === "crop");
   }
 
   // The drag begins from the clip as it is drawn now, keyframes at the playhead included. Null when it cannot: the clip

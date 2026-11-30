@@ -40,7 +40,7 @@ export type ClipKind = Clip["type"];
 // Says what kind of clip an id is, when that is known.
 export type KindOf = (clipId: string) => ClipKind | undefined;
 
-const KIND_NOUN: Record<ClipKind, string> = { text: "text", video: "a video clip", image: "an image", audio: "an audio clip", placeholder: "an empty slot", shape: "a shape", adjustment: "an adjustment layer", nest: "a nest", caption: "captions" };
+const KIND_NOUN: Record<ClipKind, string> = { text: "text", video: "a video clip", image: "an image", audio: "an audio clip", placeholder: "an empty slot", shape: "a shape", adjustment: "an adjustment layer", nest: "a nest", caption: "captions", light: "a light" };
 const nounFor = (kind: ClipKind | undefined) => (kind ? KIND_NOUN[kind] : "a clip");
 
 // What a row can say about one clip besides its kind: its words or its file's name, else the name of its track.
@@ -68,11 +68,15 @@ function clipPhrase(kind: ClipKind | undefined, about: ClipAbout | undefined): s
 // What an update_clip patch touches, in the order it is listed.
 const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boolean][] = [
   ["wording", (p) => "text" in p],
+  ["kind", (p) => "light" in p], // a light made another kind of light
   ["font", (p) => has(p.style, "fontFamily")],
-  ["size", (p) => has(p.style, "fontSize")],
+  ["size", (p) => has(p.style, "fontSize") || "size" in p], // a text's font size, or a light's own size
   ["weight", (p) => has(p.style, "fontWeight")],
-  ["color", (p) => has(p.style, "color")],
+  ["color", (p) => has(p.style, "color") || "color" in p || "color2" in p], // a text's colour, or either of a light's
   ["alignment", (p) => has(p.style, "align")],
+  ["amount", (p) => "density" in p],
+  ["direction", (p) => "angle" in p],
+  ["scatter", (p) => "seed" in p],
   ["position", (p) => has(p.transform, "x") || has(p.transform, "y")],
   ["scale", (p) => has(p.transform, "scale")],
   ["stretch", (p) => has(p.transform, "stretch")],

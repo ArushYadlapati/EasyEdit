@@ -17,6 +17,7 @@ import {
   Guide,
   Keyframes,
   LUT_FITS,
+  LightClip,
   LutFields,
   Marker,
   MediaClip,
@@ -93,6 +94,14 @@ const ClipExpect = z
     headSize: ShapeClipFields.shape.headSize,
     bend: ShapeClipFields.shape.bend,
     points: ShapeClipFields.shape.points,
+    // A light's own fields. Its speed and its `in` are checked as a media clip's above, which take any it can have.
+    light: LightClip.shape.light,
+    seed: LightClip.shape.seed,
+    color: LightClip.shape.color,
+    color2: LightClip.shape.color2,
+    size: LightClip.shape.size,
+    density: LightClip.shape.density,
+    angle: LightClip.shape.angle,
   })
   .partial()
   .strict();
@@ -105,6 +114,7 @@ const ClipInput = z.discriminatedUnion("type", [
   AdjustmentClip.extend(optionalId),
   NestClip.extend(optionalId),
   CaptionClip.extend(optionalId),
+  LightClip.extend(optionalId),
 ]);
 
 const newTrack = { kind: TrackKind, name: TrackName };

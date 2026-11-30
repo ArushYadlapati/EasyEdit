@@ -99,6 +99,7 @@ export const MESSAGES = {
     "no-room": "That track holds as many clips as it can. A speed ramp cuts a clip into several.",
   },
   noRoomForLayer: "This project has as many tracks as it can hold. Remove one, or clear room on the top video track, to add an adjustment layer.",
+  noRoomForLight: "This project has as many tracks as it can hold. Remove one, or clear room on the top video track, to add a light.",
   lutTooLarge: "That file is too large to read as a look-up table.",
   lutsFull: "This project already keeps as many LUTs as it can. Remove one from the project first.",
   nothingToClean: "Select a video or audio clip to clean up its sound.",

@@ -14,7 +14,7 @@ import { SNAP_PX, clipEdges } from "@/lib/editor/snap";
 import { speedBadge } from "@/lib/editor/speed";
 import { posterFileFor } from "@/lib/media/playback";
 import type { Clip, MediaClip, TextStyle, Track } from "@/lib/timeline";
-import { isMediaClip, nestName, shapeName } from "@/lib/timeline";
+import { isMediaClip, lightName, nestName, shapeName } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "../context";
 import { useLibrary } from "../media/media-context";
 import { usePosterUrl } from "../media/use-poster";
@@ -33,12 +33,13 @@ const FILL: Record<Clip["type"], string> = {
   adjustment: "bg-ed-clip-adjustment",
   nest: "bg-ed-clip-nest",
   caption: "bg-ed-clip-text",
+  light: "bg-ed-clip-light",
 };
 
 // An empty slot's body: diagonal hatching in the line colour, so it reads as a hole to fill.
 const HATCH = "repeating-linear-gradient(135deg, transparent 0 5px, var(--ed-line-strong) 5px 6px)";
 
-const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions" };
+const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions", light: "Light" };
 
 const ADJUSTMENT_NAME = "Adjustment layer";
 
@@ -78,6 +79,7 @@ function clipLabel(clip: Clip, assetName: string | undefined, track?: Track): st
   if (clip.type === "adjustment") return ADJUSTMENT_NAME;
   if (clip.type === "nest") return nestName(clip);
   if (clip.type === "caption") return track ? `Captions ${captionNumber(track, clip)}` : "Captions";
+  if (clip.type === "light") return lightName(clip.light);
   return assetName ?? KIND[clip.type];
 }
 
@@ -89,6 +91,7 @@ function clipName(clip: Clip, assetName: string | undefined, fps: number, track:
   if (clip.type === "adjustment") return `${ADJUSTMENT_NAME}, ${range}`;
   if (clip.type === "nest") return `${nestName(clip)}, ${range}`;
   if (clip.type === "caption") return `${clipLabel(clip, undefined, track)}, ${range}`;
+  if (clip.type === "light") return `${lightName(clip.light)}, ${range}`;
   return assetName === undefined ? `${KIND[clip.type]} clip, ${range}` : `${KIND[clip.type]} clip "${assetName}", ${range}`;
 }
 
@@ -231,6 +234,7 @@ export const ClipView = memo(function ClipView({ clip, track, zoom, fps, selecte
       {showLook && pictured && !look && <ClipStill fileId={stillFileId} removed={removed} />}
       {showLook && clip.type === "text" && <TextSample style={clip.style} />}
       {showLook && clip.type === "shape" && <ShapeSample color={clip.stroke ?? clip.fill ?? "#000000"} round={clip.shape === "ellipse"} line={clip.shape === "arrow"} />}
+      {showLook && clip.type === "light" && <LightSample color={clip.color} color2={clip.color2 ?? null} />}
       {clip.group && width >= MIN_LABEL_PX && <Link2 size={11} aria-hidden data-clip-linked className="relative ml-1.5 shrink-0 text-ed-text" />}
       {width >= MIN_LABEL_PX && <span className="relative min-w-0 truncate px-1.5 text-xs leading-4 text-ed-text">{clipLabel(clip, assetName, track)}</span>}
       {marks.speed !== null && width >= MIN_VOLUME_PX && <SpeedBadge speed={marks.speed} last={marks.volume === null} />}
@@ -335,6 +339,16 @@ function ShapeSample({ color, round, line }: { color: string; round: boolean; li
   );
 }
 
+// A light clip's swatch: a soft dot of its colour on black, its second colour glowing round it when it has one.
+function LightSample({ color, color2 }: { color: string; color2: string | null }) {
+  const glow = color2 === null ? `radial-gradient(circle, ${color} 0 22%, transparent 72%)` : `radial-gradient(circle, ${color} 0 22%, ${color2} 48%, transparent 72%)`;
+  return (
+    <span data-clip-sample aria-hidden className="ml-2 flex size-6 shrink-0 items-center justify-center rounded-[2px] bg-ed-bg">
+      <span className="size-5 rounded-full" style={{ backgroundImage: glow }} />
+    </span>
+  );
+}
+
 function TextSample({ style }: { style: TextStyle }) {
   return (
     <span
@@ -387,6 +401,7 @@ function sameMarks(a: ClipViewProps, b: ClipViewProps): boolean {
 }
 
 function sameSample(a: Clip, b: Clip): boolean {
+  if (a.type === "light" && b.type === "light") return a.color === b.color && (a.color2 ?? null) === (b.color2 ?? null);
   if (a.type !== "text" || b.type !== "text") return true;
   return a.style.fontFamily === b.style.fontFamily && a.style.fontWeight === b.style.fontWeight && a.style.color === b.style.color;
 }
