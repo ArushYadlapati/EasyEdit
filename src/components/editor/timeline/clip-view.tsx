@@ -34,12 +34,13 @@ const FILL: Record<Clip["type"], string> = {
   nest: "bg-ed-clip-nest",
   caption: "bg-ed-clip-text",
   light: "bg-ed-clip-light",
+  camera: "bg-ed-clip-camera",
 };
 
 // An empty slot's body: diagonal hatching in the line colour, so it reads as a hole to fill.
 const HATCH = "repeating-linear-gradient(135deg, transparent 0 5px, var(--ed-line-strong) 5px 6px)";
 
-const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions", light: "Light" };
+const KIND: Record<Clip["type"], string> = { video: "Video", image: "Image", text: "Text", audio: "Audio", placeholder: "Slot", shape: "Shape", adjustment: "Adjustment", nest: "Nest", caption: "Captions", light: "Light", camera: "Camera" };
 
 const ADJUSTMENT_NAME = "Adjustment layer";
 

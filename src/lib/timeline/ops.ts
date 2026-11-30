@@ -7,6 +7,7 @@ import {
   Adjust,
   AdjustmentClip,
   BlendMode,
+  CameraClip,
   CaptionClip,
   CaptionStyle,
   CaptionWord,
@@ -77,6 +78,7 @@ const ClipExpect = z
     rounding: MediaClip.shape.rounding,
     steady: MediaClip.shape.steady,
     motionBlur: MediaClip.shape.motionBlur,
+    depth: MediaClip.shape.depth,
     animationIn: TextClip.shape.animationIn,
     animationOut: TextClip.shape.animationOut,
     emphasis: TextClip.shape.emphasis,
@@ -103,6 +105,8 @@ const ClipExpect = z
     size: LightClip.shape.size,
     density: LightClip.shape.density,
     angle: LightClip.shape.angle,
+    // A camera's own field.
+    shake: CameraClip.shape.shake,
   })
   .partial()
   .strict();
@@ -116,6 +120,7 @@ const ClipInput = z.discriminatedUnion("type", [
   NestClip.extend(optionalId),
   CaptionClip.extend(optionalId),
   LightClip.extend(optionalId),
+  CameraClip.extend(optionalId),
 ]);
 
 const newTrack = { kind: TrackKind, name: TrackName };

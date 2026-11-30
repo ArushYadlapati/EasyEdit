@@ -391,6 +391,13 @@ export type Emphasis = z.infer<typeof Emphasis>;
 // and a clip that is not moving is never blurred. Video, image, text, shape and nest clips take it (checked in the ops).
 const MotionBlur = z.number().min(0).max(1);
 
+// How near a clip is to a camera that moves it (camera.ts): it moves by the camera's pan times its depth, and zooms by
+// the camera's zoom to the power of its depth. 1, or absent, moves with the camera. 0 is pinned to the lens: it stays
+// put while the shot moves, as a title laid over a camera move does. 2 is twice as near, moving twice as far as the
+// camera pans. Any depth above 0 rolls fully with the camera. Video, image, text, shape, nest and light clips take it
+// (checked in the ops).
+const Depth = z.number().min(0).max(2);
+
 const ClipBase = {
   id: z.string().min(1),
   start: z.number().int().min(0),
@@ -449,6 +456,7 @@ export const MediaClip = z.object({
   rounding: z.number().min(0).max(1).optional(), // how round its corners are: 0 square, 1 as round as its short side allows
   steady: Steady.nullable().optional(), // video only (checked in the ops); null or absent: drawn as recorded
   motionBlur: MotionBlur.optional(), // video and image only (checked in the ops)
+  depth: Depth.optional(), // video and image only (checked in the ops)
 });
 export type MediaClip = z.infer<typeof MediaClip>;
 
@@ -505,6 +513,7 @@ export const TextClip = z.object({
   emphasis: Emphasis.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),
+  depth: Depth.optional(),
 });
 export type TextClip = z.infer<typeof TextClip>;
 
@@ -566,6 +575,7 @@ export const ShapeClipFields = z.object({
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),
+  depth: Depth.optional(),
 });
 
 export function shapeRules(c: Omit<z.infer<typeof ShapeClipFields>, "id">, ctx: z.RefinementCtx): void {
@@ -638,15 +648,44 @@ export const LightClip = z.object({
   transitionIn: LightTransitionIn.nullable().optional(), // no crossfade and no push: a light has nothing to blend from
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
+  depth: Depth.optional(),
 });
 export type LightClip = z.infer<typeof LightClip>;
+
+// A camera shake, as a hand-held camera has: how much, 0 to 1 (1 moves the picture up to about 2% of the frame's
+// shorter side and rolls it up to about 1.5 degrees), and how fast, as a factor (absent 1). It is worked out from the
+// time of the timeline it is on, so it is the same at any frame rate and never jumps at a split or a trim.
+export const CAMERA_SHAKE = { amount: { min: 0, max: 1 }, speed: { min: 0.25, max: 4 } } as const;
+export const CameraShake = z.strictObject({
+  amount: z.number().min(CAMERA_SHAKE.amount.min).max(CAMERA_SHAKE.amount.max),
+  speed: z.number().min(CAMERA_SHAKE.speed.min).max(CAMERA_SHAKE.speed.max).optional(),
+});
+export type CameraShake = z.infer<typeof CameraShake>;
+
+// A camera: a clip with no picture of its own. While it lasts it moves every clip on the tracks before (under) its
+// own, each by its depth, as an adjustment layer changes them (camera.ts). Its transform is the move: x and y are the
+// point of the frame it looks at, which is drawn at the frame's middle (0.5, 0.5 looks at the middle; 0.6 looks right
+// of it, so the picture slides left); scale is the zoom (2 is twice as close); rotation is its roll in degrees (the
+// camera turns clockwise, so the picture turns the other way). Its opacity, fit, crop, stretch and flips are unused.
+export const CameraClip = z.object({
+  ...ClipBase,
+  type: z.literal("camera"),
+  shake: CameraShake.nullable().optional(), // null or absent: held steady
+  keyframes: Keyframes.optional(), // its x, y, scale and rotation only (checked in the ops)
+  // None of these: named only so code that reads them from any clip may (they are always absent).
+  transitionIn: z.undefined().optional(),
+  transitionOut: z.undefined().optional(),
+  blend: z.undefined().optional(),
+  slot: z.undefined().optional(),
+});
+export type CameraClip = z.infer<typeof CameraClip>;
 
 // A nest: several clips made into one. It holds a small timeline of its own (tracks of clips, starting at frame 0)
 // and plays `duration` frames of it from frame `in`, at the speed it was made. On the frame it is one picture: its
 // tracks are drawn together first, then placed, faded, graded and masked as a whole. Its sound is its clips' sound.
 // A nest holds every kind of clip but an empty slot and another nest. Its clips' ids are its own: two nests (the
 // halves of a split one, say) can hold clips of the same ids. See nest.ts.
-const NestedClip = z.discriminatedUnion("type", [MediaClip, TextClip, ShapeClip, AdjustmentClip, LightClip]);
+const NestedClip = z.discriminatedUnion("type", [MediaClip, TextClip, ShapeClip, AdjustmentClip, LightClip, CameraClip]);
 export type NestedClip = z.infer<typeof NestedClip>;
 export const NestTrack = z.object({
   id: z.string().min(1),
@@ -674,6 +713,7 @@ export const NestClip = z.object({
   blend: BlendMode.optional(),
   mask: Mask.nullable().optional(),
   motionBlur: MotionBlur.optional(),
+  depth: Depth.optional(),
 });
 export type NestClip = z.infer<typeof NestClip>;
 
@@ -694,7 +734,7 @@ export const CaptionClip = z.object({
 });
 export type CaptionClip = z.infer<typeof CaptionClip>;
 
-export const Clip = z.discriminatedUnion("type", [MediaClip, TextClip, PlaceholderClip, ShapeClip, AdjustmentClip, NestClip, CaptionClip, LightClip]);
+export const Clip = z.discriminatedUnion("type", [MediaClip, TextClip, PlaceholderClip, ShapeClip, AdjustmentClip, NestClip, CaptionClip, LightClip, CameraClip]);
 export type Clip = z.infer<typeof Clip>;
 
 export function isCaptionClip(clip: Clip): clip is CaptionClip {
@@ -710,9 +750,9 @@ export function isMediaClip<C extends Pick<Clip, "type">>(clip: C): clip is Extr
   return clip.type === "video" || clip.type === "image" || clip.type === "audio";
 }
 
-// A clip's slot, if it has one. Shapes, adjustment layers, nests and lights never do.
+// A clip's slot, if it has one. Shapes, adjustment layers, nests, lights and cameras never do.
 export function slotOf(clip: Clip): Slot | undefined {
-  return clip.type === "shape" || clip.type === "adjustment" || clip.type === "nest" || clip.type === "light" ? undefined : clip.slot;
+  return clip.type === "shape" || clip.type === "adjustment" || clip.type === "nest" || clip.type === "light" || clip.type === "camera" ? undefined : clip.slot;
 }
 
 // A clip that takes colour changes, stylised effects and a grade: a video, an image, an adjustment layer or a nest.

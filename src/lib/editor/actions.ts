@@ -589,11 +589,11 @@ function focusClip(store: EditorStore, clipId: string): void {
 
 // The clip menu's Crop: shows the clip with its crop marks, and its next handle drag on the preview crops without Ctrl.
 // A notice says Alt (Option on a Mac) does it any time. Nothing for a viewer, while a drag or a typed value is live, or
-// for audio, a light or a clip on a locked track. On a hidden track it says so instead.
+// for audio, a light, a camera or a clip on a locked track. On a hidden track it says so instead.
 export function armCrop(store: EditorStore, clipId: string, isMac: boolean): void {
   const state = store.getState();
   const found = findClip(state.doc, clipId);
-  if (!state.canEdit || state.gesture !== null || !found || found.track.locked || found.clip.type === "audio" || found.clip.type === "light" || (found.clip.type === "placeholder" && found.clip.accepts === "audio")) return;
+  if (!state.canEdit || state.gesture !== null || !found || found.track.locked || found.clip.type === "audio" || found.clip.type === "light" || found.clip.type === "camera" || (found.clip.type === "placeholder" && found.clip.accepts === "audio")) return;
   if (found.track.hidden) {
     state.notify("error", MESSAGES.trackHidden);
     return;

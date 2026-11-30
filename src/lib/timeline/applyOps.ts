@@ -18,11 +18,12 @@ import { captionStyleOf, captionTrack, defaultCaptionStyle, rewordRun, transcrip
 import { ADJUST_KEYS } from "./adjust";
 import { ARROW_DEFAULTS } from "./shapes";
 import { LIGHT_DEFAULTS, lightFramesOver } from "./lights";
+import { CAMERA_PROPS } from "./camera";
 import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
-import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
+import { AdjustmentClip, CameraClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
 // update_clip re-validates strictly so a typo'd or foreign key is rejected, not dropped.
@@ -34,6 +35,7 @@ const StrictAdjustmentClip = AdjustmentClip.extend({ transform: Transform.strict
 const StrictNestClip = NestClip.extend({ transform: Transform.strict() }).strict();
 const StrictCaptionClip = CaptionClip.extend({ transform: Transform.strict() }).strict();
 const StrictLightClip = LightClip.extend({ transform: Transform.strict() }).strict();
+const StrictCameraClip = CameraClip.extend({ transform: Transform.strict() }).strict();
 // tracks: what a nest holds is set when it is made, and changed by taking it apart and nesting again.
 const FROZEN_CLIP_KEYS = ["id", "type", "start", "duration", "tracks"];
 // The clip fields whose sub-keys are set, undone and expected one by one. Every other field, a transition or an
@@ -62,6 +64,8 @@ const CLIP_FILL: Record<string, () => unknown> = {
   rounding: () => 0,
   steady: () => null,
   motionBlur: () => 0,
+  depth: () => 1,
+  shake: () => null,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -92,16 +96,19 @@ const PICTURE_EFFECTS = ["adjust", "grade", "blend", "chroma", "mask", "rounding
 const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const;
 // A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS). motionBlur goes to whatever is placed on
 // the frame and can be moved there: not sound, not an adjustment layer, and not an empty slot, which draws nothing.
+// depth goes to whatever a camera moves: every clip that draws on the frame but captions, an adjustment layer (which
+// changes the frame where it stands) and a camera itself.
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur"], // only a video has a camera's shake to take out
-  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur"],
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur", "depth"], // only a video has a camera's shake to take out
+  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur", "depth"],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
-  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur"],
-  shape: [...VISUAL_EFFECTS, "blend", "motionBlur"],
+  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur", "depth"],
+  shape: [...VISUAL_EFFECTS, "blend", "motionBlur", "depth"],
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
-  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur"], // one picture: placed, faded, graded and masked whole
+  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur", "depth"], // one picture: placed, faded, graded and masked whole
   caption: [], // its lines take the project's caption style
-  light: [...VISUAL_EFFECTS, "blend"], // it is placed, faded and mixed like a picture; it has no colours but its own
+  light: [...VISUAL_EFFECTS, "blend", "depth"], // it is placed, faded and mixed like a picture; it has no colours but its own
+  camera: ["keyframes", "shake"], // its look-at point's, zoom's and roll's keyframes only (assertKeyframesFit); no way in or out
 };
 
 // A clip's ways in and out, each with the value that means it has none. A split takes the way out off the left piece
@@ -301,6 +308,10 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   const keys = clip.keyframes;
   if (!keys) return;
   const has = (prop: KeyframeProp) => (keys[prop]?.length ?? 0) > 0;
+  // A camera's move is where it looks, its zoom and its roll: nothing else of it is keyed.
+  if (clip.type === "camera" && KEYFRAME_PROPS.some((prop) => has(prop) && !CAMERA_PROPS.includes(prop))) {
+    throw new OpError("INVALID", `${opName}: a camera takes only x, y, scale and rotation keyframes`, opIndex);
+  }
   if (has("volume") && clip.type !== "video" && clip.type !== "audio") {
     throw new OpError("INVALID", `${opName}: only a video or audio clip takes volume keyframes`, opIndex);
   }
@@ -804,6 +815,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           : current.type === "nest" ? StrictNestClip
           : current.type === "caption" ? StrictCaptionClip
           : current.type === "light" ? StrictLightClip
+          : current.type === "camera" ? StrictCameraClip
           : StrictMediaClip;
         const result = schema.safeParse(merged);
         if (!result.success) {

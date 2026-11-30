@@ -87,7 +87,7 @@ import { useSyncSound } from "./use-sync-sound";
 const TEXT = "text-[13px] leading-5";
 const CAPTION = "text-xs font-medium text-ed-muted";
 
-const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption" | "light">, string> = {
+const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption" | "light" | "camera">, string> = {
   video: "Video clip",
   image: "Image",
   audio: "Audio clip",

@@ -45,7 +45,8 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
     }
     // Captions are not boxes of their own: their lines are found by captionItems.
     // A light that fills the frame has no box either (clipRects), so it is not an item to pick or drag.
-    if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) continue;
+    // A camera is never active here (activeClips leaves it out: it draws nothing), and has no box.
+    if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || clip.type === "camera" || (clip.type === "placeholder" && clip.accepts === "audio")) continue;
     // Keyframes move the box with the picture, and a keyed crop cuts it. Transitions do not: they play for a moment
     // and the box stays at rest.
     const t = effectiveTransform(clip, frame);
