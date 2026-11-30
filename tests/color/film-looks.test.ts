@@ -18,6 +18,8 @@ describe("the film looks", () => {
       expect(l.about.length, l.id).toBeGreaterThan(20);
       expect(l.about.length, l.id).toBeLessThanOrEqual(110);
       expect(l.about.endsWith("."), l.id).toBe(true);
+      // A person reads it under the menu, in the editor's own spelling.
+      expect(l.about, l.id).not.toMatch(/colour|grey|centre/i);
     }
   });
   it("are each built from wheels or curves and the colour bands, in the ranges a grade takes", () => {

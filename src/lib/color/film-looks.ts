@@ -55,7 +55,7 @@ export const FILM_LOOKS: readonly FilmLook[] = [
   {
     id: "bleach_bypass",
     label: "Bleach bypass",
-    about: "Hard contrast with most of the colour drained out, silvery and gritty.",
+    about: "Hard contrast with most of the color drained out, silvery and gritty.",
     grade: {
       lift: towards(210, 0.15),
       curve: through([0, 0], [0.2, 0.12], [0.5, 0.5], [0.8, 0.9], [1, 1]),
@@ -86,7 +86,7 @@ export const FILM_LOOKS: readonly FilmLook[] = [
   {
     id: "cool_thriller",
     label: "Cool thriller",
-    about: "Cold and tense: blue-green shadows, crushed blacks, and the warm colours held back.",
+    about: "Cold and tense: blue-green shadows, crushed blacks, and the warm colors held back.",
     grade: {
       lift: towards(225, 0.22),
       gamma: towards(195, 0.12, -0.06),
@@ -127,7 +127,7 @@ export const FILM_LOOKS: readonly FilmLook[] = [
   {
     id: "day_for_night",
     label: "Day for night",
-    about: "Daylight footage made to read as night: dark, blue, and nearly colourless.",
+    about: "Daylight footage made to read as night: dark, blue, and nearly colorless.",
     grade: {
       lift: towards(230, 0.2),
       gamma: towards(215, 0.2, -0.25),
@@ -148,7 +148,7 @@ export const FILM_LOOKS: readonly FilmLook[] = [
   {
     id: "faded_matte",
     label: "Faded matte",
-    about: "Blacks lifted to a soft grey and whites held back, with the colours a little quieter.",
+    about: "Blacks lifted to a soft gray and whites held back, with the colors a little quieter.",
     grade: {
       lift: towards(170, 0.08),
       gain: towards(45, 0.08),
