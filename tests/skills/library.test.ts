@@ -59,7 +59,7 @@ import {
   EXAMPLE_WIPE,
   GLOW_EXAMPLES,
 } from "@/lib/mcp/guide-examples";
-import { FROM_BEFORE } from "@/lib/render/effects";
+import { FROM_BEFORE, GLOW_WIDE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import {
   ADJUST_KEYS,
@@ -782,6 +782,12 @@ describe("what color-and-looks says, held to the code", () => {
 });
 
 describe("what on-screen-text says, held to the code", () => {
+  it("says a glow fades out by about as far as the drawing's widest pass reaches", () => {
+    const text = disk.topics["on-screen-text"];
+    expect(text).toContain(`a soft falloff that runs on from letter to letter and fades out by about ${GLOW_WIDE} times glowSize`);
+    expect(text).toContain(`| glowSize | 0 to 400 | with glowColor: the glow's size in project pixels, its falloff fading out by about ${GLOW_WIDE} times it; 0 until set |`);
+  });
+
   it("gives every number of a text's style its range, as the style's schema has it", () => {
     const text = disk.topics["on-screen-text"];
     const shape = TextStyle.shape as unknown as Record<string, { unwrap?: () => { minValue?: number | null; maxValue?: number | null } }>;

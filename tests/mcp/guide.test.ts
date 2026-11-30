@@ -55,7 +55,7 @@ import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { applyGain } from "@/lib/export/mix";
 import { soundSchedule } from "@/lib/export/sound-schedule";
-import { FROM_BEFORE } from "@/lib/render/effects";
+import { FROM_BEFORE, GLOW_WIDE, MOVE_SHUTTER, glowLayers, moveShutter } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines, skillTopic } from "@/lib/skills";
 import { ADJUST_KEYS, BlendMode, KeyframeProp, LETTER_SPACING_RANGE, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, prepareOps, valueAt, type MediaClip, type TimelineDoc } from "@/lib/timeline";
@@ -524,6 +524,11 @@ describe("the Text looks section", () => {
     }
     expect(TEXT_LOOKS_REFERENCE).toContain(`(${LETTER_SPACING_RANGE.min} to ${LETTER_SPACING_RANGE.max};`);
   });
+
+  it("says how far a glow reaches as the drawing lays its widest pass", () => {
+    expect(TEXT_LOOKS_REFERENCE).toContain(`a hot core along their edges fading out by about ${GLOW_WIDE} × glowSize`);
+    expect(Math.max(...glowLayers("#00c8ff", 30, [1, 1]).map((pass) => pass.blur))).toBe(30 * GLOW_WIDE);
+  });
 });
 
 describe("the Color and effects section", () => {
@@ -605,6 +610,18 @@ describe("the Motion section", () => {
     expect(cut.length).toBeGreaterThan(1);
     expect(MOTION_REFERENCE).toContain(`a ${cut.slice(0, -1).join(", ")} or ${cut[cut.length - 1]} as the next clip's transitionIn goes from the one picture to the other`);
   });
+
+  it("says a push, and a custom one that moves its clip across or down, smear by themselves, as the drawing opens a shutter for them", () => {
+    expect(MOTION_REFERENCE).toContain(`A push, and a custom one whose from has x or y, smear by themselves as ${MOVE_SHUTTER} would;`);
+    // c2 comes in at frame 30 of the sample project.
+    const opens = (transitionIn: unknown) => moveShutter(clipIn(run(sampleDoc(), [{ op: "update_clip", clipId: "c2", patch: { transitionIn } }]), "c2"), 33);
+    expect(opens({ kind: "push", frames: 10 })).toBe(MOVE_SHUTTER);
+    expect(opens({ kind: "custom", frames: 10, from: { x: 0.2 } })).toBe(MOVE_SHUTTER);
+    expect(opens({ kind: "custom", frames: 10, from: { y: -0.1, scale: 2 } })).toBe(MOVE_SHUTTER);
+    for (const transition of [{ kind: "custom", frames: 10, from: { scale: 1.3, opacity: 0 } }, { kind: "slide", frames: 10 }, { kind: "wipe", frames: 10 }]) {
+      expect(opens(transition), transition.kind).toBe(0);
+    }
+  });
 });
 
 describe("the Speed section", () => {
@@ -672,11 +689,13 @@ describe("the Seeing your work section", () => {
     expect(SIGHT_REFERENCE).toContain(`A marker inside the project gets a frame of its own, up to ${MARKER_TILES} (with more, the last added).`);
     expect(MARKER_TILES).toBeLessThanOrEqual(PREVIEW_SHEET_FRAMES);
     expect(previewSheetFrames(run(sampleDoc(), [EXAMPLE_LOOK_MARKER])).markers).toEqual([EXAMPLE_LOOK_MARKER.marker.at]);
-    // One marker more than fit, none on the dashboard picture's frame (15 here): exactly that many show, and the first
-    // one added is the one left out.
+    // One marker more than fit: exactly that many show, every frame of the sheet a marker, and the first one added is
+    // the one left out.
     const many = Array.from({ length: MARKER_TILES + 1 }, (_, i) => ({ op: "add_marker", marker: { at: 2 + i * 7, name: `m${i}` } }));
-    const shown = previewSheetFrames(run(sampleDoc(), many)).markers;
+    const sheet = previewSheetFrames(run(sampleDoc(), many));
+    const shown = sheet.markers;
     expect(shown).toHaveLength(MARKER_TILES);
+    expect(sheet.frames).toEqual(shown);
     expect(shown).not.toContain(2);
   });
 });

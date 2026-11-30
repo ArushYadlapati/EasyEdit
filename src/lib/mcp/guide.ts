@@ -6,7 +6,7 @@ import { POLL_IDLE_LIMIT_MS } from "@/lib/editor/sync";
 import { DEFAULT_TEXT_SECONDS, TEXT_FONT, TOOL_PRESETS } from "@/lib/editor/text-presets";
 import { LIMITS } from "@/lib/limits";
 import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
-import { FROM_BEFORE } from "@/lib/render/effects";
+import { FROM_BEFORE, GLOW_WIDE, MOVE_SHUTTER } from "@/lib/render/effects";
 import { safeAreaMargins } from "@/lib/render/safe-zones";
 import { skillIndexLines } from "@/lib/skills";
 import {
@@ -190,7 +190,7 @@ export const SOUND_REFERENCE = [
 export const TEXT_LOOKS_REFERENCE = [
   '- A text\'s look is its style: update_clip {"style":{...}} merges key by key. add_text sets none of it: follow it with update_clip, or add_clip the whole text with its style.',
   `- letterSpacing spreads the letters, a share of the font size (${LETTER_SPACING_RANGE.min} to ${LETTER_SPACING_RANGE.max}; a trailer title about 0.15 to 0.6). Never type spaces between letters ("C O M I N G"): each letter is then a word, so the title breaks across lines between letters. Set wrap false with it, then break lines yourself with \\n and keep each inside the frame.`,
-  "- glowColor and glowSize together give a soft light round the letters. Send both: glowSize is 0 until set, so a glowColor alone draws nothing.",
+  `- glowColor and glowSize together give light round the letters, a hot core along their edges fading out by about ${GLOW_WIDE} × glowSize. Send both: glowSize is 0 until set, so a glowColor alone draws nothing.`,
   "- Also: outlineColor, shadowColor, backgroundColor (a box) and gradientColor, each with numbers of its own; lineHeight, italic, underline; spans for part of the text. A look's color sent as null takes it off.",
   '- animationIn and animationOut take by ("line", "word" or "letter"), stagger and order to build a text a piece at a time (frames is the whole build). Preset "custom" moves from a state given in from: custom needs from, and no other preset takes it. shine {"at":F,"frames":F} sends light across the letters.',
   '- Text takes no adjust or grade. For Stylize\'s glow, a blur or a grade on a title, it must be inside a nest: ask the person to right-click it on the timeline and press Nest ("Nest clips" for several), then set them on the nest by the id get_project shows for it.',
@@ -224,7 +224,7 @@ export const LIGHT_REFERENCE = [
 // Motion blur, the transitions past the six first ones, tilt in depth, and the camera. Each kind's own way and default
 // ease, and the worked examples, are in the transitions-and-motion topic.
 export const MOTION_REFERENCE = [
-  "- motionBlur (0 to 1; 0.5 as most cameras film) on a video, image, text, shape or nest smears it while keyframes or a transition move it.",
+  `- motionBlur (0 to 1; 0.5 as most cameras film) on a video, image, text, shape or nest smears it while keyframes or a transition move it. A push, and a custom one whose from has x or y, smear by themselves as ${MOVE_SHUTTER} would; at a cut a push smears its two shots only when both are videos or images drawn alike (no tilt, one opacity and blend), else only by a clip's own motionBlur. For a sharp change, use a slide or ease "hold".`,
   '- Every transition may take ease or curve, as a keyframe does; a curve wins over ease. wipe and iris alone take softness. custom moves from {"x","y","scale","rotation","opacity","blur"}: custom needs from, and only custom takes it.',
   // The kinds come from the drawing's own list, so what agents read is what a cut does.
   `- At a cut, where a clip ends on the same track exactly where the next one starts, a ${orList([...FROM_BEFORE])} as the next clip's transitionIn goes from the one picture to the other: the clip before plays on past its end underneath, for the transition's length (where its file runs out, its last frame holds), and its own transitionOut is ignored. Anywhere else these bring the clip in over whatever is under it, and a push is a slide in. Shapes and lights take neither a crossfade nor a push.`,

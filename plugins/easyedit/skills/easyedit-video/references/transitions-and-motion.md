@@ -8,7 +8,7 @@ Read this when you are about to add a transition, a zoom or punch-in, motion blu
 - Add a transition only when it means something: time passed, the place changed, the video starts or ends, or the mood turns.
 - Keep them short. At 30 fps that is 6 to 15 frames for most kinds, and up to 30 for a slow crossfade or a last fade to black. Scale to the project's fps.
 - Follow the space's style. Call `get_editing_guide` with the space first. If its transitions say "cuts", add none unless you're asked.
-- At a cut, a crossfade, wipe, iris, blur or push on the next clip goes from one picture to the other. Anywhere else it brings the clip in over what is under it.
+- At a cut, a crossfade, wipe, iris, blur, push, spin or custom one on the next clip goes from one picture to the other. Anywhere else it brings the clip in over what is under it.
 - Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes. Give a fast move a `motionBlur` of 0.5 so it smears like a camera's.
 - Depth is for a few big moments: a tilt lays a title on a floor, and a camera moves layers by their depth for parallax.
 - One effect at a time. Never put a zoom transition, a scale keyframe and a popping title on the same second.
@@ -50,10 +50,10 @@ If someone asks for "some transitions" and doesn't say where, find the two or th
 | "wipe" | A straight edge crosses the whole frame the way of direction. At a cut it uncovers the next clip over the last. | Before and after, a clean change of place | 10–15 |
 | "iris" | A circle opens from the frame's middle; as a way out, it closes. | A playful reveal, an old-film ending | 12–20 |
 | "zoom" | Coming in, the clip shrinks from 1.25 times its size to its own while fading in. Going out, it grows to 1.25 while fading out. | An energetic arrival; a picture or arrow popping in | 8–12 |
-| "spin" | Half a turn from half size, fading. direction "left" turns it anticlockwise. | A logo or a sticker arriving | 10–15 |
+| "spin" | Half a turn from half size, fading. direction "left" turns it anticlockwise. At a cut, it turns in over the clip before. | A logo or a sticker arriving | 10–15 |
 | "blur" | A fade through a blur. At a cut, the clip before blurs out as this one sharpens in. | A memory, a dream, a softer change of scene | 10–20 |
 | "whip" | A fast move across a whole frame, motion-blurred along the way it moves: most blurred at its fastest, sharp once it stops. A shorter whip is faster and blurs more. | Reveals and big beats in a fast edit | 6–8 on each side |
-| "custom" | Travels from a state you set (from) to rest, or from rest to it. | A move none of the others make | 8–15 |
+| "custom" | Travels from a state you set (from) to rest, or from rest to it. At a cut, it travels in over the clip before. | A move none of the others make | 8–15 |
 
 The frame counts above are at 30 fps. The first line of `get_project` gives the project's fps, and frames = seconds × fps. So 10 frames at 30 fps is 20 at 60 fps and 8 at 24 or 25 fps.
 
@@ -68,9 +68,9 @@ A few things to know:
 
 ## At a cut: from one clip to the next
 
-A crossfade, a wipe, an iris, a blur and a push can go from one picture to the other. That happens at a cut: the incoming clip starts on the exact frame the outgoing one ends, on the same track, and the transition is the incoming clip's transitionIn.
+A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go from one picture to the other. That happens at a cut: the incoming clip starts on the exact frame the outgoing one ends, on the same track, and the transition is the incoming clip's transitionIn.
 
-- The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe and an iris it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
+- The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
 
@@ -126,7 +126,7 @@ When you split a clip, `split_clip` takes the way out off the left piece and the
 
 ## Ease, curves and custom transitions
 
-Every transition can take ease ("linear", "ease_in", "ease_out", "ease_in_out" or "hold") or curve, four numbers [x1, y1, x2, y2] that shape the travel by hand, as a keyframe's do. A curve wins over ease. Left out, slide, spin and custom slow into rest, whip and push ease in and out, and the others run evenly. A y above 1 overshoots and settles, which gives a zoom a small bounce:
+Every transition can take ease ("linear", "ease_in", "ease_out", "ease_in_out" or "hold") or curve, four numbers [x1, y1, x2, y2] that shape the travel by hand, as a keyframe's do. A curve wins over ease. Left out, slide, spin and custom slow into rest, whip, wipe, iris and push ease in and out, and the others run evenly. A y above 1 overshoots and settles, which gives a zoom a small bounce:
 
 ```json
 {"op":"update_clip","clipId":"c2","patch":{"transitionIn":{"kind":"zoom","frames":10,"curve":[0.3,0,0.2,1.3]}}}
@@ -193,7 +193,9 @@ A push in shaped by hand runs past its size and settles back, as a curve's y abo
 
 ## Motion blur
 
-`motionBlur` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
+`motionBlur` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. However fast the move, it reads as one streak. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
+
+A push, and a custom way in or out whose from has x or y, smear a video, image, shape or nest by themselves while they run, as a `motionBlur` of 0.5 would (a higher one of the clip's own wins). At a cut, a push smears its two shots together as one picture when both are videos or images, neither tilted, at one opacity and blend; any other pair it pushes is sharp unless a clip's own `motionBlur` asks. For a sharp change, use a slide, or ease "hold" for a jump.
 
 Use it on fast moves: a snap zoom, a title that flies in, a photo slid across in a few frames. A slow push gains nothing from it. Text with a lot of motion blur is hard to read while it moves, so let a title come to rest before it has to be read.
 
@@ -239,6 +241,7 @@ Then a 4-second push in that drifts a little right, and the depths: the sky far,
 - To keep a title still, give it depth 0, or put the camera's track before the text track, as here.
 - shake gives a hand-held feel: `{"amount":0.3,"speed":1}`, amount 0 to 1 and speed 0.25 to 4. Keep it small, and only where a hand-held camera makes sense. null holds it steady.
 - A camera takes no transitions. To start or end the move softly, ease its keyframes.
+- A camera may end on a cut. Under a crossfade, wipe or any kind that goes from the clip before, the outgoing shot keeps the framing the camera gave it on its last frame, and under a push the two shots stay edge to edge.
 
 ## Every motion on one project
 

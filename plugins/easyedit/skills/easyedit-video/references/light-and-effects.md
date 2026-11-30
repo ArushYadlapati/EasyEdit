@@ -17,12 +17,12 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 
 | light | what it draws | density 0 to 1 | at angle 0 | starts in | good for | start with |
 | --- | --- | --- | --- | --- | --- | --- |
-| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | up to 10 rings | its streak lies flat | #ffe2b8 and #7fb4ff | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
+| "flare" | a small hot core, a soft glare, a streak and rings of many sizes and tints on a line through the frame's middle, one with a faint rainbow edge | up to 12 rings | its streak lies flat | #ffe2b8 and #7fb4ff | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
 | "leak" | two to four large warm patches drifting in from an edge | 2 to 4 patches | it comes in over the left edge, travelling right | #ff7a2f and #ffc46b | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
 | "rays" | a fan of soft beams from its source that shimmer slowly | 3 to 15 beams | they point down | #fff0cc | sky, a window, trees | source on the bright spot |
-| "dust" | small soft motes drifting at several depths | up to 320 motes | they drift right | #fff4dc | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
-| "sparks" | quick bright streaks that fly, fall and die | up to 160 sparks | they are thrown upward, and always fall down | #ffd27a and #ff5a1f | a hit, welding, a celebration | one to two seconds on the moment |
-| "embers" | slow glows that rise, flicker and sway | up to 240 embers | they rise | #ff7a2a and #ffb347 | a fire, a dramatic title | density 0.4, opacity 0.8 |
+| "dust" | small motes with a hot heart drifting at several depths, of varied brightness, now and then catching the light, a few near enough to blur | up to 320 motes | they drift right | #fff4dc | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
+| "sparks" | quick bright streaks thrown up from the bottom of their field, that fly, fall and die | up to 200 sparks | they are thrown upward, and always fall down | #ffd27a and #ff5a1f | a hit, welding, a celebration | one to two seconds on the moment |
+| "embers" | slow glows that rise from the bottom of their field, flicker, sway and burn out | up to 300 embers | they rise | #ff7a2a and #ffb347 | a fire, a dramatic title | density 0.4, opacity 0.8 |
 | "snow" | flakes falling at several depths | up to 600 flakes | they fall straight down; a positive angle blows them to the left | #ffffff | winter | density 0.5 |
 | "bokeh" | large soft discs that drift and breathe | up to 48 discs | they drift right | #ffd9a8 and #a8d0ff | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
 
@@ -41,6 +41,7 @@ Start from the kind's own colors, the ones it starts in, unless the person wants
 | in | whole frames | 0 | how far into its own motion it starts |
 
 - transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
+- A field is a box the size of the frame about the clip's x and y (scale sizes it). Embers and sparks start in the lowest fifth of it and rise, so at y 0.5 they come up from the bottom of the frame. To start them over a fire higher up, move y up: at y 0.3 they start between about 60% and 80% of the way down the frame.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
 
