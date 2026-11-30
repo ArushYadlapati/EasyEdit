@@ -3,6 +3,7 @@ import { bandNumbers, curveTable, isBaked, isWheelSet, wheelNumbers, type Baked,
 import { STYLE_KEYS } from "@/lib/timeline/adjust";
 import type { Grade, Lut as DocLut, TimelineDoc } from "@/lib/timeline/types";
 import { expandNests } from "@/lib/timeline/nest";
+import { mayTilt } from "@/lib/timeline/keyframes";
 
 // A clip's grade made ready to draw: the wheels as numbers, the curves as a table, the eight colours' changes as the
 // numbers the shader takes, and its look-up table unpacked.
@@ -43,12 +44,13 @@ export function bakeGrade(grade: Grade | undefined, luts: readonly DocLut[] | un
   return baked;
 }
 
-// Whether any picture in the project is graded or stylised, at any time: such a project cannot be drawn right
-// without the graphics card.
+// Whether any picture in the project is graded, stylised or turned in depth, at any time: such a project cannot be
+// drawn right without the graphics card.
 export function needsFinisher(doc: TimelineDoc): boolean {
   // A nest's own grade counts, and so does that of every clip in it.
   for (const track of expandNests(doc).tracks) {
     for (const clip of track.clips) {
+      if (mayTilt(clip)) return true;
       if (clip.type !== "video" && clip.type !== "image" && clip.type !== "adjustment" && clip.type !== "nest") continue;
       if (bakeGrade(clip.grade, doc.luts)) return true;
       if (STYLE_KEYS.some((key) => (clip.adjust?.[key] ?? 0) !== 0 || clip.keyframes?.[key]?.some((k) => k.value !== 0))) return true;
