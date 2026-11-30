@@ -136,6 +136,14 @@ describe("where a built-in sound clip's hit falls on the timeline", () => {
     expect(soundHitFrame(sound("sfx:whoosh-short"), 60)).toBe(115); // 15 frames at 60 a second
   });
 
+  it("follows a keyed speed's curve, not the speed the clip waits with", () => {
+    // Keyed at twice as recorded all along: 22 frames of sound in 11, as at speed 2.
+    expect(soundHitFrame(sound("sfx:whoosh-long", { keyframes: { speed: [{ at: 0, value: 2 }] } }), 30)).toBe(111);
+    // From as recorded to three times over 20 frames, straight: n + n²/20 frames of sound by frame n, 22 of them a
+    // little past 13 frames in.
+    expect(soundHitFrame(sound("sfx:whoosh-long", { keyframes: { speed: [{ at: 0, value: 1 }, { at: 20, value: 3 }] } }), 30)).toBe(113);
+  });
+
   it("is none for a file's sound, a hit on the first frame, a drone, a clip played backward or a hit trimmed off", () => {
     expect(soundHitFrame(sound("song"), 30)).toBeNull();
     expect(soundHitFrame(sound("sfx:impact-hard"), 30)).toBeNull();

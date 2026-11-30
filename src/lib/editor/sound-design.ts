@@ -1,5 +1,6 @@
 import { builtInFact, builtInSound, type BuiltInSound, type SoundId } from "@/lib/audio/sfx-catalogue";
 import type { Clip, OpInput, TimelineDoc } from "@/lib/timeline";
+import { timelineFrameAt } from "@/lib/timeline/time-map";
 import { mediaClipFor, mediaLengthFrames } from "./media-clips";
 import { placeClips } from "./placement";
 import { findClip } from "./store";
@@ -26,17 +27,17 @@ export type CutSoundPlan = { ok: true; ops: OpInput[]; clipIds: string[] } | { o
 // after the sound's first, and is never heard before it.
 export const hitLead = (sound: BuiltInSound, fps: number): number => Math.floor(sound.anchor * fps);
 
-// The frame a built-in sound clip's hit falls in on the timeline, as the clip is placed, trimmed and sped: a drag snaps
-// it to a cut as it does the clip's edges, so a whoosh passes on the cut. Null for any other clip, for a sound that
-// hits on its first frame or has no hit (a drone starts on its cut, so its start is enough), for one played backward,
-// and for one whose hit is trimmed off.
+// The frame a built-in sound clip's hit falls in on the timeline, as the clip is placed, trimmed and sped (along its
+// speed curve when its speed is keyed): a drag snaps it to a cut as it does the clip's edges, so a whoosh passes on the
+// cut. Null for any other clip, for a sound that hits on its first frame or has no hit (a drone starts on its cut, so
+// its start is enough), for one played backward, and for one whose hit is trimmed off.
 export function soundHitFrame(clip: Clip, fps: number): number | null {
   if (clip.type !== "audio" || !(clip.speed > 0)) return null;
   const sound = builtInSound(clip.assetId);
   if (!sound) return null;
-  const into = hitLead(sound, fps) - clip.in; // the hit's frames past the clip's in point, in the sound's own time
-  if (into <= 0) return null;
-  const at = clip.start + Math.floor(into / clip.speed);
+  const lead = hitLead(sound, fps);
+  if (lead - clip.in <= 0) return null; // the hit is at or before the clip's in point, in the sound's own time
+  const at = Math.floor(timelineFrameAt(clip, lead));
   return at < clip.start + clip.duration ? at : null;
 }
 
