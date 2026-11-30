@@ -20,6 +20,7 @@ import {
   FROM_FIELDS,
   SHINE_FIELDS,
   SPIN_WAYS,
+  TRANSITION_KINDS,
   animationFromShown,
   animationOps,
   clampEffectFrames,
@@ -61,7 +62,7 @@ import { useEditor, useEditorStore } from "./context";
 import { EaseCurve } from "./ease-curve";
 import { useLiveEdit } from "./use-live-edit";
 
-// type: a shape and a light have no picture before them to blend from, so neither is offered a crossfade or a push.
+// type: a shape, a light and a nest have no picture before them to blend from, so none is offered a crossfade or a push.
 type Transitioned = Parameters<typeof transitionOps>[0] & { type?: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -163,6 +164,8 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
     return saved && now ? transitionOps(saved, side, { ...now, curve }) : null;
   };
   const ease = current ? transitionEase(current) : "";
+  const offered = transitionKinds(side, clip.type);
+  const unoffered = current && !offered.some((k) => k.value === current.kind) ? TRANSITION_KINDS.find((k) => k.value === current.kind) : undefined;
   return (
     <div className="flex flex-col gap-2">
       <Field label={title}>
@@ -177,12 +180,14 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
           }}
         >
           <option value="">None</option>
-          {/* A shape and a light have no picture to blend from the clip before, so no crossfade and no push. */}
-          {transitionKinds(side, clip.type).map((k) => (
+          {/* A shape, a light and a nest have no picture to blend from the clip before, so no crossfade and no push. */}
+          {offered.map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}
             </option>
           ))}
+          {/* Not offered, but an agent may set it; shown as it is rather than as None. */}
+          {unoffered && <option value={unoffered.value}>{unoffered.label}</option>}
         </Select>
       </Field>
       {current && (
@@ -307,7 +312,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
   );
 }
 
-// Video and image clips, shapes and lights, and visual slots (the clip that fills one keeps its transitions).
+// Video and image clips, shapes, lights and nests, and visual slots (the clip that fills one keeps its transitions).
 export function TransitionsSection({ clip }: { clip: Transitioned }) {
   const canEdit = useEditor((s) => s.canEdit);
   const fps = useEditor((s) => s.doc.fps);
