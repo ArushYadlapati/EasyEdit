@@ -272,6 +272,22 @@ describe("the newer features", () => {
     expect(labels("glow", selected)).toEqual(["Stylize", "Text style"]);
   });
 
+  it("“blur” finds Stylize's blurs first, then Motion blur, then Color's own Blur and a mask that blurs a face", () => {
+    expect(labels("blur", selected)).toEqual(["Stylize", "Motion blur", "Color", "Mask"]);
+    expect(labels("blu", selected).slice(0, 2)).toEqual(["Stylize", "Motion blur"]);
+  });
+
+  it("“film” and “warm” find Color's film looks before any light: a film burn is the light leak's, found after", () => {
+    expect(labels("film", selected)).toEqual(["Color", "Add light leak", "Stylize"]);
+    expect(labels("warm", selected)).toEqual(["Color"]);
+    expect(labels("film burn", selected)[0]).toBe("Add light leak");
+  });
+
+  it("“streak” finds the blurs that streak a picture, not a lens flare", () => {
+    expect(labels("streak", selected)).toEqual(["Stylize", "Motion blur"]);
+    expect(labels("anamorphic", selected)[0]).toBe("Add lens flare");
+  });
+
   it.each(["mix volume", "master volume", "master", "overall volume", "mix"])("“%s” finds the whole mix's volume first", (query) => {
     expect(labels(query)[0]).toBe("Mix volume");
   });

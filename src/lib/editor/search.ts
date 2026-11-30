@@ -176,10 +176,10 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
   { kind: "caption", label: "Add captions track" },
 ];
 
-// The words people use for each kind of light. None is a word for another part of the editor (glow, blur, shine,
-// effect, warm), so a search for one of those, or for a film look's name, still finds that part first.
+// The words people use for each kind of light. None is a word for another part of the editor (glow, blur, streak,
+// shine, effect, warm), so a search for one of those, or for a film look's name, still finds that part first.
 const LIGHT_WORDS: Record<LightKind, string[]> = {
-  flare: ["sun", "glare", "anamorphic", "streak"],
+  flare: ["sun", "glare", "anamorphic"],
   leak: ["film burn", "vintage", "wash"],
   rays: ["beams", "sunbeams", "god rays", "shafts", "sun", "volumetric"],
   dust: ["particles", "motes", "specks", "floating"],
@@ -221,12 +221,14 @@ const inspect = (id: string, label: string, keywords: string[], names?: string[]
   ({ id, label, group: "Inspect", side: "right", tab: "inspect", keywords, needsClip: true, ...(names && { names }) });
 
 const PANEL_FEATURES: PanelFeature[] = [
-  // Every film look is found by its own name.
-  inspect("color", "Color", ["looks", "film look", ...FILM_LOOKS.map((look) => look.label.toLowerCase()), "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
+  // Every film look is found by its own name, and "film" finds the looks first. Its own Blur is found after Stylize's
+  // blurs and Motion blur.
+  inspect("color", "Color", ["looks", "film look", ...FILM_LOOKS.map((look) => look.label.toLowerCase()), "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint", "blur"], ["colour", "grade", "grading", "color grading", "colour grading", "film looks"]),
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight", "mask tracking", "tracked mask", "moving mask", "blur a face"], ["masks"]),
-  inspect("stylize", "Stylize", ["blur", "glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise"]),
+  // "blur" finds it first, for its zoom and directional blurs, and Motion blur after it.
+  inspect("stylize", "Stylize", ["glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise", "blur"]),
   inspect("text-style", "Text style", ["gradient", "glow", "outline", "stroke", "shadow", "background", "box", "letter spacing", "tracking", "line height", "wrap", "one line", "font", "bold", "italic", "underline"], ["text look"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent", "smooth slow motion", "frame blending", "blend frames", "choppy", "stutter"]),
