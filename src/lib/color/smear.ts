@@ -33,6 +33,14 @@ export function smearLine(at: Readonly<Point>, along: Readonly<Point>, zoom: num
   };
 }
 
+// How far a zoom blur pushes a picture's edge outwards, as a share of how far that edge is from the middle: a pixel
+// reads towards the middle by ZOOM_REACH of the way at full strength, so it takes in the edge from that much further
+// out. zoom: 0 to 1.
+export function zoomSpill(zoom: number): number {
+  const reach = clamp(zoom, 0, 1) * ZOOM_REACH;
+  return reach / (1 - reach);
+}
+
 // How many places are read along a line this many canvas pixels long: one a pixel, up to the most.
 export function smearTaps(length: number): number {
   return clamp(Math.ceil(length), 1, SMEAR_TAPS);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GLOW_GAIN, GLOW_KNEE, GLOW_SIGMA, GLOW_TAPS, gaussWeights, glowLight, glowOver, glowPlan, glowRadius, glowWeight } from "@/lib/color/glow";
+import { GLOW_GAIN, GLOW_KNEE, GLOW_SIGMA, GLOW_TAPS, gaussWeights, glowLight, glowOver, glowPlan, glowRadius, glowSpill, glowWeight } from "@/lib/color/glow";
 
 const near = (a: number, b: number, by = 1e-9) => expect(Math.abs(a - b)).toBeLessThanOrEqual(by);
 const nearAll = (a: readonly number[], b: readonly number[]) => {
@@ -20,6 +20,15 @@ describe("how far a glow reaches", () => {
   it("stays between the two whatever it is handed", () => {
     expect(glowRadius(-1, HD)).toBe(glowRadius(0, HD));
     expect(glowRadius(7, HD)).toBe(glowRadius(1, HD));
+  });
+  it("lays its light no further past what gives it than the blur reads: one and a half times the reach", () => {
+    near(glowSpill(0, HD), 1.5 * 16.2);
+    near(glowSpill(1, HD), 1.5 * 86.4);
+    // The blur reads GLOW_TAPS of the small picture's pixels to each side, and one more between two of them.
+    for (const spread of [0, 0.4, 1]) {
+      const plan = glowPlan(spread, HD, 1, HD);
+      expect(Math.abs(glowSpill(spread, HD) - (GLOW_TAPS + 1) * (HD.width / plan.small.width))).toBeLessThan(1);
+    }
   });
 });
 

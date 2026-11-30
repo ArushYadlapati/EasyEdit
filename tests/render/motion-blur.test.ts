@@ -413,6 +413,25 @@ describe("motion blur beside the other effects", () => {
     ]);
   });
 
+  it("a glow's light or a blur's smear that would pass the frame's edge has the clip drawn afresh at each place, as a clip passing it does", () => {
+    // At frame 5 a fifth of the way across: the picture's left side 81 pixels in from the frame's.
+    const nearEdge = (adjust: Record<string, number> = {}) => mover({ keyframes: { x: [{ at: 0, value: 0 }, { at: 10, value: 0.4 }] }, adjust });
+    expect(drawn(project([nearEdge()]), 5).paints).toBe(1);
+    // A tight glow, a short smear along a line and a light zoom blur stay inside the frame: painted once.
+    expect(drawn(project([nearEdge({ glow: 0.5 })]), 5).paints).toBe(1);
+    expect(drawn(project([nearEdge({ dirBlur: 100 })]), 5).paints).toBe(1);
+    expect(drawn(project([nearEdge({ zoomBlur: 0.2 })]), 5).paints).toBe(1);
+    // A number that only shapes an effect reaches nowhere by itself.
+    expect(drawn(project([nearEdge({ glowSpread: 1, dirBlurAngle: 90 })]), 5).paints).toBe(1);
+    // A wide glow (about 130 pixels of light), a long smear (100 pixels to each side) and a strong zoom blur reach
+    // past it: one painting placed again would bring a hard cut in its light or smear into the frame.
+    expect(drawn(project([nearEdge({ glow: 0.5, glowSpread: 1 })]), 5).paints).toBe(8);
+    expect(drawn(project([nearEdge({ dirBlur: 200 })]), 5).paints).toBe(8);
+    expect(drawn(project([nearEdge({ zoomBlur: 1 })]), 5).paints).toBe(8);
+    // In the middle of the frame the same wide glow is far from the edge: still painted once.
+    expect(drawn(project([mover({ adjust: { glow: 0.5, glowSpread: 1 } })]), 5).paints).toBe(1);
+  });
+
   it("with no layer to be had, the clip is drawn sharp where the frame has it", () => {
     const { onFrame, asked } = drawn(project([mover()]), 5, { layers: false });
     expect(asked).toEqual(["motion"]);

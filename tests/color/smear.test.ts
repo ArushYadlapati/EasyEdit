@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SMEAR_TAPS, ZOOM_REACH, smearFine, smearLine, smearStep, smearTaps, smearVector } from "@/lib/color/smear";
+import { SMEAR_TAPS, ZOOM_REACH, smearFine, smearLine, smearStep, smearTaps, smearVector, zoomSpill } from "@/lib/color/smear";
 
 const near = (a: number, b: number, by = 1e-9) => expect(Math.abs(a - b)).toBeLessThanOrEqual(by);
 const FRAME = { width: 1000, height: 500 };
@@ -44,6 +44,17 @@ describe("a zoom blur's line", () => {
     const less = smearLine([0.9, 0.1], [0, 0], 0.25, [0.5, 0.5]);
     near(less.along[0], -0.05);
     near(less.along[1], 0.05);
+  });
+  it("pushes the picture's edge out by its share of the way from the middle: as far again at full strength, not at all at none", () => {
+    expect(zoomSpill(0)).toBe(0);
+    near(zoomSpill(1), 1);
+    expect(zoomSpill(2)).toBe(zoomSpill(1));
+    // The furthest pixel that still reads the picture: its line ends on the picture's edge.
+    for (const zoom of [0.2, 0.5, 1]) {
+      const edge = 0.2; // the picture's edge, this far right of its middle
+      const line = smearLine([0.5 + edge * (1 + zoomSpill(zoom)), 0.5], [0, 0], zoom, [0.5, 0.5]);
+      near(line.from[0] + line.along[0], 0.5 + edge);
+    }
   });
   it("is no line at all at the middle itself, wherever the middle is", () => {
     expect(smearLine([0.5, 0.5], [0, 0], 1, [0.5, 0.5]).along).toEqual([0, 0]);

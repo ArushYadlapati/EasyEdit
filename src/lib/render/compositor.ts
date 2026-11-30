@@ -12,6 +12,8 @@ import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
 import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
+import { glowSpill } from "@/lib/color/glow";
+import { zoomSpill } from "@/lib/color/smear";
 import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
@@ -907,7 +909,7 @@ const samePlace = (a: Transform, b: Transform) => a.x === b.x && a.y === b.y && 
 
 // The box a clip's travel is measured by, in its own pixels about its middle, and whether a picture of the clip can
 // stand in for it. A video, an image and a nest are one picture, costly to paint and no larger than this box (but for
-// a blur's soft edge, which `reach` allows for), so one painted whole can be placed again. Text and shapes are quick
+// a blur's soft edge, a glow's light and a smear, which `reach` allows for), so one painted whole can be placed again. Text and shapes are quick
 // to draw afresh and stay sharp that way, so their box only says how far their corners go: the lines' own width is
 // not measured, the widest they can be is near enough.
 function motionBox(doc: TimelineDoc, clip: Clip, frame: number, t: Transform, options: DrawOptions): { box: LocalRect; reach: number; picture: boolean } | null {
@@ -917,10 +919,23 @@ function motionBox(doc: TimelineDoc, clip: Clip, frame: number, t: Transform, op
     return { box: centred(size), reach: 0, picture: false };
   }
   if (clip.type === "shape") return { box: shapeBox(clip), reach: 0, picture: false };
-  if (clip.type === "nest") return { box: cropRect(centred(doc), t.crop), reach: 3 * adjustAt(clip, frame).blur, picture: true };
+  if (clip.type === "nest") {
+    const box = cropRect(centred(doc), t.crop);
+    return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true };
+  }
   if (clip.type !== "video" && clip.type !== "image") return null;
   const source = options.resolveSource?.(clip, frame) ?? null;
-  return { box: cropRect(centred(mediaSize(doc, clip, source)), t.crop), reach: 3 * adjustAt(clip, frame).blur, picture: true };
+  const box = cropRect(centred(mediaSize(doc, clip, source)), t.crop);
+  return { box, reach: spillOf(doc, adjustAt(clip, frame), box, t), picture: true };
+}
+
+// How far past its own box a picture paints, in its own pixels: a blur's soft edge, and what the card lays past the
+// picture's edge (a glow's light, the smear of a blur along a line or towards the middle). A glow and a blur along a
+// line are project pixels on the frame whatever the clip's size, so they reach further in a small clip's own pixels.
+function spillOf(doc: TimelineDoc, adjust: FullAdjust, box: LocalRect, t: Transform): number {
+  const onFrame = (adjust.glow > 0 ? glowSpill(adjust.glowSpread, doc) : 0) + (adjust.dirBlur > 0 ? adjust.dirBlur / 2 : 0);
+  const zoom = adjust.zoomBlur > 0 ? (Math.max(box.right - box.left, box.bottom - box.top) / 2) * zoomSpill(adjust.zoomBlur) : 0;
+  return 3 * adjust.blur + zoom + (onFrame > 0 ? onFrame / (t.scale * Math.min(1, stretchOf(t))) : 0);
 }
 
 const cornersOf = (box: LocalRect, reach = 0): [number, number][] => [

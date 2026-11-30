@@ -31,6 +31,13 @@ export function glowRadius(spread: number, frame: Size): number {
   return Math.min(frame.width, frame.height) * (GLOW_REACH_LEAST + (GLOW_REACH_MOST - GLOW_REACH_LEAST) * clamp(spread, 0, 1));
 }
 
+// How far past what gives it a glow's light can land, in project pixels: the blur reads GLOW_TAPS of its small
+// picture's pixels to each side, and one more for a read between two of them, where GLOW_SIGMA of them are the bell's
+// width, half the reach. spread: 0 to 1.
+export function glowSpill(spread: number, frame: Size): number {
+  return ((GLOW_TAPS + 1) / GLOW_SIGMA) * (glowRadius(spread, frame) / 2);
+}
+
 // How much of its own light a part gives the glow, 0 to 1. light: how bright the part is, 0 to 1. threshold: how
 // bright a part must be to glow, 0 to 1; at 0 every part gives all of its light.
 export function glowWeight(light: number, threshold: number): number {
