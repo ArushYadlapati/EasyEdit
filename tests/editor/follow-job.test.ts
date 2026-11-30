@@ -289,6 +289,17 @@ describe("following a thing's size and turn too", () => {
     expect(plain.notices).toEqual([MESSAGES.followed]);
   });
 
+  it("is refused for a clip too small to tell size or turn by in the frames as read, when the video's size is not known before", async () => {
+    // With no size known for the file, the two ends are first measured in the frame the playhead shows: on the
+    // title's first frame, the first frame read.
+    for (const playhead of [30, 60]) {
+      const { store, run, state, notices } = setUp({ at: { x: 0.5, y: 0.5 }, playhead, where: () => null, deps: { sizer: sizer(100), asset: () => assetView({ width: null, height: null }) } });
+      await run(true);
+      expect([notices, store.getState().queue], `the playhead at ${playhead}`).toEqual([[MESSAGES.followRefused.small], []]);
+      expect(state.read, `the playhead at ${playhead}`).toBe(playhead - 30 + 1); // it stops reading there
+    }
+  });
+
   it("follows by position alone where the ends have nothing to go by, and says its size and turn were left", async () => {
     // A square under the title's middle on a flat grey frame: its middle can be followed, its two ends cannot.
     const lone = (seconds: number, side: number) => {

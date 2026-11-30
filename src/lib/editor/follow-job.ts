@@ -217,6 +217,9 @@ async function followThrough(deps: FollowDeps, run: FollowRun, job: Through): Pr
     })
     .catch(() => false);
   if (signal.aborted) return null;
+  // The ends were too near each other in the playhead's frame, which stopped the reading there: on the stretch's
+  // first frame, after one frame read.
+  if (small) return "small";
   if (!read || times.length < 2) return "unreadable";
   // A playhead on the very last frame read: the following starts there.
   if (first < 0) begin(early.pop()!, times.length - 1);
