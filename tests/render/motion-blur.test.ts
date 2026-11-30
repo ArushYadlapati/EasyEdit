@@ -455,7 +455,8 @@ describe("motion blur on text and shapes", () => {
 
   it("a text that casts a soft light round its letters, a glow or a blurred shadow, is painted afresh no more than 8 times, as a picture is", () => {
     const style = { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center" };
-    // Each copy of a glow of strength 3 with an outline is six strokes and fills under a 120 pixel canvas blur.
+    // Each copy of a glow of strength 3 with an outline is twelve strokes and fills under a canvas blur: three wide
+    // passes and three hot cores (glowLayers), each filled and outlined.
     const blurred = (calls: Call[]) => {
       let blur = 0;
       let lit = false;
@@ -470,7 +471,7 @@ describe("motion blur on text and shapes", () => {
     const glowing = drawn(project([], [flying({ motionBlur: 1, style: { ...style, glowColor: "#ff00ff", glowSize: 120, glowStrength: 3, outlineColor: "#000000", outlineWidth: 6 } })]), 5);
     expect(glowing.paints).toBe(8);
     expect(glowing.copies).toHaveLength(8);
-    expect(blurred(glowing.motion)).toBe(8 * 6);
+    expect(blurred(glowing.motion)).toBe(8 * 12);
     const shadowed = drawn(project([], [flying({ motionBlur: 1, style: { ...style, shadowColor: "#000000", shadowBlur: 18 } })]), 5);
     expect(shadowed.paints).toBe(8);
     expect(blurred(shadowed.motion)).toBe(8);
