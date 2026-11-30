@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createClipboard } from "@/lib/editor/clipboard";
 import { MESSAGES, explainOpError } from "@/lib/editor/messages";
 import { runCommand } from "@/lib/editor/run-command";
-import { VOLUME_STEP, hasOwnSound, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "@/lib/editor/sound";
+import { ECHO_REVERB_OFF, VOLUME_STEP, echoReverbOffOps, hasEchoReverbOrWidth, hasOwnSound, isCleanedUp, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
@@ -202,5 +202,33 @@ describe("the sound commands", () => {
     expect(st().showAudioMeter).toBe(false);
     runCommand("toggle-audio-meter", ctx);
     expect(st().showAudioMeter).toBe(true);
+  });
+});
+
+describe("a clip's echo, reverb and width beside its clean-up", () => {
+  const clipWith = (sound: Record<string, unknown>) => video("c1", 0, 30, { sound }) as MediaClip;
+  const docWith = (sound: Record<string, unknown>, locked = false) => {
+    const d = sampleDoc();
+    d.tracks[0].clips[0] = clipWith(sound);
+    d.tracks[0].locked = locked;
+    return d;
+  };
+
+  it("tells clean-up apart from an echo, a reverb or a width", () => {
+    expect(isCleanedUp(clipWith({ echo: 0.5, reverb: 0.5, width: 1 }))).toBe(false);
+    expect(isCleanedUp(clipWith({ gate: 0.2 }))).toBe(true);
+    expect(isCleanedUp(clipWith({ lowCut: false, bass: 0 }))).toBe(false);
+    expect([hasEchoReverbOrWidth(clipWith({ echo: 0.1 })), hasEchoReverbOrWidth(clipWith({ width: -0.5 })), hasEchoReverbOrWidth(clipWith({ reverb: 0.1 }))]).toEqual([true, true, true]);
+    expect(hasEchoReverbOrWidth(clipWith({ echoTime: 1, reverbSize: 1, compress: 0.5 }))).toBe(false);
+  });
+
+  it("takes them off in one change, the time and the size back to the usual, and leaves the clean-up", () => {
+    const d = docWith({ bass: 3, echo: 0.4, echoTime: 0.8, reverb: 0.2, width: 0 });
+    expect(echoReverbOffOps(d, "c1")).toEqual([{ op: "update_clip", clipId: "c1", patch: { sound: { echo: 0, echoTime: ECHO_REVERB_OFF.echoTime, reverb: 0 } } }]);
+    expect(ECHO_REVERB_OFF).toEqual({ echo: 0, echoTime: 0.3, reverb: 0, reverbSize: 0.5, width: 0 });
+    // Nothing to do for a clip without them, a clip on a locked track, or one that has no sound.
+    expect(echoReverbOffOps(docWith({ bass: 3 }), "c1")).toEqual([]);
+    expect(echoReverbOffOps(docWith({ echo: 0.4 }, true), "c1")).toEqual([]);
+    expect(echoReverbOffOps(sampleDoc(), "x1")).toEqual([]);
   });
 });

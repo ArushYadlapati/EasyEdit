@@ -28,6 +28,7 @@ export type Levels = { left: number; right: number }; // the loudest sample of e
 export type SoundBus = {
   line(el: Sounding): SoundLine;
   unlock(): void; // call from a press or a key: sets the mix up, or wakes it
+  setMaster(gain: number): void; // how loud the whole mix is, before its limiter: 1 is as mixed
   levels(): Levels | null; // null while there is no mix to read
   close(): void; // lets go of the mix; unlock sets up a new one
 };
@@ -78,6 +79,9 @@ type Line = {
 export function createSoundBus(makeContext: () => AudioContext | null = browserContext, makeCleaner: MakeCleaner = browserCleaner): SoundBus {
   let mix: Mix | null = null;
   let refused = false; // the browser has no Web Audio: not asked again
+  // The whole mix's volume: what was last asked for, and what the master was last told to reach.
+  let master = 1;
+  let masterAimed = 1;
   const lines = new Set<Line>();
   // An element can be given to Web Audio once in its life, so its source is kept for as long as the element is.
   let sources = new WeakMap<object, AudioNode>();
@@ -180,11 +184,17 @@ export function createSoundBus(makeContext: () => AudioContext | null = browserC
       .catch(() => {});
   }
 
+  // An element with no line into a mix sounds by its own volume, which a browser stops at 1: its gain and the whole
+  // mix's volume together, as near as that allows.
+  const ownVolume = (gain: number) => Math.min(1, Math.max(0, gain * master));
+
   function setUp(ctx: AudioContext): Mix {
-    const master = ctx.createGain();
+    const node = ctx.createGain();
     // Always two sides, so a one-sided file is heard, and metered, on both.
-    master.channelCount = 2;
-    master.channelCountMode = "explicit";
+    node.channelCount = 2;
+    node.channelCountMode = "explicit";
+    node.gain.value = master;
+    masterAimed = master;
     const splitter = ctx.createChannelSplitter(2);
     const side = (index: number) => {
       const analyser = ctx.createAnalyser();
@@ -192,9 +202,9 @@ export function createSoundBus(makeContext: () => AudioContext | null = browserC
       splitter.connect(analyser, index);
       return analyser;
     };
-    master.connect(ctx.destination);
-    master.connect(splitter);
-    return { ctx, master, splitter, sides: [side(0), side(1)], scratch: new Float32Array(WINDOW_SAMPLES), worklet: false };
+    node.connect(ctx.destination);
+    node.connect(splitter);
+    return { ctx, master: node, splitter, sides: [side(0), side(1)], scratch: new Float32Array(WINDOW_SAMPLES), worklet: false };
   }
 
   return {
@@ -211,7 +221,7 @@ export function createSoundBus(makeContext: () => AudioContext | null = browserC
             // Eased in from wherever the gain has got to.
             line.node.gain.setTargetAtTime(gain, mix.ctx.currentTime, SMOOTH_SECONDS);
           } else {
-            el.volume = Math.min(1, Math.max(0, gain));
+            el.volume = ownVolume(gain);
           }
         },
         setPan(pan) {
@@ -251,6 +261,18 @@ export function createSoundBus(makeContext: () => AudioContext | null = browserC
         loadWorklet(mix);
       }
       if (mix.ctx.state !== "running") void mix.ctx.resume().catch(() => {});
+    },
+
+    setMaster(gain) {
+      if (master === gain) return;
+      master = gain;
+      if (mix && masterAimed !== gain) {
+        masterAimed = gain;
+        // Eased in from wherever the master has got to, as a line's gain is.
+        mix.master.gain.setTargetAtTime(gain, mix.ctx.currentTime, SMOOTH_SECONDS);
+      }
+      // The elements still on their own volume take it there.
+      for (const line of lines) if (!line.node) line.el.volume = ownVolume(line.gain);
     },
 
     levels() {

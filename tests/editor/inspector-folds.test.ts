@@ -89,6 +89,10 @@ it("names what in a section is not as a new clip has it", () => {
   expect(sectionChanges(changed, "color")).toEqual(["Colors"]);
   expect(sectionChanges(changed, "crop")).toEqual(["Crop"]);
   expect(sectionChanges(changed, "position")).toEqual(["Rotation"]);
+  // An echo, a reverb and a width each have their own word, and are not clean-up; a time or a size alone is nothing.
+  const placed = video("c1", 0, 30, { sound: { echo: 0.3, reverb: 0.2, width: -1, echoTime: 1, reverbSize: 1 } });
+  expect(sectionChanges(placed, "sound")).toEqual(["Echo", "Reverb", "Stereo width"]);
+  expect(sectionChanges(video("c1", 0, 30, { sound: { echoTime: 1, reverbSize: 1, bass: 2 } }), "sound")).toEqual(["Clean up"]);
   // A keyed volume counts even at 100%.
   expect(sectionChanges(video("c1", 0, 30, { keyframes: { volume: [{ at: 0, value: 1 }] } }), "sound")).toEqual(["Volume"]);
   expect(sectionChanges(text("x1", 0, 30, { slot: { name: "slot_1" } }), "slot")).toEqual(["Slot"]);

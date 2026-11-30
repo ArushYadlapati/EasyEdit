@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspector-fields";
-import { mediaWants } from "@/lib/editor/media-plan";
+import { mediaWants, ringingAt } from "@/lib/editor/media-plan";
 import { findClip } from "@/lib/editor/store";
 import { applyGain } from "@/lib/export/mix";
+import { mixVolumeOps } from "@/lib/editor/sound";
 import { soundSchedule } from "@/lib/export/sound-schedule";
-import { clipSound, gainAt, panGains, panOf, soundGain, trackGain } from "@/lib/render/clip-sound";
+import { clipFadeAt, clipSound, fxOf, gainAt, panGains, panOf, ringOf, soundGain, trackGain } from "@/lib/render/clip-sound";
 import { applyOps, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
-import { sampleDoc, video } from "./fixtures";
+import { sampleDoc, text, video } from "./fixtures";
 
 // The sample project (v1: c1 0-30, c2 30-60) with a song m1 on a1.
 function songDoc(extra: Record<string, unknown> = {}): TimelineDoc {
@@ -50,6 +51,25 @@ describe("a track's volume", () => {
     expect(clipSound(keyed.tracks[3], m1(keyed))).toEqual({ gain: 0.5 }); // the keyframes shape it from there
     const silent = run(d, [{ op: "update_track", trackId: "a1", patch: { volume: 0 } }]).doc;
     expect(clipSound(silent.tracks[3], m1(silent))).toBeNull();
+  });
+});
+
+describe("the whole mix's volume, as the inspector sets it", () => {
+  it("is one set_mix, rounded to whole percents and kept within silent and four times", () => {
+    const d = songDoc();
+    expect(mixVolumeOps(d, 0.5)).toEqual([{ op: "set_mix", patch: { volume: 0.5 } }]);
+    expect(mixVolumeOps(d, 0.333333)).toEqual([{ op: "set_mix", patch: { volume: 0.33 } }]);
+    expect(mixVolumeOps(d, 9)).toEqual([{ op: "set_mix", patch: { volume: 4 } }]);
+    expect(mixVolumeOps(d, -1)).toEqual([{ op: "set_mix", patch: { volume: 0 } }]);
+  });
+
+  it("is nothing to do where the mix is already there, a project that never set it being at 1", () => {
+    const d = songDoc();
+    expect(mixVolumeOps(d, 1)).toEqual([]);
+    const quiet = run(d, mixVolumeOps(d, 0.5)).doc;
+    expect(mixVolumeOps(quiet, 0.5)).toEqual([]);
+    expect(mixVolumeOps(quiet, 1)).toEqual([{ op: "set_mix", patch: { volume: 1 } }]);
+    expect(mixVolumeOps(d, Number.NaN)).toEqual([]);
   });
 });
 
@@ -111,5 +131,100 @@ describe("a clip's pan", () => {
     expect(clipFieldOps(m1(d), "pan", "250", fieldContext(d, m1(d)))).toEqual([{ op: "update_clip", clipId: "m1", patch: { pan: 1 } }]);
     expect(clipFieldOps(m1(d), "pan", "-30", fieldContext(d, m1(d)))).toEqual([]);
     expect(clipFieldOps(d.tracks[1].clips[0], "pan", "10", fieldContext(d, d.tracks[1].clips[0]))).toBeNull();
+  });
+});
+
+describe("a clip's echo and reverb ringing on, in the preview as in the export", () => {
+  // A song from 0 to 300 with an echo: eight repeats a quarter of a second apart ring for two seconds, 60 frames. A
+  // title on t1 runs the project on to frame 600, so the export has room to ring it.
+  const runOn = (d: TimelineDoc) => {
+    d.tracks[1].clips.push(text("x3", 300, 300));
+    return d;
+  };
+  const echoing = (extra: Record<string, unknown> = {}) => runOn(songDoc({ sound: { echo: 0.5, echoTime: 0.25 }, ...extra }));
+  const playing = { playing: true, rate: 1 };
+
+  it("lasts from the clip's end for as long as the export rings it, while playing forward", () => {
+    const d = echoing();
+    expect(ringOf(m1(d))).toBe(2);
+    expect(soundSchedule(d, { m1: "song" }, 30, 48_000).voices[0].ring).toBe(2 * 48_000);
+    expect(ringingAt(d, 299, playing)).toEqual([]); // still playing itself
+    expect(ringingAt(d, 300, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(d)) }]);
+    expect(ringingAt(d, 359, playing).map((r) => r.clipId)).toEqual(["m1"]);
+    expect(ringingAt(d, 360, playing)).toEqual([]);
+    // Played twice as fast, the playhead covers twice the frames in the time it rings.
+    expect(ringingAt(d, 419, { playing: true, rate: 2 }).map((r) => r.clipId)).toEqual(["m1"]);
+    expect(ringingAt(d, 420, { playing: true, rate: 2 })).toEqual([]);
+    // Paused, or played backward, nothing rings on.
+    expect(ringingAt(d, 300, { playing: false, rate: 1 })).toEqual([]);
+    expect(ringingAt(d, 300, { playing: true, rate: -1 })).toEqual([]);
+  });
+
+  it("is at the gain the clip ends at, its keyframes and track counted in, and with its pan", () => {
+    const d = echoing({ pan: 0.5, keyframes: { volume: [{ at: 0, value: 1 }, { at: 300, value: 0.4 }] } });
+    d.tracks[3].volume = 0.5;
+    const [ring] = ringingAt(d, 310, playing);
+    expect(ring.volume).toBeCloseTo(0.2, 12);
+    expect(ring.volume).toBe(gainAt(d.tracks[3], m1(d), 300));
+    expect(ring.pan).toBe(0.5);
+    // The export's ring is under the same gain: the voice's keyframes held at their last, times its track.
+    const [voice] = soundSchedule(d, { m1: "song" }, 30, 48_000).voices;
+    const part = { at: 0, left: new Float32Array(10).fill(1), right: new Float32Array(10).fill(1) };
+    applyGain(part, voice.gain, voice.end - voice.start + 48_000, voice.end - voice.start, undefined, voice.envelope, 0, voice.ring);
+    expect(part.left[0]).toBeCloseTo(0.2, 6);
+    // Keys that go on past the clip's end (an end trim leaves them there) are held where the clip ends, in both.
+    const past = echoing({ keyframes: { volume: [{ at: 0, value: 1 }, { at: 600, value: 0 }] } });
+    past.tracks[3].volume = 0.5;
+    expect(ringingAt(past, 310, playing)[0].volume).toBeCloseTo(0.25, 12);
+    const [held] = soundSchedule(past, { m1: "song" }, 30, 48_000).voices;
+    for (const after of [1, 24_000, 95_000]) {
+      const later = { at: 0, left: new Float32Array(10).fill(1), right: new Float32Array(10).fill(1) };
+      applyGain(later, held.gain, held.end - held.start + after, held.end - held.start, undefined, held.envelope, 0, held.ring);
+      expect(later.left[0]).toBeCloseTo(0.25, 6);
+    }
+  });
+
+  it("follows the export's run where the next clip carries the sound on: a fade out on the run's last piece takes the ring down with it", () => {
+    // m1 split at 150: the right piece m2 carries the same file on to 195, here fading out over its last 30 frames.
+    // m1's echo rings from 150 to 210.
+    const split = (extra: Record<string, unknown> = {}) => {
+      const d = echoing();
+      const sound = { echo: 0.5, echoTime: 0.25 };
+      d.tracks[3].clips = [video("m1", 0, 150, { type: "audio", assetId: "song", sound }), video("m2", 150, 45, { type: "audio", assetId: "song", in: 150, sound, ...extra })];
+      return d;
+    };
+    const faded = split({ fadeOut: 30 });
+    // The export makes the two one voice, faded at its end and ringing for none.
+    const [voice] = soundSchedule(faded, { m1: "song", m2: "song" }, 30, 48_000).voices;
+    expect(voice.clipIds).toEqual(["m1", "m2"]);
+    expect("ring" in voice).toBe(false);
+    // The left piece's echo is heard on under the right piece, by the same fade, and stops where the run does.
+    expect(ringingAt(faded, 160, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(faded)) }]);
+    const fading = ringingAt(faded, 185, playing);
+    expect(fading.map((r) => r.clipId)).toEqual(["m1"]);
+    expect(fading[0].volume).toBeCloseTo(clipFadeAt(findClip(faded, "m2")!.clip as MediaClip, 185), 12);
+    expect(fading[0].volume).toBeLessThan(0.3);
+    expect(ringingAt(faded, 195, playing)).toEqual([]);
+    expect(ringingAt(faded, 200, playing)).toEqual([]);
+    // Without the fade the run rings on after its end, the left piece's echo with it, as the export's one voice does.
+    const plain = split();
+    expect(soundSchedule(plain, { m1: "song", m2: "song" }, 30, 48_000).voices[0].ring).toBe(2 * 48_000);
+    expect(ringingAt(plain, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(plain)) }]);
+    expect(ringingAt(plain, 200, playing).map((r) => r.clipId)).toEqual(["m1", "m2"]);
+    // A next clip of another file is a sound of its own: the left piece rings over it whatever it does.
+    const other = split({ fadeOut: 30, assetId: "other" });
+    expect(ringingAt(other, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(other)) }]);
+    expect(ringingAt(other, 200, playing).map((r) => r.clipId)).toEqual(["m1"]);
+  });
+
+  it("is none for a clip that fades out, a clip without an echo or reverb, a muted track or one turned down to nothing", () => {
+    expect(ringingAt(echoing({ fadeOut: 15 }), 300, playing)).toEqual([]);
+    expect(ringingAt(songDoc({ sound: { echoTime: 1, reverbSize: 1, compress: 0.5 } }), 300, playing)).toEqual([]);
+    const muted = echoing();
+    muted.tracks[3].muted = true;
+    expect(ringingAt(muted, 300, playing)).toEqual([]);
+    expect(ringingAt(echoing({ volume: 0 }), 300, playing)).toEqual([]);
+    // Nor a clip played faster than an element can play it, which was never heard.
+    expect(ringingAt(echoing({ speed: 16, duration: 300 }), 300, { playing: true, rate: 2 })).toEqual([]);
   });
 });

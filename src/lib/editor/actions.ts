@@ -46,6 +46,7 @@ import { mediaClipFor, mediaLengthFrames } from "./media-clips";
 import { MESSAGES, explainOpError } from "./messages";
 import { placeClips } from "./placement";
 import { cleanUpOps, duckOps, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "./sound";
+import { cutSoundOps, type CutSound } from "./sound-design";
 import { angleSoundOps, anglesOf, cutToAngleOps } from "./multicam";
 import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, hasRampedVideo, rampOps, removeRampOps, reverseOps, type RampId } from "./speed";
@@ -217,6 +218,22 @@ export function addLogo(store: EditorStore, asset: AssetView, opts: { stillSecon
   }
   const result = state.edit(placement.ops, "add logo");
   if (result.ok) state.select(placement.clipIds);
+  return result.ok;
+}
+
+// Puts a built-in sound on the cut where the clip starts (an impact on its first frame, a whoosh passing on the cut,
+// a riser reaching its top on it), on an audio track with room, and selects the sound. The clip itself is not changed
+// and the two are not linked. Returns whether the sound went in.
+export function addSoundAtCut(store: EditorStore, clipId: string, kind: CutSound): boolean {
+  const state = store.getState();
+  if (!state.canEdit) return false;
+  const plan = cutSoundOps(state.doc, clipId, kind, () => nanoid(10));
+  if (!plan.ok) {
+    if (plan.why === "room") state.notify("error", MESSAGES.noRoom);
+    return false;
+  }
+  const result = state.edit(plan.ops, "add sound");
+  if (result.ok) state.select(plan.clipIds);
   return result.ok;
 }
 

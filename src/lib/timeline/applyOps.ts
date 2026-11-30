@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { bandsSet, type ColorBands } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
@@ -124,8 +125,13 @@ function clipEffects(clip: EffectsHolder): readonly string[] {
 // expected, so the first change records an undo that goes back to the neutral value.
 const TRANSFORM_FILL: Record<string, () => unknown> = { crop: () => ({ ...NO_CROP }), stretch: () => NO_STRETCH, flipH: () => false, flipV: () => false };
 
-// A sound's clean-up with every part off.
-const SOUND_OFF: Record<string, unknown> = { lowCut: false, gate: 0, bass: 0, mid: 0, treble: 0, compress: 0, denoise: 0 };
+// A sound's clean-up, echo, reverb and width with every part off: the very values the preview and the export take for
+// a part never set (an echo's time and a room's size at their usual values).
+const SOUND_OFF: Record<string, unknown> = { ...NO_FX };
+
+// The whole mix's settings, each with its neutral value. set_mix fills a missing one before it is set or expected, so
+// the first change records an undo that goes back to the neutral value.
+const MIX_FILL: Record<string, unknown> = { volume: 1 };
 
 // A grade with every part off: wheels at rest, straight curves, none of the eight colours changed, no look-up table
 // and, for one, all of it.
@@ -931,6 +937,22 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (op.size) rest[op.format] = { width: op.size.width, height: op.size.height };
         if (Object.keys(rest).length) doc.safeAreas = rest;
         else delete doc.safeAreas;
+        break;
+      }
+
+      case "set_mix": {
+        const mix: Record<string, unknown> = { ...doc.mix };
+        for (const key of [...givenKeys(op.patch), ...givenKeys(op.expect)]) {
+          if (Object.hasOwn(MIX_FILL, key) && mix[key] === undefined) mix[key] = MIX_FILL[key];
+        }
+        if (op.expect && !holds(mix, op.expect)) throw stale("the mix");
+        const before = { ...mix };
+        for (const [key, value] of Object.entries(op.patch)) if (value !== undefined) mix[key] = value;
+        const { old, now } = diffFields(before, mix);
+        // Nothing changed: the project is left as it was, with no field where it had none.
+        if (!Object.keys(old).length) break;
+        groups.push([{ op: "set_mix", patch: old, expect: now }]);
+        doc.mix = mix;
         break;
       }
 

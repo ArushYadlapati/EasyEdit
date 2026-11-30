@@ -6,7 +6,7 @@ import { MediaProvider, type MediaServices } from "@/components/editor/media/med
 import { upcomingWants } from "@/components/editor/media/media-pool";
 import { Preview } from "@/components/editor/preview";
 import { usePlayback } from "@/components/editor/use-playback";
-import { mediaWants } from "@/lib/editor/media-plan";
+import { mediaWants, ringingAt } from "@/lib/editor/media-plan";
 import { viewDoc, type EditorStore } from "@/lib/editor/store";
 import { drawFrame } from "@/lib/render/compositor";
 import { makeStore } from "../editor/fixtures";
@@ -220,7 +220,7 @@ describe("the preview canvas", () => {
     runFrame(16);
     const doc = viewDoc(store.getState());
     expect(pool.preload.mock.calls).toEqual([[["a"]]]);
-    expect(pool.sync.mock.calls).toEqual([[mediaWants(doc, 10, { playing: false, rate: 1 }), upcomingWants(doc, 10)]]);
+    expect(pool.sync.mock.calls).toEqual([[mediaWants(doc, 10, { playing: false, rate: 1 }), upcomingWants(doc, 10), ringingAt(doc, 10, { playing: false, rate: 1 })]]);
     expect(upcomingWants(doc, 10).map((want) => want.clipId)).toEqual(["c2"]); // starts within the window: readied now
     expect(pool.preload.mock.invocationCallOrder[0]).toBeLessThan(pool.sync.mock.invocationCallOrder[0]);
     expect(pool.sync.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(drawFrame).mock.invocationCallOrder[0]);
@@ -233,10 +233,10 @@ describe("the preview canvas", () => {
     act(() => store.getState().play());
     runFrame(10); // too soon for the loop to move the playhead
     const doc = viewDoc(store.getState());
-    expect(pool.sync.mock.calls).toEqual([[mediaWants(doc, 0, { playing: true, rate: 1 }), upcomingWants(doc, 0)]]);
+    expect(pool.sync.mock.calls).toEqual([[mediaWants(doc, 0, { playing: true, rate: 1 }), upcomingWants(doc, 0), ringingAt(doc, 0, { playing: true, rate: 1 })]]);
     act(() => store.getState().shuttle("l"));
     runFrame(20);
-    expect(pool.sync.mock.calls.at(-1)).toEqual([mediaWants(doc, 0, { playing: true, rate: 2 }), upcomingWants(doc, 0)]);
+    expect(pool.sync.mock.calls.at(-1)).toEqual([mediaWants(doc, 0, { playing: true, rate: 2 }), upcomingWants(doc, 0), ringingAt(doc, 0, { playing: true, rate: 2 })]);
     expect(drawFrame).toHaveBeenCalledTimes(2);
   });
 

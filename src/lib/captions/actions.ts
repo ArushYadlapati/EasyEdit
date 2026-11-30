@@ -1,3 +1,4 @@
+import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import type { BrandFonts } from "@/lib/brand/types";
 import { nearestWeight } from "@/lib/brand/fonts";
 import { addTrackOps } from "@/lib/editor/commands";
@@ -20,7 +21,9 @@ import type { TranscribeStage } from "./speech/protocol";
 // What the Captions tab does to the project: which clips Auto captions works on, the edits it makes, and the run that
 // hears each file and makes them.
 
-const hasSpeech = (clip: Clip): clip is MediaClip => clip.type === "video" || clip.type === "audio";
+// A clip that may have words to hear: a video or an audio clip of the space's own media. A built-in sound has none,
+// and no file the server keeps words for.
+const hasSpeech = (clip: Clip): clip is MediaClip => (clip.type === "video" || clip.type === "audio") && !isBuiltInSound(clip.assetId);
 
 // The selected video and audio clips; with nothing selected, every video and audio clip in the project. A selected
 // caption clip stands for the clips of its file under it. A selection of only other kinds of clip has nothing to

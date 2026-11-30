@@ -21,10 +21,15 @@ export function isKeyFrame(frame: number, fps: number): boolean {
 
 export type AudioBlock = { beforeFrame: number; startSample: number; sampleCount: number };
 
+// How many samples the sound track has: exactly as long as the picture, multiplied first so whole numbers stay whole.
+export function soundLength(totalFrames: number, fps: number, sampleRate: number): number {
+  return Math.ceil((totalFrames * sampleRate) / fps);
+}
+
 // The sound track, exactly as long as the picture, cut into one block per second of picture. Block s starts at sample
 // s × sampleRate and is written just before frame s × fps, so sound and picture reach the file side by side.
 export function audioBlocks(totalFrames: number, fps: number, sampleRate: number): AudioBlock[] {
-  const totalSamples = Math.ceil((totalFrames * sampleRate) / fps); // multiply first, so whole numbers stay whole
+  const totalSamples = soundLength(totalFrames, fps, sampleRate);
   const blocks: AudioBlock[] = [];
   for (let s = 0; s * sampleRate < totalSamples; s++) {
     const startSample = s * sampleRate;

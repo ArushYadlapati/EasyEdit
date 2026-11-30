@@ -1,8 +1,8 @@
-import { NO_FX, isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
-import type { Clip, MediaClip, TimelineDoc, Track } from "@/lib/timeline";
+import { NO_FX, isPlainFx, ringSeconds, type FxSettings } from "@/lib/audio/clean-dsp";
+import type { Clip, Keyframe, MediaClip, TimelineDoc, Track } from "@/lib/timeline";
 import { isKeyframed, volumeAt } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
-import { isSpeedKeyed } from "@/lib/timeline/time-map";
+import { isSpeedKeyed, speedKeys, speedRange } from "@/lib/timeline/time-map";
 
 // Which clips the preview plays, which of them sound and how loud. The preview's media plan and the export both
 // decide from here, so a file sounds like the editor. Worker-safe.
@@ -36,6 +36,50 @@ export function fxOf(clip: Clip): FxSettings | null {
   if ((clip.type !== "video" && clip.type !== "audio") || !clip.sound) return null;
   const fx: FxSettings = { ...NO_FX, ...clip.sound };
   return isPlainFx(fx) ? null : fx;
+}
+
+// How long a clip goes on sounding after its end, in seconds: its echo's repeats and its reverb's room, as long as
+// ringSeconds gives, while the playhead runs on. A clip that fades out has faded its echo and reverb with it, so it
+// rings for none; one with neither rings for none.
+export function ringOf(clip: Clip): number {
+  const fx = fxOf(clip);
+  if (!fx || fadeFrames(clip as MediaClip).out > 0) return 0;
+  return ringSeconds(fx);
+}
+
+// Whether `next` carries on `clip`'s sound with no break: it starts on the frame `clip` ends, at the same speed, volume,
+// pan and sound settings, from the in point `clip` reaches, with no volume keyframes on either and no fade at the cut.
+// A speed that changes along either clip keeps the two apart. The export plays such a run as one sound, so an echo or
+// a reverb rings on through it and a fade out on its last clip takes all of it down; the preview's ring follows the
+// same rule. Whether the two play the same file is the caller's to say.
+export function carriesOn(clip: MediaClip, next: MediaClip): boolean {
+  return (
+    !rampOf(clip) &&
+    !rampOf(next) &&
+    !isKeyframed(clip, "volume") &&
+    !isKeyframed(next, "volume") &&
+    panOf(clip) === panOf(next) &&
+    JSON.stringify(fxOf(clip)) === JSON.stringify(fxOf(next)) &&
+    fadeFrames(clip).out === 0 &&
+    fadeFrames(next).in === 0 &&
+    next.start === clip.start + clip.duration &&
+    speedOf(next) === speedOf(clip) &&
+    next.volume === clip.volume &&
+    next.in === clip.in + clip.duration * speedOf(clip)
+  );
+}
+
+// A clip's speed keyframes when its speed really changes along it. Keyframes that all say one speed are that speed.
+export function rampOf(clip: MediaClip): Keyframe[] | null {
+  const keys = speedKeys(clip);
+  if (!keys) return null;
+  const { min, max } = speedRange(clip);
+  return min === max ? null : [...keys];
+}
+
+// The one speed a clip plays at when its speed does not change along it: its own, or the one its keyframes all say.
+export function speedOf(clip: MediaClip): number {
+  return speedKeys(clip) ? speedRange(clip).min : clip.speed;
 }
 
 // Where a clip's sound sits between left (−1) and right (1); 0 is as recorded.

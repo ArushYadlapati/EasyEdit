@@ -203,33 +203,57 @@ it("clipMenu follows the selection and the playhead", () => {
   st().select(["x1"]);
   st().seek(30);
   const entries = clipMenu(st());
-  expect(entries.map((e) => e.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Edit text", "Crop", "Reset crop", "Nest", "Delete"]);
-  expect(ids(entries)).toEqual(["cut", "copy", "duplicate", "split", "edit-text", "crop", "reset-crop", "nest", "delete"]);
-  for (const entry of entries.filter((e) => !["edit-text", "crop", "reset-crop", "nest"].includes(e.id))) expect(entry.command).toBe(entry.id);
-  expect(entries.filter((e) => e.separatorBefore).map((e) => e.id)).toEqual(["duplicate", "split", "nest", "delete"]);
+  expect(entries.map((e) => e.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Edit text", "Crop", "Reset crop", "Add impact here", "Add whoosh here", "Add riser here", "Nest", "Delete"]);
+  expect(ids(entries)).toEqual(["cut", "copy", "duplicate", "split", "edit-text", "crop", "reset-crop", "sound-impact", "sound-whoosh", "sound-riser", "nest", "delete"]);
+  const plain = ["edit-text", "crop", "reset-crop", "sound-impact", "sound-whoosh", "sound-riser", "nest"]; // these are no commands: they have no key
+  for (const entry of entries.filter((e) => !plain.includes(e.id))) expect(entry.command).toBe(entry.id);
+  for (const entry of entries.filter((e) => plain.includes(e.id))) expect(entry.command).toBeUndefined();
+  expect(entries.filter((e) => e.separatorBefore).map((e) => e.id)).toEqual(["duplicate", "split", "sound-impact", "nest", "delete"]);
   expect(entries.filter((e) => e.danger).map((e) => e.id)).toEqual(["delete"]);
   // edit follows the shortcut table: Copy changes nothing.
-  expect(entries.filter((e) => e.edit).map((e) => e.id)).toEqual(["cut", "duplicate", "split", "edit-text", "crop", "reset-crop", "nest", "delete"]);
-  // x1 is not cropped.
-  expect(enabled(entries)).toEqual(["cut", "copy", "duplicate", "split", "edit-text", "crop", "nest", "delete"]);
+  expect(entries.filter((e) => e.edit).map((e) => e.id)).toEqual(["cut", "duplicate", "split", "edit-text", "crop", "reset-crop", "sound-impact", "sound-whoosh", "sound-riser", "nest", "delete"]);
+  // x1 is not cropped, and it starts the project: an impact can land on its first frame, but nothing can lead up to it.
+  expect(enabled(entries)).toEqual(["cut", "copy", "duplicate", "split", "edit-text", "crop", "sound-impact", "nest", "delete"]);
   // Two clips keep the original five; the video among them adds its sound's two and its speed's two.
   st().select(["c1", "x1"]);
   expect(clipMenu(st()).map((e) => e.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Mute", "Separate audio", "Reverse", "Freeze frame", "Link clips", "Nest clips", "Delete"]);
   st().select(["x1"]);
 
   st().seek(70);
-  expect(enabled(clipMenu(st()))).toEqual(["cut", "copy", "duplicate", "edit-text", "crop", "nest", "delete"]);
+  expect(enabled(clipMenu(st()))).toEqual(["cut", "copy", "duplicate", "edit-text", "crop", "sound-impact", "nest", "delete"]);
 
   st().seek(30);
   lockTrack(store, "t1");
-  expect(enabled(clipMenu(st()))).toEqual(["copy", "duplicate"]);
+  // A sound for the clip's cut goes on an audio track and changes nothing on the locked one.
+  expect(enabled(clipMenu(st()))).toEqual(["copy", "duplicate", "sound-impact"]);
   // One selected clip on a locked track is enough.
   st().select(["x1", "c1"]);
   expect(byId(clipMenu(st()), "cut").disabled).toBe(true);
   expect(byId(clipMenu(st()), "delete").disabled).toBe(true);
   st().select(["c1"]);
   // The playhead is at c1's end, off the clip, so there is no frame of it to freeze.
-  expect(enabled(clipMenu(st()))).toEqual(["cut", "copy", "duplicate", "crop", "mute-clip", "separate-audio", "reverse-clip", "nest", "delete"]);
+  expect(enabled(clipMenu(st()))).toEqual(["cut", "copy", "duplicate", "crop", "mute-clip", "separate-audio", "reverse-clip", "sound-impact", "nest", "delete"]);
+});
+
+it("clipMenu offers a sound for the cut where one picture or title starts, and greys what has no room to lead up to it", () => {
+  const store = makeStore();
+  const st = () => store.getState();
+  const sounds = () => clipMenu(st()).filter((e) => e.id.startsWith("sound-")).map((e) => [e.id, e.label, !e.disabled]);
+  // x2 starts three seconds in: there is room before it for a whoosh to pass and a riser to build.
+  st().select(["x2"]);
+  expect(sounds()).toEqual([["sound-impact", "Add impact here", true], ["sound-whoosh", "Add whoosh here", true], ["sound-riser", "Add riser here", true]]);
+  // c2 starts one second in: the riser loses its beginning but still fits.
+  st().select(["c2"]);
+  expect(sounds().map(([, , on]) => on)).toEqual([true, true, true]);
+  // c1 starts the project.
+  st().select(["c1"]);
+  expect(sounds().map(([, , on]) => on)).toEqual([true, false, false]);
+  // Not for several clips at once, and not for a sound.
+  st().select(["c2", "x2"]);
+  expect(sounds()).toEqual([]);
+  const withSong = makeStore({ doc: { ...sampleDoc(), tracks: sampleDoc().tracks.map((t) => (t.id === "a1" ? { ...t, clips: [video("m1", 0, 300, { type: "audio", assetId: "song" })] } : t)) } });
+  withSong.getState().select(["m1"]);
+  expect(clipMenu(withSong.getState()).some((e) => e.id.startsWith("sound-"))).toBe(false);
 });
 
 it("clipMenu offers Mute and Separate audio for clips that sound", () => {
@@ -456,7 +480,7 @@ it("clipMenu and laneMenu grey every editing entry while a gesture is live", () 
   st().seek(30);
   st().setGesture([{ op: "move_clip", clipId: "x1", start: 5 }]);
   const clip = clipMenu(st());
-  expect(clip.filter((e) => e.edit)).toHaveLength(8);
+  expect(clip.filter((e) => e.edit)).toHaveLength(11);
   expect(enabled(clip)).toEqual(["copy"]);
   const lane = laneMenu(st(), true, "v1");
   expect(lane.filter((e) => e.edit)).toHaveLength(lane.length);

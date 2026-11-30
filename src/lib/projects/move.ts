@@ -7,6 +7,7 @@ import { meetsRole } from "@/lib/access-rules";
 import type { Role } from "@/lib/allowlist/service";
 import { FORBIDDEN_BODY } from "@/lib/api-errors";
 import { requireRole, type Actor } from "@/lib/actor";
+import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import type { DriveClient } from "@/lib/drive/client";
 import { DriveError } from "@/lib/drive/token";
 import { LIMITS } from "@/lib/limits";
@@ -54,10 +55,11 @@ const notFound = () => new ServiceError("NOT_FOUND", 404, "Not found");
 const goneMove = () => new ServiceError("NOT_FOUND", 404, MOVE_MESSAGES.gone);
 
 // Every media clip's asset id, each once, in track and clip order, a nest's clips after the nest. Text clips and
-// empty slots have none.
+// empty slots have none. A built-in sound is left out: it is no file of the space's, every space has it, and a move
+// has nothing to copy for it.
 export function usedAssetIds(doc: TimelineDoc): string[] {
   const ids = new Set<string>();
-  for (const clip of everyClip(doc)) if (isMediaClip(clip)) ids.add(clip.assetId);
+  for (const clip of everyClip(doc)) if (isMediaClip(clip) && !isBuiltInSound(clip.assetId)) ids.add(clip.assetId);
   return [...ids];
 }
 
@@ -467,7 +469,8 @@ function ontoCopies(doc: TimelineDoc, copyOf: Map<string, string>): { doc: Timel
         ops.push({ op: "update_clip", clipId: clip.id, patch: { assetId: clip.assetId } });
         continue;
       }
-      if (!isMediaClip(clip)) continue;
+      // A built-in sound has no copy and needs none: it keeps its id.
+      if (!isMediaClip(clip) || isBuiltInSound(clip.assetId)) continue;
       clip.assetId = copyOf.get(clip.assetId)!;
       ops.push({ op: "update_clip", clipId: clip.id, patch: { assetId: clip.assetId } });
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MAX_IDLE_ELEMENTS, createMediaPool, upcomingWants, type MediaElement, type MediaPool, type PairDecoder } from "@/components/editor/media/media-pool";
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { mediaWants, upcomingAssetIds, type MediaWant } from "@/lib/editor/media-plan";
 import { createMediaFiles, createMemoryStore } from "@/lib/media/media-files";
 import { IMAGE_MAX_SIDE } from "@/lib/media/preview-spec";
@@ -216,7 +217,7 @@ describe("the media pool", () => {
 
   it("with a mix, gives each element's line its clip's sound clean-up, and none where the clip has none", async () => {
     const h = await setup({ mix: true });
-    const fx = { lowCut: true, gate: 0, bass: 2, mid: 0, treble: 0, compress: 0, denoise: 0 };
+    const fx = { ...NO_FX, lowCut: true, bass: 2 };
     await h.syncSettled([want("c1", "a", { rate: 1, volume: 1, fx })]);
     const kept = h.lines.get(h.made[0])!;
     expect(kept.fx.at(-1)).toEqual(fx);
@@ -797,5 +798,117 @@ describe("the media pool and smooth slow motion", () => {
     expect(h.pool.resolveSource(clip("c1"), 15)).toBeNull(); // the asset plays another file now
     await h.syncSettled([smooth("c1", 0.5)]);
     expect(h.readers.map((r) => [r.fileId, r.closed])).toEqual([["p1", true], ["p2", false]]);
+  });
+});
+
+describe("the media pool while a clip's echo or reverb rings on", () => {
+  const echo = { ...NO_FX, echo: 0.5, echoTime: 0.25 };
+  const ring = (clipId: string, volume = 0.8) => ({ clipId, volume, fx: echo });
+  // A clip playing with its echo, and then the playhead just past its end.
+  async function ended() {
+    const h = await setup({ mix: true });
+    await h.syncSettled([want("c1", "a", { rate: 1, volume: 0.8, fx: echo })]);
+    const [el] = h.made;
+    Object.assign(el, { readyState: 2 }).fire("loadeddata");
+    return { h, el, line: h.lines.get(el)! };
+  }
+
+  it("keeps the ended clip's line at its last gain and its echo, the element itself standing still", async () => {
+    const { h, el, line } = await ended();
+    h.pool.sync([], [], [ring("c1")]);
+    expect(el.paused).toBe(true);
+    expect([line.gains.at(-1), line.fx.at(-1), el.muted]).toEqual([0.8, echo, false]);
+    expect(line.closed).toBe(false);
+  });
+
+  it("turns the line down once the ring is over, or the playhead is paused or moved away, and only once", async () => {
+    const { h, line } = await ended();
+    h.pool.sync([], [], [ring("c1")]);
+    h.pool.sync([], [], []);
+    expect(line.gains.at(-1)).toBe(0);
+    // Its echo is taken off too, so the worklet does not go on running it on silence for as long as the element is kept.
+    expect(line.fx.at(-1)).toBeNull();
+    const calls = [line.gains.length, line.fx.length];
+    h.pool.sync([], [], []);
+    expect([line.gains.length, line.fx.length]).toEqual(calls);
+  });
+
+  it("gives a clip standing still under the playhead its clean-up without its echo or reverb, and both back when it plays", async () => {
+    const h = await setup({ mix: true });
+    const sound = { ...NO_FX, compress: 0.5, echo: 0.5, reverb: 0.3, width: 0.5 };
+    // Paused, or waiting to play: nothing comes in for an echo or a reverb to work on, so they would ring on silence.
+    await h.syncSettled([want("c1", "a", { rate: 0, volume: 0, fx: sound })]);
+    const line = h.lines.get(h.made[0])!;
+    expect(line.fx.at(-1)).toEqual({ ...sound, echo: 0, reverb: 0 });
+    h.pool.sync([want("c1", "a", { rate: 1, volume: 1, fx: sound })]);
+    expect(line.fx.at(-1)).toEqual(sound);
+    // An echo alone leaves nothing on once it is taken off.
+    h.pool.sync([want("c1", "a", { rate: 0, volume: 0, fx: echo })]);
+    expect(line.fx.at(-1)).toBeNull();
+    // A clip read ahead waits at its first moment the same way.
+    h.pool.sync([], [want("c2", "a", { seconds: 3, fx: echo })]);
+    await settle();
+    h.pool.sync([], [want("c2", "a", { seconds: 3, fx: echo })]);
+    expect(h.lines.get(h.made.at(-1)!)!.fx.every((fx) => fx === null)).toBe(true);
+  });
+
+  it("does not touch the line of an idle clip that has no echo or reverb", async () => {
+    const h = await setup({ mix: true });
+    await h.syncSettled([want("c1", "a", { rate: 1, volume: 0.8, fx: { ...NO_FX, compress: 0.5 } })]);
+    const line = h.lines.get(h.made[0])!;
+    const calls = line.gains.length;
+    h.pool.sync([]);
+    h.pool.sync([]);
+    expect(line.gains).toHaveLength(calls);
+  });
+
+  it("lets a clip under the playhead take the ringing element over, as a split's right piece does", async () => {
+    const { h, el, line } = await ended();
+    h.pool.sync([want("g1", "a", { rate: 1, volume: 1, seconds: 1 })], [], [ring("c1")]);
+    expect(h.made).toEqual([el]);
+    expect(line.gains.at(-1)).toBe(1); // the new clip's gain, its own fx
+    expect(line.fx.at(-1)).toBeNull();
+  });
+
+  it("does not let a clip read ahead take it: that clip gets an element of its own and the ring goes on", async () => {
+    const { h, el, line } = await ended();
+    h.pool.sync([], [want("c2", "a", { seconds: 3 })], [ring("c1")]);
+    await settle();
+    h.pool.sync([], [want("c2", "a", { seconds: 3 })], [ring("c1")]);
+    expect(h.made).toHaveLength(2);
+    expect(h.made[1]).not.toBe(el);
+    expect(line.gains.at(-1)).toBe(0.8);
+    // Without a ring it would have taken it, as before.
+    const plain = await setup({ mix: true });
+    await plain.syncSettled([want("c1", "a", { rate: 1, volume: 0.8 })]);
+    Object.assign(plain.made[0], { readyState: 2 }).fire("loadeddata");
+    plain.pool.sync([], [want("c2", "a", { seconds: 3 })]);
+    expect(plain.made).toHaveLength(1);
+  });
+
+  it("keeps a ringing element among those it holds on to when many are idle", async () => {
+    const h = await setup({ mix: true, assets: [videoAsset(), videoAsset({ id: "b", previewFileId: "p2" })], stored: ["p1", "p2"] });
+    await h.syncSettled([want("c1", "a", { rate: 1, volume: 0.8, fx: echo })]);
+    const line = h.lines.get(h.made[0])!;
+    // Five clips of another file play one after another while it rings, each in an element of its own.
+    for (const n of [2, 3, 4, 5, 6]) {
+      h.pool.sync([want(`c${n}`, "b", { rate: 1, volume: 1 })], [], [ring("c1")]);
+      await settle();
+      h.pool.sync([want(`c${n}`, "b", { rate: 1, volume: 1 })], [], [ring("c1")]);
+    }
+    expect(h.made).toHaveLength(6);
+    expect(line.closed).toBe(false);
+    expect(line.gains.at(-1)).toBe(0.8);
+    // The one used longest ago is let go of instead.
+    expect(h.lines.get(h.made[1])!.closed).toBe(true);
+  });
+
+  it("rings nothing without a mix, where an element has only its own volume", async () => {
+    const h = await setup();
+    await h.syncSettled([want("c1", "a", { rate: 1, volume: 0.8, fx: echo })]);
+    const [el] = h.made;
+    h.pool.sync([], [], [ring("c1")]);
+    expect(el.paused).toBe(true);
+    expect(h.lines.size).toBe(0);
   });
 });

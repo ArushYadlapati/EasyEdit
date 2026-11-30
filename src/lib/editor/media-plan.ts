@@ -1,5 +1,5 @@
-import type { FxSettings } from "@/lib/audio/clean-dsp";
-import { clipFadeAt, fxOf, gainAt, panOf, playsInPreview } from "@/lib/render/clip-sound";
+import { isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
+import { carriesOn, clipFadeAt, fxOf, gainAt, panOf, playsInPreview, ringOf } from "@/lib/render/clip-sound";
 import { tailAt } from "@/lib/render/compositor";
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc, Track } from "@/lib/timeline";
@@ -59,6 +59,65 @@ export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boo
     }
   }
   return wants;
+}
+
+// A clip's sound settings for an element that stands still under the playhead (paused, scrubbed, at a speed it cannot
+// play, or waiting to start): its clean-up as it is, but no echo or reverb, which would only go on working on
+// silence. They are given back when it plays, starting empty, as an element just started would. Null when nothing is
+// left on.
+export function stillFx(fx: FxSettings | null): FxSettings | null {
+  if (!fx || (!(fx.echo > 0) && !(fx.reverb > 0))) return fx;
+  const still = { ...fx, echo: 0, reverb: 0 };
+  return isPlainFx(still) ? null : still;
+}
+
+// A clip that has ended while its echo or reverb still rings: its element stands still, silent, and its line into the
+// mix is kept at the gain the clip ended at, so what rings on is heard. volume, pan and fx as in a MediaWant.
+export type Ringing = { clipId: string; volume: number; pan?: number; fx: FxSettings };
+
+// The clips after this one on its track that carry its sound on with no break, in order, as the export joins them
+// into one voice with it: the same file picking up where it left off (carriesOn). Empty when the next clip does not.
+function carriedOnBy(track: Track, clip: MediaClip): MediaClip[] {
+  const run: MediaClip[] = [];
+  for (let last = clip; ; ) {
+    const end = last.start + last.duration;
+    const next = track.clips.find((c): c is MediaClip => c.start === end && playsInPreview(track, c) && c.assetId === last.assetId && carriesOn(last, c));
+    if (!next) return run;
+    run.push(next);
+    last = next;
+  }
+}
+
+// The clips that ring on at this frame: while playing forward, for as long after a clip's end as its echo and reverb
+// ring (ringOf, the export's rule), counted at the speed the playhead moves, under the gain the export gives the ring.
+// Only a clip that was heard as it ended rings: on a muted track, at a speed the browser cannot play, or turned down
+// to nothing, none does. Where the next clips carry the sound on, the export plays them and this one as one voice:
+// the ring is then taken down by a fade out on the last of them, as the rest of that voice is, and ends with it.
+export function ringingAt(doc: TimelineDoc, frame: number, play: { playing: boolean; rate: number }): Ringing[] {
+  if (!play.playing || !(play.rate > 0)) return [];
+  const rings: Ringing[] = [];
+  for (const track of expandNests(doc).tracks) {
+    for (const clip of track.clips) {
+      if (!playsInPreview(track, clip)) continue;
+      const end = clip.start + clip.duration;
+      const seconds = ringOf(clip);
+      if (frame < end || seconds === 0 || frame >= end + seconds * doc.fps * play.rate) continue;
+      const product = play.rate * clip.speed;
+      if (product < MIN_ELEMENT_RATE || product > MAX_ELEMENT_RATE) continue;
+      let fade = 1;
+      const run = carriedOnBy(track, clip);
+      if (run.length > 0) {
+        const last = run[run.length - 1];
+        const piece = run.find((next) => under(next, frame));
+        if (piece) fade = clipFadeAt(piece, frame);
+        else if (ringOf(last) === 0) continue; // the run has ended, faded out, and rings for none
+      }
+      const volume = gainAt(track, clip, end) * fade;
+      if (volume === 0) continue;
+      rings.push({ clipId: clip.id, volume, ...(panOf(clip) !== 0 && { pan: panOf(clip) }), fx: fxOf(clip)! });
+    }
+  }
+  return rings;
 }
 
 // The assets of the clips under the frame or starting within PRELOAD_SECONDS of it, each once, in document order.

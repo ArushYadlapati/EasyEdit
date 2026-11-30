@@ -30,6 +30,11 @@ function richMarkers(): TimelineDoc {
   return { ...rich(), markers: [{ id: "k1", at: 10, name: "Start" }, { id: "k2", at: 40, name: "" }] };
 }
 
+// A mix that has been set before: an undone change keeps the field, so its start has one.
+function richMix(): TimelineDoc {
+  return { ...rich(), mix: { volume: 2 } };
+}
+
 function richLuts(): TimelineDoc {
   return { ...rich(), luts: [{ id: "l1", name: "Teal", size: 2, data: "B".repeat(32) }, { id: "l2", name: "Bleach", size: 2, data: "C".repeat(32) }] };
 }
@@ -88,6 +93,7 @@ const CASES: [string, Op, (() => TimelineDoc)?][] = [
   ["set_format custom", { op: "set_format", format: "custom", width: 816, height: 1056 }],
   ["set_safe_area", { op: "set_safe_area", format: "short_9x16", size: { width: 0.8, height: 0.6 } }],
   ["set_safe_area back to the default", { op: "set_safe_area", format: "short_9x16", size: null }, richSafeArea],
+  ["set_mix", { op: "set_mix", patch: { volume: 0.5 } }, richMix],
   ["add_guide", { op: "add_guide", guide: { id: "g9", axis: "x", at: 0.3 } }],
   ["move_guide", { op: "move_guide", guideId: "g2", at: 0.75 }, richGuides],
   ["remove_guide", { op: "remove_guide", guideId: "g1" }, richGuides],

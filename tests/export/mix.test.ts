@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDGE_RAMP_SAMPLES, applyGain, edgeGain, mixParts } from "@/lib/export/mix";
+import { EDGE_RAMP_SAMPLES, applyGain, edgeGain, mixParts, rampOut } from "@/lib/export/mix";
 
 const part = (at: number, left: number[], right: number[]) => ({ at, left: Float32Array.from(left), right: Float32Array.from(right) });
 const rounded = (x: Float32Array) => [...x].map((v) => +v.toFixed(6));
@@ -27,6 +27,39 @@ describe("edges, gain and the sum", () => {
     expect(p.left[0]).toBeCloseTo(0.4, 6);
     expect(p.left[399]).toBe(0);
     expect(p.right[300]).toBeCloseTo(-0.4 * edgeGain(47_900, 48_000), 6);
+  });
+
+  it("puts a ringing voice's ramp out at the end of its ring, and holds its gain over the ring", () => {
+    const p = { at: 0, left: new Float32Array(1_000).fill(1), right: new Float32Array(1_000).fill(1) };
+    applyGain(p, 0.5, 47_600, 48_000, undefined, undefined, 0, 600); // the voice's last 400 samples and 600 of its ring
+    expect(p.left[399]).toBe(0.5); // its own last sample, no ramp there
+    expect(p.left[700]).toBe(0.5);
+    expect(p.left[999]).toBe(0); // the ring's last sample
+    expect(p.left[900]).toBeCloseTo(0.5 * edgeGain(48_500, 48_600), 6);
+    // With no ring it is as before.
+    const plain = { at: 0, left: new Float32Array(400).fill(1), right: new Float32Array(400).fill(1) };
+    const ringless = { at: 0, left: new Float32Array(400).fill(1), right: new Float32Array(400).fill(1) };
+    applyGain(plain, 0.5, 47_600, 48_000);
+    applyGain(ringless, 0.5, 47_600, 48_000, undefined, undefined, 0, 0);
+    expect(ringless.left).toEqual(plain.left);
+  });
+
+  it("eases a ringing voice's own sound out over its last 4 ms, and touches nothing else", () => {
+    const n = 48_000;
+    const p = { at: 0, left: new Float32Array(1_000).fill(1), right: new Float32Array(1_000).fill(-1) };
+    rampOut(p, n - 600, n); // the voice's last 600 samples and 400 after them
+    expect(p.left.subarray(0, 600 - EDGE_RAMP_SAMPLES).every((x) => x === 1)).toBe(true);
+    for (let i = 600 - EDGE_RAMP_SAMPLES; i < 600; i++) expect(p.left[i]).toBe(Math.fround(edgeGain(n - 600 + i, n)));
+    expect(p.right[599]).toBe(-0);
+    expect(p.left.subarray(600).every((x) => x === 1)).toBe(true); // what lies past its end is left as it is
+    // A part that does not reach the last 4 ms is left whole, and a short voice is eased over half its length.
+    const early = { at: 0, left: new Float32Array(100).fill(1), right: new Float32Array(100).fill(1) };
+    rampOut(early, 0, n);
+    expect(early.left.every((x) => x === 1)).toBe(true);
+    const short = { at: 0, left: new Float32Array(100).fill(1), right: new Float32Array(100).fill(1) };
+    rampOut(short, 0, 100);
+    expect(short.left[49]).toBe(1);
+    expect(short.left[74]).toBeCloseTo(0.5, 6);
   });
 
   it("fades a voice by the preview's rule, on top of its gain and its edge ramps", () => {
@@ -66,6 +99,24 @@ describe("edges, gain and the sum", () => {
 
   it("turns a sample that is not a number into silence, and clamps the infinities", () => {
     expect([...mixParts(3, [part(0, [Number.NaN, Infinity, -Infinity], [0, 0, 0])])]).toEqual([0, 0, 1, 0, -1, 0]);
+  });
+
+  it("turns the whole sum up or down by the mix's volume, before the limiter and the clamp", () => {
+    const parts = () => [part(0, [0.2, 0.4], [-0.2, 0.1]), part(0, [0.2, 0], [0, 0.1])];
+    expect(rounded(mixParts(2, parts(), undefined, 0.5))).toEqual([0.2, -0.1, 0.2, 0.1]);
+    expect(rounded(mixParts(2, parts(), undefined, 2))).toEqual([0.8, -0.4, 0.8, 0.4]);
+    expect(rounded(mixParts(2, parts(), undefined, 4))).toEqual([1, -0.8, 1, 0.8]); // 1.6 is clamped
+    expect([...mixParts(2, parts(), undefined, 0)]).toEqual([0, -0, 0, 0]);
+    // The limiter sees the mix as loud as its volume makes it: turned up past the ceiling it is held, turned down it is let be.
+    const limit = (seen: number[]) => ({ processInterleaved: (samples: Float32Array) => void seen.push(...samples) });
+    const seen: number[] = [];
+    mixParts(2, parts(), limit(seen), 2);
+    expect(seen.map((x) => +x.toFixed(6))).toEqual([0.8, -0.4, 0.8, 0.4]);
+  });
+
+  it("leaves the sum exactly as it was at a volume of 1", () => {
+    const parts = [part(0, [0.3, 1 / 3], [0.1, -0.7]), part(1, [0.123456], [0.654321])];
+    expect(mixParts(2, parts, undefined, 1)).toEqual(mixParts(2, parts));
   });
 
   it("gives silence for a block no voice reaches, in a fresh array each time", () => {

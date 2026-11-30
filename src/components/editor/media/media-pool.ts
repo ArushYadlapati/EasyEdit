@@ -1,6 +1,6 @@
-import type { FxSettings } from "@/lib/audio/clean-dsp";
+import { ringSeconds, type FxSettings } from "@/lib/audio/clean-dsp";
 import type { SoundLine } from "@/lib/audio/sound-bus";
-import { PRELOAD_SECONDS, mediaWants, needsSeek, type MediaWant } from "@/lib/editor/media-plan";
+import { PRELOAD_SECONDS, mediaWants, needsSeek, stillFx, type MediaWant, type Ringing } from "@/lib/editor/media-plan";
 import type { MediaFiles } from "@/lib/media/media-files";
 import { PLACEHOLDER_LABELS, playbackFileFor } from "@/lib/media/playback";
 import { IMAGE_MAX_SIDE } from "@/lib/media/preview-spec";
@@ -62,7 +62,10 @@ export type PoolDeps = {
 export type MediaPool = {
   // Makes the elements match. wants: the clips under the playhead. ahead: clips that start soon, whose elements are made
   // early and wait at their first moment, paused and silent, so that a cut does not wait for an element to load.
-  sync(wants: MediaWant[], ahead?: MediaWant[]): void;
+  // ringing: clips that have ended while their echo or reverb rings on (ringingAt). Each one's element, while it is still
+  // that clip's, stands paused with its line kept at the clip's last gain; a clip under the playhead may take it over,
+  // a clip read ahead may not. A line that rang and is no longer ringing is turned down to nothing.
+  sync(wants: MediaWant[], ahead?: MediaWant[], ringing?: Ringing[]): void;
   preload(assetIds: string[]): void;
   resolveSource(clip: MediaClip, frame: number): ResolvedSource | null;
   label(clip: MediaClip): string;
@@ -93,8 +96,9 @@ type Got<T> = { state: "loading" } | { state: "ready"; value: T } | { state: "fa
 type ElementKind = "video" | "audio";
 // An element, the clip it plays for and the file it plays. usedAt: the sync that last wanted it. shown: it has had a
 // frame of this file, which a browser keeps drawing while it seeks.
-// line: its way into the mix, when there is a mix.
-type Held = { el: MediaElement; kind: ElementKind; clipId: string; fileId: string; usedAt: number; failed: boolean; shown: boolean; line: SoundLine | null };
+// line: its way into the mix, when there is a mix. rings: the line was last given an echo or a reverb, so it may still
+// be sounding with its element paused.
+type Held = { el: MediaElement; kind: ElementKind; clipId: string; fileId: string; usedAt: number; failed: boolean; shown: boolean; line: SoundLine | null; rings: boolean };
 
 const kindFor = (want: MediaWant): ElementKind => (want.type === "audio" ? "audio" : "video");
 const hasData = (held: Held) => !held.failed && held.el.readyState >= 2;
@@ -198,11 +202,13 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   // above 1.
   // pan: where it sits between left and right, which only a line can change.
   // fx: its sound clean-up, which only a line can do too.
-  function loud({ el, line }: Held, volume: number, pan = 0, fx: FxSettings | null = null): void {
+  function loud(held: Held, volume: number, pan = 0, fx: FxSettings | null = null): void {
+    const { el, line } = held;
     if (line) {
       line.setGain(volume);
       line.setPan(pan);
       line.setFx(fx);
+      held.rings = fx !== null && ringSeconds(fx) > 0;
     } else el.volume = Math.min(volume, 1);
     el.muted = volume === 0;
   }
@@ -210,11 +216,12 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   // An idle element of this file that has data, for a wanted clip that has none: the one nearest the moment wanted,
   // such as the left piece's after a split or the clip's before it in the same footage. It shows at once, where a new
   // element would show a placeholder until it loads. wanted: the clips this sync wants, whose elements are not idle.
-  function takeOver(want: MediaWant, fileId: string, wanted: Set<string>): Held | undefined {
+  // busy: the clips whose elements may not be taken: those wanted, and for a clip read ahead those still ringing.
+  function takeOver(want: MediaWant, fileId: string, busy: Set<string>): Held | undefined {
     const off = (held: Held) => Math.abs(held.el.currentTime - want.seconds);
     let best: Held | undefined;
     for (const held of elements.values()) {
-      if (wanted.has(held.clipId) || held.kind !== kindFor(want) || held.fileId !== fileId || !hasData(held)) continue;
+      if (busy.has(held.clipId) || held.kind !== kindFor(want) || held.fileId !== fileId || !hasData(held)) continue;
       if (!best || off(held) < off(best)) best = held;
     }
     if (!best) return undefined;
@@ -236,8 +243,8 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   }
 
   // The element of a wanted clip, playing this file: its own, an idle one it takes over, or a new one.
-  function element(want: MediaWant, fileId: string, url: string, wanted: Set<string>): Held {
-    const known = elements.get(want.clipId) ?? takeOver(want, fileId, wanted);
+  function element(want: MediaWant, fileId: string, url: string, busy: Set<string>): Held {
+    const known = elements.get(want.clipId) ?? takeOver(want, fileId, busy);
     if (known) {
       if (known.fileId !== fileId) {
         known.fileId = fileId;
@@ -249,7 +256,7 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
     }
     const kind = kindFor(want);
     const el = kind === "audio" ? deps.makeAudio() : deps.makeVideo();
-    const held: Held = { el, kind, clipId: want.clipId, fileId, usedAt: round, failed: false, shown: false, line: deps.line?.(el) ?? null };
+    const held: Held = { el, kind, clipId: want.clipId, fileId, usedAt: round, failed: false, shown: false, line: deps.line?.(el) ?? null, rings: false };
     const mine = () => elements.get(held.clipId) === held; // a released element's events say nothing
     const onData = () => {
       if (!mine()) return;
@@ -271,12 +278,14 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   // Makes an element do what is wanted of it. What the browser refuses is left as it is, and the rest is still done.
   // A moment at or past the end of the file (a crossfade's tail runs on past its out point) holds the last frame:
   // play() on an ended element starts it over from 0, and seeking past the end again would only loop it there.
+  // An element that stands still gives its echo and reverb nothing to work on, so its line has them off until it plays.
   function follow(held: Held, want: MediaWant): void {
     const { el } = held;
+    const fx = want.rate > 0 ? (want.fx ?? null) : stillFx(want.fx ?? null);
     const end = el.duration !== undefined && Number.isFinite(el.duration) ? el.duration : el.ended ? el.currentTime : null;
     if (end !== null && want.seconds >= end) {
       if (!el.paused) el.pause();
-      loud(held, want.volume, want.pan, want.fx ?? null);
+      loud(held, want.volume, want.pan, fx);
       if (!el.ended && el.currentTime < end) el.currentTime = end;
       return;
     }
@@ -296,19 +305,21 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
     } else if (!el.paused) {
       el.pause();
     }
-    loud(held, want.volume, want.pan, want.fx ?? null);
+    loud(held, want.volume, want.pan, fx);
     if (needsSeek(el.currentTime, want)) el.currentTime = want.seconds;
   }
 
   return {
-    sync(wants, ahead = []) {
+    sync(wants, ahead = [], ringing = []) {
       round += 1;
       // A clip read ahead gets its element as a wanted one does, but a failed read is not tried again for it, and an
       // image needs no element: preload decodes it.
       const soon = ahead.filter((want) => want.type !== "image" && !wants.some((w) => w.clipId === want.clipId));
       const wanted = new Set([...wants, ...soon].map((want) => want.clipId));
+      // A clip read ahead waits for its own element rather than cut short another clip's echo or reverb.
+      const waiting = new Set([...wanted, ...ringing.map((ring) => ring.clipId)]);
       const followed = new Set<string>();
-      const play = (want: MediaWant, retry: boolean) => {
+      const play = (want: MediaWant, retry: boolean, busy: Set<string>) => {
         const fileId = fileOf(want.assetId);
         if (fileId === null) return;
         if (want.type === "image") {
@@ -317,14 +328,14 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
         }
         const got = address(fileId, retry);
         if (got.state !== "ready") return;
-        const held = element(want, fileId, got.value.url, wanted);
+        const held = element(want, fileId, got.value.url, busy);
         held.usedAt = round;
         followed.add(want.clipId);
         follow(held, want);
         if (want.blend && want.type === "video") smooth(want, fileId, got.value.blob);
       };
-      for (const want of wants) play(want, true);
-      for (const want of soon) play(want, false);
+      for (const want of wants) play(want, true, wanted);
+      for (const want of soon) play(want, false, waiting);
       following = followed;
       // A reader of two frames lasts only while its clip is smoothed and wanted, now or soon.
       for (const [clipId, pair] of pairs) {
@@ -332,9 +343,27 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
         pair.decoder.close();
         pairs.delete(clipId);
       }
-      // The rest are paused, and all but the few used last let go of their file.
+      // A clip that rings on keeps its element's line at its last gain, the element itself standing still, and counts
+      // as used now, so it is kept.
+      const rang = new Set<string>();
+      for (const ring of ringing) {
+        const held = elements.get(ring.clipId);
+        if (!held?.line || following.has(ring.clipId)) continue;
+        held.usedAt = round;
+        rang.add(ring.clipId);
+        loud(held, ring.volume, ring.pan, ring.fx);
+      }
+      // The rest are paused, and all but the few used last let go of their file. A line that may still ring, and should
+      // not, is turned down, and its echo and reverb are taken off, so they do not go on working on silence for as long
+      // as the element is kept.
       const idle = [...elements].filter(([clipId]) => !following.has(clipId)).sort(([, a], [, b]) => b.usedAt - a.usedAt);
       for (const [, held] of idle) if (!held.el.paused) held.el.pause();
+      for (const [clipId, held] of idle) {
+        if (!held.rings || rang.has(clipId)) continue;
+        held.line?.setGain(0);
+        held.line?.setFx(null);
+        held.rings = false;
+      }
       for (const [clipId, held] of idle.slice(MAX_IDLE_ELEMENTS)) {
         release(held);
         elements.delete(clipId);

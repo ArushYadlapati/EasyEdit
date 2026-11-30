@@ -123,6 +123,31 @@ describe("moving", () => {
     const moved = applyOps(d, [{ op: "move_clip", clipId: "x2", start: 70 }]).doc;
     expect(resolveDrag(moved, drag, free({ frame: 110 }))!.ops).toEqual([{ op: "move_clip", clipId: "x2", start: 100 }]);
   });
+
+  it("snaps a built-in sound's hit to a cut as it does the clip's edges, so a whoosh passes on the cut", () => {
+    const d = sampleDoc();
+    // A short whoosh on a1: its pass is 7 whole frames in (0.26 s at 30 frames a second).
+    const sound = (id: string, assetId: string, start: number, duration: number, extra: Record<string, unknown> = {}) =>
+      video(id, start, duration, { type: "audio", assetId, ...extra });
+    d.tracks[3].clips = [sound("w", "sfx:whoosh-short", 200, 15)];
+    const drag = beginMove(d, "w", [], 210)!;
+    // Its start would be at 55 and its pass at 62, two frames from the cut at 60 (x1's end): the pass snaps onto it.
+    expect(resolveDrag(d, drag, input({ frame: 65, rowTrackId: "a1" }))).toMatchObject({ guide: 60, ops: [{ op: "move_clip", clipId: "w", start: 53 }] });
+    expect(resolveDrag(d, drag, free({ frame: 65, rowTrackId: "a1" }))!.ops).toEqual([{ op: "move_clip", clipId: "w", start: 55 }]);
+    // A long whoosh cut short at its start keeps its pass where it is in the sound: 22 frames in, less the 5 trimmed
+    // off. With its start at 75 and its end at 106 neither is near a cut, but its pass at 92 is near 90.
+    d.tracks[3].clips = [sound("l", "sfx:whoosh-long", 200, 31, { in: 5 })];
+    const long = beginMove(d, "l", [], 200)!;
+    expect(resolveDrag(d, long, input({ frame: 75, rowTrackId: "a1" }))).toMatchObject({ guide: 90, ops: [{ op: "move_clip", clipId: "l", start: 73 }] });
+    // Trimmed past its pass, it has no hit to snap: its edges only.
+    d.tracks[3].clips = [sound("l", "sfx:whoosh-long", 200, 10, { in: 23 })];
+    expect(resolveDrag(d, beginMove(d, "l", [], 200)!, input({ frame: 75, rowTrackId: "a1" }))).toMatchObject({ guide: null, ops: [{ op: "move_clip", clipId: "l", start: 75 }] });
+    // A file's sound, and a sound that hits on its first frame, snap by their edges alone.
+    for (const [id, assetId] of [["m", "song"], ["i", "sfx:impact-hard"]]) {
+      d.tracks[3].clips = [sound(id, assetId, 200, 15)];
+      expect(resolveDrag(d, beginMove(d, id, [], 210)!, input({ frame: 65, rowTrackId: "a1" }))!.ops).toEqual([{ op: "move_clip", clipId: id, start: 55 }]);
+    }
+  });
 });
 
 describe("trimming", () => {

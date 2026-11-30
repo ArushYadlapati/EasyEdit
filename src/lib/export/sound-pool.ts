@@ -3,7 +3,7 @@ import { createLimiter } from "@/lib/audio/clean-dsp";
 import { mixParts, type VoicePart } from "@/lib/export/mix";
 import { sincKernel } from "@/lib/export/resample";
 import type { AudioBlock } from "@/lib/export/schedule";
-import { voiceWindow, type SoundSchedule, type Voice } from "@/lib/export/sound-schedule";
+import { soundEnd, voiceWindow, type SoundSchedule, type Voice } from "@/lib/export/sound-schedule";
 import type { SoundPacket } from "@/lib/export/source-ring";
 import { createVoicePlayer, type VoicePlayer } from "@/lib/export/voice";
 
@@ -72,7 +72,7 @@ export function createSoundPool(schedule: SoundSchedule, files: Record<string, B
     async block(block) {
       const end = block.startSample + block.sampleCount;
       const active = schedule.voices.filter(
-        (voice) => !silent.has(voice.fileId) && voice.start < end && block.startSample < voice.end,
+        (voice) => !silent.has(voice.fileId) && voice.start < end && block.startSample < soundEnd(voice),
       );
 
       // One voice after another, so two voices of one file that start in this block share one open file.
@@ -91,10 +91,11 @@ export function createSoundPool(schedule: SoundSchedule, files: Record<string, B
           }),
         ),
       );
-      const mix = mixParts(block.sampleCount, parts.filter((part): part is VoicePart => part !== null), limiter);
+      const mix = mixParts(block.sampleCount, parts.filter((part): part is VoicePart => part !== null), limiter, schedule.volume ?? 1);
 
+      // A voice that rings on is kept until its ring is over, though its file may be let go of before.
       for (const voice of active) {
-        if (voice.end > end) continue;
+        if (soundEnd(voice) > end) continue;
         players.get(voice)!.stop();
         players.delete(voice);
       }

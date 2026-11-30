@@ -66,6 +66,18 @@ it("the queue tells the library and the local files what it learns, and takes th
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("has the built-in sounds: found in the library by id, never listed, and played from a file made here", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "X", message: "No network in this test." }, { status: 400 })));
+  const services = createMediaServices("s1");
+  expect(services.library.getState().assets["sfx:impact-deep"]).toMatchObject({ kind: "audio", name: "Impact, deep", status: "ready", originalFileId: "sfx:impact-deep" });
+  expect(Object.keys(services.library.getState().assets)).toEqual([]);
+  const got = await services.files.get("sfx:tick");
+  expect(got.ok && got.blob.type).toBe("audio/wav");
+  // Nothing was asked of the server: not for the asset, and not for a token to read its file with.
+  expect(await services.library.getState().ensure(["sfx:impact-deep"])).toEqual([]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("waits between tries with a sleep that resolves", async () => {
   vi.useFakeTimers();
   createMediaServices("s1");

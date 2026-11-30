@@ -117,6 +117,9 @@ describe("matching", () => {
     expect(labels("upload")[0]).toBe("Media panel");
     expect([labels("built-in")[0], labels("built in")[0], labels("builtin")[0], labels("ready-made")[0]]).toEqual(Array(4).fill("Built-in panel"));
     expect(labels("adjustment layer").slice(0, 2)).toEqual(["Add adjustment layer", "Built-in panel"]);
+    // The built-in sounds are in that panel, found by what they are called.
+    expect(["sound effects", "sfx", "whoosh", "impact", "riser", "braam", "drone"].map((query) => labels(query)[0])).toEqual(Array(7).fill("Built-in panel"));
+    expect(labels("sounds")).toContain("Built-in panel");
     expect(labels("colors")[0]).toBe("Brand kit");
     expect(labels("circle")).toContain("Ellipse shape");
     expect(labels("render")[0]).toBe("Export");
@@ -214,6 +217,11 @@ describe("the newer features", () => {
     ["nest", "Nest"],
     ["remove background", "Remove background"],
     ["denoise", "Noise reduction"],
+    ["reverb", "Echo and reverb"],
+    ["echo", "Echo and reverb"],
+    ["delay", "Echo and reverb"],
+    ["stereo width", "Echo and reverb"],
+    ["mono", "Echo and reverb"],
     ["green screen", "Green screen"],
     ["chroma", "Green screen"],
     ["gradient", "Text style"],
@@ -249,6 +257,18 @@ describe("the newer features", () => {
 
   it("“glow” finds the Stylize effects first and the text's glow after them", () => {
     expect(labels("glow", selected)).toEqual(["Stylize", "Text style"]);
+  });
+
+  it.each(["mix volume", "master volume", "master", "overall volume", "mix"])("“%s” finds the whole mix's volume first", (query) => {
+    expect(labels(query)[0]).toBe("Mix volume");
+  });
+
+  it("the mix's volume is the project's own: it is there with nothing selected, and with a clip selected it says where it went", () => {
+    expect(item("feature:mix-volume")).toMatchObject({ disabled: false, action: { kind: "panel", side: "right", tab: "inspect" } });
+    expect(item("feature:mix-volume")?.note).toBeUndefined();
+    expect(item("feature:mix-volume", selected)).toMatchObject({ disabled: true, note: "Click an empty part of the timeline first" });
+    // A clip's own volume is still what plain "volume" finds first with a clip selected.
+    expect(labels("volume", selected)[0]).not.toBe("Mix volume");
   });
 
   it("“speed” still finds Reverse clip and Freeze frame, after Speed", () => {

@@ -1,9 +1,10 @@
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { docCues } from "@/lib/captions/cues";
 import { bandsSet } from "@/lib/color/grade";
 import { graphemes } from "@/lib/text";
 import { ADJUST_KEYS, isAdjusted } from "./adjust";
 import { captionStyleOf } from "./captions";
-import { NO_STRETCH, docDuration, isCropped, safeAreaOf, stretchOf } from "./presets";
+import { NO_STRETCH, docDuration, isCropped, mixVolume, safeAreaOf, stretchOf } from "./presets";
 import { KEYFRAME_PROPS } from "./keyframes";
 import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
@@ -132,7 +133,8 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   }
   if ((clip.type === "video" || clip.type === "audio") && clip.pan) out += ` pan=${clip.pan}`;
   if ((clip.type === "video" || clip.type === "audio") && clip.sound) {
-    const set = Object.entries(clip.sound).filter(([, value]) => value !== 0 && value !== false).map(([key, value]) => `"${key}":${value}`);
+    // A part at the value it has when never set says nothing: off, or an echo's time and a room's size as usual.
+    const set = Object.entries(clip.sound).filter(([key, value]) => value !== NO_FX[key as keyof typeof NO_FX]).map(([key, value]) => `"${key}":${value}`);
     if (set.length > 0) out += ` sound={${set.join(",")}}`;
   }
   if (isColorClip(clip) && isAdjusted(clip.adjust)) {
@@ -340,6 +342,8 @@ export function describe(doc: TimelineDoc, opts?: { version?: number; detail?: b
     const c = captionStyleOf(doc);
     lines.push(`Captions: ${c.preset} font="${escapeQuoted(c.fontFamily)}" size=${c.fontSize} weight=${c.fontWeight} color=${c.color} highlight=${c.highlight} y=${c.y}${c.uppercase ? " uppercase" : ""}`);
   }
+  // The whole mix's settings, as set_mix takes them, when one is not at its neutral value.
+  if (mixVolume(doc) !== 1) lines.push(`Mix: ${JSON.stringify({ volume: mixVolume(doc) })}`);
   for (const track of doc.tracks) lines.push(...describeTrack(track, doc, opts?.detail === true));
   return lines.join("\n");
 }

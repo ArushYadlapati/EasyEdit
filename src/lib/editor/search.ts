@@ -192,7 +192,7 @@ const LIGHT_WORDS: Record<LightKind, string[]> = {
 const PANEL_WORDS: Record<string, string[]> = {
   text: ["titles", "presets", "heading"],
   media: ["upload", "import", "files", "library", "video", "image", "photo", "audio", "music", "assets"],
-  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays"],
+  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays", "sounds", "sound effects", "sfx", "whoosh", "swish", "impact", "boom", "riser", "braam", "horn", "drone", "glitch", "heartbeat"],
   brand: ["brand", "colors", "colours", "fonts", "logo", "kit"],
   inspect: ["properties", "position", "size", "opacity", "volume", "details", "transform"],
   activity: ["history", "changes", "log", "who", "edits"],
@@ -202,7 +202,8 @@ const PANEL_WORDS: Record<string, string[]> = {
 };
 
 // The parts of the side panels found by name: each opens the tab that holds it. needsClip: it is set on a selected
-// clip, so without one it is there but greyed, with why. Only what the editor has: a part added to a panel is added here.
+// clip, so without one it is there but greyed, with why. needsNone: it is the project's own and shows while nothing is
+// selected, so with a clip selected it is greyed, with why. Only what the editor has: a part added to a panel is added here.
 type PanelFeature = {
   id: string;
   label: string;
@@ -212,6 +213,7 @@ type PanelFeature = {
   names?: string[];
   keywords: string[];
   needsClip?: boolean;
+  needsNone?: boolean;
 };
 
 const inspect = (id: string, label: string, keywords: string[], names?: string[]): PanelFeature =>
@@ -237,8 +239,10 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
   inspect("sound", "Sound", ["volume", "audio", "fade", "fades", "pan", "balance", "bass", "treble", "tone", "eq", "compressor", "gate"]),
   inspect("noise", "Noise reduction", ["hiss", "hum", "background noise", "voice", "audio", "sound", "gate", "clean"], ["denoise", "clean up voice"]),
+  inspect("echo", "Echo and reverb", ["echo", "delay", "repeat", "reverb", "room", "hall", "space", "ambience", "stereo", "width", "wide", "mono", "audio", "sound"], ["stereo width", "room size"]),
   inspect("light", "Light", ["lens flare", "leak", "rays", "particles", "dust", "sparks", "embers", "snow", "bokeh", "shuffle"]),
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
+  { id: "mix-volume", label: "Mix volume", group: "Inspect", side: "right", tab: "inspect", names: ["master volume", "overall volume"], keywords: ["master", "overall", "whole", "everything", "loudness", "louder", "quieter", "output", "audio", "sound"], needsNone: true },
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "iris", "push", "slide", "dip", "cross", "spin", "flash", "custom", "ease", "easing"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title", "letter by letter", "word by word", "stagger", "custom", "shine", "light sweep"], needsClip: true },
@@ -443,6 +447,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
   for (const feature of PANEL_FEATURES) {
     if (!tabs.has(`${feature.side}:${feature.tab}`)) continue;
     const noClip = feature.needsClip === true && !input.hasSelection;
+    const taken = feature.needsNone === true && input.hasSelection;
     items.push({
       id: `feature:${feature.id}`,
       label: feature.label,
@@ -450,8 +455,9 @@ export function searchItems(input: SearchInput): SearchItem[] {
       keywords: feature.keywords,
       ...(feature.names && { names: feature.names }),
       action: { kind: "panel", side: feature.side, tab: feature.tab },
-      disabled: input.deleted || noClip,
+      disabled: input.deleted || noClip || taken,
       ...(noClip && !input.deleted && { note: "Select a clip first" }),
+      ...(taken && !input.deleted && { note: "Click an empty part of the timeline first" }),
       findOnly: true,
     });
   }

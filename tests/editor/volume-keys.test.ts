@@ -155,6 +155,26 @@ describe("hearing a keyed volume", () => {
     applyGain(plain, 0.5, 500_000, 1_000_000);
     expect([...plain.left]).toEqual([0.5, 0.5, 0.5, 0.5, 0.5]);
   });
+
+  it("a keyframe's hand-shaped curve is heard in the export as it is in the preview", () => {
+    // A curve that waits, then falls late: half way through the time it has gone a small part of the way.
+    const curve: [number, number, number, number] = [0.9, 0, 1, 0.1];
+    const d = songDoc({ keyframes: { volume: [{ at: 0, value: 1, curve }, { at: 100, value: 0 }] } });
+    const voice = soundSchedule(d, { m1: "f-song" }, 30, 48_000).voices.find((v) => v.clipIds[0] === "m1")!;
+    expect(voice.envelope).toEqual([{ at: 0, value: 1, curve }, { at: 160_000, value: 0 }]);
+    // Frames 25, 50 and 75 of the clip, each at its first sample, far from the voice's ends.
+    for (const frame of [25, 50, 75]) {
+      const one = { at: 0, left: new Float32Array(1).fill(1), right: new Float32Array(1).fill(1) };
+      applyGain(one, 1, frame * 1600, 480_000, undefined, voice.envelope);
+      expect(one.left[0]).toBeCloseTo(volumeAt(clipOf(d, "m1"), frame), 6);
+      expect(one.right[0]).toBe(one.left[0]);
+    }
+    expect(volumeAt(clipOf(d, "m1"), 50)).toBeGreaterThan(0.9); // a straight line would be at 0.5
+    // A keyframe that holds still holds, whatever curve it carries, as in the preview.
+    const held = { at: 0, left: new Float32Array(1).fill(1), right: new Float32Array(1).fill(1) };
+    applyGain(held, 1, 80_000, 480_000, undefined, [{ at: 0, value: 1, ease: "hold", curve }, { at: 160_000, value: 0 }]);
+    expect(held.left[0]).toBe(1);
+  });
 });
 
 describe("Duck under speech", () => {
@@ -201,6 +221,24 @@ describe("Duck under speech", () => {
     expect(duckOps(songDoc(), ["m1", "c1", "c2"])).toEqual({ ok: false, why: "silent" });
     expect(duckOps(songDoc(), ["x1"])).toEqual({ ok: false, why: "nothing" });
     expect(duckOps(songDoc({}, (d) => (d.tracks[3].locked = true)), ["m1"])).toEqual({ ok: false, why: "nothing" });
+  });
+
+  it("does not take a built-in sound for speech: the music holds under a whoosh or a hit", () => {
+    // The videos are gone, and two built-in sounds play over the song on a track of their own.
+    const effects = (doc: TimelineDoc) => {
+      doc.tracks[0].clips = [];
+      doc.tracks.push({ id: "a2", kind: "audio", name: "Audio 2", muted: false, hidden: false, locked: false, clips: [video("w1", 30, 15, { type: "audio", assetId: "sfx:whoosh-short" }), video("h1", 90, 84, { type: "audio", assetId: "sfx:impact-deep" })] });
+    };
+    expect(duckOps(songDoc({}, effects), ["m1"])).toEqual({ ok: false, why: "silent" });
+    // With a video speaking too, the music dips under the video alone.
+    const both = ducked(songDoc({}, (doc) => {
+      effects(doc);
+      doc.tracks[0].clips = [video("c1", 200, 40)];
+    }));
+    expect(keys(both)).toEqual([{ at: 191, value: 1 }, { at: 200, value: 0.25 }, { at: 239, value: 0.25 }, { at: 248, value: 1 }]);
+    // A built-in sound that is selected is turned down under speech like any other clip: a drone under a voice.
+    const drone = ducked(songDoc({ assetId: "sfx:drone-dark", duration: 240 }), ["m1"]);
+    expect(keys(drone)).toEqual([{ at: 0, value: 0.25 }, { at: 59, value: 0.25 }, { at: 68, value: 1 }]);
   });
 
   it("replaces keyframes the clip already had", () => {

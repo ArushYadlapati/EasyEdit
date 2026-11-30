@@ -19,7 +19,9 @@ describe("the op reference", () => {
     // its markers, and the engine takes the ops from an agent that sends them.
     // Nor are the look-up table ops, for the same reason: a table is a file read in the editor (about 20 KB of
     // packed colours), and a project's description lists the ones it has for a clip's grade to name.
-    const unlisted = ["replace_track", "add_marker", "update_marker", "remove_marker", "add_lut", "remove_lut"];
+    // Nor is set_mix, the whole mix's volume: the tool list has no characters free for it. A project's description
+    // prints a "Mix:" line in the words the op takes, and the guide's Sound section is where it is taught.
+    const unlisted = ["replace_track", "add_marker", "update_marker", "remove_marker", "add_lut", "remove_lut", "set_mix"];
     for (const op of engineOps.filter((name) => !unlisted.includes(name))) {
       expect(OP_REFERENCE, op).toContain(pointed.includes(op) ? op : `"op":"${op}"`);
     }

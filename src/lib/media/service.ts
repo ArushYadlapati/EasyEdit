@@ -4,6 +4,7 @@ import { rowsOf, type DB } from "@/db";
 import { assets, organization, projects, templates } from "@/db/schema";
 import { meetsRole } from "@/lib/access-rules";
 import { requireRole, type Actor } from "@/lib/actor";
+import { builtInFact, isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import type { DriveClient } from "@/lib/drive/client";
 import { DriveError } from "@/lib/drive/token";
 import { LIMITS } from "@/lib/limits";
@@ -635,13 +636,22 @@ export async function failPreview(db: DB, actor: Actor, assetId: string): Promis
 // What a project check needs to know about an asset. No role check: callers have checked the actor already.
 export type AssetFact = { id: string; kind: AssetKind; ready: boolean; removed: boolean; durationMs: number | null };
 
-// A fact for every id that has a row in the space, removed assets and unfinished uploads included.
+// A fact for every id that has a row in the space, removed assets and unfinished uploads included, and for every
+// built-in sound, which every space has and no row describes: the list of them is all the server knows of one. An id
+// of a built-in sound's form is never looked for among the rows, whether the kit has it or not.
 export async function loadAssetFacts(db: DB, spaceId: string, ids: string[]): Promise<Map<string, AssetFact>> {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return new Map();
+  const facts = new Map<string, AssetFact>();
+  for (const id of unique) {
+    const fact = builtInFact(id);
+    if (fact) facts.set(id, fact);
+  }
+  const stored = unique.filter((id) => !isBuiltInSound(id));
+  if (stored.length === 0) return facts;
   const rows = await db
     .select({ id: assets.id, kind: assets.kind, status: assets.status, removedAt: assets.removedAt, durationMs: assets.durationMs })
     .from(assets)
-    .where(and(eq(assets.spaceId, spaceId), isNull(assets.moveId), inArray(assets.id, unique)));
-  return new Map(rows.map((row) => [row.id, { id: row.id, kind: row.kind, ready: row.status === "ready", removed: row.removedAt !== null, durationMs: row.durationMs }]));
+    .where(and(eq(assets.spaceId, spaceId), isNull(assets.moveId), inArray(assets.id, stored)));
+  for (const row of rows) facts.set(row.id, { id: row.id, kind: row.kind, ready: row.status === "ready", removed: row.removedAt !== null, durationMs: row.durationMs });
+  return facts;
 }

@@ -95,7 +95,7 @@ const STATES: [string, (store: EditorStore) => void, string[]][] = [
       "button Also follow size and turn", "button Follow what is under it", "input Depth", "button Stick to the background", "button Make this a slot",
     ],
   ],
-  ["nothing selected", (store) => store.getState().select([]), ["select Format", "button Add at playhead"]],
+  ["nothing selected", (store) => store.getState().select([]), ["select Format", "input Mix volume", "button Add at playhead"]],
   ["a track selected", (store) => store.getState().selectTrack("t1"), ["input Name", "button Locked", "button Hidden", "button Remove track"]],
 ];
 

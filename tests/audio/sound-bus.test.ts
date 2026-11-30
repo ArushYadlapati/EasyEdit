@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { NO_FX } from "@/lib/audio/clean-dsp";
 import { createSoundBus } from "@/lib/audio/sound-bus";
 
 // A pretend Web Audio context that writes down what is built and connected.
@@ -185,6 +186,62 @@ describe("once the person has pressed something", () => {
   });
 });
 
+describe("the whole mix's volume", () => {
+  it("is the master's gain, eased to each new value, and said once", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.unlock();
+    const master = p.gains[0].gain;
+    bus.setMaster(1); // where it already is
+    expect(master.setTargetAtTime).not.toHaveBeenCalled();
+    bus.setMaster(0.5);
+    bus.setMaster(0.5);
+    expect(master.setTargetAtTime.mock.calls).toEqual([[0.5, 12, 0.015]]);
+    bus.setMaster(2);
+    expect(master.setTargetAtTime).toHaveBeenLastCalledWith(2, 12, 0.015);
+  });
+
+  it("asked for before the mix exists, is where the master starts", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.setMaster(0.25);
+    bus.unlock();
+    expect(p.gains[0].gain.value).toBe(0.25);
+    expect(p.gains[0].gain.setTargetAtTime).not.toHaveBeenCalled();
+    // And a mix set up again after a close starts there too.
+    bus.close();
+    bus.unlock();
+    expect(p.gains.at(-1)!.gain.value).toBe(0.25);
+  });
+
+  it("without a mix, turns each element down by its own volume, which still stops at 1", () => {
+    const bus = busOver(null);
+    const el = element();
+    const line = bus.line(el);
+    line.setGain(0.8);
+    bus.setMaster(0.5);
+    expect(el.volume).toBeCloseTo(0.4, 12);
+    line.setGain(1);
+    expect(el.volume).toBe(0.5);
+    bus.setMaster(3);
+    expect(el.volume).toBe(1);
+    bus.setMaster(1);
+    line.setGain(0.3);
+    expect(el.volume).toBe(0.3);
+  });
+
+  it("leaves a routed element's own volume alone: the master does the work", () => {
+    const p = pretendContext();
+    const bus = busOver(p);
+    bus.unlock();
+    const el = element();
+    bus.line(el).setGain(0.8);
+    bus.setMaster(0.5);
+    expect(el.volume).toBe(1);
+    expect(p.gains[1].gain.setTargetAtTime).toHaveBeenLastCalledWith(0.8, 12, 0.015);
+  });
+});
+
 describe("moving a sound left or right", () => {
   it("puts a panner between the line and the mix the first time it is moved, and only then", () => {
     const p = pretendContext();
@@ -254,7 +311,7 @@ describe("the clean-up worklet", () => {
     };
     return { p, bus, cleaners, addModule, settle, fail: async () => (fail(), await Promise.resolve(), await Promise.resolve()) };
   }
-  const voice = { lowCut: true, gate: 0.3, bass: 0, mid: 3, treble: 0, compress: 0.5, denoise: 0 };
+  const voice = { ...NO_FX, lowCut: true, gate: 0.3, mid: 3, compress: 0.5 };
 
   it("is fetched once the mix is set up, and then a limiter sits between the mix and the output and the meter", async () => {
     const h = withWorklet();
@@ -294,7 +351,7 @@ describe("the clean-up worklet", () => {
     line.setFx({ ...voice, bass: 2 });
     line.setFx(null);
     line.setFx(null);
-    expect(h.cleaners[1].sent).toEqual([voice, { ...voice, bass: 2 }, { lowCut: false, gate: 0, bass: 0, mid: 0, treble: 0, compress: 0, denoise: 0 }]);
+    expect(h.cleaners[1].sent).toEqual([voice, { ...voice, bass: 2 }, NO_FX]);
     expect(h.cleaners).toHaveLength(2);
   });
 

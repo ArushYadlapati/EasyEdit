@@ -5,6 +5,7 @@ import type { DB } from "@/db";
 import { assets, projects, spaceStyle, styleReference } from "@/db/schema";
 import { requireRole, type Actor } from "@/lib/actor";
 import { LIMITS } from "@/lib/limits";
+import { isBuiltInSound } from "@/lib/audio/sfx-catalogue";
 import { libraryAsset, loadAssetFacts } from "@/lib/media/service";
 import { actorUserId, displayActor } from "@/lib/projects/display-actor";
 import { failedOn } from "@/lib/projects/service";
@@ -522,7 +523,9 @@ export async function addProjectReference(db: DB, actor: Actor, projectId: strin
   await checkNew(db, actor, eq(styleReference.projectId, projectId));
   await checkRoom(db, actor);
 
-  const sounds = everyClip(project.doc).flatMap((clip) => (clip.type === "audio" ? [clip.assetId] : []));
+  // Music is an audio clip of one of the space's own audio files. A built-in sound is a sound effect, so it is not
+  // asked about and is not counted.
+  const sounds = everyClip(project.doc).flatMap((clip) => (clip.type === "audio" && !isBuiltInSound(clip.assetId) ? [clip.assetId] : []));
   const facts = await loadAssetFacts(db, actor.spaceId, sounds);
   const kinds: AssetKinds = Object.fromEntries([...facts.values()].map((fact) => [fact.id, fact.kind]));
   const analysis = ProjectAnalysis.parse(projectFacts(project.doc, kinds));

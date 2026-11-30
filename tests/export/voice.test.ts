@@ -1,6 +1,7 @@
 import { AudioSample } from "mediabunny";
 import { describe, expect, it, vi } from "vitest";
-import { applyGain, mixParts, type VoicePart } from "@/lib/export/mix";
+import { NO_FX, createChain } from "@/lib/audio/clean-dsp";
+import { EDGE_RAMP_SAMPLES, applyGain, edgeGain, mixParts, type VoicePart } from "@/lib/export/mix";
 import { resampleInto, sincKernel } from "@/lib/export/resample";
 import { audioBlocks } from "@/lib/export/schedule";
 import { soundSchedule, type SoundSchedule } from "@/lib/export/sound-schedule";
@@ -8,7 +9,8 @@ import { createSourceRing, type SoundPacket } from "@/lib/export/source-ring";
 import { createVoicePlayer } from "@/lib/export/voice";
 import { createStretcher } from "@/lib/export/wsola";
 import { type Clip } from "@/lib/timeline";
-import { video } from "../editor/fixtures";
+import { text, video } from "../editor/fixtures";
+import { ringingAt } from "@/lib/editor/media-plan";
 import { fitTone, impulses, levelDb, maxDiff, peakIndex, peaks, planar, tone, zeroCrossHz } from "./audio-helpers";
 import { docWithCaptions } from "../helpers/docs";
 
@@ -225,6 +227,123 @@ describe("end to end, without a browser", () => {
     const apart = onAudio(song("m1", 0, 30), song("m2", 30, 30, { in: 30, volume: 0.99 }));
     const c = await play(schedule(apart, { m1: "song", m2: "song" }), { song: () => decoded([tone(997, 48_000, 144_000)], 48_000) }, 60);
     expect([c.left[47_999], c.left[48_000]].map(Math.abs)).toEqual([0, 0]); // abs: a ramp's zero can carry the sample's sign
+  });
+});
+
+describe("a clip's echo and reverb past its end", () => {
+  // A second of a 997 Hz tone at 48 kHz, then the project runs on for three more: a title on t1 makes it 120 frames.
+  const file = () => decoded([tone(997, 48_000, 240_000)], 48_000);
+  const runOn = (d: ReturnType<typeof onAudio>, frames = 120) => {
+    d.tracks[1].clips = [text("t", 0, frames)];
+    return d;
+  };
+  const ringing = (...clips: Clip[]) => runOn(onAudio(...clips));
+
+  it("ring on after the clip: what is heard is the clip's own sound eased out and fed through its fx, then silence through them", async () => {
+    const sound = { echo: 0.5, echoTime: 0.25, reverb: 0.3, reverbSize: 0.2 };
+    const s = schedule(ringing(song("m1", 0, 30, { sound, volume: 0.8 })), { m1: "song" });
+    const [voice] = s.voices;
+    const ring = voice.ring!;
+    expect(ring).toBeGreaterThan(48_000);
+    const out = await play(s, { song: file }, 120);
+    // The same by hand: the tone with its last 4 ms eased out, silence after it, the chain over all of it in one go,
+    // then the gain with the edge ramp at the end of the ring.
+    const length = 48_000;
+    const total = length + ring;
+    const left = new Float32Array(total);
+    const right = new Float32Array(total);
+    const source = tone(997, 48_000, 240_000);
+    for (let i = 0; i < length; i++) left[i] = right[i] = source[i];
+    for (let i = length - EDGE_RAMP_SAMPLES; i < length; i++) {
+      left[i] *= edgeGain(i, length);
+      right[i] *= edgeGain(i, length);
+    }
+    const chain = createChain(48_000);
+    chain.set({ ...NO_FX, ...sound });
+    chain.process(left, right);
+    for (let i = 0; i < total; i++) {
+      const g = 0.8 * edgeGain(i, total);
+      left[i] *= g;
+      right[i] *= g;
+    }
+    expect(maxDiff(out.left.subarray(0, total), left)).toBeLessThan(1e-6);
+    expect(maxDiff(out.right.subarray(0, total), right)).toBeLessThan(1e-6);
+    // It is heard after the cut, a quarter of a second on as the echo's first repeat, and stops dead at its end.
+    expect(levelDb(out.left.subarray(length + 12_000, length + 13_000))).toBeGreaterThan(-40);
+    expect(out.left.subarray(total).every((x) => x === 0)).toBe(true);
+  });
+
+  it("is under the clip's own gain at its end: its last volume keyframe, its track's volume and its pan", async () => {
+    const sound = { echo: 1, echoTime: 0.5 };
+    const keyed = ringing(song("m1", 0, 30, { sound, keyframes: { volume: [{ at: 0, value: 1 }, { at: 29, value: 0.25 }] } }));
+    keyed.tracks[3].volume = 0.5;
+    const flat = ringing(song("m1", 0, 30, { sound, volume: 0.125 }));
+    const a = await play(schedule(keyed, { m1: "song" }), { song: file }, 120);
+    const b = await play(schedule(flat, { m1: "song" }), { song: file }, 120);
+    // After the last keyframe both are an eighth as loud: the rings match.
+    expect(maxDiff(a.left.subarray(49_000, 120_000), b.left.subarray(49_000, 120_000))).toBeLessThan(1e-6);
+    const panned = await play(schedule(ringing(song("m1", 0, 30, { sound, pan: -1 })), { m1: "song" }), { song: file }, 120);
+    expect(levelDb(panned.left.subarray(72_000, 73_000))).toBeGreaterThan(-20);
+    expect(panned.right.subarray(48_000).every((x) => x === 0)).toBe(true);
+  });
+
+  it("stops at the clip's end with it when the clip fades out, and a clip without either is just as it was", async () => {
+    const faded = await play(schedule(ringing(song("m1", 0, 30, { sound: { reverb: 1, reverbSize: 1 }, fadeOut: 6 })), { m1: "song" }), { song: file }, 120);
+    expect(faded.left.subarray(48_000).every((x) => x === 0)).toBe(true);
+    const plain = await play(schedule(ringing(song("m1", 0, 30)), { m1: "song" }), { song: file }, 120);
+    const timed = await play(schedule(ringing(song("m1", 0, 30, { sound: { echoTime: 1, reverbSize: 1 } })), { m1: "song" }), { song: file }, 120);
+    expect(timed.left).toEqual(plain.left);
+    expect(plain.left.subarray(48_000).every((x) => x === 0)).toBe(true);
+  });
+
+  it("goes on over the next clip on its track, the two added together", async () => {
+    const sound = { echo: 0.6, echoTime: 0.3 };
+    const both = await play(schedule(ringing(song("m1", 0, 30, { sound }), song("m2", 30, 30, { in: 30, volume: 0.5 })), { m1: "song", m2: "song" }), { song: file }, 90);
+    const first = await play(schedule(ringing(song("m1", 0, 30, { sound })), { m1: "song" }), { song: file }, 90);
+    const second = await play(schedule(ringing(song("m2", 30, 30, { in: 30, volume: 0.5 })), { m2: "song" }), { song: file }, 90);
+    const summed = first.left.map((x, i) => x + second.left[i]);
+    expect(maxDiff(both.left, summed)).toBeLessThan(1e-6);
+  });
+
+  it("holds the gain the clip ends at though its volume keyframes go on past its end, as the preview's ring does", async () => {
+    const sound = { echo: 0.8, echoTime: 0.3 };
+    const playing = { playing: true, rate: 1 };
+    // Keys that run on past the clip's end (an end trim leaves them there), against a clip that ends at the same gain.
+    const cases: [Record<string, unknown>, Record<string, unknown>, number][] = [
+      // Down from 1 to 0 over 60 frames: half way, 0.5, at the clip's end.
+      [{ keyframes: { volume: [{ at: 0, value: 1 }, { at: 60, value: 0 }] } }, { keyframes: { volume: [{ at: 0, value: 1 }, { at: 30, value: 0.5 }] } }, 0.5],
+      // Held at 0.2 to the end, then up to 1 after it, as Duck under speech's ramp back up can leave it.
+      [{ keyframes: { volume: [{ at: 0, value: 0.2 }, { at: 30, value: 0.2 }, { at: 90, value: 1 }] } }, { volume: 0.2 }, 0.2],
+    ];
+    for (const [past, held, gain] of cases) {
+      const a = ringing(song("m1", 0, 30, { sound, ...past }));
+      const b = ringing(song("m1", 0, 30, { sound, ...held }));
+      const outA = await play(schedule(a, { m1: "song" }), { song: file }, 120);
+      const outB = await play(schedule(b, { m1: "song" }), { song: file }, 120);
+      expect(maxDiff(outA.left, outB.left)).toBeLessThan(1e-6);
+      expect(levelDb(outA.left.subarray(60_000, 72_000))).toBeGreaterThan(-60); // it does ring
+      expect(ringingAt(a, 40, playing)[0].volume).toBeCloseTo(gain, 12);
+    }
+  });
+
+  it("is eased out on the file's last samples when the project ends while it rings, and rings no further than that", async () => {
+    const sound = { echo: 0.5, echoTime: 0.25, reverb: 0.5, reverbSize: 0.7 };
+    // The clip ends the project: nothing is left to ring in, so the voice ends as a plain one does, eased to 0.
+    const last = onAudio(song("m1", 0, 30, { sound }));
+    const [ends] = schedule(last, { m1: "song" }).voices;
+    expect("ring" in ends).toBe(false);
+    const out = await play(schedule(last, { m1: "song" }), { song: file }, 30);
+    expect(Math.abs(out.left[47_999])).toBe(0);
+    expect(Math.max(...out.left.subarray(48_000 - EDGE_RAMP_SAMPLES / 4).map(Math.abs))).toBeLessThan(0.15);
+    // Ten frames are left after it: it rings for those, and its edge ramp falls on the last of them.
+    const short = runOn(onAudio(song("m1", 0, 30, { sound })), 40);
+    const [rings] = schedule(short, { m1: "song" }).voices;
+    expect(rings.ring).toBe(16_000);
+    const tail = await play(schedule(short, { m1: "song" }), { song: file }, 40);
+    expect(tail.left).toHaveLength(64_000);
+    expect(levelDb(tail.left.subarray(56_000, 62_000))).toBeGreaterThan(-60);
+    expect(Math.abs(tail.left[63_999])).toBe(0);
+    expect(Math.max(...tail.left.subarray(64_000 - EDGE_RAMP_SAMPLES / 4).map(Math.abs))).toBeLessThan(0.15);
   });
 });
 

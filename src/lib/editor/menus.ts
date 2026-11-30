@@ -5,6 +5,7 @@ import { addAdjustmentOps } from "./adjustment";
 import { addLightOps } from "./lights";
 import { duplicateTrackOps, reorderTrackOps, splitOps } from "./commands";
 import { soundClipsOf } from "./sound";
+import { CUT_SOUNDS, cutSoundOps } from "./sound-design";
 import { nestOps } from "./nest";
 import { freezeFrameOps, reverseOps } from "./speed";
 import { trackToggles, zoomLimits } from "./geometry";
@@ -200,7 +201,11 @@ export function editBlocked(state: EditorState): boolean {
 
 export type ClipMenuId =
   | "cut" | "copy" | "duplicate" | "split" | "edit-text" | "crop" | "reset-crop" | "mute-clip" | "separate-audio" | "reverse-clip" | "freeze-frame"
+  | "sound-impact" | "sound-whoosh" | "sound-riser"
   | "group-clips" | "ungroup-clips" | "split-lines" | "nest" | "unnest" | "delete";
+
+// The menu id of each sound a clip's menu puts on its cut.
+export const CUT_SOUND_ID = { impact: "sound-impact", whoosh: "sound-whoosh", riser: "sound-riser" } as const satisfies Record<(typeof CUT_SOUNDS)[number]["kind"], ClipMenuId>;
 
 // A clip's menu (label "Clip actions"), for the selection the right-click made. Cut and Delete are
 // greyed when a selected clip is on a locked track, Split when the playhead crosses none of the
@@ -209,7 +214,10 @@ export type ClipMenuId =
 // locked track and Reset crop also when it is not cropped; none is a command, so the menu's opener runs them. With a
 // video or audio clip selected there are Mute (Unmute when all of them are silent) and, for a video that still has its
 // sound, Separate audio. With a video clip selected there are Reverse (Play forward when all of them play backward) and
-// Freeze frame, greyed when the playhead is on none of them. Unlink clips is there when one of them is linked (a video
+// Freeze frame, greyed when the playhead is on none of them. One clip that is not itself sound has Add impact here,
+// Add whoosh here and Add riser here, which put a built-in sound on the cut where the clip starts; each is greyed
+// where the sound has no room to lead up to the cut, or no track can take it. They change no clip, so a locked track
+// under the clip does not grey them. None is a command. Unlink clips is there when one of them is linked (a video
 // and the sound Separate audio took from it are), Link clips for two or more that are not one group already.
 export function clipMenu(state: EditorState): MenuEntry[] {
   const { doc, selection, playhead } = state;
@@ -224,6 +232,8 @@ export function clipMenu(state: EditorState): MenuEntry[] {
   // A light has no picture to cut the sides off.
   const croppable = single !== null && single.type !== "audio" && single.type !== "caption" && single.type !== "light" && !(single.type === "placeholder" && single.accepts === "audio");
   const typeable = single !== null && single.type === "text";
+  // A sound meets a picture or a title on its cut: not another sound, and not a caption.
+  const soundable = single !== null && single.type !== "audio" && single.type !== "caption" && !(single.type === "placeholder" && single.accepts === "audio");
   const sounding = soundClipsOf(doc, selection.clipIds);
   const audible = sounding.some(({ clip }) => clip.volume > 0);
   const separable = sounding.some(({ clip, track }) => clip.type === "video" && clip.volume > 0 && !track.locked);
@@ -259,6 +269,15 @@ export function clipMenu(state: EditorState): MenuEntry[] {
           entry("reverse-clip", videos.every((clip) => clip.speed < 0) ? "Play forward" : "Reverse", reverseOps(doc, selection.clipIds).length === 0, { separatorBefore: true }),
           entry("freeze-frame", "Freeze frame", !freezeFrameOps(doc, selection.clipIds, playhead, () => "").ok),
         ]
+      : []),
+    ...(soundable
+      ? CUT_SOUNDS.map(({ kind, label }, i) => ({
+          id: CUT_SOUND_ID[kind],
+          label,
+          disabled: blocked || !cutSoundOps(doc, single.id, kind, () => "new").ok,
+          edit: true,
+          ...(i === 0 && { separatorBefore: true }),
+        }))
       : []),
     ...(linkable ? [entry("group-clips", "Link clips", onLocked, { separatorBefore: true })] : []),
     ...(linked ? [entry("ungroup-clips", "Unlink clips", onLocked, { separatorBefore: !linkable })] : []),

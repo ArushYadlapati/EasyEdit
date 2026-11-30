@@ -154,6 +154,11 @@ export function createEmptyDoc(format: FormatId, size?: FrameSize, fps: FrameRat
   };
 }
 
+// How loud the whole mix is: 1 in a project that never set it.
+export function mixVolume(doc: Pick<TimelineDoc, "mix">): number {
+  return doc.mix?.volume ?? 1;
+}
+
 export function docDuration(doc: TimelineDoc): number {
   let end = 0;
   for (const track of doc.tracks) {

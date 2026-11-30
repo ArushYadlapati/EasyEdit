@@ -20,6 +20,7 @@ import { formatClock, trackToggles } from "@/lib/editor/geometry";
 import { NO_GRADE, isGraded } from "@/lib/editor/grade";
 import {
   ADJUST_RANGE,
+  ECHO_TIME,
   TONE_DB,
   FIELD_LABEL,
   FONT_SIZE_MAX,
@@ -48,8 +49,9 @@ import { scanStatus, type ScanStep } from "@/lib/editor/scan-step";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
 import { TRACK_KIND_LABEL } from "@/lib/editor/placement";
-import { soundClipsOf } from "@/lib/editor/sound";
-import { fxOf } from "@/lib/render/clip-sound";
+import { echoReverbOffOps, hasEchoReverbOrWidth, isCleanedUp, mixVolumeOps, soundClipsOf } from "@/lib/editor/sound";
+import { ringOf } from "@/lib/render/clip-sound";
+import { RING_SECONDS_MAX } from "@/lib/audio/clean-dsp";
 import { rateLabel, rateOf, RAMPS, type RampId } from "@/lib/editor/speed";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import type { Units } from "@/lib/editor/settings";
@@ -60,7 +62,7 @@ import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS, copyHasFewerFrames } from "@/lib/media/playback";
 import { PREVIEW } from "@/lib/media/preview-spec";
-import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -83,6 +85,7 @@ import { Scopes } from "./scopes";
 import { Timecode } from "./timecode";
 import { fieldOps, useFieldGesture, useTextField, type FieldView } from "./use-field-gesture";
 import { useLevelVolume } from "./use-level-volume";
+import { useLiveEdit } from "./use-live-edit";
 import { useFollow, useMaskFollow } from "./use-follow";
 import { useSceneSplit } from "./use-scene-split";
 import { useCutout } from "./use-cutout";
@@ -266,6 +269,13 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "soundMid":
     case "soundTreble":
       return { scrub: 0.5, decimals: 1 };
+    case "soundEcho":
+    case "soundReverb":
+    case "soundReverbSize":
+    case "soundWidth":
+      return { scrub: 1, decimals: 0 };
+    case "soundEchoTime":
+      return { scrub: 0.01, decimals: 2 };
     case "lineHeight":
       return { scrub: 0.01, decimals: 2 };
     case "outlineWidth":
@@ -368,6 +378,12 @@ function NumberField(props: {
     scrubRange = () => ({ min: 0, max: 100 });
   } else if (field === "soundBass" || field === "soundMid" || field === "soundTreble") {
     scrubRange = () => ({ min: -TONE_DB, max: TONE_DB });
+  } else if (field === "soundEcho" || field === "soundReverb" || field === "soundReverbSize") {
+    scrubRange = () => ({ min: 0, max: 100 });
+  } else if (field === "soundWidth") {
+    scrubRange = () => ({ min: -100, max: 100 });
+  } else if (field === "soundEchoTime") {
+    scrubRange = () => ECHO_TIME;
   } else if (Object.hasOwn(ADJUST_RANGE, field)) {
     const { min, max } = ADJUST_RANGE[field as keyof typeof ADJUST_RANGE];
     scrubRange = () => ({ min, max });
@@ -1129,7 +1145,7 @@ function ScenesSection({ clipId }: { clipId: string }) {
 function CleanUp({ clip }: { clip: MediaClip }) {
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
-  const cleaned = fxOf(clip) !== null;
+  const cleaned = isCleanedUp(clip);
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Clean up">
       <div className="flex items-center justify-between gap-2">
@@ -1157,6 +1173,44 @@ function CleanUp({ clip }: { clip: MediaClip }) {
         <NumberField clipId={clip.id} field="soundMid" label="Presence" suffix="dB" min={-TONE_DB} max={TONE_DB} step={1} />
         <NumberField clipId={clip.id} field="soundTreble" label="Treble" suffix="dB" min={-TONE_DB} max={TONE_DB} step={1} />
       </div>
+    </div>
+  );
+}
+
+// Where a clip's sound is put, after its clean-up: an echo that gives it back after a time, again and again, each
+// repeat quieter; a reverb, the sound of a room around it, from a small one to a hall; and how far apart its two
+// sides are, from one channel to wide. An echo or a reverb goes on sounding after the clip ends, unless it fades out.
+function EchoAndReverb({ clip }: { clip: MediaClip }) {
+  const store = useEditorStore();
+  const canEdit = useEditor((s) => s.canEdit);
+  const rings = ringOf(clip) > 0;
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label="Echo and reverb">
+      <div className="flex items-center justify-between gap-2">
+        <span className={CAPTION}>Echo and reverb</span>
+        {hasEchoReverbOrWidth(clip) && (
+          <Button
+            data-edit-control
+            variant="ghost"
+            aria-label="Reset echo and reverb"
+            disabled={!canEdit}
+            onClick={() => {
+              const ops = echoReverbOffOps(store.getState().doc, clip.id);
+              if (ops.length > 0) store.getState().edit(ops, "echo and reverb");
+            }}
+          >
+            Reset
+          </Button>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField clipId={clip.id} field="soundEcho" label="Echo" suffix="%" min={0} max={100} step={5} />
+        <NumberField clipId={clip.id} field="soundEchoTime" label="Echo time" suffix="s" min={ECHO_TIME.min} max={ECHO_TIME.max} step={0.05} />
+        <NumberField clipId={clip.id} field="soundReverb" label="Reverb" suffix="%" min={0} max={100} step={5} />
+        <NumberField clipId={clip.id} field="soundReverbSize" label="Room size" suffix="%" min={0} max={100} step={5} />
+      </div>
+      <NumberField clipId={clip.id} field="soundWidth" label="Stereo width" suffix="%" min={-100} max={100} step={10} />
+      {rings && <Hint>Rings on after the clip ends, for up to {RING_SECONDS_MAX} seconds. A fade out takes it down with the clip.</Hint>}
     </div>
   );
 }
@@ -1207,6 +1261,7 @@ function SoundSection({ clip }: { clip: MediaClip }) {
         )}
       </div>
       <CleanUp clip={clip} />
+      <EchoAndReverb clip={clip} />
     </Section>
   );
 }
@@ -1912,9 +1967,53 @@ function ProjectSection() {
           Length <Timecode frame={length} fps={fps} />
         </p>
       </Section>
+      <MixVolumeSection />
       <MarkersSection />
       <Hint>Select a clip to edit it.</Hint>
     </>
+  );
+}
+
+// How loud the whole mix is, on top of every clip's and every track's own volume: 100% is as mixed. It is heard while
+// it is typed or dragged, and saved as one change.
+function MixVolumeSection() {
+  const store = useEditorStore();
+  const canEdit = useEditor((s) => s.canEdit);
+  const live = useLiveEdit(store, "mix volume");
+  // The ops of this field's own try-out, as the store holds them. While it is trying a value out the field is given
+  // the saved one, so leaving it compares what was typed with what is stored; otherwise it follows what is shown.
+  const [trying, setTrying] = useState<unknown>(null);
+  const volume = useEditor((s) => mixVolume(trying !== null && s.gesture?.ops === trying ? s.doc : viewDoc(s)));
+  // Worked out against the saved project, never the one being tried out.
+  const opsFor = (percent: number) => mixVolumeOps(store.getState().doc, percent / 100);
+  const tryOut = (percent: number | null) => {
+    live.preview(percent === null ? null : opsFor(percent));
+    setTrying(store.getState().gesture?.ops ?? null);
+  };
+  return (
+    <Section title="Mix">
+      <Field label="Mix volume">
+        <NumberInput
+          ariaLabel="Mix volume"
+          data-edit-control
+          disabled={!canEdit}
+          value={Math.round(volume * 100)}
+          suffix="%"
+          min={0}
+          max={VOLUME_MAX * 100}
+          step={10}
+          scrub={1}
+          decimals={0}
+          onPreview={(percent) => tryOut(percent)}
+          onCommit={(percent) => {
+            tryOut(percent);
+            live.finish();
+            setTrying(null);
+          }}
+        />
+      </Field>
+      <Hint>How loud everything is together. Sound that would pass full scale is held just under it.</Hint>
+    </Section>
   );
 }
 
