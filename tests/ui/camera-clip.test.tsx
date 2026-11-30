@@ -131,6 +131,24 @@ describe("Depth in Position", () => {
     const doc = applyOps(sampleDoc(), prepareOps([{ op: "update_clip", clipId: "c1", patch: { depth: 0.4 } }])).doc;
     inspect({ doc, id: "c1" });
     expect((screen.getByLabelText("Depth") as HTMLInputElement).value).toBe("40");
+    expect(within(position()).getByText("No camera is in front of this clip, so its depth does nothing. Set it back to 100% to move with a camera as a new clip does.")).toBeTruthy();
+    expect(within(position()).queryByText(/How far the camera in front/)).toBeNull();
+  });
+
+  it("typed back to 100% with no camera in front, stays under the hand until it is saved", () => {
+    const doc = applyOps(sampleDoc(), prepareOps([{ op: "update_clip", clipId: "x1", patch: { depth: 0.5 } }])).doc;
+    const { store } = inspect({ doc, id: "x1" });
+    const box = within(position()).getByLabelText("Depth") as HTMLInputElement;
+    box.focus();
+    for (const value of ["1", "10", "100"]) fireEvent.change(box, { target: { value } });
+    expect(box.isConnected).toBe(true);
+    expect(document.activeElement).toBe(box);
+    expect(store.getState().queue).toEqual([]);
+    fireEvent.blur(box);
+    expect(findClip(store.getState().doc, "x1")!.clip).toMatchObject({ depth: 1 });
+    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["depth change"]);
+    // Saved at 100% with no camera, it has nothing to do, so it goes.
+    expect(within(position()).queryByLabelText("Depth")).toBeNull();
   });
 });
 

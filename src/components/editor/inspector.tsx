@@ -933,11 +933,17 @@ function PositionSection({
   const units = useSettings((s) => s.units);
   const lockAspect = useSettings((s) => s.lockAspect);
   const canEdit = useEditor((s) => s.canEdit);
+  // Depth shows where a camera in front moves the clip ("camera"), or with none, where the clip has a depth to set back
+  // ("alone"). The saved clip is asked too, so a value typed that would hide it (100% with no camera) keeps it under the
+  // hand until it is saved, as TiltGroup keeps Perspective.
   const deep = useEditor((s) => {
-    if (!depth) return false;
-    const doc = viewDoc(s);
-    const clip = findClip(doc, clipId)?.clip;
-    return cameraInFront(doc, clipId) || (!!clip && "depth" in clip && clip.depth !== undefined && clip.depth !== 1);
+    if (!depth) return null;
+    if (cameraInFront(viewDoc(s), clipId)) return "camera";
+    const own = [viewDoc(s), s.doc].some((doc) => {
+      const clip = findClip(doc, clipId)?.clip;
+      return !!clip && "depth" in clip && clip.depth !== undefined && clip.depth !== 1;
+    });
+    return own ? "alone" : null;
   });
   const length = { suffix: UNIT_SUFFIX[units], step: units === "px" ? 1 : 0.1 };
   return (
@@ -981,7 +987,8 @@ function PositionSection({
         {deep && <NumberField clipId={clipId} field="depth" label="Depth" suffix="%" {...CAMERA_FIELD_RANGE.depth} step={10} />}
       </div>
       {blurred && <Hint>Blurs the clip along its way while keyframes or a transition move, turn or resize it, as a camera&apos;s shutter does. 50% is how most cameras film.</Hint>}
-      {deep && <Hint>How far the camera in front moves this clip: 100% moves with it, 0% stays put, 200% moves twice as far, like something near.</Hint>}
+      {deep === "camera" && <Hint>How far the camera in front moves this clip: 100% moves with it, 0% stays put, 200% moves twice as far, like something near.</Hint>}
+      {deep === "alone" && <Hint>No camera is in front of this clip, so its depth does nothing. Set it back to 100% to move with a camera as a new clip does.</Hint>}
       {tilt && <TiltGroup clipId={clipId} turned={tilt.turned} eye={tilt.eye} />}
     </Section>
   );
