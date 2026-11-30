@@ -283,6 +283,15 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   shakeSpeed: "camera shake",
 };
 
+// A camera's look-at point, zoom and roll are its transform's own x, y, scale and rotation: their edits are named for
+// what they are to a camera.
+const CAMERA_LABEL: Partial<Record<ClipField, string>> = { x: "camera move", y: "camera move", scale: "camera zoom", rotation: "camera roll" };
+
+// What an edit of a field is called in the undo list: FIELD_LABEL's name, or a camera's own for its move.
+export function fieldLabel(clip: Pick<Clip, "type"> | undefined, field: ClipField): string {
+  return (clip?.type === "camera" && CAMERA_LABEL[field]) || FIELD_LABEL[field];
+}
+
 export const WEIGHTS: { value: number; label: string }[] = [
   { value: 400, label: "Regular" },
   { value: 500, label: "Medium" },

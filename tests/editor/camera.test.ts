@@ -51,7 +51,11 @@ it("a camera belongs on a video or overlay track, and the activity list calls it
   expect(homeKindOf(camera())).toBe("video");
   expect(summarizeOps(prepareOps([{ op: "add_clip", trackId: "o1", clip: camera() }]), () => "camera")).toBe("Added a camera");
   expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { shake: { amount: 0.4 } } }]), () => "camera")).toBe("Changed a camera: shake");
-  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { transform: { x: 0.6, scale: 1.4 } } }]), () => "camera")).toBe("Changed a camera: position and scale");
+  // Its transform is its move, so its parts are named for what they are to a camera.
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { transform: { x: 0.6, scale: 1.4 } } }]), () => "camera")).toBe("Changed a camera: look at and zoom");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { transform: { rotation: 3 } } }]), () => "camera")).toBe("Changed a camera: roll");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "k1", patch: { in: 30 } }]), () => "camera")).toBe("Changed a camera: shake");
+  expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "c1", patch: { transform: { x: 0.6, scale: 1.4 } } }]), () => "video")).toBe("Changed a video clip: position and scale");
   expect(summarizeOps(prepareOps([{ op: "update_clip", clipId: "x1", patch: { depth: 0 } }]), () => "text")).toBe("Changed text: depth");
 });
 

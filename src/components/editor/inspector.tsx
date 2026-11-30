@@ -21,7 +21,7 @@ import { NO_GRADE, isGraded } from "@/lib/editor/grade";
 import {
   ADJUST_RANGE,
   TONE_DB,
-  FIELD_LABEL,
+  fieldLabel,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   SPEED_PERCENT,
@@ -107,7 +107,7 @@ const HEX = /^#[0-9a-f]{6}$/; // what a color input accepts
 // Select, Segmented and Toggle change the project at once.
 function editField(store: EditorStore, clipId: string, field: ClipField, raw: string) {
   const ops = fieldOps(store, clipId, field, raw);
-  if (ops && ops.length > 0) store.getState().edit(ops, FIELD_LABEL[field]);
+  if (ops && ops.length > 0) store.getState().edit(ops, fieldLabel(findClip(store.getState().doc, clipId)?.clip, field));
 }
 
 // The open or closed choice a person makes on a clip's sections, kept in this browser. The server, and the first paint

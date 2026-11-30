@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { Sizer } from "@/lib/editor/clip-box";
-import { FIELD_LABEL, clipFieldOps, fieldContext, type ClipField, type FieldPrefs } from "@/lib/editor/inspector-fields";
+import { clipFieldOps, fieldContext, fieldLabel, type ClipField, type FieldPrefs } from "@/lib/editor/inspector-fields";
 import { mediaLengthFrames } from "@/lib/editor/media-clips";
 import { explainOpError } from "@/lib/editor/messages";
 import { findClip, type EditorStore } from "@/lib/editor/store";
@@ -33,7 +33,7 @@ export function fieldOps(store: EditorStore, clipId: string, field: ClipField, r
 // store already ended) is nothing to do.
 export function finishField(store: EditorStore, clipId: string, field: ClipField, own: Op[] | null, refused: boolean) {
   const state = store.getState();
-  if (own !== null && state.gesture?.ops === own) state.commitGesture(FIELD_LABEL[field]);
+  if (own !== null && state.gesture?.ops === own) state.commitGesture(fieldLabel(findClip(state.doc, clipId)?.clip, field));
   else if (refused && findClip(state.doc, clipId)) state.notify("error", explainOpError("INVALID"));
 }
 
@@ -60,7 +60,7 @@ export function useFieldGesture(store: EditorStore, clipId: string, field: ClipF
     preview(ops: OpInput[] | null): boolean {
       const change = ops !== null && ops.length > 0 ? ops : null;
       // Held under the field's own label, so a pause in typing saves it as leaving the field would (held-edit.ts).
-      const applies = store.getState().setGesture(change, FIELD_LABEL[field]);
+      const applies = store.getState().setGesture(change, fieldLabel(findClip(store.getState().doc, clipId)?.clip, field));
       remember(change ? (store.getState().gesture?.ops ?? null) : null, ops === null || !applies);
       return ops !== null && applies;
     },

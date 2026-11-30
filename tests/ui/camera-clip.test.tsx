@@ -63,7 +63,10 @@ describe("a camera in Inspect", () => {
     type("Zoom", "130");
     type("Roll", "5");
     expect(camOf(store).transform).toMatchObject({ scale: 1.3, rotation: 5 });
-    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["size change", "position change"]);
+    expect(store.getState().queue.map((edit) => edit.label)).toEqual(["camera zoom", "camera roll"]);
+    type("Look at X", "1000");
+    type("Look at Y", "500");
+    expect(store.getState().queue.map((edit) => edit.label).slice(2)).toEqual(["camera move", "camera move"]);
   });
 
   it("a diamond keys that part of the move at the playhead, and a typed value then keys it there", () => {
