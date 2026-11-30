@@ -82,6 +82,33 @@ describe("the kinds that blend from the clip before", () => {
     expect(asDrawn(d.tracks[0], d.tracks[0].clips[0])).toBe(d.tracks[0].clips[0]);
   });
 
+  it("a nest whose own timeline goes on past its end plays on solid under the new clip, its own way out left out, and never fades to nothing and back", () => {
+    // N plays 30 frames of a clip 60 long, so it has the next 30 to show under the cut.
+    const nest = (inner: number): NestClip => ({
+      id: "N", type: "nest", start: 0, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM }, transitionOut: { kind: "fade", frames: 15 },
+      tracks: [{ id: "v1", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("a", 0, inner)] as never }],
+    });
+    // The opacity the inner clip's picture is laid on the frame at: its nest layer's, each time it is drawn.
+    const B: ResolvedSource = { image: { tag: "B" } as unknown as CanvasImageSource, width: 1080, height: 1920 };
+    const laid = (d: TimelineDoc, at: number) => {
+      const { frame, layers, makeLayer } = placedFrame(1080, 1920);
+      drawFrame(frame.ctx, d, at, { resolveSource: (clip) => (clip.id === "B" ? B : PICTURE), finish: null, makeLayer });
+      const all = [frame, ...layers.values()];
+      return frame.drawn.filter((one) => picturesIn(all, one).has(PICTURE.image)).map((one) => Number(one.alpha.toFixed(2)));
+    };
+    for (const kind of FROM_BEFORE) {
+      const d = project([nest(60), video("B", 30, 30, { assetId: "b", transitionIn: { kind, frames: 10 } })]);
+      const [n] = d.tracks[0].clips;
+      expect((asDrawn(d.tracks[0], n) as NestClip).transitionOut, kind).toBeNull();
+      for (const at of [20, 25, 29, 30, 35]) expect(laid(d, at), `${kind} ${at}`).toEqual([1]);
+      // One that has played to the end of its timeline has nothing to show under the cut: it keeps its way out, and
+      // still fades.
+      const ended = project([nest(30), video("B", 30, 30, { assetId: "b", transitionIn: { kind, frames: 10 } })]);
+      expect(asDrawn(ended.tracks[0], ended.tracks[0].clips[0]), kind).toBe(ended.tracks[0].clips[0]);
+      expect(laid(ended, 29), kind).toEqual([0]);
+    }
+  });
+
   it("need a clip that ends exactly at the cut, on the same track, and a video or an image coming in", () => {
     for (const kind of FROM_BEFORE) {
       const gap = project([video("A", 0, 29), video("B", 30, 30, { transitionIn: { kind, frames: 10 } })]);
