@@ -335,9 +335,10 @@ describe("the examples in the lane's notes", () => {
     }
     expect(d.tracks.map((t) => t.id)).toEqual(["v1", "t1", "cam", "cap", "a1"]);
     expect(find(d, "push")).toMatchObject({ start: 0, duration: 30, shake: null, keyframes: { rotation: [{ at: 0, value: 0 }, { at: 60, value: -4, ease: "ease_out" }] } });
-    expect(find(d, "push2")).toMatchObject({ start: 30, duration: 30, keyframes: { scale: [{ at: -30, value: 1 }, { at: 30, value: 1.3, ease: "ease_in_out" }] } });
+    expect(find(d, "push2")).toMatchObject({ start: 30, duration: 30, in: 30, keyframes: { scale: [{ at: -30, value: 1 }, { at: 30, value: 1.3, ease: "ease_in_out" }] } });
     const printed = describeDoc(d, { detail: true });
     expect(printed).toContain("  push  camera  0.00–1.00s  frames 0–30  x=0.5 y=0.5 kf.x=0:0.5,60:0.56 kf.scale=0:1,60:1.3~ease_in_out kf.rotation=0:0,60:-4~ease_out\n");
+    expect(printed).toContain("  push2  camera  1.00–2.00s  frames 30–60  x=0.5 y=0.5 in=30 kf.x=-30:0.5,30:0.56 kf.scale=-30:1,30:1.3~ease_in_out kf.rotation=-30:0,30:-4~ease_out\n");
     expect(printed).toMatch(/ {2}x1 {2}text .* depth=0\n/);
     expect(printed).toMatch(/ {2}c1 {2}video .* depth=0\.5\n/);
     for (const inverse of undo.reverse()) d = applyOps(d, prepareOps(inverse)).doc;
