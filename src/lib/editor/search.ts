@@ -228,7 +228,7 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight", "mask tracking", "tracked mask", "moving mask", "blur a face"], ["masks"]),
-  inspect("stylize", "Stylize", ["blur", "glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise"]),
+  inspect("stylize", "Stylize", ["blur", "glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "color split", "colour split", "rgb split", "pixelate", "sharpen", "effect", "look"], ["stylise", "glitch"]),
   inspect("text-style", "Text style", ["gradient", "glow", "outline", "stroke", "shadow", "background", "box", "letter spacing", "tracking", "line height", "wrap", "one line", "font", "bold", "italic", "underline"], ["text look"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent", "smooth slow motion", "frame blending", "blend frames", "choppy", "stutter"]),

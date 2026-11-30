@@ -272,6 +272,11 @@ describe("the newer features", () => {
     expect(labels("glow", selected)).toEqual(["Stylize", "Text style"]);
   });
 
+  it("“glitch” finds Stylize's Glitch effect first and the built-in glitch sounds after it, and its color split by name", () => {
+    expect(labels("glitch", selected)).toEqual(["Stylize", "Built-in panel"]);
+    for (const query of ["color split", "colour split", "rgb split"]) expect(labels(query, selected)[0], query).toBe("Stylize");
+  });
+
   it.each(["mix volume", "master volume", "master", "overall volume", "mix"])("“%s” finds the whole mix's volume first", (query) => {
     expect(labels(query)[0]).toBe("Mix volume");
   });
