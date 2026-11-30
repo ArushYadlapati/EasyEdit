@@ -522,12 +522,20 @@ export async function finishMove(deps: MoveDeps, userId: string, moveId: string)
     // now names is still there. Then: no change from before can be undone, the old space's pin goes, the copies the
     // doc uses join the destination's library (any others stay hidden for the clean-up), a video copy among them whose
     // preview never came across is marked failed, so none waits for one for ever, and the move is finished.
+    // The dashboard picture and the contact sheet go along only when they show exactly the version moved: an older one
+    // can show footage this move never checked or copied (a file kept on a computer, a clip taken out since), which the
+    // destination's members and their agents would then see. An editor there draws new ones.
     // The wipe runs on the rows as they were before this statement, so it never touches the move's own log row.
     const result = await db.execute(sql`
       with upd as (
         update projects
         set space_id = ${to.id}::text, folder_id = null, doc = ${JSON.stringify(doc)}::jsonb, version = version + 1,
-            moved_at_version = version + 1, updated_by = ${userId}::text, updated_at = now()
+            moved_at_version = version + 1, updated_by = ${userId}::text, updated_at = now(),
+            thumbnail = case when thumbnail_version = version then thumbnail end,
+            thumbnail_version = case when thumbnail_version = version then thumbnail_version end,
+            preview_sheet = case when preview_sheet_version = version then preview_sheet end,
+            preview_sheet_frames = case when preview_sheet_version = version then preview_sheet_frames end,
+            preview_sheet_version = case when preview_sheet_version = version then preview_sheet_version end
         where id = ${move.projectId}::text and space_id = ${move.fromSpaceId}::text and version = ${project.version}::integer
           and deleted_at is null
           and exists (select 1 from project_move where id = ${move.id}::text and finished_at is null and abandoned_at is null for update)

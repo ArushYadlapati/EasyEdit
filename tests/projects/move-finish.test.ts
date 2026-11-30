@@ -6,7 +6,10 @@ import { DriveError } from "@/lib/drive/token";
 import { listAssets, openUpload } from "@/lib/media/service";
 import { completeCopyFile, finishMove, openCopy, openCopyFile, startMove, type MoveDeps } from "@/lib/projects/move";
 import { MOVE_MESSAGES } from "@/lib/projects/move-messages";
+import type { PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
+import { readPreviewSheet, savePreviewSheet } from "@/lib/projects/preview-sheets";
 import { applyProjectOps, getProject } from "@/lib/projects/service";
+import { readThumbnail, saveThumbnail } from "@/lib/projects/thumbnails";
 import type { ServiceError } from "@/lib/service-error";
 import type { OpInput, TimelineDoc } from "@/lib/timeline";
 import { isMediaClip } from "@/lib/timeline";
@@ -341,6 +344,38 @@ describe("two people moving one project", () => {
     const [onward] = await x.w.db.select().from(projectMove).where(eq(projectMove.id, "onward"));
     expect(onward).toMatchObject({ abandonedAt: null, finishedAt: null });
     expect((await x.w.db.select().from(projectMove).where(eq(projectMove.id, theirs)))[0].abandonedAt).not.toBeNull();
+  });
+});
+
+describe("the pictures a finished move takes along", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const PLAN: PreviewSheetPlan = { fps: 30, columns: 2, frames: [0, 15], markers: [] };
+
+  // A contact sheet or a dashboard picture of an older version can show footage the move never checked or copied: a
+  // file kept on the person's computer, or a clip taken out after the picture was drawn. The destination's members
+  // and their agents would read it.
+  it("drops a contact sheet and a dashboard picture drawn before the version it moves", async () => {
+    const x0 = await moveWorld();
+    expect(await savePreviewSheet(x0.w.db, x0.actor, "p1", 0, JPEG, PLAN)).toEqual({ saved: true });
+    expect(await saveThumbnail(x0.w.db, x0.actor, "p1", 0, JPEG)).toEqual({ saved: true });
+    const x = await started(x0); // an edit since: version 1
+    await copyAll(x, "u1", x.moveId);
+    expect(await finishMove(x.deps, "u1", x.moveId)).toMatchObject({ version: 2 });
+
+    expect(await x.row()).toMatchObject({ previewSheet: null, previewSheetVersion: null, previewSheetFrames: null, thumbnail: null, thumbnailVersion: null });
+    expect(await readPreviewSheet(x.w.db, x.personal, "p1")).toBeNull();
+    expect(await readThumbnail(x.w.db, x.personal, "p1")).toBeNull();
+  });
+
+  it("keeps a contact sheet and a dashboard picture of exactly the version it moves", async () => {
+    const x = await started();
+    expect(await savePreviewSheet(x.w.db, x.actor, "p1", 1, JPEG, PLAN)).toEqual({ saved: true });
+    expect(await saveThumbnail(x.w.db, x.actor, "p1", 1, JPEG)).toEqual({ saved: true });
+    await copyAll(x, "u1", x.moveId);
+    expect(await finishMove(x.deps, "u1", x.moveId)).toMatchObject({ version: 2 });
+
+    expect(await readPreviewSheet(x.w.db, x.personal, "p1")).toEqual({ jpeg: JPEG, version: 1, plan: PLAN });
+    expect(await readThumbnail(x.w.db, x.personal, "p1")).toEqual({ jpeg: JPEG, version: 1 });
   });
 });
 
