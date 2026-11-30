@@ -101,7 +101,7 @@ function valueView(prop: KeyframeProp, value: number, units: Units, frame: { wid
     default: {
       // A colour change or a stylised effect, shown as its Inspect field shows it: percent, degrees or pixels.
       const range = ADJUST_RANGE[prop];
-      const suffix = range.per === 100 ? "%" : prop === "hue" ? "°" : "px";
+      const suffix = range.per === 100 ? "%" : prop === "hue" || prop === "dirBlurAngle" ? "°" : "px";
       return { shown: round(value * range.per, 1), suffix, step: 1, min: range.min, max: range.max, kept: (typed) => round(Math.min(range.max, Math.max(range.min, typed)) / range.per, 4) };
     }
   }

@@ -64,6 +64,18 @@ export const Adjust = z.strictObject({
   split: AdjustAmount.optional(), // red and blue pulled apart
   glitch: AdjustAmount.optional(),
   vhs: AdjustAmount.optional(),
+  // A glow: the bright parts of the picture, blurred and laid back over it as light. glow is how much, and 0 is off.
+  // glowSpread is how far it reaches (0 about 1.5% of the frame's shorter side, 1 about 8%), and glowThreshold how
+  // bright a part must be to glow (0: every part, a soft haze over the whole picture; about 0.7: only the highlights).
+  glow: AdjustAmount.optional(),
+  glowSpread: AdjustAmount.optional(),
+  glowThreshold: AdjustAmount.optional(),
+  // A blur along one line: its length in project pixels (0 is off), and the line's angle in degrees, 0 sideways and
+  // 90 straight up and down.
+  dirBlur: z.number().min(0).max(400).optional(),
+  dirBlurAngle: z.number().min(-180).max(180).optional(),
+  // A blur towards the picture's middle, as a camera zooming in while it shoots: how much, and 0 is off.
+  zoomBlur: AdjustAmount.optional(),
 });
 export type Adjust = z.infer<typeof Adjust>;
 
@@ -87,10 +99,37 @@ export const Wheel = z
   .refine((w) => Math.hypot(w.x, w.y) <= 1.0001, "a wheel's puck stays inside its circle");
 export type Wheel = z.infer<typeof Wheel>;
 
+// What a grade does to one of the picture's own colours and the hues round it: hue turns them round the colour
+// circle, in degrees (30 takes a red to orange); saturation takes their colour away (−1: all of it) or gives them
+// more (1: twice as much); lightness moves them towards black (−1: half way) or white (1: half way), a strong colour
+// by all of that and a pale one by less. Absent is 0.
+export const BandChange = z.strictObject({
+  hue: z.number().min(-60).max(60).optional(),
+  saturation: AdjustShare.optional(),
+  lightness: AdjustShare.optional(),
+});
+export type BandChange = z.infer<typeof BandChange>;
+// A change for each of eight colours (color/grade.ts BANDS), which sit round the colour circle at 0 (red), 30, 60,
+// 120 (green), 180, 240 (blue), 275 and 315 degrees. A colour between two of them takes a share of each one's change,
+// and a grey, which has no hue, is left as it is. A colour that is absent changes nothing. The eight are one value:
+// set whole and undone whole, as a curve is.
+export const ColorBands = z.strictObject({
+  red: BandChange.optional(),
+  orange: BandChange.optional(),
+  yellow: BandChange.optional(),
+  green: BandChange.optional(),
+  aqua: BandChange.optional(),
+  blue: BandChange.optional(),
+  purple: BandChange.optional(),
+  magenta: BandChange.optional(),
+});
+export type ColorBands = z.infer<typeof ColorBands>;
+
 // A video's or image's colour grade (color/grade.ts), worked in this order: the wheels for its shadows (lift), middle
-// tones (gamma) and highlights (gain); the curves, one for all three channels and one for each; and a look-up table
-// of the project's (TimelineDoc.luts) by id, mixed in by lutAmount (absent: all of it). A table the project no longer
-// has changes nothing.
+// tones (gamma) and highlights (gain); the curves, one for all three channels and one for each; the change for each
+// of eight of the picture's own colours (colors; absent or {}: none); and a look-up table of the project's
+// (TimelineDoc.luts) by id, mixed in by lutAmount (absent: all of it). A table the project no longer has changes
+// nothing.
 export const Grade = z.strictObject({
   lift: Wheel.optional(),
   gamma: Wheel.optional(),
@@ -99,6 +138,7 @@ export const Grade = z.strictObject({
   curveR: Curve.optional(),
   curveG: Curve.optional(),
   curveB: Curve.optional(),
+  colors: ColorBands.optional(),
   lut: z.string().min(1).max(64).nullable().optional(),
   lutAmount: Unit.optional(),
 });
@@ -163,7 +203,7 @@ export type Ease = z.infer<typeof Ease>;
 // The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the rest
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
-const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs"] as const;
+const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"] as const;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
 export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
@@ -208,6 +248,12 @@ export const Keyframes = z
     split: KeyframeList.optional(),
     glitch: KeyframeList.optional(),
     vhs: KeyframeList.optional(),
+    glow: KeyframeList.optional(),
+    glowSpread: KeyframeList.optional(),
+    glowThreshold: KeyframeList.optional(),
+    dirBlur: KeyframeList.optional(),
+    dirBlurAngle: KeyframeList.optional(),
+    zoomBlur: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),

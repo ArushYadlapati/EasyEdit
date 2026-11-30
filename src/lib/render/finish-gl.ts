@@ -1,12 +1,20 @@
 import type { Baked } from "@/lib/color/grade";
-import { CURVE_STEPS } from "@/lib/color/grade";
+import { BANDS, BAND_AT, CURVE_STEPS, GREY_FROM, GREY_TO, LIGHT_REACH, PALE_TO } from "@/lib/color/grade";
+import { GLOW_GAIN, GLOW_KNEE, GLOW_TAPS, gaussWeights, glowPlan, type Size } from "@/lib/color/glow";
+import { SMEAR_TAPS, ZOOM_REACH, smearVector } from "@/lib/color/smear";
 
-// The last step of drawing a picture, done on the graphics card (WebGL 2): the colour grade (wheels, curves, look-up
-// table) and the stylised effects (sharpen, grain, pixelate, colour split, glitch, VHS). A 2D canvas can do none of
-// these. The picture comes in as a canvas the size of the frame, with everything else already drawn into it, and goes
-// out as another canvas of the same size. The preview, the export worker and a thumbnail all run this same shader.
+// The last step of drawing a picture, done on the graphics card (WebGL 2): the colour grade (wheels, curves, a change
+// for each of eight colours, look-up table) and the stylised effects (sharpen, grain, pixelate, colour split, glitch, VHS, glow, a blur along a line and
+// a blur towards the middle). A 2D canvas can do none of these. The picture comes in as a canvas the size of the
+// frame, with everything else already drawn into it, and goes out as another canvas of the same size. The preview,
+// the export worker and a thumbnail all run this same shader.
 
-export type Style = { sharpen: number; grain: number; pixelate: number; split: number; glitch: number; vhs: number };
+// How much of each stylised effect, as the clip's adjust has them (timeline/adjust.ts): the effects themselves, each
+// off at 0, and the numbers that shape a glow and a blur along a line.
+export type Style = {
+  sharpen: number; grain: number; pixelate: number; split: number; glitch: number; vhs: number;
+  glow: number; glowSpread: number; glowThreshold: number; dirBlur: number; dirBlurAngle: number; zoomBlur: number;
+};
 
 export type FinishPass = {
   style: Style;
@@ -17,6 +25,9 @@ export type FinishPass = {
   scale: number;
   // Seconds into the project. Grain, glitch and VHS change over time, and the same moment always looks the same.
   time: number;
+  // The middle a zoom blur closes in on, as shares of the frame from its top left: the middle of the clip's own
+  // picture. Left out, it is the frame's middle.
+  middle?: { x: number; y: number };
 };
 
 // source: a canvas of width × height. The result is a canvas of that size, good until the next call; null where the
@@ -35,6 +46,16 @@ void main() {
   vUv = vec2(p.x, 1.0 - p.y);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
+
+// A number as the shader's text wants it: always with a decimal point.
+const dotted = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+
+// The change a hue takes from the eight colours, as the plain code works it out (color/grade.ts bandChange): red's
+// change, plus each step to the next colour round the circle, taken as far as the hue has gone between the two.
+const BAND_STEPS = BANDS.map((_, i) => {
+  const next = (i + 1) % BANDS.length;
+  return `change += (uBands[${next}] - uBands[${i}]) * smoothstep(${dotted(BAND_AT[i])}, ${dotted(next === 0 ? 360 : BAND_AT[next])}, hue);`;
+}).join("\n      ");
 
 export const FRAGMENT = `#version 300 es
 precision highp float;
@@ -61,8 +82,15 @@ uniform vec3 uLift;
 uniform vec3 uGamma;
 uniform vec3 uGain;
 uniform float uHasCurves;
+uniform float uHasBands;
+uniform vec3 uBands[${BANDS.length}]; // what each of the eight colours does to the hues round it: hue in degrees, saturation, lightness
 uniform float uLutAmount;
 uniform float uLutSize;
+uniform sampler2D uGlowMap; // the glow's light, gathered and blurred beforehand; its rows run from the bottom up
+uniform float uGlow;        // how many times that light is laid over the picture
+uniform vec2 uSmear;        // a blur along a line: the line, in widths and heights of the picture
+uniform float uZoom;        // a blur towards the middle: how far a pixel is smeared, as a share of the way there
+uniform vec2 uMiddle;       // that middle, from the picture's top left
 
 // A random number, 0 to 1, from three whole numbers. Whole-number maths, so every graphics card gives the same one.
 uvec3 pcg(uvec3 v) {
@@ -121,18 +149,51 @@ void main() {
   }
   uv.x += shift;
 
-  vec4 c = take(uv, spread);
-  if (uVhs > 0.0) {
+  vec4 c;
+  float fine = 1.0; // how much of the fine work below (the tape's smear, the sharpening) is still done here
+  if (uZoom > 0.0 || uSmear != vec2(0.0)) {
+    // Smeared along a line (color/smear.ts): the average of the picture at a row of places along it. A blur along
+    // a line lies half to each side of the pixel; a blur towards the middle runs from the pixel towards it. One
+    // place a canvas pixel, up to the most; past that each pixel shifts its places by an amount of its own, which
+    // shows as fine noise where gaps would show as bands.
+    vec2 along = uSmear + (uMiddle - uv) * uZoom;
+    vec2 from = uv - uSmear * 0.5;
+    float len = length(along * uRes);
+    float n = clamp(ceil(len), 1.0, ${SMEAR_TAPS}.0);
+    float shake = clamp(len / n - 1.0, 0.0, 1.0);
+    float first = 0.5 + (rnd(vec3(floor(uv * uRes), 37.0)) - 0.5) * shake;
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < ${SMEAR_TAPS}; i++) {
+      if (float(i) >= n) break;
+      sum += take(from + along * ((float(i) + first) / n), spread);
+    }
+    c = sum / n;
+    fine = 1.0 - smoothstep(1.0, 3.0, len);
+  } else {
+    c = take(uv, spread);
+  }
+  if (uVhs > 0.0 && fine > 0.0) {
     // Tape smears sideways.
     vec2 o = vec2((0.75 + 1.5 * uVhs) / uProject.x, 0.0);
-    c = (c * 2.0 + take(uv + o, spread) + take(uv - o, spread)) * 0.25;
+    vec4 soft = (c * 2.0 + take(uv + o, spread) + take(uv - o, spread)) * 0.25;
+    c = fine < 1.0 ? mix(c, soft, fine) : soft;
   }
-  if (uSharpen > 0.0) {
+  if (uSharpen > 0.0 && fine > 0.0) {
     // What the picture has here that its four neighbours do not is added back on top.
     vec2 o = max(1.0 / uProject, 1.0 / uRes);
     vec4 mid = texture(uSource, uv);
     vec4 around = texture(uSource, uv + vec2(o.x, 0.0)) + texture(uSource, uv - vec2(o.x, 0.0)) + texture(uSource, uv + vec2(0.0, o.y)) + texture(uSource, uv - vec2(0.0, o.y));
-    c.rgb += (mid.rgb * 4.0 - around.rgb) * uSharpen * 0.8;
+    vec3 edge = (mid.rgb * 4.0 - around.rgb) * uSharpen * 0.8;
+    c.rgb += fine < 1.0 ? edge * fine : edge;
+  }
+  if (uGlow > 0.0) {
+    // The glow's light brightens the picture as a screen does, so nothing goes past white. Where the picture is
+    // see-through the light lands by itself, as solid as its brightest part: that is how a glow passes the edge of
+    // what it comes from, and the colour stays one a canvas can take (no part brighter than it is solid). It goes on
+    // before the grade and the grain, which then work on the glowing picture.
+    vec3 light = min(texture(uGlowMap, vec2(uv.x, 1.0 - uv.y)).rgb * uGlow, 1.0);
+    float solid = max(light.r, max(light.g, light.b));
+    c = vec4(c.rgb + light - c.rgb * light, c.a + solid - c.a * solid);
   }
 
   // The canvas hands its colours over already multiplied by how solid they are; colour maths wants them plain.
@@ -146,6 +207,29 @@ void main() {
   if (uHasCurves > 0.5) {
     vec3 at = (rgb * ${CURVE_STEPS - 1}.0 + 0.5) / ${CURVE_STEPS}.0;
     rgb = vec3(texture(uCurves, vec2(at.r, 0.5)).r, texture(uCurves, vec2(at.g, 0.5)).g, texture(uCurves, vec2(at.b, 0.5)).b);
+  }
+  if (uHasBands > 0.5) {
+    // The eight colours' changes, step for step as the plain code makes them (color/grade.ts bandValue). The colour
+    // is read as a hue, how much colour it has and how light it is; its hue picks its change, less of it the nearer
+    // the colour is to grey, and none at all for a grey, which has no hue to go by.
+    float high = max(rgb.r, max(rgb.g, rgb.b));
+    float low = min(rgb.r, min(rgb.g, rgb.b));
+    float chroma = high - low;
+    float fade = smoothstep(${dotted(GREY_FROM)}, ${dotted(GREY_TO)}, chroma);
+    if (fade > 0.0) {
+      float hue = 60.0 * (high == rgb.r ? mod((rgb.g - rgb.b) / chroma, 6.0) : high == rgb.g ? (rgb.b - rgb.r) / chroma + 2.0 : (rgb.r - rgb.g) / chroma + 4.0);
+      vec3 change = uBands[0];
+      ${BAND_STEPS}
+      float light = (high + low) * 0.5;
+      float colour = chroma / (1.0 - abs(2.0 * light - 1.0));
+      hue += change.x * fade;
+      colour = clamp(colour * (1.0 + change.y * fade), 0.0, 1.0);
+      // Lightness comes in over a wider stretch of colour than the other two, so a pale colour is not blotched.
+      float lighter = change.z * smoothstep(${dotted(GREY_FROM)}, ${dotted(PALE_TO)}, chroma);
+      light += lighter * ${dotted(LIGHT_REACH)} * (lighter > 0.0 ? 1.0 - light : light);
+      vec3 k = mod(vec3(0.0, 8.0, 4.0) + hue / 30.0, 12.0);
+      rgb = light - colour * min(light, 1.0 - light) * clamp(min(k - 3.0, 9.0 - k), -1.0, 1.0);
+    }
   }
   if (uLutAmount > 0.0) {
     vec3 at = (rgb * (uLutSize - 1.0) + 0.5) / uLutSize;
@@ -174,22 +258,76 @@ void main() {
   outColor = vec4(rgb * a, a);
 }`;
 
+// The glow's own small program, run before the one above when a picture glows (color/glow.ts has every number it
+// works from). First it gathers the picture's bright parts into a smaller picture; then, run twice more, it blurs
+// that sideways and then up and down. What comes out is the light the program above lays over the picture.
+export const GLOW_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uMap;
+uniform float uMode;      // 0 gathers the bright parts of the picture; 1 blurs what was gathered, along uStep
+uniform float uThreshold; // how bright a part must be to glow
+uniform vec2 uStep;       // gathering: how far apart its four places are. Blurring: one pixel along the blur's way
+uniform float uLod;       // which smaller copy of the gathered picture the blur reads
+uniform float uWeights[${GLOW_TAPS + 1}];
+
+// The light one place in the picture gives the glow: its colour, by how far its brightest part is over the threshold,
+// by how solid it is.
+vec3 bright(vec2 uv) {
+  vec4 c = texture(uMap, uv);
+  vec3 rgb = c.a > 0.0 ? clamp(c.rgb / c.a, 0.0, 1.0) : vec3(0.0);
+  float light = max(rgb.r, max(rgb.g, rgb.b));
+  float w = uThreshold > 0.0 ? smoothstep(uThreshold * ${dotted(1 - GLOW_KNEE)}, uThreshold * ${dotted(1 + GLOW_KNEE)}, light) : 1.0;
+  return rgb * (w * c.a);
+}
+
+void main() {
+  if (uMode < 0.5) {
+    // Four places to each pixel made, each on a pixel of the picture under it, so every one is counted and judged
+    // by itself: a small highlight glows as it should and does not drown among its dark neighbours first.
+    vec3 sum = bright(vUv + uStep) + bright(vUv - uStep) + bright(vUv + vec2(uStep.x, -uStep.y)) + bright(vUv + vec2(-uStep.x, uStep.y));
+    outColor = vec4(sum * 0.25, 1.0);
+    return;
+  }
+  // A picture the card drew keeps its rows from the bottom up, so it is read upside down.
+  vec2 at = vec2(vUv.x, 1.0 - vUv.y);
+  vec3 sum = textureLod(uMap, at, uLod).rgb * uWeights[0];
+  for (int i = 1; i <= ${GLOW_TAPS}; i++) {
+    vec2 o = uStep * float(i);
+    sum += (textureLod(uMap, at + o, uLod).rgb + textureLod(uMap, at - o, uLod).rgb) * uWeights[i];
+  }
+  outColor = vec4(sum, 1.0);
+}`;
+
 type GlCanvas = OffscreenCanvas | HTMLCanvasElement;
+type Places = Record<string, WebGLUniformLocation | null>;
+// A picture the card draws into, and what it is drawn through.
+type Target = Size & { texture: WebGLTexture; frame: WebGLFramebuffer };
 
 type State = {
   canvas: GlCanvas;
   gl: WebGL2RenderingContext;
-  at: Record<string, WebGLUniformLocation | null>;
+  program: WebGLProgram;
+  at: Places;
   source: WebGLTexture;
   curves: WebGLTexture;
   curvesOf: Uint8Array | null;
   luts: Map<Uint8Array, WebGLTexture>;
+  // The glow's program, and the three pictures it works in: the bright parts gathered, then blurred one way, then
+  // the other.
+  glow: WebGLProgram;
+  glowAt: Places;
+  bright: Target;
+  across: Target;
+  blurred: Target;
 };
 
-const UNIFORMS = [
+export const UNIFORMS = [
   "uSource", "uCurves", "uLut", "uRes", "uProject", "uScale", "uTime", "uTick", "uGrainTick", "uSharpen", "uGrain", "uPixelate", "uSplit", "uGlitch", "uVhs",
-  "uWheels", "uLift", "uGamma", "uGain", "uHasCurves", "uLutAmount", "uLutSize",
+  "uWheels", "uLift", "uGamma", "uGain", "uHasCurves", "uHasBands", "uBands", "uLutAmount", "uLutSize", "uGlowMap", "uGlow", "uSmear", "uZoom", "uMiddle",
 ] as const;
+export const GLOW_UNIFORMS = ["uMap", "uMode", "uThreshold", "uStep", "uLod", "uWeights"] as const;
 
 // The most look-up tables kept on the graphics card at once; a project has at most a handful.
 const LUTS_KEPT = 12;
@@ -215,13 +353,11 @@ function plainTexture(gl: WebGL2RenderingContext, target: number): WebGLTexture 
   return texture;
 }
 
-function start(canvas: GlCanvas): State | null {
-  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null;
-  if (!gl) return null;
-  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
+// One program from the shared corner shader and a fragment shader, with where each of its numbers goes.
+function link(gl: WebGL2RenderingContext, vertex: WebGLShader, text: string, names: readonly string[]): { program: WebGLProgram; at: Places } | null {
+  const fragment = compile(gl, gl.FRAGMENT_SHADER, text);
   const program = gl.createProgram();
-  if (!vertex || !fragment || !program) return null;
+  if (!fragment || !program) return null;
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
@@ -229,13 +365,57 @@ function start(canvas: GlCanvas): State | null {
     console.warn("EasyEdit: the effects shader did not link", gl.getProgramInfoLog(program));
     return null;
   }
-  gl.useProgram(program);
+  const at: Places = {};
+  for (const name of names) at[name] = gl.getUniformLocation(program, name);
+  return { program, at };
+}
+
+// A picture for the card to draw into, a pixel a side until it is sized. mips: it keeps smaller copies of itself,
+// each half the one before, which are read when it is drawn much smaller. Null where the card will not draw into one.
+function target(gl: WebGL2RenderingContext, mips: boolean): Target | null {
+  const texture = plainTexture(gl, gl.TEXTURE_2D);
+  if (mips) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+  const frame = gl.createFramebuffer();
+  if (!frame) return null;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  const whole = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return whole ? { texture, frame, width: 1, height: 1 } : null;
+}
+
+function resize(gl: WebGL2RenderingContext, made: Target, size: Size): void {
+  if (made.width === size.width && made.height === size.height) return;
+  gl.bindTexture(gl.TEXTURE_2D, made.texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.width, size.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  made.width = size.width;
+  made.height = size.height;
+}
+
+// The slot the glow's pictures are read through, by both programs.
+const GLOW_SLOT = 3;
+
+function start(canvas: GlCanvas): State | null {
+  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null;
+  if (!gl) return null;
+  const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
+  if (!vertex) return null;
+  // Both programs or neither: where one will not build (or, below, the card will not draw into a picture of its
+  // own), nothing is finished here, and an export says so.
+  const glow = link(gl, vertex, GLOW_FRAGMENT, GLOW_UNIFORMS);
+  const main = link(gl, vertex, FRAGMENT, UNIFORMS);
+  if (!glow || !main) return null;
   gl.bindVertexArray(gl.createVertexArray());
-  const at: State["at"] = {};
-  for (const name of UNIFORMS) at[name] = gl.getUniformLocation(program, name);
+  gl.useProgram(glow.program);
+  gl.uniform1i(glow.at.uMap, GLOW_SLOT);
+  const { program, at } = main;
+  gl.useProgram(program);
   gl.uniform1i(at.uSource, 0);
   gl.uniform1i(at.uCurves, 1);
   gl.uniform1i(at.uLut, 2);
+  gl.uniform1i(at.uGlowMap, GLOW_SLOT);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.disable(gl.BLEND);
   gl.activeTexture(gl.TEXTURE0);
@@ -247,7 +427,51 @@ function start(canvas: GlCanvas): State | null {
   gl.activeTexture(gl.TEXTURE2);
   plainTexture(gl, gl.TEXTURE_3D);
   gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGB8, 1, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));
-  return { canvas, gl, at, source, curves, curvesOf: null, luts: new Map() };
+  // The last one made stays in the glow's slot, so that sampler too has something to read.
+  gl.activeTexture(gl.TEXTURE0 + GLOW_SLOT);
+  const bright = target(gl, true);
+  const across = target(gl, false);
+  const blurred = target(gl, false);
+  if (!bright || !across || !blurred) return null;
+  return { canvas, gl, program, at, source, curves, curvesOf: null, luts: new Map(), glow: glow.program, glowAt: glow.at, bright, across, blurred };
+}
+
+// The glow's light for the picture just handed over, left in the glow's slot for the main program to lay on: the
+// bright parts gathered into a smaller picture, which is then blurred sideways, and up and down. width, height: the
+// canvas. The main program is put back when it is done.
+function gatherGlow(state: State, pass: FinishPass, width: number, height: number): void {
+  const { gl, glowAt, bright, across, blurred } = state;
+  const plan = glowPlan(pass.style.glowSpread, pass.project, pass.scale, { width, height });
+  gl.useProgram(state.glow);
+  gl.activeTexture(gl.TEXTURE0 + GLOW_SLOT);
+  resize(gl, bright, plan.bright);
+  resize(gl, across, plan.small);
+  resize(gl, blurred, plan.small);
+  const draw = (from: WebGLTexture, to: Target) => {
+    gl.bindTexture(gl.TEXTURE_2D, from);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame);
+    gl.viewport(0, 0, to.width, to.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  gl.uniform1f(glowAt.uMode, 0);
+  gl.uniform1f(glowAt.uThreshold, pass.style.glowThreshold);
+  gl.uniform2f(glowAt.uStep, plan.gather / bright.width, plan.gather / bright.height);
+  draw(state.source, bright);
+  // Its smaller copies are made afresh, for the blur to read the one that fits.
+  gl.bindTexture(gl.TEXTURE_2D, bright.texture);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.uniform1f(glowAt.uMode, 1);
+  gl.uniform1f(glowAt.uLod, plan.lod);
+  gl.uniform2f(glowAt.uStep, 1 / across.width, 0);
+  gl.uniform1fv(glowAt.uWeights, gaussWeights(plan.sigma.x));
+  draw(bright.texture, across);
+  gl.uniform1f(glowAt.uLod, 0);
+  gl.uniform2f(glowAt.uStep, 0, 1 / blurred.height);
+  gl.uniform1fv(glowAt.uWeights, gaussWeights(plan.sigma.y));
+  draw(across.texture, blurred);
+  gl.bindTexture(gl.TEXTURE_2D, blurred.texture);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.useProgram(state.program);
 }
 
 function lutTexture(state: State, lut: { size: number; data: Uint8Array }): WebGLTexture {
@@ -297,7 +521,6 @@ export function createFinisher(makeCanvas: (width: number, height: number) => Gl
       canvas.width = width;
       canvas.height = height;
     }
-    gl.viewport(0, 0, width, height);
 
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, state.source);
@@ -306,6 +529,9 @@ export function createFinisher(makeCanvas: (width: number, height: number) => Gl
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 
     const { style, grade } = pass;
+    // A glow's light is worked out first, in small pictures of its own; a picture with no glow skips all of it.
+    if (style.glow > 0) gatherGlow(state, pass, width, height);
+    gl.viewport(0, 0, width, height);
     if (grade?.curves && grade.curves !== state.curvesOf) {
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, state.curves);
@@ -338,8 +564,16 @@ export function createFinisher(makeCanvas: (width: number, height: number) => Gl
       gl.uniform3f(at.uGain, ...wheels.gain);
     }
     gl.uniform1f(at.uHasCurves, grade?.curves ? 1 : 0);
+    const bands = grade?.bands ?? null;
+    gl.uniform1f(at.uHasBands, bands ? 1 : 0);
+    if (bands) gl.uniform3fv(at.uBands, bands);
     gl.uniform1f(at.uLutAmount, lut ? grade!.lutAmount : 0);
     gl.uniform1f(at.uLutSize, lut ? lut.size : 2);
+    gl.uniform1f(at.uGlow, style.glow * GLOW_GAIN);
+    const [smearX, smearY] = smearVector(style.dirBlur, style.dirBlurAngle, pass.project);
+    gl.uniform2f(at.uSmear, smearX, smearY);
+    gl.uniform1f(at.uZoom, style.zoomBlur * ZOOM_REACH);
+    gl.uniform2f(at.uMiddle, pass.middle?.x ?? 0.5, pass.middle?.y ?? 0.5);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     return canvas;
   };

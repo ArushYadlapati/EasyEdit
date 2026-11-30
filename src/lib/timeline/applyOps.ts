@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { bandsSet, type ColorBands } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
 import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
@@ -122,7 +123,8 @@ const TRANSFORM_FILL: Record<string, () => unknown> = { crop: () => ({ ...NO_CRO
 // A sound's clean-up with every part off.
 const SOUND_OFF: Record<string, unknown> = { lowCut: false, gate: 0, bass: 0, mid: 0, treble: 0, compress: 0, denoise: 0 };
 
-// A grade with every part off: wheels at rest, straight curves, no look-up table and, for one, all of it.
+// A grade with every part off: wheels at rest, straight curves, none of the eight colours changed, no look-up table
+// and, for one, all of it.
 const GRADE_OFF: Record<string, () => unknown> = {
   lift: () => ({ x: 0, y: 0, level: 0 }),
   gamma: () => ({ x: 0, y: 0, level: 0 }),
@@ -131,6 +133,7 @@ const GRADE_OFF: Record<string, () => unknown> = {
   curveR: () => [],
   curveG: () => [],
   curveB: () => [],
+  colors: () => ({}),
   lut: () => null,
   lutAmount: () => 1,
 };
@@ -190,13 +193,17 @@ function diffFields<T extends object>(before: T, after: T): { old: Partial<T>; n
 }
 
 // An op's `expect` guard: every listed field must still hold its listed value.
-// transform, style and keyframes compare only their listed sub-keys; any other field compares whole.
+// transform, style and keyframes compare only their listed sub-keys; any other field compares whole. A grade's
+// colours compare as they change the picture, so a number at 0 is the same as one left out: get_project prints them
+// without their zeros, and what it prints holds as an expect.
 function holds(current: Record<string, unknown>, expected: Record<string, unknown>): boolean {
   return Object.entries(expected).every(([key, value]) => {
     if (value === undefined) return true;
     const actual = current[key];
     if (MERGED_FIELDS.has(key) && isPlainObject(value) && isPlainObject(actual)) {
-      return Object.entries(value).every(([sub, v]) => isEqual(actual[sub], v));
+      return Object.entries(value).every(([sub, v]) =>
+        key === "grade" && sub === "colors" && isPlainObject(v) && isPlainObject(actual[sub]) ? isEqual(bandsSet(actual[sub] as ColorBands), bandsSet(v as ColorBands)) : isEqual(actual[sub], v),
+      );
     }
     return isEqual(actual, value);
   });

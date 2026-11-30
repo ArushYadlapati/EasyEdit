@@ -67,7 +67,7 @@ function canFinish(): boolean {
   if (typeof OffscreenCanvas === "undefined") return false;
   const blank = new OffscreenCanvas(2, 2);
   if (!blank.getContext("2d")) return false;
-  const none = { sharpen: 0, grain: 0, pixelate: 0, split: 0, glitch: 0, vhs: 0 };
+  const none = { sharpen: 0, grain: 0, pixelate: 0, split: 0, glitch: 0, vhs: 0, glow: 0, glowSpread: 0, glowThreshold: 0, dirBlur: 0, dirBlurAngle: 0, zoomBlur: 0 };
   return finisher(blank, 2, 2, { style: none, grade: null, project: { width: 2, height: 2 }, scale: 1, time: 0 }) !== null;
 }
 

@@ -1,3 +1,4 @@
+import { FILM_LOOKS } from "@/lib/color/film-looks";
 import { LIMITS } from "@/lib/limits";
 import { BOX_SHAPES, LIGHT_KINDS, SHAPE_TOOL_NAME, lightName, type BoxShape, type LightKind, type TrackKind } from "@/lib/timeline";
 import { FOLDED_LIGHTS } from "./lights";
@@ -217,11 +218,12 @@ const inspect = (id: string, label: string, keywords: string[], names?: string[]
   ({ id, label, group: "Inspect", side: "right", tab: "inspect", keywords, needsClip: true, ...(names && { names }) });
 
 const PANEL_FEATURES: PanelFeature[] = [
-  inspect("color", "Color", ["looks", "filter", "filters", "lut", "wheels", "curves", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
+  // Every film look is found by its own name.
+  inspect("color", "Color", ["looks", "film look", ...FILM_LOOKS.map((look) => look.label.toLowerCase()), "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight"], ["masks"]),
-  inspect("stylize", "Stylize", ["blur", "glow", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise"]),
+  inspect("stylize", "Stylize", ["blur", "glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent"]),
   inspect("speed-ramp", "Speed ramp", ["ramp", "slow motion", "ease", "time", "speed up", "slow down"]),

@@ -1,11 +1,13 @@
 import { CUBE_BYTES_MAX, CUBE_MESSAGE, lutName, packBytes, parseCube, shrinkCube } from "@/lib/color/cube";
-import { NO_WHEEL, RED_ANGLE, isCurveSet, isWheelSet, type CurvePoint, type Wheel } from "@/lib/color/grade";
+import { FILM_LOOKS, filmLookBefore, filmLookMatch, filmLookPatch } from "@/lib/color/film-looks";
+import { BANDS, BAND_AT, NO_WHEEL, RED_ANGLE, areBandsSet, isCurveSet, isWheelSet, type Band, type BandChange, type ColorBands, type CurvePoint, type Wheel } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { isStorableText } from "@/lib/text";
 import { isColorClip, type Clip, type Grade, type Lut, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
-// The editing side of a picture's colour grade: what the wheels, the curve editor and the look-up table menu turn a
-// drag, a click or a file into. Pure, so every rule is tested without a screen.
+// The editing side of a picture's colour grade: what the film look menu, the wheels, the curve editor, the eight
+// colours' numbers and the look-up table menu turn a drag, a click, a typed number or a file into. Pure, so every
+// rule is tested without a screen.
 
 export type WheelKey = "lift" | "gamma" | "gain";
 export const WHEELS: readonly { key: WheelKey; label: string }[] = [
@@ -26,11 +28,11 @@ export const CURVES: readonly { key: CurveKey; label: string; color: string }[] 
 // project still has it, so Reset can always take the name off.
 export function isGraded(grade: Grade | undefined): boolean {
   if (!grade) return false;
-  return [grade.lift, grade.gamma, grade.gain].some(isWheelSet) || [grade.curve, grade.curveR, grade.curveG, grade.curveB].some(isCurveSet) || grade.lut != null;
+  return [grade.lift, grade.gamma, grade.gain].some(isWheelSet) || [grade.curve, grade.curveR, grade.curveG, grade.curveB].some(isCurveSet) || areBandsSet(grade.colors) || grade.lut != null;
 }
 
 // The update_clip patch that takes a whole grade off.
-export const NO_GRADE: Grade = { lift: { ...NO_WHEEL }, gamma: { ...NO_WHEEL }, gain: { ...NO_WHEEL }, curve: [], curveR: [], curveG: [], curveB: [], lut: null, lutAmount: 1 };
+export const NO_GRADE: Grade = { lift: { ...NO_WHEEL }, gamma: { ...NO_WHEEL }, gain: { ...NO_WHEEL }, curve: [], curveR: [], curveG: [], curveB: [], colors: {}, lut: null, lutAmount: 1 };
 
 const places = (n: number) => Number(n.toFixed(3));
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -131,6 +133,66 @@ export function curveOps(clip: Clip, key: CurveKey, points: readonly CurvePoint[
   const now = stored(clip.grade?.[key] ?? []);
   if (JSON.stringify(next) === JSON.stringify(now)) return [];
   return [{ op: "update_clip", clipId: clip.id, patch: { grade: { [key]: next } } }];
+}
+
+// The eight colours of a picture that can each be changed by themselves, as the editor names them: "the reds" of the
+// picture, not the red channel a curve has. Each with a swatch of its own hue.
+export const BAND_LIST: readonly { key: Band; label: string; color: string }[] = BANDS.map((key, i) => ({
+  key,
+  label: `${key[0].toUpperCase()}${key.slice(1)}s`,
+  color: `hsl(${BAND_AT[i]} 80% 56%)`,
+}));
+
+// The most each of a colour's numbers may be, either way: hue in degrees, the other two as shares.
+export const BAND_MOST: Readonly<Required<BandChange>> = { hue: 60, saturation: 1, lightness: 1 };
+const BAND_PARTS = ["hue", "saturation", "lightness"] as const;
+
+export function bandOf(grade: Grade | undefined, band: Band): Required<BandChange> {
+  const change = grade?.colors?.[band];
+  return { hue: change?.hue ?? 0, saturation: change?.saturation ?? 0, lightness: change?.lightness ?? 0 };
+}
+
+// The eight colours as they are stored: in their own order, each with only its numbers that are not 0, and a colour
+// with none left out. So colours that change nothing are stored as nothing, and Reset has nothing left to do.
+function storedBands(colors: ColorBands | undefined, band?: Band, change?: BandChange): ColorBands {
+  const out: ColorBands = {};
+  for (const key of BANDS) {
+    const now = { ...colors?.[key], ...(key === band && change) };
+    const kept: BandChange = {};
+    for (const part of BAND_PARTS) {
+      const value = places(clamp(now[part] ?? 0, -BAND_MOST[part], BAND_MOST[part]));
+      if (value !== 0) kept[part] = value;
+    }
+    if (Object.keys(kept).length > 0) out[key] = kept;
+  }
+  return out;
+}
+
+// One colour's numbers changed. The eight colours are one value, so all of them are sent, this one among them.
+export function bandOps(clip: Clip, band: Band, change: BandChange): OpInput[] | null {
+  if (!isColorClip(clip)) return null;
+  const next = storedBands(clip.grade?.colors, band, change);
+  if (JSON.stringify(next) === JSON.stringify(storedBands(clip.grade?.colors))) return [];
+  return [{ op: "update_clip", clipId: clip.id, patch: { grade: { colors: next } } }];
+}
+
+// The film look a picture has: its id, "none" while it has no wheel moved, no curve bent and no colour changed, or
+// null when its grade is no look's (made by hand, or a look changed since).
+export function filmLookOf(clip: Clip): string | null {
+  return isColorClip(clip) ? filmLookMatch(clip.grade, clip.adjust) : "none";
+}
+
+// A film look put on, or with null taken off: one change that sets every wheel, every curve, the eight colours and
+// the look's few colour and effect numbers, and leaves the picture's look-up table and its other numbers as they are.
+// The numbers of the look the picture had until now (told by its grade, or by its numbers once the grade was changed
+// by hand) go back to 0 where the new one does not set them. Nothing when the picture already has that look. Null for
+// a clip with no picture to grade, and for a look there is not.
+export function filmLookOps(clip: Clip, lookId: string | null): OpInput[] | null {
+  if (!isColorClip(clip)) return null;
+  const look = lookId === null ? null : FILM_LOOKS.find((l) => l.id === lookId);
+  if (look === undefined) return null;
+  if (filmLookOf(clip) === (look?.id ?? "none")) return [];
+  return [{ op: "update_clip", clipId: clip.id, patch: filmLookPatch(look, filmLookBefore(clip.grade, clip.adjust)) }];
 }
 
 // The picture's table: the project's own entry, or null when the clip names none or the project no longer has it.

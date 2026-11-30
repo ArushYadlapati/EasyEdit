@@ -1,6 +1,7 @@
-// A picture's colour grade as plain numbers: three wheels (shadows, midtones, highlights), curves, and a look-up table
-// (LUT). It imports nothing, so the shader that grades on the graphics card and the tests that check it share one
-// definition of every step. Colours are 0 to 1, as stored (sRGB), which is what a LUT made for video expects.
+// A picture's colour grade as plain numbers: three wheels (shadows, midtones, highlights), curves, a change for each
+// of eight colours of the picture's own, and a look-up table (LUT). It imports nothing, so the shader that grades on
+// the graphics card and the tests that check it share one definition of every step. Colours are 0 to 1, as stored
+// (sRGB), which is what a LUT made for video expects.
 
 export type CurvePoint = { x: number; y: number };
 // Where a wheel's puck sits (x right, y up, inside the unit circle) and its brightness slider, −1 to 1.
@@ -140,6 +141,105 @@ export function tableValue(table: Uint8Array, channel: number, value: number): n
   return (table[i * 4 + channel] * (1 - t) + table[(i + 1) * 4 + channel] * t) / 255;
 }
 
+// The eight colours a picture's own colours can be changed by, and where each sits round the colour circle, in
+// degrees: red at 0, green at 120, blue at 240. Each stands for the hues round it, as far as the next one each way.
+export const BANDS = ["red", "orange", "yellow", "green", "aqua", "blue", "purple", "magenta"] as const;
+export type Band = (typeof BANDS)[number];
+export const BAND_AT: readonly number[] = [0, 30, 60, 120, 180, 240, 275, 315];
+// What one of them does to the colours near it: hue turns them round the circle, in degrees; saturation takes their
+// colour away (−1: all of it) or gives them more (1: twice as much); lightness moves them towards black (−1) or
+// white (1), a strong colour by all of it and a pale one by less. Absent is 0, which changes nothing.
+export type BandChange = { hue?: number; saturation?: number; lightness?: number };
+export type ColorBands = Partial<Record<Band, BandChange>>;
+// How far a full lightness takes a colour: this share of the way to white, or to black.
+export const LIGHT_REACH = 0.5;
+// A grey has no hue, and the little colour that noise gives it changes hue from one frame to the next. So a colour is
+// changed by how far it is from grey: not at all up to GREY_FROM between its strongest and weakest channel, in full
+// from GREY_TO on, and smoothly in between.
+export const GREY_FROM = 0.02;
+export const GREY_TO = 0.1;
+// Lightness comes in over a wider stretch, in full only from PALE_TO. A turn of hue or a change of saturation moves
+// a pale colour only a little, as it has little colour to move; a change of lightness would move it as far as a
+// strong one, and a pale sky, whose little colour is uneven from pixel to pixel, would come out in blotches.
+export const PALE_TO = 0.4;
+
+export function isBandSet(change: BandChange | undefined): boolean {
+  return !!change && ((change.hue ?? 0) !== 0 || (change.saturation ?? 0) !== 0 || (change.lightness ?? 0) !== 0);
+}
+
+export function areBandsSet(colors: ColorBands | undefined): boolean {
+  return !!colors && BANDS.some((band) => isBandSet(colors[band]));
+}
+
+// The colours' changes that change the picture, in the bands' own order: each colour with a number off 0, with only
+// those numbers. A number at 0 and a number left out are the same, so two sets that change the picture alike come out
+// the same here.
+export function bandsSet(colors: ColorBands | undefined): ColorBands {
+  const set: ColorBands = {};
+  for (const band of BANDS) {
+    const change = Object.entries(colors?.[band] ?? {}).filter(([, value]) => value !== 0);
+    if (change.length > 0) set[band] = Object.fromEntries(change);
+  }
+  return set;
+}
+
+// The eight colours' changes as the numbers the shader is handed: hue, saturation and lightness for each, in the
+// bands' own order. Null when none changes anything.
+export function bandNumbers(colors: ColorBands | undefined): Float32Array | null {
+  if (!colors || !areBandsSet(colors)) return null;
+  const numbers = new Float32Array(BANDS.length * 3);
+  BANDS.forEach((band, i) => numbers.set([colors[band]?.hue ?? 0, colors[band]?.saturation ?? 0, colors[band]?.lightness ?? 0], i * 3));
+  return numbers;
+}
+
+// From 0 to 1 with no corner at either end.
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+// The change a hue takes: [hue, saturation, lightness]. A hue sits between two of the eight colours and shares their
+// changes, more of the nearer one, so the two shares always add up to 1 and a colour's change fades into the next
+// colour's with no edge. Written as red's change plus each step to the next colour, taken as far as the hue has gone
+// between the two: that has no "which two" to decide, so a hue on a colour's own place is never in doubt. hue: degrees.
+export function bandChange(numbers: ArrayLike<number>, hue: number): Rgb {
+  const out: Rgb = [numbers[0], numbers[1], numbers[2]];
+  for (let i = 0; i < BANDS.length; i++) {
+    const from = BAND_AT[i];
+    const to = i + 1 < BANDS.length ? BAND_AT[i + 1] : 360;
+    const share = ease(clamp01((hue - from) / (to - from)));
+    const next = ((i + 1) % BANDS.length) * 3;
+    for (let c = 0; c < 3; c++) out[c] += (numbers[next + c] - numbers[i * 3 + c]) * share;
+  }
+  return out;
+}
+
+// One colour through the eight colours' changes. It is read as a hue, how much colour it has and how light it is
+// (HSL); its hue picks the change, which is then made to those three, and it is put back together.
+export function bandValue(numbers: ArrayLike<number>, rgb: Rgb): Rgb {
+  const high = Math.max(rgb[0], rgb[1], rgb[2]);
+  const low = Math.min(rgb[0], rgb[1], rgb[2]);
+  const chroma = high - low;
+  const fade = ease(clamp01((chroma - GREY_FROM) / (GREY_TO - GREY_FROM)));
+  if (!(fade > 0)) return rgb;
+  let hue: number;
+  if (high === rgb[0]) hue = ((((rgb[1] - rgb[2]) / chroma) % 6) + 6) % 6;
+  else if (high === rgb[1]) hue = (rgb[2] - rgb[0]) / chroma + 2;
+  else hue = (rgb[0] - rgb[1]) / chroma + 4;
+  hue *= 60;
+  const change = bandChange(numbers, hue);
+  let light = (high + low) / 2;
+  // How much colour it has, as a share of the most a colour this light can hold.
+  let colour = chroma / (1 - Math.abs(2 * light - 1));
+  hue += change[0] * fade;
+  colour = clamp01(colour * (1 + change[1] * fade));
+  const lighter = change[2] * ease(clamp01((chroma - GREY_FROM) / (PALE_TO - GREY_FROM)));
+  light += lighter * LIGHT_REACH * (lighter > 0 ? 1 - light : light);
+  const reach = colour * Math.min(light, 1 - light);
+  const channel = (n: number) => {
+    const k = (((n + hue / 30) % 12) + 12) % 12;
+    return light - reach * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
 // A look-up table: `size` steps along each of red, green and blue, three bytes a colour, red changing fastest and blue
 // slowest (the order a .cube file lists them in).
 export type Lut = { size: number; data: Uint8Array };
@@ -166,21 +266,22 @@ export function lutValue(lut: Lut, rgb: Rgb): Rgb {
   return out;
 }
 
-// Everything a grade does to one colour, ready to run: the wheels' numbers, the curves' table and the look-up table
-// with how much of it is mixed in. A part that changes nothing is null.
-export type Baked = { wheels: WheelNumbers | null; curves: Uint8Array | null; lut: Lut | null; lutAmount: number };
+// Everything a grade does to one colour, ready to run: the wheels' numbers, the curves' table, the eight colours'
+// changes (bandNumbers) and the look-up table with how much of it is mixed in. A part that changes nothing is null.
+export type Baked = { wheels: WheelNumbers | null; curves: Uint8Array | null; bands: Float32Array | null; lut: Lut | null; lutAmount: number };
 
 export function isBaked(baked: Baked): boolean {
-  return baked.wheels !== null || baked.curves !== null || (baked.lut !== null && baked.lutAmount > 0);
+  return baked.wheels !== null || baked.curves !== null || baked.bands !== null || (baked.lut !== null && baked.lutAmount > 0);
 }
 
-// One colour through a grade: wheels, then curves, then the look-up table. The shader does the same three steps in
-// the same order.
+// One colour through a grade: wheels, then curves, then the eight colours' changes, then the look-up table. The
+// shader does the same four steps in the same order.
 export function gradeColor(baked: Baked, rgb: Rgb): Rgb {
   let out: Rgb = [clamp01(rgb[0]), clamp01(rgb[1]), clamp01(rgb[2])];
-  const { wheels, curves, lut } = baked;
+  const { wheels, curves, bands, lut } = baked;
   if (wheels) out = [0, 1, 2].map((i) => wheelValue(out[i], wheels.lift[i], wheels.gamma[i], wheels.gain[i])) as Rgb;
   if (curves) out = [0, 1, 2].map((i) => tableValue(curves, i, out[i])) as Rgb;
+  if (bands) out = bandValue(bands, out);
   if (lut && baked.lutAmount > 0) {
     const through = lutValue(lut, out);
     out = [0, 1, 2].map((i) => out[i] + (through[i] - out[i]) * baked.lutAmount) as Rgb;

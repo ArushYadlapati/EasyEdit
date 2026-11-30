@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { packBytes } from "@/lib/color/cube";
 import { LIMITS } from "@/lib/limits";
 import { findClip } from "@/lib/editor/store";
-import { ADJUST_KEYS, NO_ADJUST, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, applyOps, describe as describeDoc, isAdjusted, isStyled, isToned, prepareOps, type Lut, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { ADJUST_KEYS, NO_ADJUST, NO_STYLE, NO_TONE, SHAPE_KEYS, STYLE_KEYS, TONE_KEYS, applyOps, describe as describeDoc, isAdjusted, isStyled, isToned, prepareOps, type Lut, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
 
 const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
@@ -13,7 +13,9 @@ const lut = (id: string | undefined, size = 2, name = "Film"): Omit<Lut, "id"> &
 
 describe("stylised effects in the ops", () => {
   it("are colour changes like the rest: set one at a time, 0 until set, undone to 0", () => {
-    expect(ADJUST_KEYS).toEqual([...TONE_KEYS, ...STYLE_KEYS]);
+    // The colour changes, then each effect followed by the numbers that only shape it.
+    expect(ADJUST_KEYS).toEqual([...TONE_KEYS, "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"]);
+    expect([...ADJUST_KEYS].sort()).toEqual([...TONE_KEYS, ...STYLE_KEYS, ...SHAPE_KEYS].sort());
     expect(Object.keys(NO_ADJUST)).toEqual([...ADJUST_KEYS]);
     const set = run(sampleDoc(), patch("c1", { adjust: { grain: 0.4, pixelate: 12 } }));
     expect(c1(set.doc).adjust).toEqual({ grain: 0.4, pixelate: 12 });

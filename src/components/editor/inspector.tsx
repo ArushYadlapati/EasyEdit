@@ -56,7 +56,7 @@ import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
-import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, STYLE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -230,6 +230,12 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "split":
     case "glitch":
     case "vhs":
+    case "glow":
+    case "glowSpread":
+    case "glowThreshold":
+    case "dirBlur":
+    case "dirBlurAngle":
+    case "zoomBlur":
     case "lookStrength":
     case "maskX":
     case "maskY":
@@ -1139,14 +1145,32 @@ const ADJUST_FIELDS: { field: keyof typeof ADJUST_RANGE; label: string; suffix: 
   { field: "blur", label: "Blur", suffix: "px" },
 ];
 
-const STYLE_FIELDS: { field: StyleKey; label: string; suffix: string }[] = [
+type StyleField = { field: StyleKey | ShapeKey; label: string; suffix: string };
+
+const STYLE_FIELDS: StyleField[] = [
   { field: "sharpen", label: "Sharpen", suffix: "%" },
   { field: "grain", label: "Film grain", suffix: "%" },
   { field: "pixelate", label: "Pixelate", suffix: "px" },
+  { field: "glow", label: "Glow", suffix: "%" },
 ];
 
+// What shapes a glow, shown under it while it is on: how far it reaches, and how bright a part must be to glow.
+const GLOW_FIELDS: StyleField[] = [
+  { field: "glowSpread", label: "Spread", suffix: "%" },
+  { field: "glowThreshold", label: "Threshold", suffix: "%" },
+];
+
+// The two blurs that smear a picture: towards its middle, and along one line.
+const BLUR_FIELDS: StyleField[] = [
+  { field: "zoomBlur", label: "Zoom blur", suffix: "%" },
+  { field: "dirBlur", label: "Directional blur", suffix: "px" },
+];
+
+// The line a directional blur runs along, shown under it while it is on.
+const DIRECTION_FIELD: StyleField = { field: "dirBlurAngle", label: "Direction", suffix: "°" };
+
 // The loud effects, folded away under More effects.
-const MORE_STYLE_FIELDS: { field: StyleKey; label: string; suffix: string }[] = [
+const MORE_STYLE_FIELDS: StyleField[] = [
   { field: "split", label: "Color split", suffix: "%" },
   { field: "glitch", label: "Glitch", suffix: "%" },
   { field: "vhs", label: "VHS", suffix: "%" },
@@ -1283,26 +1307,28 @@ function MaskSection({ clip }: { clip: ColorClip }) {
 }
 
 // A video's or image's stylised effects, each as how much of it: 0 is off. They are drawn on the graphics card, after
-// the colours, on the picture as it sits in the frame. Sharpen, grain and pixelate are always there; the loud ones wait
-// under More effects until asked for, or while this clip has one on or keyframed.
+// the colours, on the picture as it sits in the frame. Sharpen, grain, pixelate, glow and the two blurs are always
+// there; the numbers that shape a glow or a directional blur show under it while it is on or keyframed; the loud
+// effects wait under More effects until asked for, or while this clip has one on or keyframed. Reset takes every one
+// of them off, and what shapes them with it.
 function StylizeSection({ clip }: { clip: ColorClip }) {
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
-  const keyed = STYLE_KEYS.filter((key) => (clip.keyframes?.[key]?.length ?? 0) > 0);
-  const more = MORE_STYLE_FIELDS.some(({ field }) => (clip.adjust?.[field] ?? 0) !== 0 || keyed.includes(field));
+  const keyed = STYLIZE_KEYS.filter((key) => (clip.keyframes?.[key]?.length ?? 0) > 0);
+  const inUse = (list: StyleField[]) => list.some(({ field }) => (clip.adjust?.[field] ?? 0) !== 0 || keyed.includes(field));
+  // An effect that is on or keyed, or one of the numbers that shape it keyed: those numbers are then there to set.
+  const shaping = (effect: StyleKey) => (clip.adjust?.[effect] ?? 0) !== 0 || keyed.some((key) => key === effect || (key in SHAPE_OF && SHAPE_OF[key as ShapeKey] === effect));
+  const more = inUse(MORE_STYLE_FIELDS);
   const [open, setOpen] = useState<boolean | null>(null);
   const shown = open ?? more;
   const reset = () =>
     store.getState().edit([{ op: "update_clip", clipId: clip.id, patch: { adjust: { ...NO_STYLE }, ...(keyed.length > 0 && { keyframes: Object.fromEntries(keyed.map((key) => [key, []])) }) } }], "effect change");
-  const fields = (list: typeof STYLE_FIELDS) => (
-    <div className="grid grid-cols-2 gap-2">
-      {list.map(({ field, label, suffix }) => (
-        <Keyed key={field} clipId={clip.id} prop={field}>
-          <NumberField clipId={clip.id} field={field} label={label} suffix={suffix} min={ADJUST_RANGE[field].min} max={ADJUST_RANGE[field].max} step={suffix === "%" ? 5 : 1} />
-        </Keyed>
-      ))}
-    </div>
+  const one = ({ field, label, suffix }: StyleField) => (
+    <Keyed key={field} clipId={clip.id} prop={field}>
+      <NumberField clipId={clip.id} field={field} label={label} suffix={suffix} min={ADJUST_RANGE[field].min} max={ADJUST_RANGE[field].max} step={suffix === "px" ? 1 : 5} />
+    </Keyed>
   );
+  const fields = (list: StyleField[]) => <div className="grid grid-cols-2 gap-2">{list.map(one)}</div>;
   return (
     <Section
       title="Stylize"
@@ -1314,6 +1340,20 @@ function StylizeSection({ clip }: { clip: ColorClip }) {
       }
     >
       {fields(STYLE_FIELDS)}
+      {shaping("glow") && (
+        <>
+          {fields(GLOW_FIELDS)}
+          <Hint>Threshold is how bright a part must be to glow. At 0 the whole picture glows softly; near 70 only its highlights do.</Hint>
+        </>
+      )}
+      {fields(BLUR_FIELDS)}
+      {shaping("dirBlur") && (
+        // Under Directional blur, which sits in the second column.
+        <div className="grid grid-cols-2 gap-2">
+          <div />
+          {one(DIRECTION_FIELD)}
+        </div>
+      )}
       <Button size="sm" variant="ghost" className="self-start" aria-expanded={shown} onClick={() => setOpen(!shown)}>
         {shown ? "Hide more effects" : "More effects"}
       </Button>

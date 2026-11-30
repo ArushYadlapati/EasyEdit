@@ -124,6 +124,24 @@ describe("the keyframe list", () => {
     expect(box(row("Opacity keyframe at 1.00s"), "Value").value).toBe("25");
   });
 
+  it("a keyed glow and a keyed blur are listed by name, each effect before the numbers that shape it, in percent, pixels and degrees", () => {
+    const keyframes = { zoomBlur: [{ at: 0, value: 0.6 }], dirBlurAngle: [{ at: 0, value: -45 }], dirBlur: [{ at: 0, value: 120 }], glowThreshold: [{ at: 0, value: 0.7 }], glowSpread: [{ at: 0, value: 0.25 }], glow: [{ at: 0, value: 0.5 }] };
+    const store = storeWith({ c1: { keyframes } });
+    openEffects(store, ["c1"]);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Glow", "Glow spread", "Glow threshold", "Directional blur", "Blur direction", "Zoom blur"]);
+    const shown = (name: string, suffix: string) => {
+      const group = row(`${name} keyframe at 0.00s`);
+      expect(within(group).getByText(suffix)).toBeTruthy();
+      return box(group, "Value").value;
+    };
+    expect([shown("Glow", "%"), shown("Glow spread", "%"), shown("Glow threshold", "%"), shown("Directional blur", "px"), shown("Blur direction", "°"), shown("Zoom blur", "%")]).toEqual(["50", "25", "70", "120", "-45", "60"]);
+    // A value typed there is kept in the document's own units.
+    const direction = box(row("Blur direction keyframe at 0.00s"), "Value");
+    fireEvent.change(direction, { target: { value: "170" } });
+    fireEvent.blur(direction);
+    expect((clipOf(store, "c1") as { keyframes?: Keyframes }).keyframes!.dirBlurAngle).toEqual([{ at: 0, value: 170 }]);
+  });
+
   it("X and Y show in the unit Inspect uses", () => {
     const store = storeWith({ x1: { keyframes: { x: [{ at: 0, value: 0.25 }] } } });
     const settings = createSettingsStore({ prefs: { ...DEFAULT_PREFS, units: "in" } });

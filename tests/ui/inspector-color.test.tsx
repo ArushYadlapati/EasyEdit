@@ -3,6 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import { EditorProvider } from "@/components/editor/context";
 import { Inspector } from "@/components/editor/inspector";
 import { MediaProvider } from "@/components/editor/media/media-context";
+import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
 import { MESSAGES } from "@/lib/editor/messages";
 import { findClip } from "@/lib/editor/store";
 import { LOOKS, RETIRED_LOOKS, lookPatch, type MediaClip, type TimelineDoc } from "@/lib/timeline";
@@ -114,7 +115,7 @@ it("sets each stylised effect and takes them all off without touching the colour
   expect(screen.getByRole("heading", { name: "Stylize" })).toBeTruthy();
   const reset = screen.getByRole("button", { name: "Reset effects" }) as HTMLButtonElement;
   expect(reset.disabled).toBe(true);
-  expect((["Sharpen", "Film grain", "Pixelate"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
+  expect((["Sharpen", "Film grain", "Pixelate", "Glow", "Zoom blur", "Directional blur"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0", "0", "0", "0"]);
   fireEvent.click(screen.getByRole("button", { name: "More effects" }));
   expect((["Color split", "Glitch", "VHS"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
   type("Film grain", "40");
@@ -150,6 +151,83 @@ it("opens More effects by itself while one of them has keyframes, even at 0", ()
   show({ doc: withClip((c) => void (c.keyframes = { split: [{ at: 0, value: 0 }, { at: 20, value: 0.6 }] })) });
   expect(screen.getByRole("button", { name: "Hide more effects" }).getAttribute("aria-expanded")).toBe("true");
   expect(screen.getByLabelText("Color split")).toBeTruthy();
+});
+
+it("Glow, Zoom blur and Directional blur sit with the everyday effects, not under More effects", () => {
+  const { store, clip, field, type } = show();
+  expect(screen.getByRole("button", { name: "More effects" }).getAttribute("aria-expanded")).toBe("false");
+  expect((["Glow", "Zoom blur", "Directional blur"] as const).map((name) => field(name).value)).toEqual(["0", "0", "0"]);
+  type("Glow", "60");
+  type("Zoom blur", "20");
+  type("Directional blur", "80");
+  expect(clip().adjust).toEqual({ glow: 0.6, zoomBlur: 0.2, dirBlur: 80 });
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "effect change", ops: [{ op: "update_clip", clipId: "c1", patch: { adjust: { dirBlur: 80 } } }] });
+  // Each stays in its range: a glow and a zoom blur stop at 100%, a blur along a line at 400 pixels.
+  type("Glow", "150");
+  type("Directional blur", "900");
+  expect(clip().adjust).toMatchObject({ glow: 1, dirBlur: 400 });
+  expect((screen.getByRole("button", { name: "More effects" }) as HTMLButtonElement).getAttribute("aria-expanded")).toBe("false");
+});
+
+it("shows a glow's Spread and Threshold only while the glow is on, and keeps what they were set to", () => {
+  const { clip, field, type } = show();
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold")]).toEqual([null, null]);
+  type("Glow", "50");
+  expect([field("Spread").value, field("Threshold").value]).toEqual(["0", "0"]);
+  expect(screen.getByText(/how bright a part must be to glow/)).toBeTruthy();
+  type("Spread", "40");
+  type("Threshold", "70");
+  expect(clip().adjust).toEqual({ glow: 0.5, glowSpread: 0.4, glowThreshold: 0.7 });
+  type("Glow", "0");
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold")]).toEqual([null, null]);
+  expect(screen.queryByText(/how bright a part must be to glow/)).toBeNull();
+  expect(clip().adjust).toEqual({ glow: 0, glowSpread: 0.4, glowThreshold: 0.7 });
+  // The glow comes back the shape it was.
+  type("Glow", "30");
+  expect([field("Spread").value, field("Threshold").value]).toEqual(["40", "70"]);
+});
+
+it("shows a directional blur's Direction only while the blur is on, in degrees either way round", () => {
+  const { clip, field, type } = show();
+  expect(screen.queryByLabelText("Direction")).toBeNull();
+  type("Directional blur", "40");
+  expect(field("Direction").value).toBe("0");
+  type("Direction", "-45");
+  expect(clip().adjust).toEqual({ dirBlur: 40, dirBlurAngle: -45 });
+  type("Direction", "270");
+  expect(clip().adjust!.dirBlurAngle).toBe(180);
+  type("Directional blur", "0");
+  expect(screen.queryByLabelText("Direction")).toBeNull();
+});
+
+it("a clip that already glows or is blurred opens with the numbers that shape it showing, keyed ones too", () => {
+  const first = show({ doc: withClip((c) => void (c.adjust = { glow: 0.4, glowSpread: 0.25, dirBlur: 12, dirBlurAngle: 90 })) });
+  expect([first.field("Spread").value, first.field("Threshold").value, first.field("Direction").value]).toEqual(["25", "0", "90"]);
+  first.store.getState().select([]);
+  // A glow keyed up from nothing is 0 at its first frame, and its Spread is there to set all the same.
+  const keyed = show({ doc: withClip((c) => void (c.keyframes = { glow: [{ at: 0, value: 0 }, { at: 20, value: 1 }], dirBlurAngle: [{ at: 0, value: 0 }, { at: 20, value: 90 }] })) });
+  expect(keyed.field("Glow").value).toBe("0");
+  expect(screen.getAllByLabelText("Spread").length).toBeGreaterThan(0);
+  expect(screen.getAllByLabelText("Direction").length).toBeGreaterThan(0);
+});
+
+it("the glow and the blurs each have a keyframe diamond, and Reset effects takes them off with the numbers that shape them", () => {
+  const { clip, type } = show({ doc: withClip((c) => void (c.adjust = { brightness: 0.2, glow: 0.5, glowSpread: 0.4, glowThreshold: 0.7, dirBlur: 30, dirBlurAngle: 45, zoomBlur: 0.1 })) });
+  for (const name of ["Glow", "Glow spread", "Glow threshold", "Directional blur", "Blur direction", "Zoom blur"]) expect(screen.getByRole("button", { name: `Add ${name} keyframe` })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Add Glow spread keyframe" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Zoom blur keyframe" }));
+  expect(clip().keyframes).toEqual({ glowSpread: [{ at: 0, value: 0.4 }], zoomBlur: [{ at: 0, value: 0.1 }] });
+  type("Threshold", "50");
+  fireEvent.click(screen.getByRole("button", { name: "Reset effects" }));
+  expect(clip().adjust).toMatchObject({ brightness: 0.2, glow: 0, glowSpread: 0, glowThreshold: 0, dirBlur: 0, dirBlurAngle: 0, zoomBlur: 0 });
+  expect(clip().keyframes).toEqual({ glowSpread: [], zoomBlur: [] });
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Direction")]).toEqual([null, null]);
+});
+
+it("Reset effects stays off for a picture with only a number that shapes an effect set", () => {
+  show({ doc: withClip((c) => void (c.adjust = { glowSpread: 0.5, glowThreshold: 0.7, dirBlurAngle: 30 })) });
+  expect((screen.getByRole("button", { name: "Reset effects" }) as HTMLButtonElement).disabled).toBe(true);
+  expect([screen.queryByLabelText("Spread"), screen.queryByLabelText("Threshold"), screen.queryByLabelText("Direction")]).toEqual([null, null, null]);
 });
 
 it("keeps the grade folded away until asked for, and open for a picture that has one", () => {
@@ -284,12 +362,186 @@ it("says what is wrong with a file that is not a table, and changes nothing", as
 it("Reset color takes the colours and the whole grade off, and leaves the effects", () => {
   const { clip } = show({ doc: withClip((c) => {
     c.adjust = { saturation: 0.5, blur: 3, grain: 0.3 };
-    c.grade = { lift: { x: 0.2, y: 0, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], lut: "gone", lutAmount: 0.5 };
+    c.grade = { lift: { x: 0.2, y: 0, level: 0 }, curve: [{ x: 0, y: 0.1 }, { x: 1, y: 1 }], colors: { blue: { hue: -20, saturation: 0.3 } }, lut: "gone", lutAmount: 0.5 };
   }) });
   fireEvent.click(screen.getByRole("button", { name: "Reset color" }));
   expect(clip().adjust).toMatchObject({ saturation: 0, blur: 0, grain: 0.3 });
-  expect(clip().grade).toEqual({ lift: { x: 0, y: 0, level: 0 }, gamma: { x: 0, y: 0, level: 0 }, gain: { x: 0, y: 0, level: 0 }, curve: [], curveR: [], curveG: [], curveB: [], lut: null, lutAmount: 1 });
+  expect(clip().grade).toEqual({ lift: { x: 0, y: 0, level: 0 }, gamma: { x: 0, y: 0, level: 0 }, gain: { x: 0, y: 0, level: 0 }, curve: [], curveR: [], curveG: [], curveB: [], colors: {}, lut: null, lutAmount: 1 });
   expect((screen.getByRole("button", { name: "Reset color" }) as HTMLButtonElement).disabled).toBe(true);
+});
+
+it("a picture with only a colour of its own changed counts as graded: the grade opens, and Reset color takes it off", () => {
+  const { clip } = show({ doc: withClip((c) => void (c.grade = { colors: { green: { saturation: -0.4 } } })) });
+  expect(screen.getByRole("slider", { name: "Shadows color" })).toBeTruthy();
+  const reset = screen.getByRole("button", { name: "Reset color" }) as HTMLButtonElement;
+  expect(reset.disabled).toBe(false);
+  fireEvent.click(reset);
+  expect(clip().grade?.colors).toEqual({});
+  expect(reset.disabled).toBe(true);
+});
+
+const filmMenu = () => screen.getByLabelText("Film look") as HTMLSelectElement;
+const shownFilmLook = () => filmMenu().options[filmMenu().selectedIndex].text;
+const bandNames = () => screen.getAllByRole("radio").filter((radio) => radio.closest('[aria-label="Color to change"]')).map((radio) => radio.getAttribute("aria-label"));
+const band = (name: string) => screen.getByRole("radio", { name }) as HTMLButtonElement;
+
+it("offers the film looks in one menu at the top of the grade, and one puts on its whole grade as one change", () => {
+  const { store, clip } = show();
+  openGrade();
+  expect([...filmMenu().options].map((o) => o.text)).toEqual(["None", ...FILM_LOOKS.map((l) => l.label)]);
+  expect(shownFilmLook()).toBe("None");
+  const before = store.getState().queue.length;
+  fireEvent.change(filmMenu(), { target: { value: "teal_orange" } });
+  const look = FILM_LOOKS.find((l) => l.id === "teal_orange")!;
+  expect(store.getState().queue.length).toBe(before + 1);
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "film look", ops: [{ op: "update_clip", clipId: "c1", patch: filmLookPatch(look) }] });
+  expect(clip().grade).toEqual(filmLookPatch(look).grade);
+  expect(shownFilmLook()).toBe("Teal and orange");
+  // What the look does is said under the menu, and its parts show in the controls below it.
+  expect(screen.getByText(look.about)).toBeTruthy();
+  expect(screen.getByRole("slider", { name: "Shadows color" }).getAttribute("aria-valuetext")).not.toBe("No push");
+  // One undo takes the whole look off again.
+  act(() => store.getState().undo());
+  expect(shownFilmLook()).toBe("None");
+  expect(screen.queryByText(look.about)).toBeNull();
+});
+
+it("says Custom while the grade is no film look's, and None takes any grade off but keeps the table", () => {
+  const { clip, type } = show({ doc: withClip((c) => void (c.grade = { ...filmLookPatch(FILM_LOOKS[2]).grade, lut: "gone", lutAmount: 0.5 })) });
+  // The look's own grade with the picture's numbers not the look's: no look's.
+  expect(shownFilmLook()).toBe("Custom");
+  fireEvent.change(filmMenu(), { target: { value: FILM_LOOKS[2].id } });
+  expect(shownFilmLook()).toBe(FILM_LOOKS[2].label);
+  expect([...filmMenu().options].map((o) => o.text)).not.toContain("Custom");
+  expect(clip().grade).toMatchObject({ lut: "gone", lutAmount: 0.5 });
+  // A wheel's brightness changed by hand: no look's again.
+  type("Highlights", "30");
+  expect(shownFilmLook()).toBe("Custom");
+  fireEvent.change(filmMenu(), { target: { value: "none" } });
+  expect(shownFilmLook()).toBe("None");
+  expect(clip().grade).toMatchObject({ gain: { x: 0, y: 0, level: 0 }, curve: [], colors: {}, lut: "gone", lutAmount: 0.5 });
+  // The film print's grain is still the look's, and goes with it.
+  expect(clip().adjust).toEqual({ grain: 0 });
+});
+
+it("a film look sets only its own numbers, and None takes them off again, while the picture's own stay", () => {
+  const { clip, type } = show();
+  type("Brightness", "20");
+  openGrade();
+  fireEvent.change(filmMenu(), { target: { value: "warm_film" } });
+  expect(clip().adjust).toEqual({ brightness: 0.2, grain: 0.1, glow: 0.15, glowSpread: 0.5, glowThreshold: 0.7 });
+  fireEvent.change(filmMenu(), { target: { value: "teal_orange" } });
+  expect(clip().adjust).toEqual({ brightness: 0.2, grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+  fireEvent.change(filmMenu(), { target: { value: "bleach_bypass" } });
+  fireEvent.change(filmMenu(), { target: { value: "none" } });
+  expect(shownFilmLook()).toBe("None");
+  expect(clip().adjust).toEqual({ brightness: 0.2, saturation: 0, grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+});
+
+it("Colors is a row of the eight colours and three numbers for the chosen one", () => {
+  const { store, clip, field, type } = show();
+  openGrade();
+  expect(bandNames()).toEqual(["Reds", "Oranges", "Yellows", "Greens", "Aquas", "Blues", "Purples", "Magentas"]);
+  expect(band("Reds").getAttribute("aria-checked")).toBe("true");
+  expect(["Reds hue", "Reds saturation", "Reds brightness"].map((name) => field(name).value)).toEqual(["0", "0", "0"]);
+  fireEvent.click(band("Blues"));
+  expect(band("Blues").getAttribute("aria-checked")).toBe("true");
+  expect(band("Reds").getAttribute("aria-checked")).toBe("false");
+  expect(screen.queryByLabelText("Reds hue")).toBeNull();
+  expect(screen.getByText("Changes the blues of the picture and the colors near them. Grays stay as they are.")).toBeTruthy();
+  const before = store.getState().queue.length;
+  type("Blues hue", "-20");
+  expect(clip().grade).toEqual({ colors: { blue: { hue: -20 } } });
+  expect(store.getState().queue.length).toBe(before + 1);
+  expect(store.getState().queue.at(-1)).toMatchObject({ label: "color grade", ops: [{ op: "update_clip", clipId: "c1", patch: { grade: { colors: { blue: { hue: -20 } } } } }] });
+  type("Blues saturation", "30");
+  type("Blues brightness", "-25");
+  expect(clip().grade!.colors).toEqual({ blue: { hue: -20, saturation: 0.3, lightness: -0.25 } });
+  expect(["Blues hue", "Blues saturation", "Blues brightness"].map((name) => field(name).value)).toEqual(["-20", "30", "-25"]);
+  // Another colour's numbers are its own, and what was set stays.
+  fireEvent.click(band("Oranges"));
+  expect(field("Oranges saturation").value).toBe("0");
+  type("Oranges saturation", "15");
+  expect(clip().grade!.colors).toEqual({ orange: { saturation: 0.15 }, blue: { hue: -20, saturation: 0.3, lightness: -0.25 } });
+  // A colour that is changed is marked in the row.
+  expect(["Reds", "Oranges", "Blues"].map((name) => band(name).dataset.changed)).toEqual([undefined, "true", "true"]);
+  expect(document.getElementById(band("Blues").getAttribute("aria-describedby")!)!.textContent).toBe("Changed");
+  expect(band("Reds").getAttribute("aria-describedby")).toBeNull();
+  // One undo is one number.
+  act(() => store.getState().undo());
+  expect(clip().grade!.colors).toEqual({ blue: { hue: -20, saturation: 0.3, lightness: -0.25 } });
+});
+
+it("a colour's number shows as it is typed and is saved once; picking another colour mid-typing saves it to its own", () => {
+  const { store, clip, field } = show();
+  openGrade();
+  fireEvent.click(band("Greens"));
+  const before = store.getState().queue.length;
+  fireEvent.change(field("Greens saturation"), { target: { value: "-4" } });
+  fireEvent.change(field("Greens saturation"), { target: { value: "-40" } });
+  // Shown in the preview, not yet saved.
+  expect(clip().grade).toBeUndefined();
+  expect(store.getState().gesture?.ops).toMatchObject([{ op: "update_clip", clipId: "c1", patch: { grade: { colors: { green: { saturation: -0.4 } } } } }]);
+  expect(band("Greens").dataset.changed).toBe("true");
+  fireEvent.click(band("Blues"));
+  expect(clip().grade).toEqual({ colors: { green: { saturation: -0.4 } } });
+  expect(store.getState().queue.length).toBe(before + 1);
+  expect(store.getState().gesture).toBeNull();
+  expect(field("Blues saturation").value).toBe("0");
+  // Something that is not a number is dropped and said, and nothing changes.
+  fireEvent.change(field("Blues hue"), { target: { value: "1e1" } });
+  fireEvent.blur(field("Blues hue"));
+  expect(clip().grade).toEqual({ colors: { green: { saturation: -0.4 } } });
+  expect(store.getState().queue.length).toBe(before + 1);
+  // Escape puts a typed number back.
+  fireEvent.change(field("Blues hue"), { target: { value: "25" } });
+  fireEvent.keyDown(field("Blues hue"), { key: "Escape" });
+  expect(store.getState().gesture).toBeNull();
+  expect(field("Blues hue").value).toBe("0");
+  // The up arrow steps a degree and saves at once.
+  fireEvent.keyDown(field("Blues hue"), { key: "ArrowUp" });
+  expect(clip().grade!.colors).toEqual({ green: { saturation: -0.4 }, blue: { hue: 1 } });
+});
+
+it("a colour's numbers stay in range, and its own reset takes that colour alone back", () => {
+  const { clip, type } = show({ doc: withClip((c) => void (c.grade = { colors: { green: { saturation: -0.4 }, blue: { hue: -20 } } })) });
+  // The row opens on the first colour that is changed.
+  expect(band("Greens").getAttribute("aria-checked")).toBe("true");
+  type("Greens hue", "400");
+  expect(clip().grade!.colors!.green).toEqual({ hue: 60, saturation: -0.4 });
+  type("Greens brightness", "-900");
+  expect(clip().grade!.colors!.green).toEqual({ hue: 60, saturation: -0.4, lightness: -1 });
+  const reset = screen.getByRole("button", { name: "Reset greens" }) as HTMLButtonElement;
+  expect(reset.disabled).toBe(false);
+  fireEvent.click(reset);
+  expect(clip().grade!.colors).toEqual({ blue: { hue: -20 } });
+  expect((screen.getByRole("button", { name: "Reset greens" }) as HTMLButtonElement).disabled).toBe(true);
+  // The arrow keys move along the row, round its ends.
+  fireEvent.keyDown(band("Greens"), { key: "ArrowRight" });
+  expect(band("Aquas").getAttribute("aria-checked")).toBe("true");
+  fireEvent.keyDown(band("Aquas"), { key: "ArrowLeft" });
+  fireEvent.keyDown(band("Greens"), { key: "ArrowLeft" });
+  fireEvent.keyDown(band("Yellows"), { key: "ArrowLeft" });
+  fireEvent.keyDown(band("Oranges"), { key: "ArrowLeft" });
+  fireEvent.keyDown(band("Reds"), { key: "ArrowLeft" });
+  expect(band("Magentas").getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("button", { name: "Reset magentas" })).toBeTruthy();
+});
+
+it("a viewer sees the film look and the colours but can change neither", () => {
+  const doc = withClip((c) => Object.assign(c, filmLookPatch(FILM_LOOKS[0])));
+  const { store, clip } = show({ canEdit: false, doc });
+  expect(shownFilmLook()).toBe(FILM_LOOKS[0].label);
+  expect(filmMenu().disabled).toBe(true);
+  // Which colour's numbers show can still be picked: that changes nothing.
+  fireEvent.click(band("Blues"));
+  expect(band("Blues").getAttribute("aria-checked")).toBe("true");
+  const hue = screen.getByLabelText("Blues hue") as HTMLInputElement;
+  expect(hue.value).toBe("-22");
+  expect(hue.disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Reset blues" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(clip().grade).toEqual(filmLookPatch(FILM_LOOKS[0]).grade);
+  expect(store.getState().gesture).toBeNull();
 });
 
 it("a viewer sees the grade but can change none of it", () => {

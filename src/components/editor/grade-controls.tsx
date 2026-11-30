@@ -1,20 +1,28 @@
 "use client";
 
 import { nanoid } from "nanoid";
-import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { DISABLED, FOCUS_RING, cx } from "@/components/ui/cx";
+import { CHOSEN_EDGE, DISABLED, FADE, FOCUS_RING, cx } from "@/components/ui/cx";
 import { Field } from "@/components/ui/field";
+import { NumberInput } from "@/components/ui/number-input";
 import { Segmented } from "@/components/ui/segmented";
 import { Select } from "@/components/ui/select";
 import { CUBE_BYTES_MAX } from "@/lib/color/cube";
-import { curveFn, isCurveSet, type CurvePoint } from "@/lib/color/grade";
+import { FILM_LOOKS } from "@/lib/color/film-looks";
+import { BANDS, curveFn, isBandSet, isCurveSet, type Band, type BandChange, type CurvePoint } from "@/lib/color/grade";
 import {
+  BAND_LIST,
+  BAND_MOST,
   CURVES,
   WHEELS,
   addPoint,
+  bandOf,
+  bandOps,
   curveOf,
   curveOps,
+  filmLookOf,
+  filmLookOps,
   importLutOps,
   lutOfClip,
   movePoint,
@@ -30,14 +38,15 @@ import {
   type CurveKey,
   type WheelKey,
 } from "@/lib/editor/grade";
-import type { ClipField } from "@/lib/editor/inspector-fields";
-import { MESSAGES } from "@/lib/editor/messages";
+import { parseNumber, type ClipField } from "@/lib/editor/inspector-fields";
+import { MESSAGES, explainOpError } from "@/lib/editor/messages";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
-import { isColorClip, type ColorClip } from "@/lib/timeline";
+import { isColorClip, type ColorClip, type Op, type OpInput } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "./context";
 import { useLiveEdit } from "./use-live-edit";
 
 const CAPTION = "text-xs font-medium text-ed-muted";
+const HINT = "text-[13px] leading-5 text-ed-muted";
 const LABEL = "color grade";
 
 // The clip as it is saved, which is what a change is worked out against: the clip a component is given may already
@@ -352,11 +361,218 @@ function LutPicker({ clip, canEdit, amount }: { clip: ColorClip; canEdit: boolea
   );
 }
 
-// A picture's grade: the three wheels, the curves and a look-up table. number: the inspector's own number field,
-// which the wheels' brightness and the table's amount are.
+// The film looks: ready-made grades, each of which sets the wheels, the curves and the eight colours under it, and a
+// few colour and effect numbers of its own; the picture's other numbers stay as they are. The menu says which one the
+// picture has: Custom is there only while its grade is no look's, and None takes any grade off. The look-up table is
+// left as it is either way.
+function FilmLook({ clip, canEdit }: { clip: ColorClip; canEdit: boolean }) {
+  const store = useEditorStore();
+  const current = filmLookOf(clip);
+  const about = FILM_LOOKS.find((look) => look.id === current)?.about;
+  function pick(id: string) {
+    const saved = savedClip(store, clip.id);
+    const ops = saved ? filmLookOps(saved, id === "none" ? null : id) : null;
+    if (ops && ops.length > 0) store.getState().edit(ops, "film look");
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <Field label="Film look">
+        <Select data-edit-control disabled={!canEdit} value={current ?? "custom"} onChange={(event) => pick(event.target.value)}>
+          <option value="none">None</option>
+          {FILM_LOOKS.map((look) => (
+            <option key={look.id} value={look.id}>
+              {look.label}
+            </option>
+          ))}
+          {current === null && <option value="custom">Custom</option>}
+        </Select>
+      </Field>
+      {about && <p className={HINT}>{about}</p>}
+    </div>
+  );
+}
+
+const BAND_KEYS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+// One number of one of the eight colours: its hue in degrees, or its saturation or brightness in percent. Typing
+// shows the change; Enter, blur or an arrow key saves it. Dragged sideways, it shows each value and saves one change
+// when let go. per: how many of the shown number make one of the stored one.
+function BandNumber({ clipId, band, name, part, label, suffix, per, canEdit }: { clipId: string; band: Band; name: string; part: keyof BandChange; label: string; suffix: string; per: number; canEdit: boolean }) {
+  const store = useEditorStore();
+  const box = useRef<HTMLInputElement>(null);
+  // The change this field is showing, as the store holds it, so a change it did not start is never saved as its own.
+  const own = useRef<Op[] | null>(null);
+  const [live, setLive] = useState<Op[] | null>(null);
+  const most = BAND_MOST[part] * per;
+  // While the field shows its own change it is given the saved value, so what is typed is compared with what is
+  // stored. Otherwise it follows what is shown, such as a film look being undone.
+  const shown = useEditor((s) => {
+    const clip = findClip(live !== null && s.gesture?.ops === live ? s.doc : viewDoc(s), clipId)?.clip;
+    return isColorClip(clip) ? Number((bandOf(clip.grade, band)[part] * per).toFixed(4)) : 0;
+  });
+
+  function hold(ops: Op[] | null) {
+    own.current = ops;
+    setLive(ops);
+  }
+  function opsFor(value: number): OpInput[] | null {
+    const saved = savedClip(store, clipId);
+    return saved ? bandOps(saved, band, { [part]: value / per }) : null;
+  }
+  function preview(ops: OpInput[] | null): boolean {
+    const change = ops !== null && ops.length > 0 ? ops : null;
+    const applies = store.getState().setGesture(change, LABEL);
+    hold(change ? (store.getState().gesture?.ops ?? null) : null);
+    return ops !== null && applies;
+  }
+  function drop() {
+    const state = store.getState();
+    if (own.current !== null && state.gesture?.ops === own.current) state.setGesture(null);
+    hold(null);
+  }
+  // The field going away mid-edit (another colour picked, the grade folded) saves what it was showing.
+  useEffect(
+    () => () => {
+      const state = store.getState();
+      if (own.current !== null && state.gesture?.ops === own.current) state.commitGesture(LABEL);
+    },
+    [store],
+  );
+  // NumberInput reads the box with Number(), which also takes "0x10" and "1e2"; only plain decimals count.
+  function typedIsPlain(): boolean {
+    let text = box.current?.value.trim() ?? "";
+    if (text.endsWith(suffix)) text = text.slice(0, -suffix.length);
+    return parseNumber(text) !== null;
+  }
+
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      {/* The colour's name is said with the number's, and not shown: the row above shows which colour is chosen. */}
+      <span className={CAPTION}>
+        <span className="sr-only">{name} </span>
+        {label}
+      </span>
+      <NumberInput
+        ref={box}
+        ariaLabel={`${name} ${label.toLowerCase()}`}
+        data-edit-control
+        disabled={!canEdit}
+        value={shown}
+        suffix={suffix}
+        min={-most}
+        max={most}
+        scrub={1}
+        decimals={0}
+        scrubRange={{ min: -most, max: most }}
+        onPreview={(value, how) => {
+          if (value === null || (!how?.scrubbed && !typedIsPlain())) return drop();
+          return preview(opsFor(value));
+        }}
+        onCommit={(value, how) => {
+          const ops = how?.scrubbed || typedIsPlain() ? opsFor(value) : null;
+          if (ops === null) {
+            drop();
+            store.getState().notify("error", explainOpError("INVALID"));
+            return;
+          }
+          // Shown again before saving: the committed value may have been kept in range.
+          preview(ops);
+          const state = store.getState();
+          if (own.current !== null && state.gesture?.ops === own.current) state.commitGesture(LABEL);
+          hold(null);
+        }}
+      />
+    </label>
+  );
+}
+
+// The picture's own colours, changed one at a time: a row of eight to pick from, and the chosen one's hue,
+// saturation and brightness. A colour here is the reds, the blues and so on of the picture, with the hues round
+// them; greys have no hue and are never changed. A colour that is changed has a mark on it in the row.
+function ColorBands({ clip, canEdit }: { clip: ColorClip; canEdit: boolean }) {
+  const store = useEditorStore();
+  // The first colour that is changed, so a graded picture opens on something it has.
+  const [band, setBand] = useState<Band>(() => BANDS.find((key) => isBandSet(clip.grade?.colors?.[key])) ?? BANDS[0]);
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const changedId = useId();
+  const chosen = BAND_LIST.find((b) => b.key === band)!;
+  const lower = chosen.label.toLowerCase();
+
+  function reset() {
+    const saved = savedClip(store, clip.id);
+    const ops = saved ? bandOps(saved, band, { hue: 0, saturation: 0, lightness: 0 }) : null;
+    if (ops && ops.length > 0) store.getState().edit(ops, LABEL);
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const by = BAND_KEYS[event.key];
+    if (by === undefined) return;
+    event.preventDefault();
+    const next = (index + by + BAND_LIST.length) % BAND_LIST.length;
+    buttons.current[next]?.focus();
+    setBand(BAND_LIST[next].key);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className={CAPTION}>Colors</span>
+        <Button data-edit-control size="sm" variant="ghost" disabled={!canEdit || !isBandSet(clip.grade?.colors?.[band])} onClick={reset}>
+          Reset {lower}
+        </Button>
+      </div>
+      {/* Picking which colour's numbers show changes nothing, so a viewer may pick too. */}
+      <div role="radiogroup" aria-label="Color to change" className="flex h-7 min-w-0 gap-px rounded-md border border-ed-line bg-ed-raised p-px">
+        {BAND_LIST.map((b, index) => {
+          const changed = isBandSet(clip.grade?.colors?.[b.key]);
+          return (
+            <button
+              key={b.key}
+              ref={(el) => {
+                buttons.current[index] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-label={b.label}
+              aria-checked={b.key === band}
+              aria-describedby={changed ? changedId : undefined}
+              data-changed={changed || undefined}
+              tabIndex={b.key === band ? 0 : -1}
+              className={cx("flex flex-1 items-center justify-center rounded-[4px] hover:bg-ed-hover aria-checked:bg-ed-accent-weak", CHOSEN_EDGE.checked, FOCUS_RING, FADE)}
+              onClick={() => setBand(b.key)}
+              onKeyDown={(event) => onKeyDown(event, index)}
+            >
+              <span aria-hidden className="relative size-3.5 rounded-full" style={{ background: b.color }}>
+                {changed && <span className="absolute -top-1 -right-1 size-1.5 rounded-full bg-ed-text ring-1 ring-ed-raised" />}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {/* What a screen reader adds to the name of a colour that is changed. */}
+      <span id={changedId} hidden>
+        Changed
+      </span>
+      {/* Hue's column is the narrowest: its name is short, and the other two need the room at the panel's narrowest. */}
+      <div className="grid grid-cols-[4fr_5fr_5fr] gap-2">
+        {/* Keyed by the colour, so a number still being typed is saved to its own colour when another is picked. */}
+        <BandNumber key={`${band}.hue`} clipId={clip.id} band={band} name={chosen.label} part="hue" label="Hue" suffix="°" per={1} canEdit={canEdit} />
+        <BandNumber key={`${band}.saturation`} clipId={clip.id} band={band} name={chosen.label} part="saturation" label="Saturation" suffix="%" per={100} canEdit={canEdit} />
+        <BandNumber key={`${band}.lightness`} clipId={clip.id} band={band} name={chosen.label} part="lightness" label="Brightness" suffix="%" per={100} canEdit={canEdit} />
+      </div>
+      <p className={HINT}>
+        Changes the {lower} of the picture and the colors near them. Grays stay as they are.
+      </p>
+    </div>
+  );
+}
+
+// A picture's grade: a film look that sets the rest, the three wheels, the curves, the eight colours and a look-up
+// table, in the order they are worked. number: the inspector's own number field, which the wheels' brightness and the
+// table's amount are.
 export function GradeControls({ clip, canEdit, number }: { clip: ColorClip; canEdit: boolean; number: (field: ClipField, label: string, min: number) => ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
+      <FilmLook clip={clip} canEdit={canEdit} />
       <div className="flex flex-col gap-2">
         <span className={CAPTION}>Color wheels</span>
         <div className="grid grid-cols-3 gap-2">
@@ -369,6 +585,7 @@ export function GradeControls({ clip, canEdit, number }: { clip: ColorClip; canE
         </div>
       </div>
       <CurveEditor clip={clip} canEdit={canEdit} />
+      <ColorBands clip={clip} canEdit={canEdit} />
       <LutPicker clip={clip} canEdit={canEdit} amount={number("lutAmount", "LUT strength", 0)} />
     </div>
   );

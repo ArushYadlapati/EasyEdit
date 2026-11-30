@@ -1,10 +1,11 @@
 import { readLut } from "@/lib/color/cube";
-import { curveTable, isBaked, isWheelSet, wheelNumbers, type Baked, type Lut } from "@/lib/color/grade";
+import { bandNumbers, curveTable, isBaked, isWheelSet, wheelNumbers, type Baked, type Lut } from "@/lib/color/grade";
 import { STYLE_KEYS } from "@/lib/timeline/adjust";
 import type { Grade, Lut as DocLut, TimelineDoc } from "@/lib/timeline/types";
 import { expandNests } from "@/lib/timeline/nest";
 
-// A clip's grade made ready to draw: the wheels as numbers, the curves as a table and its look-up table unpacked.
+// A clip's grade made ready to draw: the wheels as numbers, the curves as a table, the eight colours' changes as the
+// numbers the shader takes, and its look-up table unpacked.
 // Each is worked out once and kept for as long as the clip's grade and the project's tables are the same objects, so
 // a frame of playback does none of it again.
 
@@ -26,7 +27,8 @@ export function lutOf(luts: readonly DocLut[] | undefined, id: string | null | u
 
 const kept = new WeakMap<Grade, { luts: readonly DocLut[] | undefined; baked: Baked | null }>();
 
-// Null when the grade changes nothing: no wheel moved, no curve bent, and no table (or none of it mixed in).
+// Null when the grade changes nothing: no wheel moved, no curve bent, no colour of the eight changed, and no table (or
+// none of it mixed in).
 export function bakeGrade(grade: Grade | undefined, luts: readonly DocLut[] | undefined): Baked | null {
   if (!grade) return null;
   const before = kept.get(grade);
@@ -35,7 +37,7 @@ export function bakeGrade(grade: Grade | undefined, luts: readonly DocLut[] | un
   const curves = curveTable({ all: grade.curve, r: grade.curveR, g: grade.curveG, b: grade.curveB });
   const lutAmount = grade.lutAmount ?? 1;
   const lut = lutAmount > 0 ? lutOf(luts, grade.lut) : null;
-  const all: Baked = { wheels, curves, lut, lutAmount: lut ? lutAmount : 0 };
+  const all: Baked = { wheels, curves, bands: bandNumbers(grade.colors), lut, lutAmount: lut ? lutAmount : 0 };
   const baked = isBaked(all) ? all : null;
   kept.set(grade, { luts, baked });
   return baked;
