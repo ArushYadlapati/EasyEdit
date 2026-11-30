@@ -44,7 +44,7 @@ export const SECTION_ORDER: Readonly<Record<ClipKind, readonly SectionId[]>> = {
   adjustment: ["adjustment", "color", "timing", "stylize", "mask"],
   caption: ["lines", "timing"], // a caption clip has its own short inspector: its lines, the captions' style, then Timing
   light: ["light", "position", "timing", "blend"],
-  camera: ["timing"], // where it looks, its zoom, its roll and its shake have no section yet: the editor's Camera section comes with its stage of the work
+  camera: ["timing"], // its move is its keyframes, which the Effects tab lists and edits
 };
 
 // The two or three sections open the first time a kind of clip is selected.

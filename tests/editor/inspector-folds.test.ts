@@ -10,7 +10,7 @@ it("opens two or three sections for each kind of clip, all of them sections that
       expect(SECTION_ORDER.caption).toEqual(["lines", "timing"]);
       continue;
     }
-    // A camera has its timing alone until the editor's Camera section is built.
+    // A camera has its timing alone: its move is its keyframes, in the Effects tab.
     if (kind === "camera") {
       expect(open).toEqual(["timing"]);
       expect(SECTION_ORDER.camera).toEqual(["timing"]);
