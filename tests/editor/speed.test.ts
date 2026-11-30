@@ -201,6 +201,28 @@ describe("Freeze frame", () => {
     expect(frozen.ok && clipOf(apply(d, frozen.ops).doc, frozen.clipId).transform.opacity).toBeCloseTo(0.5);
   });
 
+  it("keeps the clip's turn in depth on the frame it holds, as it is at that moment, so a tilted shot's hold does not go flat", () => {
+    const held = (d: TimelineDoc, at = 10) => {
+      const frozen = freezeFrameOps(d, ["c1"], at, ids());
+      if (!frozen.ok) throw new Error("not frozen");
+      const after = apply(d, frozen.ops);
+      return { clip: findClip(after.doc, frozen.clipId)!.clip as MediaClip & { tilt?: unknown }, after };
+    };
+    // Its own tilt, the eye of its own with it; both pieces either side keep theirs.
+    const tilted = held(alone({ tilt: { x: 30, y: -10, perspective: 2 } }));
+    expect(tilted.clip.tilt).toEqual({ x: 30, y: -10, perspective: 2 });
+    expect(tilted.after.doc.tracks[0].clips.map((c) => (c as { tilt?: unknown }).tilt)).toEqual([{ x: 30, y: -10, perspective: 2 }, { x: 30, y: -10, perspective: 2 }, { x: 30, y: -10, perspective: 2 }]);
+    // A keyed turn is held at where it is at the playhead, and the usual eye is left out as the editor leaves it.
+    const keyed = held(alone({ keyframes: { tiltX: [{ at: 0, value: 0 }, { at: 20, value: 40 }] } }), 10);
+    expect(keyed.clip.tilt).toEqual({ x: 20, y: 0 });
+    expect(keyed.clip.keyframes).toBeUndefined();
+    // Flat at that moment, or never tilted: the held frame has no tilt, as before.
+    expect(held(alone({ keyframes: { tiltX: [{ at: 0, value: 0 }, { at: 5, value: 0 }, { at: 20, value: 40 }] } }), 3).clip).not.toHaveProperty("tilt");
+    expect(held(alone()).clip).not.toHaveProperty("tilt");
+    // Undo takes the hold away whole.
+    expect(applyOps(tilted.after.doc, tilted.after.inverse).doc).toEqual(alone({ tilt: { x: 30, y: -10, perspective: 2 } }));
+  });
+
   it("needs a selected video under the playhead on an unlocked track", () => {
     const d = sampleDoc();
     expect(freezeFrameOps(d, ["c1"], 30, ids()).ok).toBe(false); // the playhead is on c2

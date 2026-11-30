@@ -1,6 +1,7 @@
 import { effectiveTransform, fitsMedia, reversedTiming, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
-import { keyframeAt, setKeyframe } from "@/lib/timeline/keyframes";
+import { keyframeAt, setKeyframe, tiltAt } from "@/lib/timeline/keyframes";
 import { footage, sourceFrameAt, speedKeys } from "@/lib/timeline/time-map";
+import { ownTilt } from "./keyframe-edit";
 import { trimBounds, trimReach } from "./media-clips";
 
 // Pure builders for the commands that change how fast and which way a clip plays. Each returns ops and never touches
@@ -133,6 +134,8 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
   const { track, clip } = under;
   const at = playhead - clip.start;
   const clipId = genId();
+  const turned = tiltAt(clip, playhead);
+  const tilt = turned.x !== 0 || turned.y !== 0 ? ownTilt(turned.x, turned.y, turned.perspective) : null;
   const held: OpInput = {
     op: "add_clip",
     trackId: track.id,
@@ -149,6 +152,9 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
       transform: structuredClone(effectiveTransform(clip, playhead)),
       // As near a camera as the clip, so a camera moves the held frame as it moves the frames either side.
       ...(clip.depth !== undefined && { depth: clip.depth }),
+      // Turned in depth as the clip is at that moment (keyframes counted in, as for its place), so a tilted shot's
+      // held frame does not go flat. A clip flat there gives it none.
+      ...(tilt && { tilt }),
     },
   };
   const ops: OpInput[] = at > 0 ? [{ op: "split_clip", clipId: clip.id, at: playhead, newClipId: genId() }, held] : [held];
