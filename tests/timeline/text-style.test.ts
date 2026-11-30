@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { clipFieldOps, clipFieldValue, fieldContext, lookRange, type ClipField } from "@/lib/editor/inspector-fields";
 import { BACKGROUND_START, TEXT_STYLE_DEFAULTS, applyOps, describe as describeDoc, glowPasses, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, prepareOps, shadowStart, textExtras, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
+import { DESIGNED_TITLE_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 // The sample project's x1 is "hi" at 64 px.
 const x1 = (d: TimelineDoc) => d.tracks[1].clips[0] as TextClip;
@@ -352,27 +353,10 @@ describe("the inspector's fields for a text's look", () => {
   });
 });
 
-// The example ops in the text lane's notes (.superpowers/sdd/2026-11-29-pro-look/notes/text.md), word for word, so
+// The example ops in the text lane's notes, word for word, which the editing guide shows agents (guide-examples.ts):
 // what is taught from them is known to go through.
 describe("the designed-title examples", () => {
-  const EXAMPLES: OpInput[] = [
-    { op: "update_clip", clipId: "x1", patch: { text: "COMING SOON", style: { letterSpacing: 0.4, wrap: false } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { color: "#fff3b0", gradientColor: "#b8860b" } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { color: "#00e5ff", gradientColor: "#ff2bd6", gradientAngle: 0 } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { glowColor: "#00c8ff", glowSize: 24 } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { glowColor: "#ff5a00", glowSize: 30, glowStrength: 3 } } },
-    { op: "update_clip", clipId: "x1", patch: { transform: { opacity: 0.5 }, style: { outlineColor: "#000000", outlineWidth: 6 } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { gradientColor: null, glowColor: null } } },
-    {
-      op: "add_clip",
-      trackId: "t1",
-      clip: {
-        type: "text", start: 120, duration: 90, text: "THE RETURN",
-        transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "contain" },
-        style: { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center", letterSpacing: 0.15, wrap: false, gradientColor: "#ff8a00", glowColor: "#ff5a00", glowSize: 30, glowStrength: 2, outlineColor: "#3a1200", outlineWidth: 3 },
-      },
-    },
-  ];
+  const EXAMPLES = DESIGNED_TITLE_EXAMPLES;
 
   it("each go through as written, one after another, and every one can be undone", () => {
     let d = sampleDoc();

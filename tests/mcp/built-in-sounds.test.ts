@@ -9,6 +9,7 @@ import type { MediaClip } from "@/lib/timeline";
 import { makeTestDb } from "../helpers/db";
 import { CLIP_TRANSFORM as transform, insertAsset } from "../media/context";
 import { toolContext } from "./context";
+import { EXAMPLE_ADD_IMPACT, SOUND_KIT_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 // A project in a space whose library is empty: nothing a built-in sound needs is there.
 async function setup() {
@@ -19,23 +20,10 @@ async function setup() {
   return { db, ctx, id, sounds };
 }
 
-// The ops the notes for this work show, word for word. Frames are at 30 a second, and a sound starts
-// floor(anchor × fps) frames before the cut it is for.
-// - hit: an impact (anchor 0.016 s, under a frame) starts on its cut, frame 120.
-// - pass: a whoosh (anchor 0.26 s, 7 frames) for a cut at frame 90 starts at 83.
-// - build: a long riser (anchor 3.94 s, 118 frames) for a cut at frame 300 starts at 182 and is let go by 302.
-// - short-build: the same riser's last two seconds for a cut at frame 480: its first 60 frames are left off (in 60),
-//   so it starts at 480 - (118 - 60) = 422.
-// - bed: a drone has no hit and starts on its cut; it is turned down and faded out like any music.
-export const EXAMPLE_SOUND_OPS = [
-  { op: "add_clip", trackId: "a1", clip: { id: "hit", type: "audio", assetId: "sfx:impact-deep", start: 120, duration: 84, in: 0, speed: 1, volume: 1, transform } },
-  { op: "add_track", track: { id: "a2", kind: "audio", name: "Audio 2" } },
-  { op: "add_clip", trackId: "a2", clip: { id: "pass", type: "audio", assetId: "sfx:whoosh-short", start: 83, duration: 15, in: 0, speed: 1, volume: 0.8, transform } },
-  { op: "add_clip", trackId: "a2", clip: { id: "build", type: "audio", assetId: "sfx:riser-long", start: 182, duration: 120, in: 0, speed: 1, volume: 0.7, transform } },
-  { op: "add_clip", trackId: "a2", clip: { id: "short-build", type: "audio", assetId: "sfx:riser-long", start: 422, duration: 60, in: 60, speed: 1, volume: 0.7, transform } },
-  { op: "add_clip", trackId: "a1", clip: { id: "bed", type: "audio", assetId: "sfx:drone-dark", start: 300, duration: 240, in: 0, speed: 1, volume: 0.5, fadeOut: 30, transform } },
-  { op: "update_clip", clipId: "hit", patch: { volume: 0.9, pan: -0.2, sound: { bass: 3 } } },
-];
+// The ops the notes for this work show, word for word, as the editing guide shows them (SOUND_KIT_EXAMPLES in
+// guide-examples.ts, where each is explained). Frames are at 30 a second, and a sound starts floor(anchor × fps)
+// frames before the cut it is for.
+const EXAMPLE_SOUND_OPS = SOUND_KIT_EXAMPLES;
 
 describe("built-in sounds on the server", () => {
   it("are facts in every space, with no row: audio, ready, of the sound's length", async () => {
@@ -64,7 +52,7 @@ describe("built-in sounds on the server", () => {
 
   it("add_media takes one by its id and puts it on an audio track for its whole length", async () => {
     const { ctx, id, sounds } = await setup();
-    const result = await addMediaTool(ctx, { project_id: id, expected_version: 0, items: [{ asset_id: "sfx:impact-deep", start_seconds: 4 }] });
+    const result = await addMediaTool(ctx, { project_id: id, expected_version: 0, items: [EXAMPLE_ADD_IMPACT] });
     expect(result.isError, result.text).toBe(false);
     expect(result.text.split("\n")[0]).toBe("Added 1 clip as version 1.");
     expect((await sounds()).map((c) => [c.type, c.assetId, c.start, c.duration, c.in])).toEqual([["audio", "sfx:impact-deep", 120, 84, 0]]);

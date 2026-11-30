@@ -20,13 +20,14 @@ The **AI agents** page (account menu → **AI agents**, or `/agents`) shows the 
 | Tool | What it does |
 | --- | --- |
 | `list_projects` | Lists the team's projects, newest change first, and says who you are signed in as. |
-| `get_project` | Reads one project's timeline as text: tracks, clips, times and the current version. |
+| `get_project` | Reads one project's timeline as text: tracks, clips, times and the current version. With `cursor` 1000000000 it returns the project's contact sheet instead: a picture of up to twelve frames, with a text line for each frame's time. |
 | `create_project` | Creates an empty project with a name and one of the five formats, or a custom width and height in pixels, or starts one from a template and lists the slots to fill. |
 | `edit_timeline` | Applies a list of changes to a project, all or nothing. |
 | `add_text` | Adds one or more text clips from a preset (title, subtitle or lower third). |
 | `undo_change` | Undoes one earlier change, an agent's or a person's, like **Undo this change** in the editor. |
 | `list_assets` | Lists the team's uploaded video, images and audio, newest first, with each one's id, kind, length and size. |
-| `add_media` | Puts one or more uploaded files on a project's timeline, laid end to end unless the agent gives start times. |
+| `add_media` | Puts one or more uploaded files on a project's timeline, laid end to end unless the agent gives start times. It also takes a stock result's `stock_id`, and a built-in sound's id (`sfx:impact-deep`) as `asset_id`. |
+| `search_stock` | Searches free stock video, photos, music and sound effects (Openverse, and Pixabay and Pexels where set up), with pictures of the first videos or photos. |
 | `list_templates` | Lists the templates of the member's spaces, the three starters and the saved ones, with each one's slots. |
 | `get_template` | Reads one template: its notes for the agent, its slots with hints and its timeline. |
 | `fill_template` | Fills a project's slots in one change: text for a text slot, an uploaded file for a video, image or audio slot. It says which slots are still empty and which footage is shorter than its slot. |
@@ -35,9 +36,11 @@ The **AI agents** page (account menu → **AI agents**, or `/agents`) shows the 
 | `search` | Finds projects and media by name. ChatGPT's deep research uses it. |
 | `fetch` | Reads one search result in full. ChatGPT's deep research uses it. |
 
-No agent can watch or hear footage. A space's style is the exception for the person's own videos (see below), and captions are the exception for speech: an agent reads each caption line in `get_project`, turns captions on for a clip with `edit_timeline` when the file already has saved captions (a person creates them with **Auto captions** in the editor's Captions tab), fixes words and restyles them. The editing guide's Captions section teaches this.
+No agent can hear footage, watch it move or see inside the library's media. It can look at a project: while someone who may edit has the project open in the editor and showing on their screen, the editor draws a contact sheet a few seconds after each saved change (up to twelve small frames, one at every marker and the rest spread evenly, at most 250 KB), and `get_project` with `cursor` 1000000000 hands it to the agent with the version it was drawn at and whether the project has changed since. A tab in the background draws nothing new, so for an agent to see its own edits the editor should be in its own window beside the chat. A space's style is the other source of pictures, for the person's own videos (see below), and captions are the exception for speech: an agent reads each caption line in `get_project`, turns captions on for a clip with `edit_timeline` when the file already has saved captions (a person creates them with **Auto captions** in the editor's Captions tab), fixes words and restyles them. The editing guide's Captions section teaches this.
 
-**Video skills:** a skill teaches an agent how to make good videos. The `easyedit-video` skill has 14 topics: hooks, pacing, captions, on-screen text, b-roll, music and sound, transitions and motion, color and looks, story shapes, platforms, editing in someone's style, learning a style, accessibility, and a final check before handing a video back. Each one names the real tools and ops, with numbers and examples.
+**The editing guide:** `get_editing_guide` (also the `editing-guide` prompt and the `easyedit://editing-guide` resource) is what an agent reads before its first edit. Besides how a project is built and every op, it has sections on seeing your work (the contact sheet and markers), text looks, color and effects with every film look by name (the `color-and-looks` topic holds each one's patch), lights, motion (every transition kind, motion blur, tilt and the camera), speed and ramps, and sound (the built-in kit with every id, length and hit, echo, reverb, width and `set_mix`, the whole mix's volume). The tool list stays at its size cap, so all of this is in the guide, which has none. Every op it shows is a constant in `src/lib/mcp/guide-examples.ts` that a test applies through the engine.
+
+**Video skills:** a skill teaches an agent how to make good videos. The `easyedit-video` skill has 17 topics: hooks, pacing, captions, on-screen text, b-roll, music and sound, sound design, transitions and motion, speed and time, color and looks, light and effects, story shapes, platforms, editing in someone's style, learning a style, accessibility, and a final check before handing a video back. Each one names the real tools and ops, with numbers and examples.
 
 - Connected agents have them with nothing to install. The guide ends with a **Skills** list, one line per topic, and `get_editing_guide` with `topic` (for example `"hooks"`) sends that topic in full. An unknown topic is answered with the list of topics.
 - Each topic is also a prompt named by its id, which Claude Code shows as a slash command, and a resource at `easyedit://skills/<id>`. `easyedit://skills` is the skill's `SKILL.md`. Prompts and resources don't count toward the tool list.

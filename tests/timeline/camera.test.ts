@@ -18,6 +18,7 @@ import {
   type TimelineDoc,
 } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
+import { CAMERA_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const patch = (clipId: string, p: Record<string, unknown>, expect?: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId, patch: p, ...(expect && { expect }) }];
@@ -305,30 +306,8 @@ describe("a camera as agents read it", () => {
   });
 });
 
-// The example ops in the lane's notes (.superpowers/sdd/2026-11-29-pro-look/notes/camera.md), as written there, on the
-// sample project: v1 [c1, c2], t1 [x1, x2], cap, a1.
-export const CAMERA_EXAMPLES: OpInput[] = [
-  { op: "add_track", track: { id: "cam", kind: "overlay", name: "Camera" }, index: 2 },
-  {
-    op: "add_clip",
-    trackId: "cam",
-    clip: {
-      id: "push",
-      type: "camera",
-      start: 0,
-      duration: 60,
-      transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" },
-      keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 1.3, ease: "ease_in_out" }], x: [{ at: 0, value: 0.5 }, { at: 60, value: 0.56 }] },
-    },
-  },
-  { op: "update_clip", clipId: "x1", patch: { depth: 0 } },
-  { op: "update_clip", clipId: "c1", patch: { depth: 0.5 } },
-  { op: "update_clip", clipId: "push", patch: { shake: { amount: 0.3, speed: 0.8 } } },
-  { op: "update_clip", clipId: "push", patch: { keyframes: { rotation: [{ at: 0, value: 0 }, { at: 60, value: -4, ease: "ease_out" }] } } },
-  { op: "update_clip", clipId: "push", patch: { shake: null }, expect: { shake: { amount: 0.3, speed: 0.8 } } },
-  { op: "split_clip", clipId: "push", at: 30, newClipId: "push2" },
-];
-
+// The example ops in the lane's notes, as written there, on the sample project: v1 [c1, c2], t1 [x1, x2], cap, a1
+// (CAMERA_EXAMPLES, which the editing guide shows agents).
 describe("the examples in the lane's notes", () => {
   it("are taken as written, in order, are what the project then holds and prints, and are undone whole", () => {
     const start = sampleDoc();

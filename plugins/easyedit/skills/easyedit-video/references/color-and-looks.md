@@ -1,10 +1,10 @@
 # Color and looks
 
-Read this when you change how footage looks: matching clips to each other, adding a look like Warm or Moody, fixing skin tones, or following a space's saved look.
+Read this when you change how footage looks: matching clips, adding a look like Warm or a film look, grading with wheels, curves and colors, fixing skin tones, or following a space's look.
 
 ## The short version
 
-- You can't see the footage, so grade gently. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
+- Grade gently, then look. With the editor open and showing, `get_project` with cursor 1000000000 gives a contact sheet of small frames. Say exactly what you set, and ask the person to check faces and the darkest clips in the editor.
 - Match first, then style. Fix the one or two clips that stand out with small `adjust` changes on those clips. Then put one look over the whole video.
 - Put a whole-video look on an adjustment layer: one "adjustment" clip on its own overlay track, right above the footage and below text, captions and shapes.
 - A look is a set of adjust numbers. For a strength, multiply each number. Always send all six look keys (brightness, contrast, saturation, temperature, hue, vignette) so nothing from an old look stays behind.
@@ -12,6 +12,7 @@ Read this when you change how footage looks: matching clips to each other, addin
 - Protect skin. With faces on screen, keep the total saturation at +0.3 or less and temperature between -0.15 and +0.35.
 - Follow the space's style. Call `get_editing_guide` with the space. Look "natural" means no look, and a look id means that look on one layer.
 - One look per video. Add a second only to mark a real change, like a flashback in B&W.
+- For a graded, filmic feel, start from a film look (teal and orange, film print, golden hour and five more) on the adjustment layer, then adjust. The wheels, curves and eight colors are yours to use, in small steps.
 
 ## Match the clips first
 
@@ -26,7 +27,7 @@ These clips need the most care:
 
 Clips from the same phone, in the same place, in the same hour usually match already. Leave those alone.
 
-You can't see the clips, so find the odd ones another way:
+Look first. A contact sheet shows a frame from through the project, so a clip that is darker or bluer than its neighbours often shows. Its frames are small and come only while the editor is open and showing, so check it another way too:
 
 - Ask. "Do any shots look darker, bluer or more orange than the rest?" Name clips by their time so the person can answer quickly.
 - Read names and events from `list_assets`. A file called "gym_tube_lights" or "pier_sunset" tells you a lot.
@@ -57,7 +58,7 @@ Temperature works by taking light away. Warming takes out blue and a little gree
 
 adjust merges one level deep. Keys you send change, and keys you leave out keep their values. To take one change off, send it as 0. To put a clip back to as recorded, send brightness, contrast, saturation, temperature, hue, blur and vignette, all at 0.
 
-The same field also holds blur and the stylized effects (sharpen, grain, pixelate, split, glitch, vhs). They aren't color, and no look touches them. Leave them alone unless you're asked.
+The same field also holds blur and the stylized effects (sharpen, grain, pixelate, split, glitch, vhs), and glow and two more blurs. They aren't color, and no simple look touches them, though a film look may set grain or glow. Use them when a look or the person calls for them: topic "light-and-effects" says how. A clip's blur softens the whole picture; to blur one part, use a masked adjustment layer.
 
 `get_project` shows what's set on each clip, like adjust={"brightness":0.1,"temperature":0.12}. Read it before you change anything, so you build on what's there.
 
@@ -134,13 +135,100 @@ Color can change over time, too. A layer takes keyframes on its colors and its o
 
 Before the first keyframe the value holds at -1, and after the last one it stays at 0. at counts frames from the layer's start. A keyframed color ignores the same key in adjust.
 
-If `get_project` shows a "LUTs:" line, someone loaded color tables (.cube files) into the project. Don't build one yourself. Use a loaded one by the id that line gives, in the grade, with lutAmount from 0 to 1:
+## Wheels, curves and the eight colors
+
+The grade does what the adjust numbers can't: it moves the shadows, the middle tones and the highlights apart, bends the contrast, and changes one color while leaving the rest. Work in small steps and look after each one. A grade a person set by hand is theirs: build on it, or ask before you replace it.
+
+- **Wheels**: lift (the shadows), gamma (the middle tones) and gain (the highlights), each `{"x":X,"y":Y,"level":L}`, all -1 to 1. level makes that part darker or brighter. x and y push it towards a color, and the puck has to stay inside its circle. The colors sit round the wheel as on a vectorscope: up and a little left is red, up and left orange, left yellow, down and left green, down and a little right cyan (teal), right and a little down blue, up and right magenta. A push of 0.05 to 0.15 is plenty.
+- **Curves**: curve (all three colors) and curveR, curveG and curveB, each a list of 2 to 16 points from x 0 to x 1, or [] for none. A gentle S, with the shadows a little down and the highlights a little up, adds contrast. Raising the first point's y fades the blacks.
+- **The eight colors**: grade.colors changes the picture's own reds, oranges, yellows, greens, aquas, blues, purples or magentas, each with hue (-60 to 60 degrees), saturation and lightness (both -1 to 1). It is sent whole: a second colors replaces the first, so send every color you want changed, every time, and {} for none. Grays never change, so the colors can't fix a cast on a gray wall; the wheels do that. Skin sits in orange: keep orange's hue turn to 5 or less, and its saturation change small.
+- The grade merges part by part, so sending a curve leaves the wheels alone. The grade is drawn on the graphics card, like the stylized effects.
+
+The Fernbrook Foxes' sunny recap, on its Color layer (c30): warmer highlights, slightly cooler shadows and a gentle S, then a deeper sky with quieter grass:
+
+```json
+[
+  {"op":"update_clip","clipId":"c30","patch":{"grade":{"lift":{"x":0.05,"y":-0.08,"level":0},"gain":{"x":-0.06,"y":0.06,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.22},{"x":0.75,"y":0.78},{"x":1,"y":1}]}}},
+  {"op":"update_clip","clipId":"c30","patch":{"grade":{"colors":{"blue":{"saturation":0.2,"lightness":-0.15},"aqua":{"saturation":0.1},"green":{"saturation":-0.2}}}}}
+]
+```
+
+A study channel's clip under office tube lights (c4) has a green cast that temperature can't take out. Push the middle tones a little towards magenta:
+
+```json
+{"op":"update_clip","clipId":"c4","patch":{"grade":{"gamma":{"x":0.06,"y":0.06,"level":0}}}}
+```
+
+## Film looks
+
+A film look is a whole grade with a name: wheels, curves and colors made to go together, with a few adjust numbers of its own. There are eight, each with the patch that puts it on, written here for a clip c1. Send it as an `update_clip`'s patch as it stands, with your clip's id. Don't copy a look's numbers from memory or make one up.
+
+- "teal_orange", Teal and orange: shadows and skies go teal while skin stays warm, the look of a big action film.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"grade":{"lift":{"x":0.2,"y":-0.346,"level":0},"gamma":{"x":-0.061,"y":0.051,"level":0},"gain":{"x":-0.092,"y":0.077,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.21},{"x":0.75,"y":0.79},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"orange":{"saturation":0.2},"yellow":{"hue":-8,"saturation":-0.1},"green":{"hue":25,"saturation":-0.35},"aqua":{"hue":6,"saturation":0.15},"blue":{"hue":-22,"saturation":0.1},"purple":{"hue":-15,"saturation":-0.3},"magenta":{"saturation":-0.3}}}}}
+```
+
+- "bleach_bypass", Bleach bypass: hard contrast with most of the color drained out, silvery and gritty.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.4,"grain":0.12},"grade":{"lift":{"x":0.106,"y":-0.106,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":0,"y":0,"level":0},"curve":[{"x":0,"y":0},{"x":0.2,"y":0.12},{"x":0.5,"y":0.5},{"x":0.8,"y":0.9},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.1},"orange":{"saturation":0.15},"blue":{"saturation":-0.2}}}}}
+```
+
+- "film_print", Film print: gentle contrast, warm highlights, cooler shadows, deeper reds and quieter greens.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"grain":0.1},"grade":{"lift":{"x":0.192,"y":-0.161,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":-0.087,"y":0.05,"level":0},"curve":[{"x":0,"y":0.03},{"x":0.2,"y":0.17},{"x":0.5,"y":0.52},{"x":0.8,"y":0.86},{"x":1,"y":0.97}],"curveR":[],"curveG":[],"curveB":[{"x":0,"y":0.02},{"x":0.5,"y":0.48},{"x":1,"y":0.96}],"colors":{"red":{"hue":4,"saturation":0.08,"lightness":-0.08},"orange":{"saturation":0.08},"yellow":{"hue":-6,"saturation":-0.1},"green":{"hue":10,"saturation":-0.25,"lightness":-0.05},"aqua":{"hue":5,"saturation":-0.1},"blue":{"hue":-10,"saturation":-0.1,"lightness":-0.1}}}}}
+```
+
+- "cool_thriller", Cool thriller: blue-green shadows, crushed blacks, the warm colors held back.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.2,"vignette":0.2},"grade":{"lift":{"x":0.191,"y":-0.11,"level":0},"gamma":{"x":0.06,"y":-0.104,"level":-0.06},"gain":{"x":0.09,"y":-0.107,"level":0},"curve":[{"x":0,"y":0},{"x":0.25,"y":0.17},{"x":0.7,"y":0.72},{"x":1,"y":0.96}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.25},"orange":{"saturation":-0.1},"yellow":{"hue":10,"saturation":-0.5},"green":{"hue":15,"saturation":-0.45},"blue":{"lightness":-0.1},"purple":{"saturation":-0.3},"magenta":{"saturation":-0.4}}}}}
+```
+
+- "warm_film", Warm film: warm light, lifted blacks, muted blues, a little grain and a soft glow.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"grain":0.1,"glow":0.15,"glowSpread":0.5,"glowThreshold":0.7},"grade":{"lift":{"x":-0.069,"y":0.098,"level":0},"gamma":{"x":-0.077,"y":0.064,"level":0},"gain":{"x":-0.123,"y":0.086,"level":0},"curve":[{"x":0,"y":0.04},{"x":0.3,"y":0.3},{"x":0.7,"y":0.74},{"x":1,"y":0.96}],"curveR":[],"curveG":[],"curveB":[],"colors":{"orange":{"saturation":0.15},"yellow":{"hue":-8,"saturation":0.05},"green":{"hue":-14,"saturation":-0.2},"aqua":{"saturation":-0.15},"blue":{"hue":-6,"saturation":-0.2},"purple":{"saturation":-0.2}}}}}
+```
+
+- "day_for_night", Day for night: daylight footage made to read as night, dark, blue and nearly colorless.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"contrast":0.1,"saturation":-0.3,"vignette":0.35},"grade":{"lift":{"x":0.181,"y":-0.085,"level":0},"gamma":{"x":0.153,"y":-0.129,"level":-0.25},"gain":{"x":0.287,"y":-0.201,"level":-0.45},"curve":[{"x":0,"y":0},{"x":0.5,"y":0.4},{"x":1,"y":0.85}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.5},"orange":{"saturation":-0.5,"lightness":-0.15},"yellow":{"saturation":-0.6,"lightness":-0.2},"green":{"saturation":-0.5,"lightness":-0.1},"aqua":{"saturation":-0.2},"blue":{"lightness":-0.15},"magenta":{"saturation":-0.5}}}}}
+```
+
+- "faded_matte", Faded matte: blacks lifted to a soft gray, whites held back, colors a little quieter.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":-0.12},"grade":{"lift":{"x":0.007,"y":-0.08,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":-0.069,"y":0.04,"level":0},"curve":[{"x":0,"y":0.1},{"x":0.25,"y":0.28},{"x":0.75,"y":0.76},{"x":1,"y":0.93}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":-0.1},"green":{"saturation":-0.2},"blue":{"hue":-6,"saturation":-0.15},"magenta":{"saturation":-0.2}}}}}
+```
+
+- "golden_hour", Golden hour: golden highlights that glow, warm greens and a deeper sky.
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"adjust":{"saturation":0.08,"vignette":0.12,"glow":0.2,"glowSpread":0.6,"glowThreshold":0.65},"grade":{"lift":{"x":0.009,"y":0.1,"level":0},"gamma":{"x":-0.077,"y":0.064,"level":0.04},"gain":{"x":-0.168,"y":0.109,"level":0},"curve":[{"x":0,"y":0},{"x":0.3,"y":0.28},{"x":0.7,"y":0.74},{"x":1,"y":1}],"curveR":[],"curveG":[],"curveB":[],"colors":{"red":{"saturation":0.1},"orange":{"saturation":0.2,"lightness":0.05},"yellow":{"hue":-12,"saturation":0.15},"green":{"hue":-18,"saturation":-0.15},"aqua":{"hue":14,"saturation":-0.1},"blue":{"saturation":-0.15,"lightness":-0.1}}}}}
+```
+
+None takes a look off: every wheel, curve and color back at rest, keeping a LUT. Send it with the last look's own adjust numbers at 0 in the same patch (Warm film's grain and glow, say):
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"grade":{"lift":{"x":0,"y":0,"level":0},"gamma":{"x":0,"y":0,"level":0},"gain":{"x":0,"y":0,"level":0},"curve":[],"curveR":[],"curveG":[],"curveB":[],"colors":{}}}}
+```
+
+How to use one:
+
+- It replaces the wheels, curves and colors the picture had, keeps its LUT, and sets only the look's own adjust numbers. So put the look on first, then change what you like. The editor's Film look menu then says Custom, which is fine.
+- One look put on over another leaves the first look's own numbers behind (Warm film's grain and glow, say). Send those at 0 in the same patch.
+- For the whole video, put the look on the adjustment layer. Its amount turns the look down, so 0.6 is a lighter touch. Use a film look or a simple look like Warm, not both.
+- Day for night and Bleach bypass are strong, and Teal and orange pushes skin warmer. Look at the sheet, and ask the person to check faces.
+
+If `get_project` shows a "LUTs:" line, someone loaded color tables (.cube files) into the project. Don't build one yourself. Use a loaded one by the id that line gives, in the grade, with lutAmount from 0 to 1. A film look keeps it:
 
 ```json
 {"op":"update_clip","clipId":"c30","patch":{"grade":{"lut":"lut1","lutAmount":0.6}}}
 ```
-
-The rest of the grade (the lift, gamma and gain wheels, and the curves) is fine control. It's easy to push wrong when you can't see the picture. Don't change a grade a person set. When they want that kind of control, point them to "Wheels, curves and LUT" and "Scopes" in the Color section.
 
 ## Skin tones
 
@@ -159,7 +247,7 @@ When a face looks wrong, fix that clip:
 
 - Gray or bluish (shade, a cloudy day, cool white LEDs): temperature +0.1 to +0.2, saturation +0.05.
 - Orange or red (warm bulbs, candlelight, stage lights at a gig): temperature -0.1 to -0.2, saturation -0.1.
-- Green (tube lights in offices, gyms and classrooms): there's no tint slider, and temperature won't fix it. Lower saturation by 0.1 so it shows less, and ask the person to pull it toward magenta with the wheels.
+- Green (tube lights in offices, gyms and classrooms): temperature won't fix it. Push the gamma wheel a little towards magenta, as above, and lower saturation by 0.05.
 - Shiny or harsh (direct sun, a phone flash): contrast -0.1.
 - Under colored stage lights, like purple or green, no setting brings skin back. Suggest B&W for those clips, or for the whole video, and ask first.
 
@@ -189,7 +277,7 @@ The references help when the field is empty, or when you want the strength:
 
 When the person settles on a look they want every time ("always this warm feel"), offer to save it. Editors and admins can call `save_style` with the space and `fields` set to `{"look":"warm"}`. Or point them to the Look field on the space's Settings → Style page. Never save a look they haven't agreed to.
 
-When you're done, read the project with `get_project`. Check that the layer runs the whole video, that no clip carries the look twice, and that the totals stay inside the skin limits. Then tell them plainly, for example: "I added Warm at 80% on a new Color track under the titles, and warmed the gym clip at 0:12 a little. Drag Look strength in the Color section to change it, or hide the Color track to compare." People can undo any change from the editor's Activity list.
+When you're done, read the project with `get_project`, and look at the contact sheet if the editor is open. Check that the layer runs the whole video, that no clip carries the look twice, and that the totals stay inside the skin limits. Then tell them plainly, for example: "I added Warm at 80% on a new Color track under the titles, and warmed the gym clip at 0:12 a little. Drag Look strength in the Color section to change it, or hide the Color track to compare." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 
@@ -199,5 +287,8 @@ When you're done, read the project with `get_project`. Check that the layer runs
 - A layer that ends before the video does, so the last clips play ungraded. Stretch it with `trim_clip`.
 - B&W or Sepia at half strength. That's a washed-out color picture, not black and white.
 - Vivid at full strength on people talking. Faces go orange.
-- Turning hue to fix a color cast. It turns skin too. Use temperature for blue or orange, and ask for the wheels for green.
+- Turning hue to fix a color cast. It turns skin too. Use temperature for blue or orange, and the gamma wheel for green.
+- Sending only the colors you're changing now. colors is sent whole, so the ones you leave out go back to as recorded.
+- A film look put on over another without the first look's numbers at 0, so its grain or glow stays behind.
+- Wheel pushes of 0.3 or more. On real footage 0.05 to 0.15 is already a clear change.
 - Adding a look when the style says "natural", or saving a look to the style without asking.

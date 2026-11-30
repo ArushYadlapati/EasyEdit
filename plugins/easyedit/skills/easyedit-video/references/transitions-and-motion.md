@@ -1,6 +1,6 @@
 # Transitions and motion
 
-Read this when you are about to add a transition, a zoom or punch-in, or animated text, or when someone asks you to make an edit feel more dynamic.
+Read this when you are about to add a transition, a zoom or punch-in, motion blur, a tilt, a camera move or animated text, or when someone asks you to make an edit feel more dynamic.
 
 ## The short version
 
@@ -8,10 +8,11 @@ Read this when you are about to add a transition, a zoom or punch-in, or animate
 - Add a transition only when it means something: time passed, the place changed, the video starts or ends, or the mood turns.
 - Keep them short. At 30 fps that is 6 to 15 frames for most kinds, and up to 30 for a slow crossfade or a last fade to black. Scale to the project's fps.
 - Follow the space's style. Call `get_editing_guide` with the space first. If its transitions say "cuts", add none unless you're asked.
-- Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes.
-- Give each kind of text one entrance animation and reuse it. Keep it under 12 frames at 30 fps so the words can be read quickly. The first text, at frame 0, gets none.
+- At a cut, a crossfade, wipe, iris, blur or push on the next clip goes from one picture to the other. Anywhere else it brings the clip in over what is under it.
+- Move the picture instead of joining clips: a 1.1 to 1.2 punch-in on a talking head, or a slow push from 1.04 to 1.12 on a photo, with scale keyframes. Give a fast move a `motionBlur` of 0.5 so it smears like a camera's.
+- Depth is for a few big moments: a tilt lays a title on a floor, and a camera moves layers by their depth for parallax.
 - One effect at a time. Never put a zoom transition, a scale keyframe and a popping title on the same second.
-- Afterwards, read `get_project` and check each clip's in=, out=, anim-in=, anim-out= and kf. marks. Then tell the person what you added and where.
+- Afterwards, read `get_project` and check each clip's in=, out=, anim-in=, anim-out= and kf. marks, and look at the contact sheet if the editor is open. Then tell the person what you added and where.
 
 ## Start from cuts
 
@@ -20,10 +21,10 @@ A cut doesn't draw attention to itself. Viewers have watched cuts their whole li
 A transition is worth adding when it tells the viewer something:
 
 - **Time passed.** The bakery's 5 a.m. dough prep, then the doors opening at 7. Use a dip or a slow crossfade.
-- **The place or section changed.** A study channel moves from "the problem" to "the method." One dip marks the new chapter.
+- **The place or section changed.** A study channel moves from "the problem" to "the method." One dip or one wipe marks the new chapter.
 - **The video starts or ends.** Long-form videos can fade in from black for 10 to 15 frames and fade out for 20 to 30. A Short should not fade in: frame 0 has to show the hook already (see the hooks topic).
 - **The mood is slow.** A band's tour diary set to a quiet song can take crossfades of 15 to 20 frames between shots.
-- **A reveal.** The bike shop's rusty frame, then the restored one. One whip, used once.
+- **A reveal.** The bike shop's rusty frame, then the restored one. One whip or one wipe, used once.
 
 A plain cut is better between shots of the same scene, inside a talking-head video (use a punch-in instead), in a fast list or recap, and on a cut that already lands on a music beat.
 
@@ -36,27 +37,42 @@ A plain cut is better between shots of the same scene, inside a talking-head vid
 
 If someone asks for "some transitions" and doesn't say where, find the two or three real changes in the video and use one kind for all of them. Then tell them which cuts you left as cuts, and why.
 
-## The six kinds
+## The kinds
 
 | kind | What it does in EasyEdit | Good for | Frames at 30 fps |
 | --- | --- | --- | --- |
 | "fade" | The clip fades in from, or out to, whatever is under it. On the bottom track that is black. | The start and end of a video | in 10–15, out 20–30 |
-| "crossfade" | The clip blends in over the clip that ends exactly where it starts, on the same track. In only. | Time passing, slow montages, photo slideshows | 10–20, up to 30 for slow music |
+| "crossfade" | In only. At a cut, the clip blends in over the clip before it. | Time passing, slow montages, photo slideshows | 10–20, up to 30 for slow music |
 | "dip" | Going out, the frame fills with one color. Coming in, the color clears. Use them as a pair. | A clear break: a new day, a new chapter | 6–10 on each side |
+| "flash" | A dip that adds its color as light, white when left out. Use a pair. | A camera flash, a hard hit in a trailer | 3–6 on each side |
 | "slide" | The clip travels a whole frame in from one side, or out to one side. | Lists, screen recordings, a playful "next" | 10–15 |
+| "push" | In only. The clip slides in a whole frame while the clip before it slides out the same way. | A fast "next" in a list or a recap | 8–12 |
+| "wipe" | A straight edge crosses the whole frame the way of direction. At a cut it uncovers the next clip over the last. | Before and after, a clean change of place | 10–15 |
+| "iris" | A circle opens from the frame's middle; as a way out, it closes. | A playful reveal, an old-film ending | 12–20 |
 | "zoom" | Coming in, the clip shrinks from 1.25 times its size to its own while fading in. Going out, it grows to 1.25 while fading out. | An energetic arrival; a picture or arrow popping in | 8–12 |
+| "spin" | Half a turn from half size, fading. direction "left" turns it anticlockwise. | A logo or a sticker arriving | 10–15 |
+| "blur" | A fade through a blur. At a cut, the clip before blurs out as this one sharpens in. | A memory, a dream, a softer change of scene | 10–20 |
 | "whip" | A fast move across a whole frame, motion-blurred along the way it moves: most blurred at its fastest, sharp once it stops. A shorter whip is faster and blurs more. | Reveals and big beats in a fast edit | 6–8 on each side |
+| "custom" | Travels from a state you set (from) to rest, or from rest to it. | A move none of the others make | 8–15 |
 
 The frame counts above are at 30 fps. The first line of `get_project` gives the project's fps, and frames = seconds × fps. So 10 frames at 30 fps is 20 at 60 fps and 8 at 24 or 25 fps.
 
 A few things to know:
 
 - frames runs from 1 to 600. If a clip's way in and way out add up to more than the clip's length, EasyEdit squeezes them to fit. A 20-frame clip can't hold two 15-frame transitions.
-- direction (slide and whip only) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
-- A slide or whip moves the clip itself. Coming in, the shot before it has already ended, so the part of the frame it hasn't reached yet shows what's under it: black on the bottom track. To slide a shot in over the last one, put it on an overlay track above and start it that many frames before the shot under it ends.
-- A dip's color is hex and defaults to black, "#000000". White feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
-- Video, image and shape clips take transitions. Shapes take every kind except crossfade. Text uses animationIn and animationOut instead (see below). Audio clips take none.
+- direction (slide, whip, wipe and push) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
+- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it.
+- A dip's and a flash's color is hex. A dip defaults to black, "#000000"; white feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
+- Video, image, nest, shape and light clips take transitions. Shapes and lights take every kind except crossfade and push. Text uses animationIn and animationOut instead (see below). Audio clips and cameras take none.
 - Transitions only change the picture. The sound still cuts at the clip's edge. To soften it, set fadeIn and fadeOut on the clip's sound, in frames.
+
+## At a cut: from one clip to the next
+
+A crossfade, a wipe, an iris, a blur and a push can go from one picture to the other. That happens at a cut: the incoming clip starts on the exact frame the outgoing one ends, on the same track, and the transition is the incoming clip's transitionIn.
+
+- The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe and an iris it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
+- At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
+- With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
 
 ## Setting them in EasyEdit
 
@@ -78,12 +94,6 @@ A soccer club's tournament recap goes from Saturday to Sunday with a crossfade. 
 {"op":"update_clip","clipId":"c5","patch":{"transitionIn":{"kind":"crossfade","frames":18}}}
 ```
 
-How a crossfade works:
-
-- It needs the two clips to touch, on one track. With a gap of even one frame, or the clips on different tracks, it plays as a plain fade-in.
-- The outgoing clip keeps playing under the new one for the length of the crossfade, past its own end. So it needs that much footage left after its out point. If its file runs out, its last frame freezes under the blend, which shows on moving footage. Trim it back a little to make room.
-- The crossfade owns its cut, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
-
 A bakery's prep clip (c3) dips to white, and the opening clip (c4) comes back out of it, for about half a second in total:
 
 ```json
@@ -93,7 +103,7 @@ A bakery's prep clip (c3) dips to white, and the opening clip (c4) comes back ou
 ]
 ```
 
-The bike shop shows its rusty frame (c6), then the restored one (c7), with a whip pair that moves the same way:
+The bike shop shows its rusty frame (c6), then the restored one (c7). A whip pair moves the same way. A wipe at the cut is the calmer choice: the restored frame is uncovered over the rusty one by a soft edge travelling left:
 
 ```json
 [
@@ -102,7 +112,33 @@ The bike shop shows its rusty frame (c6), then the restored one (c7), with a whi
 ]
 ```
 
+```json
+{"op":"update_clip","clipId":"c7","patch":{"transitionIn":{"kind":"wipe","frames":12,"direction":"left","softness":0.1}}}
+```
+
+A student council's "three events this week" list pushes each card in as the last one leaves:
+
+```json
+{"op":"update_clip","clipId":"c12","patch":{"transitionIn":{"kind":"push","frames":10,"direction":"left"}}}
+```
+
 When you split a clip, `split_clip` takes the way out off the left piece and the way in off the right piece, because the split point is no longer an edge. That includes the sound's fadeOut and fadeIn. After a split, check that the transitions are still where you meant them.
+
+## Ease, curves and custom transitions
+
+Every transition can take ease ("linear", "ease_in", "ease_out", "ease_in_out" or "hold") or curve, four numbers [x1, y1, x2, y2] that shape the travel by hand, as a keyframe's do. A curve wins over ease. Left out, slide, spin and custom slow into rest, whip and push ease in and out, and the others run evenly. A y above 1 overshoots and settles, which gives a zoom a small bounce:
+
+```json
+{"op":"update_clip","clipId":"c2","patch":{"transitionIn":{"kind":"zoom","frames":10,"curve":[0.3,0,0.2,1.3]}}}
+```
+
+A custom transition travels between the clip at rest and a state of its own, from: x and y in frame widths and heights (-2 to 2), scale (0 to 8), rotation (-720 to 720 degrees), opacity (0 to 1) and blur (0 to 200 px). A part left out is as at rest. A cooking creator's plated dish drifts in from a little right of its place, larger, see-through and blurred, and settles in 12 frames:
+
+```json
+{"op":"update_clip","clipId":"c8","patch":{"transitionIn":{"kind":"custom","frames":12,"from":{"x":0.1,"scale":1.3,"opacity":0,"blur":24},"ease":"ease_out"}}}
+```
+
+Keep a custom one close to the clip's own place and size. A clip that flies across the frame and spins twice is a gimmick, not a join.
 
 ## Punch-ins and slow zooms
 
@@ -134,10 +170,10 @@ Inside one long take, use "hold" keyframes instead, so the jump lands on a frame
 
 Change scale by 0.05 to 0.1 over 3 to 5 seconds. Much more than that looks like an effect, not a camera. Alternate pushing in and pulling out from photo to photo, so a slideshow doesn't keep diving forward. Linear is right for a slow push. Use "ease_in_out" when the clip should feel settled at both ends.
 
-**Snap zoom.** A band's drummer hits the crash 1.5 seconds into a clip (frame 45). The picture snaps to 1.12 in 6 frames and stays there:
+**Snap zoom.** A band's drummer hits the crash 1.5 seconds into a clip (frame 45). The picture snaps to 1.12 in 6 frames and stays there, smeared as it moves:
 
 ```json
-{"op":"update_clip","clipId":"c8","patch":{"keyframes":{"scale":[{"at":45,"value":1,"ease":"ease_out"},{"at":51,"value":1.12}]}}}
+{"op":"update_clip","clipId":"c8","patch":{"motionBlur":0.5,"keyframes":{"scale":[{"at":45,"value":1,"ease":"ease_out"},{"at":51,"value":1.12}]}}}
 ```
 
 How keyframes behave:
@@ -146,24 +182,66 @@ How keyframes behave:
 - When a property has keyframes, they replace that property's transform value.
 - keyframes merge per property. Sending scale leaves x alone, and an empty list, [], removes scale's keyframes.
 - To change one keyframe, send that property's whole list again. `get_project` shows the list as kf.scale=0:1.04,119:1.12, with the ease after any keyframe that isn't linear, as in 45:1~ease_out.
-- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe.
+- ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
+
+## Motion blur
+
+`motionBlur` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
+
+Use it on fast moves: a snap zoom, a title that flies in, a photo slid across in a few frames. A slow push gains nothing from it. Text with a lot of motion blur is hard to read while it moves, so let a title come to rest before it has to be read.
+
+## Depth: tilt and the camera
+
+These are for one or two moments in a video, like a trailer's title or an opening shot. A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.
+
+**Tilt.** `tilt` turns a video, image, text, shape or nest in depth, like a card seen in perspective. It is sent whole: x leans it back (positive takes its top away, like a floor), y turns it (positive takes its right side away), each -80 to 80 degrees, and perspective is how far the eye is, 0.2 to 5 frame heights (1.2 when left out). null is flat. A title laid on a floor reads best low in the frame (y about 0.7) leaned back 55 to 70:
+
+```json
+{"op":"update_clip","clipId":"t4","patch":{"tilt":{"x":60,"y":0},"transform":{"y":0.7}}}
+```
+
+Keyframes tiltX and tiltY animate the turns. A title that swings in like a door takes half a second:
+
+```json
+{"op":"update_clip","clipId":"t4","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}}
+```
+
+The box round a tilted clip in the editor stays flat, so tell the person it is drawn turned.
+
+**The camera.** A camera is a clip with no picture that moves every clip on the tracks under it, each by its `depth`. It goes on a video or overlay track that comes after the tracks it moves, for as long as the move lasts. Its transform is the move: x and y the point it looks at (0.5, 0.5 the frame's middle; 0.6 looks right of it, so the picture slides left), scale the zoom (1.15 a push in) and rotation its roll. Keyframes take those four only. Captions, adjustment layers and dips are never moved.
+
+`depth` on a video, image, text, shape, nest or light is how far the camera moves it: 1 (when left out) moves with the camera, 0 stays put, 2 moves twice as far and zooms by the zoom squared. Far things move less, near things more, and that difference is the parallax.
+
+A band's poster in 16:9, 30 fps: a sky photo (c1) on v1, the band cut out (c2) on o1, smoke (c3) on o2, and the title on t1. `get_project` lists the tracks in that order, v1, o1, o2, t1 and a1, counting from 0, so the camera's track goes at index 3: after the pictures and before the title, which then stays still. First the track; its id comes back in the answer (o3 here):
+
+```json
+{"op":"add_track","track":{"kind":"overlay","name":"Camera"},"index":3}
+```
+
+Then a 4-second push in that drifts a little right, and the depths: the sky far, the smoke near:
+
+```json
+[
+  {"op":"add_clip","trackId":"o3","clip":{"type":"camera","start":0,"duration":120,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":119,"value":1.15,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":119,"value":0.53}]}}},
+  {"op":"update_clip","clipId":"c1","patch":{"depth":0.5}},
+  {"op":"update_clip","clipId":"c3","patch":{"depth":1.5}}
+]
+```
+
+- Footage set to cover shows its edges once the camera pans or pulls back. Scale it up a little, or keep the move small.
+- To keep a title still, give it depth 0, or put the camera's track before the text track, as here.
+- shake gives a hand-held feel: `{"amount":0.3,"speed":1}`, amount 0 to 1 and speed 0.25 to 4. Keep it small, and only where a hand-held camera makes sense. null holds it steady.
+- A camera takes no transitions. To start or end the move softly, ease its keyframes.
 
 ## Text that moves
 
 `add_text` makes still text. To animate it, use `update_clip` afterwards with animationIn, animationOut or emphasis. Each one is replaced whole, and null removes it.
 
-animationIn presets:
-
-- "fade": fades in. Quiet, and it fits anywhere.
-- "pop": grows in with a small overshoot, about 10%, while it fades in. Friendly. Good for titles and labels after the opening.
-- "slide_up", "slide_down", "slide_left", "slide_right": moves about 8% of the frame into place while it fades in. "slide_up" rises into place. Good for lower thirds and list items.
-- "typewriter": the letters appear one at a time over its frames. In only.
-- "scale_punch": starts at 1.4 times its size and settles. In only. It's loud, so save it for one word or one number.
-
-animationOut has the same presets except "typewriter" and "scale_punch". emphasis runs for the whole clip: "shake" jitters and "pulse" grows and shrinks by 5%, once every 0.8 seconds. amount scales how far it moves and speed how fast, both 1 when left out, so {"preset":"pulse","amount":0.5} is half as big. It's a rare accent: most videos need none. To light words as they're said, use karaoke captions; to make one word stand out, give it a span (see the on-screen text topic).
-
-At 30 fps, good lengths are: fade 6 to 10 frames, pop 8 to 12, slides 8 to 12, scale_punch 6 to 10, and 6 to 8 for any way out. For typewriter, allow about 1.5 frames a character, so a 20-character line takes 30 frames. Keep it under a second, which means short lines.
+- animationIn presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch" and "custom". animationOut has the same except "typewriter" and "scale_punch". A slide moves about 8% of the frame; "slide_up" rises into place. "scale_punch" starts at 1.4 times its size and settles, so save it for one word or one number.
+- At 30 fps, good lengths are: fade 6 to 10 frames, pop 8 to 12, slides 8 to 12, scale_punch 6 to 10, and 6 to 8 for any way out. For typewriter, allow about 1.5 frames a character.
+- A way in or out can move the text line by line, word by word or letter by letter (by, stagger and order), and custom moves it from a state you set. The on-screen-text topic shows how, with a designed title built step by step.
+- emphasis runs for the whole clip: "shake" jitters and "pulse" grows and shrinks by 5%, once every 0.8 seconds. amount scales how far it moves and speed how fast, both 1 when left out, so {"preset":"pulse","amount":0.5} is half as big. It's a rare accent: most videos need none.
 
 A student council video uses pop for a section title and slide_up for the two event labels, with a quick fade out on the labels:
 
@@ -178,33 +256,33 @@ A student council video uses pop for a section title and slide_up for the two ev
 Keep text motion calm and consistent:
 
 - Give each role one entrance and reuse it: every title pops, every label slides up. A mix of presets looks random.
-- The first text, at frame 0, should look finished on that frame. fade, pop, the slides and typewriter all start see-through or partly drawn. Leave it with no animationIn, or use a short scale_punch, which is drawn in full from its first frame (see the hooks topic).
+- The first text, at frame 0, should look finished on that frame. fade, pop, the slides, typewriter and a build all start see-through or partly drawn. Leave it with no animationIn, or use a short scale_punch, which is drawn in full from its first frame (see the hooks topic).
 - A way out is optional. A hard out keeps the pace, and if the next text appears in the same spot right away, skip the way out.
-- Leave emphasis off unless one line truly needs it. Then use it on that one clip only, at a small amount, about 0.5.
 - Captions are styled with the `set_caption_style` op, not with these presets. Its "karaoke" and "word" looks already change word by word, so don't put moving text right on top of them.
 
 ## One effect at a time
 
-In EasyEdit, effects on the same clip multiply. A zoom transition scales on top of the clip's scale keyframes, and a text pop scales on top of the text's own keyframes. When two motions run in the same frames, they fight, and the viewer sees jitter instead of style.
+In EasyEdit, effects on the same clip multiply. A zoom transition scales on top of the clip's scale keyframes, a camera's zoom on top of both, and a text pop scales on top of the text's own keyframes. When two motions run in the same frames, they fight, and the viewer sees jitter instead of style.
 
 Stick to these limits:
 
 - One motion per clip at any moment: a push, a punch-in or a transition, never two in the same frames. If a clip has a slow push, join it with a cut or a crossfade, not a zoom.
-- One join per cut: a crossfade, a dip pair or a whip pair. A fade out on one clip plus a fade in on the next makes a fade through black. That's fine when you mean it, but don't build it by accident.
+- One join per cut: a crossfade, a wipe, a dip pair or a whip pair. A fade out on one clip plus a fade in on the next makes a fade through black. That's fine when you mean it, but don't build it by accident.
 - Text gets one entrance and at most one way out. Add emphasis only to text that comes in plainly, with a fade or no animation.
 - Don't move the picture and the text together. If the picture punches in, let the text land with a hard cut or a fade.
-- A rough budget for a 30-second Short: zero to two transitions (more only when the style says "lots"), punch-ins on at most a third of the talking clips, one style of text entrance, and usually no emphasis.
+- A rough budget for a 30-second Short: zero to two transitions (more only when the style says "lots"), punch-ins on at most a third of the talking clips, one style of text entrance, at most one tilt or camera move, and usually no emphasis.
 
-Before you hand it back, read the project with `get_project`. Each clip's line lists its effects, such as in=crossfade 0.60s, out=dip-#ffffff 0.27s, anim-in=pop 0.30s, emphasis=pulse amount 0.5 and kf.scale=0:1.04,119:1.12. (A media clip's first in=, right after asset=, is where its footage starts, not a transition.) Look for any clip with two motions at once, and remove the extra with null, or [] for keyframes. Then say plainly what you did, for example: "I added a white dip between the prep and the opening, 8 frames on each side, and a slow push on the three photos. Every other join is still a hard cut." People can undo any change from the editor's Activity list.
+Before you hand it back, read the project with `get_project`. Each clip's line lists its effects, such as in=crossfade 0.60s, out=dip-#ffffff 0.27s, anim-in=pop 0.30s, motionBlur=0.5, tilt={...}, depth=0.5 and kf.scale=0:1.04,119:1.12. (A media clip's first in=, right after asset=, is where its footage starts, not a transition.) Look for any clip with two motions at once, and remove the extra with null, or [] for keyframes. If the editor is open, look at the contact sheet too. Then say plainly what you did, for example: "I added a white dip between the prep and the opening, 8 frames on each side, and a slow push on the three photos. Every other join is still a hard cut." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 
 - A transition on every cut when the style doesn't ask for it. It slows the video down and makes it look like a template. Start from cuts.
 - Fading a Short in from black, or animating its first text in. Frame 0 should show the hook, and a 15-frame fade hides it for half a second.
-- A slide-in with nothing under it, so black shows behind the moving shot. Put the incoming shot on an overlay track over the end of the last one.
-- A crossfade across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it plays as a plain fade.
+- A slide-in with nothing under it, so black shows behind the moving shot. Use a push at the cut, or put the incoming shot on an overlay track over the end of the last one.
+- A crossfade, wipe or push across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
 - Transitions longer than 20 frames in a fast edit, or a way in and way out longer than the clip itself, which EasyEdit then squeezes.
-- Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show.
+- Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show. A camera that pulls back or pans shows them too.
 - Forgetting the sound: a fade to black while the music plays on at full volume. Set fadeOut on the clip and on the music too.
 - A zoom transition, a scale push and a popping title all on the same second.
+- A camera's track put after the text by accident, so every title floats with the move. Put the camera before the text track, or give the titles depth 0.
 - Four different text presets in one video. Pick one per role and reuse it.

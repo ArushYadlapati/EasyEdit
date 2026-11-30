@@ -1,6 +1,6 @@
 # Titles and on-screen text
 
-Read this when you add a title, a hook line, a list, a name tag or any other words on screen, or restyle text already in a project.
+Read this when you add a title, a hook line, a list, a name tag or any other words on screen, design a trailer title, or restyle text already in a project.
 
 ## The short version
 
@@ -10,6 +10,8 @@ Read this when you add a title, a hook line, a list, a name tag or any other wor
 - Leave each clip up long enough to read: about 3 words a second, and never less than 1.5 s. Six words need 2 s, which is 60 frames at 30 fps. Always work from the project's own fps.
 - Keep every line inside the safe area. In 9:16 that means y between 0.14 and 0.65 and x between 0.06 and 0.94, unless get_project shows a "Safe area" line with the project's own box.
 - Make text readable over any footage with a shadow, an outline or a box behind it.
+- Never type spaces between letters to spread a word ("C O M I N G"). Set `letterSpacing` in the style and `wrap` false, so the word stays one word on one line.
+- A designed title (a trailer's, a big reveal) can take a gradient, a glow, a build letter by letter and a shine. Use those for one or two titles in a video, not for every line.
 - Animate in and out quickly (6 to 12 frames at 30 fps). Most videos need no emphasis; use it on one line at most.
 - Stay with the brand fonts and the sizes already in the project unless the person asks for a change.
 
@@ -48,7 +50,8 @@ People scan a frame in under a second. Give them one obvious place to start.
 - Show two levels at most at once. Make the main line about 1.5 to 2 times the size of the second. The presets' 96 px and 56 px are a good pair.
 - Use the same preset, size and y for the same job all the way through. On a study channel, "Tip 1", "Tip 2" and "Tip 3" should all be body lines at the same y, so each new one reads as the next step.
 - Break lines where the meaning breaks. Put "\n" in the text ("Fresh bread\nevery Saturday") instead of letting it wrap wherever the width runs out.
-- Uppercase works for short, punchy lines of up to about four words. Text clips have no uppercase switch, so type the capitals into the text. Give them a little room with `letterSpacing` 0.03 to 0.05 (a share of the font size). Use sentence case for anything longer.
+- Uppercase works for short, punchy lines of up to about four words. Text clips have no uppercase switch, so type the capitals into the text. Give them room with `letterSpacing`, a share of the font size: 0.05 to 0.1 for a hook line, 0.15 to 0.6 for a wide trailer title. Use sentence case for anything longer.
+- Never spread a word by typing spaces between its letters. To the layout each letter is then a word of its own, so the title breaks across lines between letters, and captions and screen readers read it as letters. Set `letterSpacing` instead.
 - Lean on size and weight first, and use color second. One accent color for one key word beats a rainbow.
 
 To color a single word, use spans. A span covers the characters from `from` up to, but not including, `to`, counted from 0, and a "\n" counts as one character. In "Fresh bread every Saturday", "Saturday" runs from 18 to 26:
@@ -91,7 +94,7 @@ The safe area is the part of the frame that the apps' buttons, names and descrip
 
 A clip's y is the center of its whole block of text, so leave room for half the block's height. Each line is 1.2 × the font size tall by default. In a 1920-tall Short, one line of 96 px title is about 6% of the height, so keep its y at 0.17 or more (y grows downward). Two lines need y at 0.2 or more. Near the bottom, a two-line 56 px subtitle needs y at 0.61 or less. A background box adds its padding (0.3 × the font size by default) on every side.
 
-Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself.
+Long text wraps at 90% of the frame's width. In 9:16 that's a little wider than the 88% safe area, so break long lines yourself. With `wrap` false in the style, a line never wraps however wide it is, so you must keep it inside the frame yourself: nothing stops it running off the edge.
 
 Captions need room too. If the project has captions, get_project shows a "Captions:" line with their y. By default they sit at about y 0.56 in 9:16 and 0.79 in every other format. While someone is talking in a captioned clip, keep other text at least 0.15 of the frame's height away from that y. In 16:9 and 4K the captions are much bigger next to the frame's height, so leave 0.25. In a Short, that usually puts titles between y 0.2 and 0.4:
 
@@ -117,7 +120,7 @@ Show a tag for 3 to 4 s (90 to 120 frames at 30 fps), the first time each person
 
 ## Contrast: readable over any footage
 
-White text alone gets lost on bright skies, snow, white walls and kitchen counters. You can't see inside the footage, so assume some of it is bright and give text one of these. They run from lightest touch to heaviest, and each shows only once its color is set:
+White text alone gets lost on bright skies, snow, white walls and kitchen counters. The contact sheet's frames are small and come only while the editor is open, so assume some of the footage is bright and give text one of these. They run from lightest touch to heaviest, and each shows only once its color is set:
 
 - **Shadow**: `shadowColor`, `shadowBlur`, `shadowX` and `shadowY` in project pixels, plus `shadowOpacity` (0 to 1, 0.6 by default). The editor starts a 96 px title at blur 14 and y 6. That's about 15% and 6% of the font size, and it works at any size.
 - **Outline**: `outlineColor` and `outlineWidth`, which is how far in pixels the outline reaches out from the letters. The editor starts at about 8% of the font size: 8 px for 96 px, 4 px for 44 to 56 px. A thick outline, 12% or more, gives the bold sticker look. On thin fonts, outlines look fuzzy, so use a shadow or a box instead.
@@ -156,6 +159,70 @@ A student council's "Vote Thursday" line pops in and fades out, with "Thursday" 
 
 Use emphasis on one line in a video at most, and never on body text. For more on motion, read the transitions-and-motion topic.
 
+A way in or out can also move the text a piece at a time, which is how a title builds:
+
+- `by` is what moves on its own: "line", "word" or "letter" ("clip", the whole text, when left out).
+- `stagger` runs from 0, every piece together, to 1, one after another with no overlap. 0.5 when left out.
+- `order` is which piece goes first: "forward", "backward", "center" (from the middle out), "edges" (from both ends in) or "random" (the same shuffle every time).
+- `ease` re-times the whole thing, on top of the preset's own curve.
+- frames is the whole build, not each piece's. Eight letters one after another in 24 frames give each letter a few frames, so keep a letter build to titles of a few words.
+- The preset "custom" moves from a state you set: `from` with x and y in font sizes (-4 to 4, right and down), scale (0 to 4), rotation (-360 to 360), opacity (0 to 1) and blur (0 to 100 px). In goes from it to rest, out from rest to it. custom needs from, and no other preset takes it.
+- "typewriter" always types letter by letter, and ignores by, stagger and order.
+
+Letters that rise out of a blur, from the middle of the word outward, over 24 frames:
+
+```json
+{"op":"update_clip","clipId":"c6","patch":{"animationIn":{"preset":"custom","frames":24,"by":"letter","stagger":0.4,"order":"center","from":{"y":0.5,"opacity":0,"blur":10}}}}
+```
+
+Builds are for titles. A list item, a name tag or a caption-sized line should come in whole, with a fade or a slide.
+
+## Gradient, glow and shine
+
+These are for a title that should look designed: a trailer's name, a product reveal, an end card. A video takes one such look, used on its one or two big titles. Body text, lists and name tags stay plain.
+
+- **Gradient**: `gradientColor` makes the fill travel from the style's color to this one, over the letters' own height. `gradientAngle` is the way it travels, -180 to 180 degrees: 90 top to bottom (when left out), 0 left to right. Two colors close in brightness read as one rich color; gold is a pale gold to a deeper amber, top to bottom.
+- **Glow**: `glowColor` and `glowSize` together give a soft light round the letters. Always send both: the size is 0 until you set it, and a color alone draws nothing. About a quarter of the font size is a good size (40 for a 160 px title). `glowStrength` runs 0 to 3: 1 (when left out) is soft, 2 is strong, 3 is hot. A glow in the title's own color, or a warmer one, looks like light. A dark glow works like a soft shadow all round.
+- **Shine**: `shine` sends a band of light across the letters once, or again and again. `{"at":30,"frames":20}` crosses once, starting 30 frames into the clip and taking 20 frames. Add `every` (frames from one crossing's start to the next, at least frames) to repeat it, and angle, width, color and strength if the defaults don't suit. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
+- **Opening out**: keyframes on `letterSpacing` widen a title as it plays, a slow trailer move. The lines are broken once, at the widest spacing the keyframes reach, so set `wrap` false and break lines yourself.
+- To take a look off, send its color as null: `gradientColor`, `glowColor`, `outlineColor`, `shadowColor` or `backgroundColor`, and `shine` null.
+
+## A designed title, step by step
+
+Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title "RACE DAY" comes in at 3 seconds (frame 90) and stays 4 seconds (120 frames). Build it one change at a time, so the person can undo any step, and look between steps.
+
+1. The words, wide and on one line. Bebas Neue has only weight 400, so the size does the work. A letter spacing of 0.35 spreads the letters without one typed space:
+
+```json
+{"op":"add_clip","trackId":"t1","clip":{"type":"text","start":90,"duration":120,"text":"RACE DAY","transform":{"x":0.5,"y":0.45,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Bebas Neue","fontSize":160,"fontWeight":400,"color":"#fff1c1","align":"center","letterSpacing":0.35,"wrap":false}}}
+```
+
+2. The fill and its edge: a pale gold falling to amber, a thin dark outline so it holds on bright footage, and a warm glow a quarter of the font size. The add's answer gave the new clip's id, t9 here:
+
+```json
+{"op":"update_clip","clipId":"t9","patch":{"style":{"gradientColor":"#d98a1c","outlineColor":"#2a1400","outlineWidth":3,"glowColor":"#ff8a00","glowSize":40}}}
+```
+
+3. The way in and out: the letters rise out of a blur from the middle out over 24 frames, and the whole title fades out over its last 12:
+
+```json
+{"op":"update_clip","clipId":"t9","patch":{"animationIn":{"preset":"custom","frames":24,"by":"letter","stagger":0.5,"order":"center","from":{"y":0.4,"opacity":0,"blur":12}},"animationOut":{"preset":"fade","frames":12}}}
+```
+
+4. One shine as the build ends, and the spacing opening out a little across the clip:
+
+```json
+{"op":"update_clip","clipId":"t9","patch":{"shine":{"at":30,"frames":20},"keyframes":{"letterSpacing":[{"at":0,"value":0.35},{"at":119,"value":0.45}]}}}
+```
+
+5. Look at it. With the editor open and showing on the person's screen, `get_project` with cursor 1000000000 returns a contact sheet of small frames. To see the title at rest, add a marker in its middle, look once a new sheet has come, then remove the marker with the id the Markers line shows:
+
+```json
+{"op":"add_marker","marker":{"at":160,"name":"look"}}
+```
+
+Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
+
 ## Common mistakes
 
 - Preset sizes left as they are in a 4K project, where text comes out half the size it would be at 1920 wide.
@@ -167,3 +234,7 @@ Use emphasis on one line in a video at most, and never on body text. For more on
 - A left-aligned name tag left at x 0.5, so it starts right at the frame's edge.
 - A video or overlay track added with `add_track` and no index. It goes last, draws on top and hides the text, so give it an index below the text tracks.
 - Animations that use up the reading time, or emphasis on more than one line.
+- Spaces typed between letters ("C O M I N G") to spread a title. It breaks across lines between letters. Set `letterSpacing` and `wrap` false.
+- A `glowColor` sent without a `glowSize`, which draws nothing.
+- A gradient, a glow, a build and a shine on every line. Keep them for the one or two titles that should look designed.
+- A wide title with `wrap` false that runs past the frame's edge. Check its width against the frame, or look at the contact sheet.

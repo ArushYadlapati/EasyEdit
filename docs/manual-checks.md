@@ -151,3 +151,110 @@ The sheet is drawn by a real browser from real footage and read by an agent over
 6. Put another tab in front of the editor, ask Claude to make one more change and then to look. It still gets the last picture, and it says the project has changed since, that a new sheet is drawn only while the editor is showing on someone's screen, and gives the editor's link. Asked again a minute after the change, it says no editor showing the project has heard of it and asks you to bring the editor to the front. Bring the editor back to the front, wait ten seconds and ask again: the picture is the new one.
 7. With the browser's Network panel open, play the project for a while, drag a clip back and forth, and type in a text box: no request to `preview-sheet` is made while you do any of these. About six seconds after you stop and the change is saved, one is.
 8. Ask Claude to create a new project and to look at it straight away, before anyone opens it: it says there is no picture yet and gives the editor's link.
+
+## What to click to check designed and animated titles
+
+The look of a gradient, a glow and a letter build was measured in headless Edge with Arial, never in the editor with the app's own fonts. Do this once after a change to how text is drawn. You need a project with a video under a text clip.
+
+1. Select the text and open **Inspect → Text**. Turn on **Gradient**: **To color** and **Angle** appear, the fill runs from Color to a darker shade top to bottom, and an **Angle** of 0 runs it left to right.
+2. Turn on **Glow**: a soft light in the text's own color appears round the letters at a quarter of the font size. Raise **Glow strength** to 300%: it is hot, and the letters' edges stay clean.
+3. Type a long title and turn **Wrap lines** off: it stays on one line however wide, and the hint says to press Enter for a new line. Set **Letter spacing** to 40%: the letters spread with no typed spaces.
+4. Set the text's opacity to 50% with an outline on: the letters and the outline fade as one picture, with no outline showing through the letters.
+5. Open the **Effects** tab. Set In to **Custom** and **Animate** to **Letter**: play it, and the letters arrive one after another from half a font size below. Change **Order** to **Middle out** and **Overlap** to 0%: the middle letters come first, one at a time.
+6. Turn on **Shine**: a band of light crosses the letters once, starting as the way in ends. It lights only the letters, not the glow or the outline.
+7. Click the keyframe diamond beside **Letter spacing**, move the playhead and type a wider spacing: the title opens out as it plays, from its middle, and never breaks onto another line half way.
+8. Export the project and play the file: every look above is in it as in the preview.
+
+## What to click to check glow, blurs, colors and film looks
+
+These are drawn on the graphics card and were checked on one Apple card in headless Edge, on still pictures only. Do this once after a change to the finishing shader or the grade, with a project of real moving footage.
+
+1. Select a video and open **Inspect → Stylize**. Type **Glow** 50: **Spread**, **Threshold** and a hint appear, and the picture hazes over. Set **Threshold** to 70: only the highlights bloom.
+2. Set **Directional blur** to 80: **Direction** appears and the picture smears sideways; 90° smears it up and down. Set **Zoom blur** to 50: the edges streak towards the middle, and the middle stays sharp.
+3. Put a glow on an adjustment layer over two clips: both bloom, and a title above the layer does not.
+4. Open **Color → Wheels, curves and LUT**. Pick each **Film look** in turn: each changes the picture in one step, with one undo, and the line under the menu says what it does. Move a wheel: the menu says **Custom**. Pick **None**: the grade goes back to plain.
+5. Under **Colors**, pick **Blues** and set **Hue** −30, **Saturation** 40: the sky turns and deepens, gray walls and white shirts stay as they were, and the swatch shows a dot.
+6. Play the clip: the colors and the glow hold still on noisy shadows, with no flicker.
+7. Export the project and play the file: the glow, the blurs, the colors and the film look are in it as in the preview.
+
+## What to click to check lights
+
+The lights were drawn by the real compositor in headless Edge, but no person has looked at them in the editor or over real footage. Do this once after a change to how lights are drawn or added.
+
+1. Open the **Built-in** tab. Under **Lights**, each of the six tiles shows its light over its name; **More lights** shows Sparks and Snow.
+2. Click **Lens flare**: a flare is added at the playhead for 5 seconds on the front video or overlay track (or a new one in front of the pictures), selected, as a Screen. Titles above it are not covered.
+3. Drag the flare's box on the preview: the source moves and the rings swing across the frame. Drag a handle: the glare grows, and the source stays put.
+4. In **Inspect → Light**, change **Kind** to Light leak: it fills the frame from the left edge in its own warm colors, and has no box. Set **Direction** to 180°: it comes in from the right. Press **Shuffle**: the patches are scattered another way.
+5. Add **Dust**, **Embers**, **Snow** and **Bokeh** one at a time and play each: they move smoothly, and scrubbing back and forth shows the same picture at the same frame.
+6. Give a light a fade in and out in the **Effects** tab: Crossfade is not offered.
+7. Export the project: each light is in the file as in the preview.
+
+## What to click to check motion blur and transitions
+
+Motion blur and the new transitions were measured in headless Edge, not looked at in the editor. Do this once after a change to how clips are moved or joined.
+
+1. Key a video's X from off the frame to the middle over 8 frames, and set **Inspect → Position → Motion blur** to 50%: while it moves it is smeared along its way, and at rest it is sharp. A clip that does not move looks the same with or without it.
+2. On two clips that touch on one track, set the second's In to **Wipe**: the second is uncovered over the first by an edge travelling left, with a soft edge of 15%. Set **In softness** to 0: the edge is hard.
+3. Change it to **Iris**, **Blur** and **Push** in turn: each goes from the first clip's picture to the second's, and the first plays on underneath (blurring out under Blur, sliding out under Push).
+4. Move the second clip one frame later, leaving a gap: the same kinds bring it in over black, and Push is a slide in.
+5. Set In to **Custom** and change **Starts from** (Scale 80%, Opacity 0%): the clip grows in from there. Pick **Custom curve** in **In ease** and drag a handle: the move overshoots and settles.
+6. Try **Spin** and **Flash**: Spin turns half a turn as it fades in; Flash brightens to white and back.
+7. Export the project: every transition and the motion blur are in the file as in the preview.
+
+## What to click to check tilt and the camera
+
+Both are drawn on the graphics card; the camera's boxes and drags on the preview were checked by tests only. Do this once after a change to how clips are tilted, or to the camera.
+
+1. Select a title and open **Inspect → Position → Tilt**. Set **Lean back** to 60: the title lies back like a floor, its top further away. **Perspective** appears; at 0.3 the look is a strong wide lens, at 5 nearly flat. The hint says the box on the preview stays flat.
+2. Key **Turn** from −80 at the clip's start to 0 half a second in: the title swings in like a door.
+3. Open the **Built-in** tab and click **Camera** under Layers: a camera is added at the playhead in front of the pictures, under the titles.
+4. In **Inspect → Camera**, key **Zoom** from 100% to 140% over the camera's length: the pictures under it push in and the title stays still.
+5. Give one picture **Depth** 50% and another 150% (Position, shown now that a camera is in front): during the push the near one moves more than the far one.
+6. Drag a picture on the preview while the camera is zoomed in: its box sits on the picture where it is drawn, and it moves as far as the pointer.
+7. Set **Shake** to 30%: the pictures move a little as if hand-held; scrubbing shows the same shake at the same frame.
+8. Export the project: the tilt and the camera move are in the file as in the preview.
+
+## What to click to check speed ramps and smooth slow motion
+
+The export's picture and sound along a ramp were measured in headless Edge; no ear has heard a ramp in the preview. Do this once after a change to speed, with real footage that has sound.
+
+1. Select a video and set **Inspect → Speed** to 50%. **Smooth slow motion** appears; turn it on and play: the slowed movement is even, with a faint double image on fast movement. On footage shot at 60 frames a second, a second hint says the export uses the original file.
+2. Pick **Fast, slow, fast** in **Speed ramp** and press **Apply ramp**: the clip stays one clip, gets three speed keyframes, is as long as its footage lasts along the ramp, and later clips move to fit.
+3. Put the playhead in the slow part: the Speed field shows the speed there and says how many times slower. Type another speed: it becomes a keyframe there.
+4. Open the **Effects** tab: a Speed group lists the keyframes with their times, speeds and eases. Play the clip with sound: the voice follows the ramp and keeps its pitch, with no crackle or clicks at the changes.
+5. **Reverse** is greyed out while the speed is keyed. Press **Remove ramp**: the clip gets its own speed back and its length fits its footage.
+6. Export the project: the ramp's picture and sound are in the file as in the preview.
+
+## What to click to check the built-in sounds and the mix
+
+The sounds were measured in tests and in headless Edge's audio engine; nobody has judged them by ear on speakers, headphones and a phone. Do this once after a change to the kit or the sound chain, with headphones and then a phone's speaker.
+
+1. Open the **Built-in** tab. Under **Sounds**, play a sound from each group: each plays once, and its row's button reads Stop while it plays.
+2. Click **Impact, hard**: it is added at the playhead on an audio track with room, selected, with its waveform.
+3. Right-click a clip that starts a little way into the project and choose **Add whoosh here**: the whoosh passes on the cut. **Add riser here** builds and reaches its top on the cut. A clip at the very start offers only the impact.
+4. Drag a whoosh along the timeline near a cut: its pass snaps to the cut.
+5. Select the impact and set **Echo** to 40% and **Echo time** to 0.25 s: the hit repeats after the clip ends, over the next clip on its track. Give it a fade out: the ring goes.
+6. Set **Reverb** 30% on a voice: it sounds in a room. Set **Stereo width** to −100% on music: it plays as one channel.
+7. Click an empty part of the timeline and set **Mix volume** to 50%: everything is quieter together while you drag.
+8. Export the project and play the file on a phone: every sound is in it, and sfx:impact-deep alone is barely heard there.
+
+## What to click to check Follow and masks that follow
+
+Following reads real footage in the browser, so the tests only use made-up frames. Do this once after a change to Follow, Stabilize, Reframe or mask following, with a video of something that moves.
+
+1. Put a text over a moving thing at the playhead and press **Follow what is under it**: a progress line and **Cancel** show, then the text stays on the thing. Turn on **Also follow size and turn** and run it again on a thing that comes closer: the text grows and turns with it.
+2. Press **Stick to the background** with **Depth** 100% on a text over a panning shot: the text moves with the background. At 50% it lags like something far off.
+3. Start Stabilize on the video and press **Cancel**: nothing changes and nothing is said. Select another clip and come back while a job runs: the section shows its progress again.
+4. On an adjustment layer over the video, turn on the **Mask**, put its middle on a face and press **Follow what is under it** in the Mask section: the mask's middle stays on the face, and Mask X and Mask Y get keyframes in the Effects tab.
+5. Click the diamond beside **Mask width**, move the playhead and type another width: the mask grows as the clip plays.
+
+## What to click to check what agents are told
+
+The guide and the skill are checked by tests for what they name and for every example op, but no agent has read them yet. Do this once after a change to the guide or the skill, in a chat with Claude, on a project in the editor showing beside the chat.
+
+1. Ask "Make a trailer title that says COMING SOON." Claude reads the guide and adds a text with `letterSpacing` and `wrap` false, not a title typed with spaces between its letters. A glow comes with a glow size.
+2. Ask "Put a whoosh on the cut at 0:04 and an impact on the title." It uses sfx: ids with no stock search, starts the whoosh a few frames before the cut and the impact on the title's first frame.
+3. Ask "Give it a film look." It reads the color-and-looks topic and sends one of its film look patches whole, and the Film look menu then names the look.
+4. Ask "Slow the last shot down to half speed and keep all of it." It sets speed 0.5 and makes the clip twice as long.
+5. Ask "Look at it." It calls `get_project` with cursor 1000000000 and describes the frames it got; with the editor in a background tab it says the sheet is behind and asks you to bring the editor forward, once.
+6. Open **Activity**: each of Claude's changes says what it set ("Changed text: letter spacing and line wrap", "Changed a video clip: film look").

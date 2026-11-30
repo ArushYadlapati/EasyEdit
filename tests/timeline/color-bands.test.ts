@@ -5,6 +5,7 @@ import { findClip } from "@/lib/editor/store";
 import { bakeGrade, needsFinisher } from "@/lib/render/grade";
 import { ColorBands, DEFAULT_TRANSFORM, applyOps, describe as describeDoc, prepareOps, type ColorClip, type MediaClip, type NestClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
+import { COLOR_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
 const colorsOf = (d: TimelineDoc, id: string) => (findClip(d, id)!.clip as ColorClip).grade?.colors;
@@ -26,24 +27,6 @@ function everyKind(): TimelineDoc {
     { op: "add_clip", trackId: "o1", clip: { id: "adj", type: "adjustment", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM } } },
   ]).doc;
 }
-
-// What an agent might send, each applied below as it is written here.
-const COLOR_EXAMPLES: Record<string, OpInput[]> = {
-  // A sky made deeper: the blues a little darker and richer, and turned a touch towards aqua.
-  deeperSky: [{ op: "update_clip", clipId: "c1", patch: { grade: { colors: { blue: { hue: -8, saturation: 0.25, lightness: -0.2 }, aqua: { saturation: 0.15, lightness: -0.1 } } } } }],
-  // Skin kept warm while the greens round it are quietened.
-  quietGreens: [{ op: "update_clip", clipId: "c1", patch: { grade: { colors: { orange: { saturation: 0.1 }, green: { hue: -10, saturation: -0.4 }, yellow: { saturation: -0.2 } } } } }],
-  // Only the reds keep their colour: every other colour is taken down to grey.
-  onlyRed: [{ op: "update_clip", clipId: "c2", patch: { grade: { colors: { orange: { saturation: -1 }, yellow: { saturation: -1 }, green: { saturation: -1 }, aqua: { saturation: -1 }, blue: { saturation: -1 }, purple: { saturation: -1 }, magenta: { saturation: -1 } } } } }],
-  // The same change for every picture under an adjustment layer.
-  overEverything: [{ op: "update_clip", clipId: "adj", patch: { grade: { colors: { blue: { hue: -15, saturation: 0.2 }, orange: { saturation: 0.2 }, green: { saturation: -0.3 } } } } }],
-  // The colours are one value: this takes c1's quietened greens off and leaves only a warmer yellow.
-  replaced: [{ op: "update_clip", clipId: "c1", patch: { grade: { colors: { yellow: { hue: -12 } } } } }],
-  // With a curve beside it, in one change: a wheel, a curve and the colours are each a part of the grade.
-  withCurve: [{ op: "update_clip", clipId: "n1", patch: { grade: { curve: [{ x: 0, y: 0.04 }, { x: 0.5, y: 0.52 }, { x: 1, y: 0.97 }], colors: { red: { saturation: 0.15, lightness: -0.1 } } } } }],
-  // Off again.
-  off: [{ op: "update_clip", clipId: "c2", patch: { grade: { colors: {} } } }],
-};
 
 describe("a grade's colours in the ops", () => {
   const sky = { blue: { hue: -20, saturation: 0.3 }, aqua: { lightness: -0.25 } };
@@ -141,6 +124,7 @@ describe("a grade's colours in the ops", () => {
     expect(colorsOf(split, "c1")).toEqual(sky);
     expect(colorsOf(split, "c1b")).toEqual(sky);
   });
+  // What an agent might send, as the editing guide shows it (guide-examples.ts).
   it("every written example is taken as it stands", () => {
     let d = everyKind();
     for (const [name, ops] of Object.entries(COLOR_EXAMPLES)) expect(() => (d = run(d, ops).doc), name).not.toThrow();

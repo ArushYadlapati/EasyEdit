@@ -122,7 +122,7 @@ Stay within 0.5 ± (width − 1) ÷ 2, which is −0.58 to 1.58 in 9:16, or an e
 {"op":"add_track","track":{"kind":"overlay","name":"Sharp copy"},"index":1}
 ```
 
-In your next call, use the track id the result gives (say "o1"). Put the same footage on that track with fit "contain" (same start, duration, in and speed), and blur, darken and silence the background so the sound doesn't play twice:
+In your next call, use the track id the result gives (say "o1"). Put the same footage on that track with fit "contain" (same start, duration, in and speed, and its keyframes.speed if it has any), and blur, darken and silence the background so the sound doesn't play twice:
 
 ```json
 [

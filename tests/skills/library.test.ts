@@ -4,6 +4,8 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
+import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
 import { LIMITS } from "@/lib/limits";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
@@ -11,8 +13,12 @@ import { CAPTION_POSITION_Y } from "@/lib/style/caption-position";
 import { AGENT_SHEETS } from "@/lib/style/service";
 import { suggestStyle } from "@/lib/style/suggest";
 import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
-import { FormatId, OpInput } from "@/lib/timeline";
+import { EXAMPLE_ARROW_CLIP } from "@/lib/mcp/guide";
+import { FROM_BEFORE } from "@/lib/render/effects";
+import { needsFinisher } from "@/lib/render/grade";
+import { DEFAULT_TRANSFORM, FormatId, OpInput, TransitionKind, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
+import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 
 type Skill = { skill: string; topics: Record<string, string> };
 type Script = {
@@ -115,6 +121,33 @@ function opProblems(op: unknown): string[] {
   return problems;
 }
 
+// One clip of each kind an update_clip example could mean, each on a track of its own and long enough for any
+// keyframe the topics show (a three-minute video at 30 fps is 5,400 frames).
+const LONG = 9000;
+const at0 = { start: 0, duration: LONG, transform: { ...DEFAULT_TRANSFORM } };
+const EVERY_KIND: [clipId: string, kind: TrackKind, clip: Record<string, unknown>][] = [
+  ["video", "video", { type: "video", assetId: "a", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["image", "overlay", { type: "image", assetId: "i", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["audio", "audio", { type: "audio", assetId: "s", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["text", "text", { type: "text", text: "A line long enough for every span the topics show. ".repeat(4), ...at0, style: { fontFamily: "Geist", fontSize: 96, fontWeight: 700, color: "#ffffff", align: "center" } }],
+  ["shape", "shape", { ...EXAMPLE_ARROW_CLIP, ...at0, transform: { ...EXAMPLE_ARROW_CLIP.transform } }],
+  ["nest", "overlay", { type: "nest", in: 0, volume: 1, ...at0, tracks: [{ id: "n-v", kind: "video", name: "Video", muted: false, hidden: false, locked: false, clips: [{ id: "n-c", type: "image", assetId: "i", in: 0, speed: 1, volume: 1, ...at0 }] }] }],
+  ["adjustment", "overlay", { type: "adjustment", ...at0 }],
+  ["light", "overlay", { type: "light", light: "flare", seed: 1, color: "#ffe2b8", blend: "screen", ...at0 }],
+  ["camera", "overlay", { type: "camera", ...at0 }],
+];
+function everyKindDoc(): TimelineDoc {
+  return applyOps(
+    createEmptyDoc("long_16x9"),
+    prepareOps(
+      EVERY_KIND.flatMap(([id, kind, clip]) => [
+        { op: "add_track", track: { id: `track-${id}`, kind, name: id } },
+        { op: "add_clip", trackId: `track-${id}`, clip: { id, ...clip } },
+      ]) as never,
+    ),
+  ).doc;
+}
+
 // What one skill file names that the app doesn't have, and how many names it checked: tools and ops written bare,
 // names in inline code, every "op":"…", and inline ops (`{"op":…}`) with a problem.
 function unknownNames(file: string, text: string, known: ReadonlySet<string>): { unknown: string[]; named: number } {
@@ -158,7 +191,7 @@ describe("the generated module", () => {
   it("holds SKILL.md and every topic file word for word, in SKILL.md's order", () => {
     expect(SKILL_MD).toBe(disk.skill);
     expect(SKILL_TOPICS.map((t) => t.body)).toEqual(TOPIC_IDS.map((id) => disk.topics[id]));
-    expect(TOPIC_IDS).toHaveLength(14);
+    expect(TOPIC_IDS).toHaveLength(17);
     expect(TOPIC_IDS[0]).toBe("hooks");
     expect(TOPIC_IDS.at(-1)).toBe("final-check");
     for (const topic of SKILL_TOPICS) {
@@ -262,6 +295,42 @@ describe("every topic file", () => {
       });
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it("shows update_clip patches that a clip of some kind takes as written, every nested part and range included", () => {
+    // The op's schema takes any patch, so only applying it checks a style key, a grade's wheel or a tilt's range.
+    // An example names a clip of a kind it does not say, so it is tried on a long clip of every kind.
+    const doc = everyKindDoc();
+    const someKindTakes = (op: Record<string, unknown>) =>
+      EVERY_KIND.some(([clipId]) => {
+        try {
+          applyOps(doc, prepareOps([{ ...op, clipId } as never]));
+          return true;
+        } catch {
+          return false;
+        }
+      });
+    let checked = 0;
+    const refused: string[] = [];
+    for (const [id, text] of Object.entries(disk.topics)) {
+      const inline = [...prose(text).matchAll(/`(\{"op":"update_clip"[^`\n]*)`/g)].map((m) => m[1]);
+      for (const [where, value] of [...jsonBlocks(text).map((block, i) => [`block ${i}`, JSON.parse(block)] as const), ...inline.map((code) => ["inline", JSON.parse(code)] as const)]) {
+        for (const op of (Array.isArray(value) ? value : [value]) as Record<string, unknown>[]) {
+          if (op.op !== "update_clip") continue;
+          checked++;
+          if (!someKindTakes(op)) refused.push(`${id} ${where}: ${JSON.stringify(op.patch)}`);
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    expect(checked).toBeGreaterThan(60);
+    // It would catch a key inside a part, a number out of its range, or a part on no kind that takes it.
+    const update = (patch: unknown) => ({ op: "update_clip", clipId: "x", patch });
+    expect(someKindTakes(update({ style: { glowColor: "#ffffff", glowSize: 24 } }))).toBe(true);
+    expect(someKindTakes(update({ style: { wobble: 1 } }))).toBe(false);
+    expect(someKindTakes(update({ grade: { lift: { x: 2, y: 0, level: 0 } } }))).toBe(false);
+    expect(someKindTakes(update({ tilt: { x: 90, y: 0 } }))).toBe(false);
+    expect(someKindTakes(update({ shine: { at: 0, frames: 20 }, adjust: { glow: 0.5 } }))).toBe(false);
   });
 
   it("names only tools, tool inputs, ops and op fields that exist", async () => {
@@ -411,6 +480,105 @@ describe("what the topics say about a style", () => {
     expect(row).toContain("one adjustment layer over the whole video has that look's numbers, at any amount");
     expect(row).toContain("When a layer covers the clips, leave their adjust alone");
     expect(row).not.toMatch(/If not, set them with update_clip/);
+  });
+});
+
+describe("what the topics say about the built-in sounds", () => {
+  // The topics work at 30 fps, where a sound's length and its hit are these many whole frames.
+  const frames = (seconds: number) => Math.floor(seconds * 30);
+
+  it("give every sound of the kit in sound-design's table, with its name, its length and its hit in frames at 30 fps", () => {
+    const rows = disk.topics["sound-design"]
+      .split("\n")
+      .map((line) => /^\| (sfx:[a-z-]+) \| ([^|]+) \| (\d+) \| (\d+|no hit) \| [^|]+ \|$/.exec(line))
+      .filter((m) => m !== null);
+    expect(rows.map((m) => m[1])).toEqual(BUILT_IN_SOUNDS.map((s) => s.id));
+    for (const [, id, name, length, hit] of rows) {
+      const sound = builtInSound(id)!;
+      expect([name, Number(length), hit], id).toEqual([sound.name, frames(sound.seconds), sound.anchor === 0 ? "no hit" : String(frames(sound.anchor))]);
+    }
+  });
+
+  it("separate a video's sound with its speed keys too, as the editor's Separate audio does, so a ramped clip's sound keeps up", () => {
+    let told = 0;
+    for (const [file, text] of everyFile()) {
+      for (const line of text.split("\n").filter((l) => /audio clip of the same (video )?asset/.test(l))) {
+        told++;
+        expect(line, file).toContain("keyframes.speed");
+      }
+    }
+    expect(told).toBeGreaterThanOrEqual(3);
+  });
+
+  it("never say get_project leaves out a track's volume or a clip's pan, which it prints", () => {
+    for (const [file, text] of everyFile()) expect(text, file).not.toMatch(/doesn't (list|show) a track's volume|doesn't list a track's volume or a clip's pan/);
+    expect(disk.topics["music-and-sound"]).toContain("`get_project` shows each clip's vol, pan, fades and sound settings, and a track's volume as vol= after its name.");
+  });
+
+  it("name only sounds the kit has, and never run a clip of one past its length", () => {
+    let named = 0;
+    for (const [file, text] of everyFile()) {
+      for (const [id] of text.matchAll(/sfx:[a-z][a-z-]*[a-z]/g)) {
+        named++;
+        expect(builtInSound(id), `${file}: ${id}`).toBeDefined();
+      }
+      for (const block of jsonBlocks(text)) {
+        const value = JSON.parse(block) as unknown;
+        for (const op of (Array.isArray(value) ? value : [value]) as { op: string; clip?: { assetId?: string; in: number; duration: number; speed: number } }[]) {
+          const sound = op.op === "add_clip" && op.clip?.assetId ? builtInSound(op.clip.assetId) : undefined;
+          if (sound) expect(op.clip!.in + op.clip!.duration * op.clip!.speed, `${file}: ${sound.id}`).toBeLessThanOrEqual(frames(sound.seconds));
+        }
+      }
+    }
+    expect(named).toBeGreaterThan(30);
+  });
+});
+
+describe("what color-and-looks says about film looks", () => {
+  it("gives every film look's patch whole under the look's own line, as the color code makes it, and the None patch", () => {
+    const text = disk.topics["color-and-looks"];
+    const from = text.indexOf("## Film looks");
+    const section = text.slice(from, text.indexOf("\n## ", from + 1));
+    const blocks = jsonBlocks(section).map((block) => JSON.parse(block) as unknown);
+    for (const look of FILM_LOOKS) {
+      const at = section.indexOf(`- "${look.id}", ${look.label}:`);
+      expect(at, look.id).toBeGreaterThan(-1);
+      expect(JSON.parse(jsonBlocks(section.slice(at))[0]), look.id).toEqual({ op: "update_clip", clipId: "c1", patch: filmLookPatch(look) });
+    }
+    expect(blocks).toContainEqual({ op: "update_clip", clipId: "c1", patch: filmLookPatch(null) });
+  });
+});
+
+describe("what transitions-and-motion says about a cut and an ease", () => {
+  const topic = () => disk.topics["transitions-and-motion"];
+  // The transition kinds a sentence names, as whole words.
+  const kindsIn = (sentence: string) => TransitionKind.options.filter((kind) => new RegExp(`\\b${kind}\\b`).test(sentence));
+
+  it("names as going from the clip before, and as leaving it playing underneath, exactly the kinds the drawing blends from it", () => {
+    // Each sentence that says which kinds go from one picture to the other, and the whole bullet that says what each
+    // does to the clip before.
+    const lines = topic().split("\n");
+    const sentences = [
+      ...lines.flatMap((line) => line.split(/(?<=\.) /)).filter((s) => /goe?s? from one picture to the other/.test(s)),
+      ...lines.filter((line) => line.startsWith("- The outgoing clip keeps playing under the new one")),
+    ];
+    expect(sentences.length).toBeGreaterThanOrEqual(3);
+    for (const sentence of sentences) expect(new Set(kindsIn(sentence)), sentence).toEqual(FROM_BEFORE);
+  });
+
+  it("says how each kind travels when it is given no ease, as the drawing does", () => {
+    const { slow, inOut, other } = defaultEaseGroups();
+    expect(other).toEqual([]);
+    expect(topic()).toContain(`Left out, ${andList(slow)} slow into rest, ${andList(inOut)} ease in and out, and the others run evenly.`);
+  });
+
+  it("says a tilt needs the graphics card and a camera does not, as the export finds", () => {
+    const tilted = applyOps(everyKindDoc(), prepareOps([{ op: "update_clip", clipId: "text", patch: { tilt: { x: 60, y: 0 } } }])).doc;
+    const moved = applyOps(everyKindDoc(), prepareOps([{ op: "update_clip", clipId: "camera", patch: { keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 1.2 }] } } }])).doc;
+    expect(needsFinisher(everyKindDoc())).toBe(false);
+    expect([needsFinisher(tilted), needsFinisher(moved)]).toEqual([true, false]);
+    expect(topic()).toContain("A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.");
+    expect(topic()).not.toContain("Both are drawn on the graphics card");
   });
 });
 

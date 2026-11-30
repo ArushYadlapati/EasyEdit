@@ -2,6 +2,7 @@ import { describe as group, expect, it } from "vitest";
 import { DEFAULT_TRANSFORM, KEYFRAME_PROPS, KeyframeProp, OpInput, TILT_PERSPECTIVE, TILT_PROPS, TimelineDoc, applyOps, basePatch, describe, mayTilt, prepareOps, propValue, shiftKeyframes, tiltAt, type Op } from "@/lib/timeline";
 import type { Clip, NestClip } from "@/lib/timeline/types";
 import { docWithCaptions } from "../helpers/docs";
+import { EXAMPLE_TILT_FLOOR, EXAMPLE_TILT_LEAN, EXAMPLE_TILT_OFF, EXAMPLE_TILT_SWING, EXAMPLE_TILT_WALL } from "@/lib/mcp/guide-examples";
 
 const media = (id: string, type: "video" | "image" | "audio", start: number, extra: Record<string, unknown> = {}) =>
   ({ id, type, assetId: "a", start, duration: 30, in: 0, speed: 1, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra }) as Clip;
@@ -47,17 +48,8 @@ function refused(fn: () => unknown, message: RegExp) {
 }
 const line = (d: TimelineDoc, id: string) => describe(d, { detail: true }).split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
 
-// The examples the notes for this work give: each is applied here, as written.
-// A title laid back like a floor.
-export const EXAMPLE_TILT_FLOOR = { op: "update_clip", clipId: "x1", patch: { tilt: { x: 65, y: 0 } } };
-// A picture standing on a wall to the right, seen with a strong wide lens.
-export const EXAMPLE_TILT_WALL = { op: "update_clip", clipId: "c1", patch: { tilt: { x: 0, y: 40, perspective: 0.6 } } };
-// A title that swings in like a door over its first 15 frames, then rests flat.
-export const EXAMPLE_TILT_SWING = { op: "update_clip", clipId: "x1", patch: { keyframes: { tiltY: [{ at: 0, value: -80, ease: "ease_out" }, { at: 15, value: 0 }] } } };
-// A nest of clips that tips back while it plays, kept nearly flat by a far eye.
-export const EXAMPLE_TILT_LEAN = { op: "update_clip", clipId: "n1", patch: { tilt: { x: 0, y: 0, perspective: 3 }, keyframes: { tiltX: [{ at: 0, value: 0 }, { at: 30, value: 30, ease: "ease_in_out" }] } } };
-// Back to flat.
-export const EXAMPLE_TILT_OFF = { op: "update_clip", clipId: "c1", patch: { tilt: null } };
+// The examples the notes for this work give, which the editing guide shows agents (guide-examples.ts): each is
+// applied here, as written.
 
 group("a tilt on a clip", () => {
   it("is one value set through update_clip, undone to none through JSON, and set again by the redo", () => {

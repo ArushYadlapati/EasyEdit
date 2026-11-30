@@ -5,6 +5,7 @@ import { findClip } from "@/lib/editor/store";
 import { needsFinisher } from "@/lib/render/grade";
 import { ADJUST_KEYS, ADJUST_LIMITS, DEFAULT_TRANSFORM, STYLIZE_KEYS, KEYFRAME_PROPS, NO_ADJUST, NO_STYLE, SHAPE_KEYS, SHAPE_OF, STYLE_KEYS, adjustAt, applyOps, describe as describeDoc, isAdjusted, isStyled, prepareOps, type ColorClip, type MediaClip, type NestClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
+import { GLOW_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
@@ -26,26 +27,6 @@ function everyKind(): TimelineDoc {
     { op: "add_clip", trackId: "o1", clip: { id: "adj", type: "adjustment", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM } } },
   ]).doc;
 }
-
-// What an agent might send, each applied below as it is written here.
-const GLOW_EXAMPLES: Record<string, OpInput[]> = {
-  // A bloom: only the highlights glow, and widely.
-  bloom: [{ op: "update_clip", clipId: "c1", patch: { adjust: { glow: 0.6, glowSpread: 0.6, glowThreshold: 0.7 } } }],
-  // A soft haze over the whole picture: every part glows a little, close in.
-  haze: [{ op: "update_clip", clipId: "c1", patch: { adjust: { glow: 0.2, glowSpread: 0.2, glowThreshold: 0 } } }],
-  // A bloom over everything under an adjustment layer.
-  bloomOverAll: [{ op: "update_clip", clipId: "adj", patch: { adjust: { glow: 0.5, glowSpread: 0.8, glowThreshold: 0.65 } } }],
-  // A title group that glows: the nest it was made into takes the glow.
-  glowingNest: [{ op: "update_clip", clipId: "n1", patch: { adjust: { glow: 0.8, glowSpread: 0.4 } } }],
-  // A sideways streak, 80 pixels long.
-  streak: [{ op: "update_clip", clipId: "c1", patch: { adjust: { dirBlur: 80, dirBlurAngle: 0 } } }],
-  // A zoom blur that hits hard on the clip's first frame and is gone ten frames in.
-  punchIn: [{ op: "update_clip", clipId: "c2", patch: { keyframes: { zoomBlur: [{ at: 0, value: 0.6, ease: "ease_out" }, { at: 10, value: 0 }] } } }],
-  // A glow that swells and settles over a second.
-  swell: [{ op: "update_clip", clipId: "c1", patch: { adjust: { glowSpread: 0.5, glowThreshold: 0.6 }, keyframes: { glow: [{ at: 0, value: 0 }, { at: 15, value: 0.9, ease: "ease_in_out" }, { at: 30, value: 0.3 }] } } }],
-  // All of it off again, the numbers that shape an effect too.
-  off: [{ op: "update_clip", clipId: "c1", patch: { adjust: { glow: 0, glowSpread: 0, glowThreshold: 0, dirBlur: 0, dirBlurAngle: 0, zoomBlur: 0 } } }],
-};
 
 describe("glow and the two blurs in the ops", () => {
   it("are stylised effects, each followed in the list by the numbers that shape it", () => {
@@ -161,6 +142,7 @@ describe("glow and the two blurs in the ops", () => {
     const after = run(keyed, typed(keyed, "glowSpread", "80", c1(keyed).start + 5)!).doc;
     expect(c1(after).keyframes!.glowSpread).toEqual([{ at: 0, value: 0 }, { at: 5, value: 0.8 }, { at: 10, value: 1 }]);
   });
+  // What an agent might send, as the editing guide shows it (guide-examples.ts).
   it("every written example is taken as it stands", () => {
     let d = everyKind();
     for (const [name, ops] of Object.entries(GLOW_EXAMPLES)) {

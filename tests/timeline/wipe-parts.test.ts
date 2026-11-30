@@ -2,6 +2,7 @@ import { describe as group, expect, it } from "vitest";
 import { DEFAULT_TRANSFORM, OpInput, TimelineDoc, Transition, applyOps, describe, prepareOps, type Op } from "@/lib/timeline";
 import type { Clip, MediaClip } from "@/lib/timeline/types";
 import { docWithCaptions } from "../helpers/docs";
+import { EXAMPLE_BLUR_CUT, EXAMPLE_IRIS, EXAMPLE_IRIS_OUT, EXAMPLE_PUSH, EXAMPLE_WIPE, EXAMPLE_WIPE_OUT } from "@/lib/mcp/guide-examples";
 
 const video = (id: string, start: number, duration: number, extra: Record<string, unknown> = {}) =>
   ({ id, type: "video", assetId: "a", start, duration, in: 0, speed: 1, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra }) as Clip;
@@ -44,13 +45,8 @@ function refused(fn: () => unknown, message: RegExp) {
 }
 const line = (d: TimelineDoc, id: string) => describe(d, { detail: true }).split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
 
-// The examples the notes for this work give: each is applied here, as written.
-export const EXAMPLE_WIPE = { op: "update_clip", clipId: "c2", patch: { transitionIn: { kind: "wipe", frames: 15, direction: "right" } } };
-export const EXAMPLE_WIPE_OUT = { op: "update_clip", clipId: "c2", patch: { transitionOut: { kind: "wipe", frames: 12, direction: "up", softness: 0.4, ease: "ease_in" } } };
-export const EXAMPLE_IRIS = { op: "update_clip", clipId: "c2", patch: { transitionIn: { kind: "iris", frames: 18, softness: 0 } } };
-export const EXAMPLE_IRIS_OUT = { op: "update_clip", clipId: "c2", patch: { transitionOut: { kind: "iris", frames: 24 } } };
-export const EXAMPLE_PUSH = { op: "update_clip", clipId: "c2", patch: { transitionIn: { kind: "push", frames: 12, direction: "left" } } };
-export const EXAMPLE_BLUR_CUT = { op: "update_clip", clipId: "c2", patch: { transitionIn: { kind: "blur", frames: 14, curve: [0.4, 0, 0.2, 1] } } };
+// The examples the notes for this work give, which the editing guide shows agents (guide-examples.ts): each is
+// applied here, as written.
 const EXAMPLES = [EXAMPLE_WIPE, EXAMPLE_WIPE_OUT, EXAMPLE_IRIS, EXAMPLE_IRIS_OUT, EXAMPLE_PUSH, EXAMPLE_BLUR_CUT];
 
 group("a wipe, an iris and a push", () => {
