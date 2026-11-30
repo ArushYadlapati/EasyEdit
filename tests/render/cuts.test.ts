@@ -109,6 +109,27 @@ describe("the kinds that blend from the clip before", () => {
     }
   });
 
+  it("a shape or a text before the new clip plays on solid under it too, its own way out left out, and never fades to nothing and back", () => {
+    const shape = { id: "A", type: "shape", shape: "ellipse", width: 300, height: 300, stroke: null, strokeWidth: 1, dash: "solid", fill: "#ff0000", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM }, transitionOut: { kind: "fade", frames: 10 } } as Clip;
+    const words = text("A", 0, 30, { animationOut: { preset: "fade", frames: 10 } });
+    for (const kind of FROM_BEFORE) {
+      for (const a of [shape, words]) {
+        const d = project([a, video("B", 30, 30, { assetId: "b", transitionIn: { kind, frames: 10, ...(kind === "custom" ? { from: { opacity: 0 } } : {}) } })]);
+        const drawnA = asDrawn(d.tracks[0], d.tracks[0].clips[0]);
+        expect(a.type === "shape" ? (drawnA as { transitionOut?: unknown }).transitionOut : (drawnA as { animationOut?: unknown }).animationOut, `${kind} ${a.type}`).toBeNull();
+        // Solid up to the cut, where it goes on under the new clip as it is.
+        for (const at of [20, 25, 29]) expect(clipLook(drawnA, at, size).alpha, `${kind} ${a.type} ${at}`).toBe(1);
+        expect(names(d, 30), `${kind} ${a.type}`).toEqual(["A tail", "B"]);
+      }
+    }
+    // After a kind that does not blend from it, each keeps its way out.
+    for (const a of [shape, words]) {
+      const d = project([a, video("B", 30, 30, { assetId: "b", transitionIn: { kind: "fade", frames: 10 } })]);
+      expect(asDrawn(d.tracks[0], d.tracks[0].clips[0])).toBe(d.tracks[0].clips[0]);
+      expect(clipLook(d.tracks[0].clips[0], 29, size).alpha).toBe(0);
+    }
+  });
+
   it("need a clip that ends exactly at the cut, on the same track, and a video or an image coming in", () => {
     for (const kind of FROM_BEFORE) {
       const gap = project([video("A", 0, 29), video("B", 30, 30, { transitionIn: { kind, frames: 10 } })]);

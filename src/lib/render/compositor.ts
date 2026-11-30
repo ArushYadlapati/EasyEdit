@@ -123,8 +123,12 @@ export function crossfadeFrom(track: Track, clip: Clip): Clip | null {
 // the next one crossfades in from draws as if it had no out-transition. Everything that times a crossfade or draws a
 // clip reads the clip as drawn, so the incoming clip's window and its outgoing clip's tail always match.
 // A nest plays on under the cut only where its own timeline goes on past its end (a nest trimmed at its end); one
-// that has played to the end of its timeline has nothing to show there, so it keeps its way out and still fades.
+// that has played to the end of its timeline has nothing to show there, so it keeps its way out and still fades. A
+// shape and a text always have something to show, so each plays on as a video does, without its way out (a text's is
+// its animation out).
 export function asDrawn(track: Track, clip: Clip): Clip {
+  if (clip.type === "shape" && clip.transitionOut && crossfadeInto(track, clip)) return { ...clip, transitionOut: null };
+  if (clip.type === "text" && clip.animationOut && crossfadeInto(track, clip)) return { ...clip, animationOut: null };
   if ((clip.type !== "video" && clip.type !== "image" && clip.type !== "nest") || !clip.transitionOut) return clip;
   const into = crossfadeInto(track, clip);
   if (!into || (clip.type === "nest" && !playsOnPast(clip, crossfadeFrames(track, into)))) return clip;
