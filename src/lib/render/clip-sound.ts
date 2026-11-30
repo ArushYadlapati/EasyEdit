@@ -46,6 +46,26 @@ export function ringOf(clip: Clip): number {
   return ringSeconds(fx);
 }
 
+// Whether `next` carries on `clip`'s sound with no break: it starts on the frame `clip` ends, at the same speed, volume,
+// pan and sound settings, from the in point `clip` reaches, with no volume keyframes on either and no fade at the cut.
+// The export plays such a run as one sound, so an echo or a reverb rings on through it and a fade out on its last
+// clip takes all of it down; the preview's ring follows the same rule. Whether the two play the same file is the
+// caller's to say.
+export function carriesOn(clip: MediaClip, next: MediaClip): boolean {
+  return (
+    !isKeyframed(clip, "volume") &&
+    !isKeyframed(next, "volume") &&
+    panOf(clip) === panOf(next) &&
+    JSON.stringify(fxOf(clip)) === JSON.stringify(fxOf(next)) &&
+    fadeFrames(clip).out === 0 &&
+    fadeFrames(next).in === 0 &&
+    next.start === clip.start + clip.duration &&
+    next.speed === clip.speed &&
+    next.volume === clip.volume &&
+    next.in === clip.in + clip.duration * clip.speed
+  );
+}
+
 // Where a clip's sound sits between left (−1) and right (1); 0 is as recorded.
 export function panOf(clip: Clip): number {
   return clip.type === "video" || clip.type === "audio" ? (clip.pan ?? 0) : 0;

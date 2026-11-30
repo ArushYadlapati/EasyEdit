@@ -7,7 +7,7 @@ import { mixVolumeOps } from "@/lib/editor/sound";
 import { soundSchedule } from "@/lib/export/sound-schedule";
 import { clipSound, fxOf, gainAt, panGains, panOf, ringOf, soundGain, trackGain } from "@/lib/render/clip-sound";
 import { applyOps, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
-import { sampleDoc, video } from "./fixtures";
+import { sampleDoc, text, video } from "./fixtures";
 
 // The sample project (v1: c1 0-30, c2 30-60) with a song m1 on a1.
 function songDoc(extra: Record<string, unknown> = {}): TimelineDoc {
@@ -135,8 +135,13 @@ describe("a clip's pan", () => {
 });
 
 describe("a clip's echo and reverb ringing on, in the preview as in the export", () => {
-  // A song from 0 to 300 with an echo: eight repeats a quarter of a second apart ring for two seconds, 60 frames.
-  const echoing = (extra: Record<string, unknown> = {}) => songDoc({ sound: { echo: 0.5, echoTime: 0.25 }, ...extra });
+  // A song from 0 to 300 with an echo: eight repeats a quarter of a second apart ring for two seconds, 60 frames. A
+  // title on t1 runs the project on to frame 600, so the export has room to ring it.
+  const runOn = (d: TimelineDoc) => {
+    d.tracks[1].clips.push(text("x3", 300, 300));
+    return d;
+  };
+  const echoing = (extra: Record<string, unknown> = {}) => runOn(songDoc({ sound: { echo: 0.5, echoTime: 0.25 }, ...extra }));
   const playing = { playing: true, rate: 1 };
 
   it("lasts from the clip's end for as long as the export rings it, while playing forward", () => {
@@ -167,6 +172,16 @@ describe("a clip's echo and reverb ringing on, in the preview as in the export",
     const part = { at: 0, left: new Float32Array(10).fill(1), right: new Float32Array(10).fill(1) };
     applyGain(part, voice.gain, voice.end - voice.start + 48_000, voice.end - voice.start, undefined, voice.envelope, 0, voice.ring);
     expect(part.left[0]).toBeCloseTo(0.2, 6);
+    // Keys that go on past the clip's end (an end trim leaves them there) are held where the clip ends, in both.
+    const past = echoing({ keyframes: { volume: [{ at: 0, value: 1 }, { at: 600, value: 0 }] } });
+    past.tracks[3].volume = 0.5;
+    expect(ringingAt(past, 310, playing)[0].volume).toBeCloseTo(0.25, 12);
+    const [held] = soundSchedule(past, { m1: "song" }, 30, 48_000).voices;
+    for (const after of [1, 24_000, 95_000]) {
+      const later = { at: 0, left: new Float32Array(10).fill(1), right: new Float32Array(10).fill(1) };
+      applyGain(later, held.gain, held.end - held.start + after, held.end - held.start, undefined, held.envelope, 0, held.ring);
+      expect(later.left[0]).toBeCloseTo(0.25, 6);
+    }
   });
 
   it("is none for a clip that fades out, a clip without an echo or reverb, a muted track or one turned down to nothing", () => {

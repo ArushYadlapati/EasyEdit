@@ -4,7 +4,7 @@ import { NO_FX, ringSeconds } from "@/lib/audio/clean-dsp";
 import { SOURCE_MARGIN_SECONDS, soundEnd, soundSchedule, sourceAt, voiceWindow } from "@/lib/export/sound-schedule";
 import { sourceSeconds } from "@/lib/render/source-time";
 import { DEFAULT_TRANSFORM, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
-import { video } from "../editor/fixtures";
+import { text, video } from "../editor/fixtures";
 import { docWithCaptions } from "../helpers/docs";
 
 const S = 48_000;
@@ -156,7 +156,12 @@ describe("seamless runs and file lifetimes", () => {
 });
 
 describe("a clip's echo and reverb ringing on after it", () => {
-  const voice = (...a1: Clip[]) => soundSchedule(doc([], a1), Object.fromEntries(a1.map((c) => [c.id, "song"])), 30, S).voices;
+  // The project runs on for ten seconds, as a picture after the sound would make it: a title on t1.
+  const runOn = (d: TimelineDoc, frames = 300) => {
+    d.tracks[1].clips = [text("t", 0, frames)];
+    return d;
+  };
+  const voice = (...a1: Clip[]) => soundSchedule(runOn(doc([], a1)), Object.fromEntries(a1.map((c) => [c.id, "song"])), 30, S).voices;
 
   it("gives its voice the samples it rings for, as long as the clip's settings ring, and no field for one that does not ring", () => {
     const echo = { echo: 0.5, echoTime: 0.2 };
@@ -189,8 +194,20 @@ describe("a clip's echo and reverb ringing on after it", () => {
     expect(faded.clipIds).toEqual(["m1", "m2"]);
     expect("ring" in faded).toBe(false);
     // The file is read only as far as the clip goes, and let go of where it was before.
-    const s = soundSchedule(doc([], [song("m1", 0, 30, { sound })]), { m1: "song" }, 30, S);
+    const s = soundSchedule(runOn(doc([], [song("m1", 0, 30, { sound })])), { m1: "song" }, 30, S);
     expect(voiceWindow(s, s.voices[0]).to).toBeCloseTo(1 + SOURCE_MARGIN_SECONDS, 9);
     expect(s.lastBlock).toEqual({ song: 0 });
+  });
+
+  it("rings no further than the project goes, so the sound track's last samples are the ring's eased end", () => {
+    const sound = { echo: 0.5, echoTime: 0.25 }; // two seconds of repeats
+    const song1 = song("m1", 0, 30, { sound });
+    const at = (frames: number) => soundSchedule(runOn(doc([], [song1]), frames), { m1: "song" }, 30, S).voices[0];
+    expect(at(300).ring).toBe(2 * S);
+    expect(at(40).ring).toBe(16_000); // the ten frames left
+    expect(soundEnd(at(40))).toBe(frameCount(runOn(doc([], [song1]), 40)) * 1_600);
+    // A clip that ends the project rings for none.
+    const last = soundSchedule(doc([], [song1]), { m1: "song" }, 30, S).voices[0];
+    expect("ring" in last).toBe(false);
   });
 });

@@ -93,8 +93,9 @@ describe("the worker's sound", () => {
 
   it("keeps a voice whose echo rings on until its ring is over, past the block its file is let go of in", async () => {
     const io = fakeSoundIO();
-    // An echo a tenth of a second apart rings for eight of them: 38,400 samples into the second block.
-    const pool = createSoundPool(schedule([], [song("m1", 0, 30, { sound: { echo: 0.5, echoTime: 0.1 } })], { m1: "song" }), FILES, io);
+    // An echo a tenth of a second apart rings for eight of them: 38,400 samples into the second block. A picture on
+    // v1 runs the project on for three seconds, so it has room to.
+    const pool = createSoundPool(schedule([video("c1", 0, 90)], [song("m1", 0, 30, { sound: { echo: 0.5, echoTime: 0.1 } })], { m1: "song" }), FILES, io);
     await pool.open();
     const [b0, b1, b2] = blocks(90);
     await pool.block(b0);

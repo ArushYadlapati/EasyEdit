@@ -1,5 +1,6 @@
 import type { FxSettings } from "@/lib/audio/clean-dsp";
-import { fadeFrames, fxOf, panOf, ringOf, soundingClips } from "@/lib/render/clip-sound";
+import { frameCount as projectFrames, soundLength } from "@/lib/export/schedule";
+import { carriesOn, fadeFrames, fxOf, panOf, ringOf, soundingClips } from "@/lib/render/clip-sound";
 import type { Ease, KeyframeCurve, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { isKeyframed } from "@/lib/timeline/keyframes";
 import { mixVolume } from "@/lib/timeline/presets";
@@ -48,22 +49,9 @@ function frameSample(frame: number, fps: number, sampleRate: number): number {
   return Math.ceil((frame * sampleRate) / fps);
 }
 
-// A clip that picks up exactly where the one before it on its track left off: the next frame, the same file, speed and
-// volume, and the in point the first one reaches, compared exactly. A fade at the cut keeps the two apart.
+// A clip that picks up exactly where the one before it on its track left off (carriesOn), from the same file.
 function continues(clip: MediaClip, next: MediaClip, file: string, nextFile: string): boolean {
-  return (
-    !isKeyframed(clip, "volume") &&
-    !isKeyframed(next, "volume") &&
-    panOf(clip) === panOf(next) &&
-    JSON.stringify(fxOf(clip)) === JSON.stringify(fxOf(next)) &&
-    fadeFrames(clip).out === 0 &&
-    fadeFrames(next).in === 0 &&
-    next.start === clip.start + clip.duration &&
-    nextFile === file &&
-    next.speed === clip.speed &&
-    next.volume === clip.volume &&
-    next.in === clip.in + clip.duration * clip.speed
-  );
+  return nextFile === file && carriesOn(clip, next);
 }
 
 // A length in frames as samples, to the nearest one.
@@ -72,8 +60,10 @@ function frameCount(frames: number, fps: number, sampleRate: number): number {
 }
 
 // How long a voice rings on after its end: as long as its last clip does, in samples, and no field when not at all.
-function ringFor(voice: Voice, last: MediaClip, sampleRate: number): void {
-  const ring = Math.round(ringOf(last) * sampleRate);
+// The sound track ends with the picture at `length` samples, so a ring is let go no further than that: the voice's
+// edge ramp then falls on the file's last samples, and the file does not end on a click.
+function ringFor(voice: Voice, last: MediaClip, sampleRate: number, length: number): void {
+  const ring = Math.min(Math.round(ringOf(last) * sampleRate), length - voice.end);
   if (ring > 0) voice.ring = ring;
   else delete voice.ring;
 }
@@ -81,6 +71,7 @@ function ringFor(voice: Voice, last: MediaClip, sampleRate: number): void {
 // Every clip the export hears that has a file in `sounds` (clipId → fileId), with seamless runs merged into one voice.
 export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, fps: number, sampleRate: number): SoundSchedule {
   const voices: Voice[] = [];
+  const length = soundLength(projectFrames(doc), fps, sampleRate); // the sound track's samples, as many as the export writes
   let open: { voice: Voice; track: string; last: MediaClip } | null = null;
   for (const { track, clip, gain } of soundingClips(doc)) {
     const fileId = sounds[clip.id];
@@ -92,7 +83,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
       open.voice.clipIds.push(clip.id);
       open.voice.end = end;
       open.voice.fadeOut = fadeOut; // the run ends as its last clip does
-      ringFor(open.voice, clip, sampleRate);
+      ringFor(open.voice, clip, sampleRate, length);
       open.last = clip;
       continue;
     }
@@ -112,7 +103,7 @@ export function soundSchedule(doc: TimelineDoc, sounds: Record<string, string>, 
         envelope: clip.keyframes!.volume!.map((k) => ({ at: Math.round((k.at * sampleRate) / fps), value: k.value, ...(k.ease && { ease: k.ease }), ...(k.curve && { curve: k.curve }) })),
       }),
     };
-    ringFor(voice, clip, sampleRate);
+    ringFor(voice, clip, sampleRate, length);
     voices.push(voice);
     open = { voice, track: track.id, last: clip };
   }

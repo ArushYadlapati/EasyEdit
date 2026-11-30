@@ -45,7 +45,8 @@ const NO_FADE: VoiceFade = { in: 0, out: 0 };
 // each one's ease or hand-shaped curve, as the preview does.
 // pan: the voice moved towards one side, by the rule the preview's panner follows (panGains).
 // ring: the samples the voice rings on for after its `length`, its echo or reverb fed silence. The edge ramp falls at
-// the end of those instead, and they keep the gain the voice ends at; the fades are of the `length` alone.
+// the end of those instead, and they keep the gain the voice ends at, whatever keyframes lie past its end, as the
+// preview's ring does; the fades are of the `length` alone.
 export function applyGain(part: VoicePart, gain: number, first: number, length: number, fade: VoiceFade = NO_FADE, envelope?: readonly EnvelopePoint[], pan = 0, ring = 0): void {
   const { left, right } = part;
   const sides = pan === 0 ? null : panGains(pan);
@@ -56,7 +57,7 @@ export function applyGain(part: VoicePart, gain: number, first: number, length: 
     let g = gain * edgeGain(first + i, length + ring);
     if (fades) g *= fadeGain(first + i, length, fade.in, fade.out);
     if (shaped) {
-      const at = first + i;
+      const at = Math.min(first + i, length);
       while (seg + 1 < envelope.length && envelope[seg + 1].at <= at) seg++;
       const a = envelope[seg];
       const b = envelope[seg + 1];
