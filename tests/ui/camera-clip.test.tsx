@@ -123,7 +123,8 @@ describe("Depth in Position", () => {
 
   it("is not there where no camera is in front, so it would do nothing, unless the clip has a depth to take back", () => {
     inspect({ id: "x1" });
-    expect(screen.queryByLabelText("Depth")).toBeNull();
+    // Follow's own Depth, how far Stick to the background moves it, is another field in another section.
+    expect(within(position()).queryByLabelText("Depth")).toBeNull();
   });
 
   it("stays on a clip whose depth was set, with no camera in front any more, so it can be set back", () => {
