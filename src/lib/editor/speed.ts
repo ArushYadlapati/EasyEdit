@@ -1,5 +1,6 @@
 import { effectiveTransform, fitsMedia, reversedTiming, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
-import { keyframeAt, setKeyframe, tiltAt } from "@/lib/timeline/keyframes";
+import { ADJUST_KEYS, ADJUST_LIMITS, type AdjustKey } from "@/lib/timeline/adjust";
+import { adjustAt, isKeyframed, keyframeAt, maskAt, setKeyframe, tiltAt } from "@/lib/timeline/keyframes";
 import { footage, sourceFrameAt, speedKeys } from "@/lib/timeline/time-map";
 import { ownTilt } from "./keyframe-edit";
 import { trimBounds, trimReach } from "./media-clips";
@@ -124,6 +125,29 @@ export function reverseOps(doc: TimelineDoc, clipIds: string[]): OpInput[] {
 
 export type Frozen = { ok: true; ops: OpInput[]; clipId: string } | { ok: false };
 
+// What a held frame takes from its clip to look as the clip does at that frame, of what the clip has: its colours,
+// those it keys at their value there (held to what each may be, as a shaped curve can carry one past), its grade, how
+// it mixes with what is under it, its green screen, its mask, keyed parts at their value there, its corners, its
+// steadying, which is read at the frame of the file the hold shows, and its motion blur, which blurs a still clip only
+// where a camera moves it, as it blurs the frames either side.
+function heldLook(clip: MediaClip, frame: number): Partial<MediaClip> {
+  const keyed = ADJUST_KEYS.filter((key) => isKeyframed(clip, key));
+  const now = adjustAt(clip, frame);
+  const within = (key: AdjustKey) => Math.min(ADJUST_LIMITS[key].max, Math.max(ADJUST_LIMITS[key].min, now[key]));
+  const adjust = clip.adjust || keyed.length > 0 ? { ...clip.adjust, ...Object.fromEntries(keyed.map((key) => [key, within(key)])) } : null;
+  const mask = maskAt(clip, frame);
+  return {
+    ...(adjust && { adjust }),
+    ...(clip.grade && { grade: structuredClone(clip.grade) }),
+    ...(clip.blend && { blend: clip.blend }),
+    ...(clip.chroma && { chroma: { ...clip.chroma } }),
+    ...(mask && { mask: { ...mask } }),
+    ...(clip.rounding !== undefined && { rounding: clip.rounding }),
+    ...(clip.steady && { steady: { ...clip.steady } }),
+    ...(clip.motionBlur !== undefined && { motionBlur: clip.motionBlur }),
+  };
+}
+
 // Holds the frame under the playhead: the selected video clip there is cut at the playhead and a clip that holds that
 // frame for FREEZE_SECONDS goes in at the cut, pushing what follows on its track later. The held clip looks as the
 // clip does on that frame, keyframes counted in. Not ok when no selected video clip on an unlocked track is under the
@@ -155,6 +179,7 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
       // Turned in depth as the clip is at that moment (keyframes counted in, as for its place), so a tilted shot's
       // held frame does not go flat. A clip flat there gives it none.
       ...(tilt && { tilt }),
+      ...heldLook(clip, playhead),
     },
   };
   const ops: OpInput[] = at > 0 ? [{ op: "split_clip", clipId: clip.id, at: playhead, newClipId: genId() }, held] : [held];

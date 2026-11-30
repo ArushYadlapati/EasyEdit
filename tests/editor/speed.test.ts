@@ -11,6 +11,9 @@ import { FREEZE_SECONDS, freezeFrameOps, rateLabel, reverseOps, roomAfter, speed
 import { findClip } from "@/lib/editor/store";
 import { clipSound } from "@/lib/render/clip-sound";
 import { applyOps, fitsMedia, prepareOps, sourceRange, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { adjustAt, maskAt } from "@/lib/timeline/keyframes";
+import { sourceFrameAt } from "@/lib/timeline/time-map";
+import { moveAt, packMoves } from "@/lib/media/steady";
 import { makeStore, noticesOf, sampleDoc, video } from "./fixtures";
 
 // The sample project: v1 holds c1 (frames 0 to 30) and c2 (30 to 60), both from frame 0 of a 300-frame file.
@@ -221,6 +224,53 @@ describe("Freeze frame", () => {
     expect(held(alone()).clip).not.toHaveProperty("tilt");
     // Undo takes the hold away whole.
     expect(applyOps(tilted.after.doc, tilted.after.inverse).doc).toEqual(alone({ tilt: { x: 30, y: -10, perspective: 2 } }));
+  });
+
+  it("keeps the clip's colours, grade, blend, green screen, mask, corners, steadying and motion blur on the frame it holds, keyed ones as they are there", () => {
+    const look = {
+      adjust: { brightness: 0.3, glow: 0.5 },
+      grade: { lift: { x: 0.1, y: 0, level: -0.1 }, lutAmount: 0.5 },
+      blend: "multiply",
+      chroma: { color: "#00ff00", tolerance: 0.3, softness: 0.1 },
+      mask: { shape: "ellipse", x: 0.5, y: 0.5, width: 0.6, height: 0.6, feather: 0.2 },
+      rounding: 0.25,
+      motionBlur: 0.5,
+      steady: { from: 0, zoom: 1.1, data: packMoves(Array.from({ length: 60 }, (_, i) => ({ dx: i / 1000, dy: -i / 2000 }))) },
+      // Saturation and the mask's place change over the clip; at frame 10 they are halfway.
+      keyframes: { saturation: [{ at: 0, value: 0 }, { at: 20, value: -0.6 }], maskX: [{ at: 0, value: 0.3 }, { at: 20, value: 0.7 }] },
+    };
+    const d = alone(look);
+    const frozen = freezeFrameOps(d, ["c1"], 10, ids());
+    if (!frozen.ok) throw new Error("not frozen");
+    const after = apply(d, frozen.ops);
+    const clip = clipOf(d, "c1");
+    const held = clipOf(after.doc, frozen.clipId);
+    expect(held.adjust).toEqual({ brightness: 0.3, glow: 0.5, saturation: expect.closeTo(-0.3, 9) });
+    expect(held.mask).toEqual({ ...look.mask, x: expect.closeTo(0.5, 9) });
+    expect([held.grade, held.blend, held.chroma, held.rounding, held.steady, held.motionBlur]).toEqual([look.grade, look.blend, look.chroma, look.rounding, look.steady, look.motionBlur]);
+    expect(held.keyframes).toBeUndefined();
+    // Read as the drawing reads them, it looks as the clip does on that frame, all the time it holds it.
+    for (const at of [10, 40, 69]) {
+      expect(adjustAt(held, at)).toEqual(adjustAt(clip, 10));
+      expect(maskAt(held, at)).toEqual(maskAt(clip, 10));
+      expect(moveAt(held.steady!, sourceFrameAt(held, at))).toEqual(moveAt(clip.steady!, sourceFrameAt(clip, 10)));
+    }
+    // Undo takes the hold away whole.
+    expect(applyOps(after.doc, after.inverse).doc).toEqual(d);
+    // A clip with none of them gives the hold none.
+    const plain = freezeFrameOps(alone(), ["c1"], 10, ids());
+    const bare = plain.ok ? clipOf(apply(alone(), plain.ops).doc, plain.clipId) : null;
+    for (const key of ["adjust", "grade", "blend", "chroma", "mask", "rounding", "steady", "motionBlur"]) expect(bare, key).not.toHaveProperty(key);
+  });
+
+  it("holds a keyed colour that a shaped curve carries past its range at the most it may be, so the hold is still taken", () => {
+    // A curve that overshoots: brightness passes 1 on its way from 0.5 to 1.
+    const d = alone({ adjust: { brightness: 0.5 }, keyframes: { brightness: [{ at: 0, value: 0.5, curve: [0.3, 2, 0.6, 2] }, { at: 20, value: 1 }] } });
+    expect(adjustAt(clipOf(d, "c1"), 10).brightness).toBeGreaterThan(1);
+    const frozen = freezeFrameOps(d, ["c1"], 10, ids());
+    if (!frozen.ok) throw new Error("not frozen");
+    const after = apply(d, frozen.ops);
+    expect(clipOf(after.doc, frozen.clipId).adjust).toEqual({ brightness: 1 });
   });
 
   it("needs a selected video under the playhead on an unlocked track", () => {
