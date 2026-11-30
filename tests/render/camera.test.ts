@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTo, multiply, placement, type Matrix } from "@/lib/render/affine";
 import { drawFrame, drawnClips, type ResolvedSource } from "@/lib/render/compositor";
+import type { FinishPass } from "@/lib/render/finish-gl";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
 import { DEFAULT_TRANSFORM, applyOps, cameraMatrix, cameraView, prepareOps, type CameraClip, type Clip, type OpInput, type TimelineDoc, type Track, type Transform } from "@/lib/timeline";
@@ -8,7 +9,7 @@ import { rangeDoc } from "@/lib/editor/export-range";
 import { nestOps, unnestOps } from "@/lib/editor/nest";
 import { text, video } from "../editor/fixtures";
 import { fakeCtx, type Call } from "./fake-ctx";
-import { landing, placedFrame, type Placed } from "./placed-ctx";
+import { landing, placedCtx, placedFrame, type Placed } from "./placed-ctx";
 
 // What a camera does to the frame: every clip on the tracks under its own is drawn where the camera's move, at the
 // clip's own depth, puts it; nothing else changes.
@@ -352,5 +353,35 @@ describe("a whip under a zooming camera", () => {
       return Math.max(...steps.map((one) => Math.abs(one.args[0])));
     };
     expect(reach(2)).toBeCloseTo(2 * reach(1), 6);
+  });
+});
+
+describe("a tilted clip under a camera", () => {
+  // The tilt's warp the graphics card is handed for the frame: drawn on a frame whose canvas has `start`.
+  const warpOf = (d: TimelineDoc, frame: number, start?: Matrix) => {
+    const clock = { n: 0 };
+    const onFrame = placedCtx(W, H, "frame", start, clock);
+    const passes: FinishPass[] = [];
+    const layers = new Map<string, Placed>();
+    const makeLayer = (w: number, h: number, use: string) => {
+      if (!layers.has(use)) layers.set(use, placedCtx(w, h, use, undefined, clock));
+      return layers.get(use)!.ctx;
+    };
+    const seen = { tag: "seen" } as unknown as CanvasImageSource;
+    drawFrame(onFrame.ctx, d, frame, { resolveSource: (clip) => pictureOf(clip.assetId), makeLayer, finish: (_s, _w, _h, pass) => (passes.push(pass), seen) });
+    return passes.find((pass) => pass.warp)!.warp!;
+  };
+
+  it("is seen through the camera's roll and zoom, as the frame turned and zoomed on its canvas by that move would show it", () => {
+    const view = { x: 0.56, y: 0.45, zoom: 1.4, roll: 12 };
+    const look = camera("k1", 0, 60, { transform: at(view.x, view.y, { scale: view.zoom, rotation: view.roll }) });
+    for (const depth of [1, 2, 0.5]) {
+      const tilted = image("a", 0, 60, { depth, tilt: { x: 35, y: -20 }, transform: at(0.4, 0.6, { scale: 0.5, rotation: 10 }) });
+      const under = warpOf(project([track("v1", [tilted]), track("cam", [look])]), 20);
+      // The same picture with no camera, on a canvas that has the camera's move at its depth.
+      const moved = cameraMatrix(view, depth, project([]));
+      const want = warpOf(project([track("v1", [tilted])]), 20, moved);
+      want.forEach((n, i) => expect(under[i], `depth ${depth}, entry ${i}`).toBeCloseTo(n, 9));
+    }
   });
 });

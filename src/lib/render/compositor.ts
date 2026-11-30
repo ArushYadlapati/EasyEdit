@@ -18,7 +18,7 @@ import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
 import { glowSpill } from "@/lib/color/glow";
 import { zoomSpill } from "@/lib/color/smear";
 import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./finish-gl";
-import { project, tiltMatrix, tiltWarp } from "./tilt";
+import { project, tiltMatrix, tiltWarp, type Axes } from "./tilt";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
 import { FROM_BEFORE, SHINE_DEFAULTS, clipLook, effectWindows, pushSeam, tailLook, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
@@ -1325,7 +1325,7 @@ function drawMoved(
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook },
+  draw: { t: Transform; text: TextLook; camera?: Axes },
   shutter: Shutter,
   options: DrawOptions,
   resolveFont: (family: string) => string,
@@ -1348,7 +1348,7 @@ function drawMoved(
   // How far the corner that goes furthest travels, in canvas pixels, by way of where the frame has it.
   let travel = 0;
   for (const [x, y] of cornersOf(measured.box)) {
-    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, onCanvas, tilt, eye, x, y));
+    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, tiltAxes(onCanvas, draw.camera), tilt, eye, x, y));
     travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y));
   }
   if (!(travel >= 1)) return null;
@@ -1372,7 +1372,7 @@ function drawMoved(
   // What a nest holds is drawn once, before its layers are in use, so a clip moving inside it keeps its own blur; the
   // nest's picture is then all that is placed at each moment.
   const nest = clip.type === "nest" ? nestPicture(ctx, doc, clip, frame, options, m) : undefined;
-  const at = (t: Transform) => (layer: Ctx2D) => whileSmearing(() => placeClip(layer, doc, clip, frame, { t, text: draw.text, alpha: 1, nest }, options, resolveFont));
+  const at = (t: Transform) => (layer: Ctx2D) => whileSmearing(() => placeClip(layer, doc, clip, frame, { t, text: draw.text, alpha: 1, nest, camera: draw.camera }, options, resolveFont));
   // The middle of each of `count` equal shares of the time the shutter is open.
   const moments = Array.from({ length: count }, (_, i) => shutter.from + ((shutter.to - shutter.from) * (i + 0.5)) / count);
   if (whole) paintOn(ctx, one, at(draw.t));
@@ -1461,7 +1461,7 @@ function drawWiped(
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook },
+  draw: { t: Transform; text: TextLook; camera?: Axes },
   wipe: Wipe,
   smeared: Ctx2D | null,
   options: DrawOptions,
@@ -1479,7 +1479,7 @@ function drawWiped(
       target.setTransform(1, 0, 0, 1, 0, 0);
       target.drawImage(smeared.canvas, 0, 0);
     } else {
-      placeClip(target, doc, clip, frame, { t: draw.t, text: draw.text, alpha: 1, nest }, options, resolveFont);
+      placeClip(target, doc, clip, frame, { t: draw.t, text: draw.text, alpha: 1, nest, camera: draw.camera }, options, resolveFont);
     }
     target.restore();
     cutToWipe(target, doc, wipe, Math.hypot(m.a, m.b));
@@ -1495,7 +1495,7 @@ function drawClip(
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null; blur?: number; wipe?: Wipe; shutter?: Shutter | null },
+  draw: { t: Transform; alpha: number; text: TextLook; smear?: Smear | null; blur?: number; wipe?: Wipe; shutter?: Shutter | null; camera?: Axes },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
@@ -1520,7 +1520,7 @@ function drawClip(
         target.drawImage(moved.canvas, 0, 0);
         return;
       }
-      placeClip(target, doc, clip, frame, { t: draw.t, text: draw.text, alpha: 1, nest }, options, resolveFont);
+      placeClip(target, doc, clip, frame, { t: draw.t, text: draw.text, alpha: 1, nest, camera: draw.camera }, options, resolveFont);
     });
     if (blurred) {
       // Joined as joinLayer joins a layer, but drawn back at its true size.
@@ -1560,13 +1560,14 @@ function drawClip(
 
 // A clip placed, turned and scaled to its transform, and drawn. The caller saves and restores around it, and has
 // already set the clip's opacity and blend on the context. alpha: that opacity again, for a clip whose parts each
-// set their own (a light drawn with no layer).
+// set their own (a light drawn with no layer). camera: the turn and zoom of the camera that moves the clip, at its
+// depth (drawTracks), which t already counts in; a tilt is seen through it.
 function placeClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null },
+  draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null; camera?: Axes },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): void {
@@ -1615,7 +1616,7 @@ function drawTilted(
   doc: TimelineDoc,
   clip: Clip,
   frame: number,
-  draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null },
+  draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null; camera?: Axes },
   options: DrawOptions,
   resolveFont: (family: string) => string,
 ): boolean {
@@ -1638,8 +1639,9 @@ function drawTilted(
   const px = draw.t.x * doc.width;
   const py = draw.t.y * doc.height;
   const middle = { x: m.a * px + m.c * py + m.e, y: m.b * px + m.d * py + m.f };
-  // Turned in the frame's own axes, the eye that many frame heights away, and seen as the canvas has the frame.
-  const warp = tiltWarp(middle, tilt, tilt.perspective * doc.height, { width, height }, { a: m.a, b: m.b, c: m.c, d: m.d });
+  // Turned in the frame's own axes, the eye that many frame heights away, and seen as the canvas has the frame (and as
+  // a camera in front turns and zooms it).
+  const warp = tiltWarp(middle, tilt, tilt.perspective * doc.height, { width, height }, tiltAxes(m, draw.camera));
   const finisher = options.finish === undefined ? (sharedFinisher ??= createFinisher()) : options.finish;
   const pass: FinishPass = { style: STYLE_OFF, grade: null, project: { width: doc.width, height: doc.height }, scale: width / doc.width, time: frame / doc.fps, warp };
   const seen = finisher?.(layer.canvas, width, height, pass) ?? layer.canvas;
@@ -1649,10 +1651,19 @@ function drawTilted(
   return true;
 }
 
+// The axes a tilt is turned in, on the canvas: the frame's as the canvas has it (m), and under a camera that moves the
+// clip, the frame as that camera's roll and zoom at the clip's depth turn and enlarge it, as a frame turned on its
+// canvas would show the tilt. The clip's place already has the camera's move in it, so the tilt is seen as the frame
+// with no camera would be, moved whole by the camera.
+function tiltAxes(m: Axes, camera?: Axes): Axes {
+  if (!camera) return { a: m.a, b: m.b, c: m.c, d: m.d };
+  return { a: m.a * camera.a + m.c * camera.b, b: m.b * camera.a + m.d * camera.b, c: m.a * camera.c + m.c * camera.d, d: m.b * camera.c + m.d * camera.d };
+}
+
 // Where a point of a clip lands on the canvas once it is tilted: placed is the clip's own pixels to the canvas, flat,
 // and frame the frame's (the canvas's transform), whose axes it is turned in. A point behind the eye is taken where
 // it lies flat (for measuring, not drawing).
-function tiltedPoint(placed: Matrix, frame: Matrix, tilt: { x: number; y: number; perspective: number }, eye: number, x: number, y: number): { x: number; y: number } {
+function tiltedPoint(placed: Matrix, frame: Axes, tilt: { x: number; y: number; perspective: number }, eye: number, x: number, y: number): { x: number; y: number } {
   const flat = applyTo(placed, x, y);
   if (tilt.x === 0 && tilt.y === 0) return flat;
   return project(tiltMatrix(applyTo(placed, 0, 0), tilt, eye, frame), flat.x, flat.y) ?? flat;
@@ -1743,7 +1754,7 @@ function drawFloored(
   doc: TimelineDoc,
   tail: Clip,
   frame: number,
-  draw: { t: Transform; alpha: number; text: TextLook; blur?: number; shutter?: Shutter | null },
+  draw: { t: Transform; alpha: number; text: TextLook; blur?: number; shutter?: Shutter | null; camera?: Axes },
   floor: Floor,
   options: DrawOptions,
   resolveFont: (family: string) => string,
@@ -1756,7 +1767,7 @@ function drawFloored(
     target.rect(...floor.strip);
     target.clip();
     if (m) target.setTransform(m);
-    drawClip(target, doc, clip, frame, { t: floor.t, alpha, text: PLAIN_TEXT }, options, resolveFont);
+    drawClip(target, doc, clip, frame, { t: floor.t, alpha, text: PLAIN_TEXT, camera: draw.camera }, options, resolveFont);
     target.restore();
   };
   const composite = tail.type === "placeholder" || tail.type === "adjustment" ? null : compositeOf(tail.blend);
@@ -1863,7 +1874,7 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       const under = tailLook(clip, coming, frame, doc);
       const t = seen(under.transform);
       const shutter = shutterOf(clip, (moment) => seen(tailLook(clip, coming, frame, doc, moment).transform, moment));
-      const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter };
+      const draw = { t, alpha: t.opacity, text: PLAIN_TEXT, blur: under.blur, shutter, camera: lens ? moveOf(lens) : undefined };
       // The line between the two lies where the clip pushing in has it, as the camera shows that clip.
       const comingLens = lensOf(track, coming);
       const floor = pushFloor(doc, clip, coming, frame, lens ? seen : undefined, comingLens ? moveOf(comingLens) : undefined);
@@ -1876,10 +1887,12 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const lens = lensOf(track, clip);
     const seen = seenBy(lens);
     const t = seen(look.transform);
+    // The camera's move at the clip's depth: its roll and zoom, which a tilt is seen through.
+    const camera = lens ? moveOf(lens) : undefined;
     // A whip is smeared along its move as the camera draws it: longer for a zoom in, turned with its roll.
-    const smear = look.smear && lens ? smearThrough(look.smear, moveOf(lens)) : look.smear;
+    const smear = look.smear && camera ? smearThrough(look.smear, camera) : look.smear;
     const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment));
-    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter }, options, resolveFont);
+    drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter, camera }, options, resolveFont);
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();
       ctx.globalAlpha = look.dip.alpha;
