@@ -1,7 +1,7 @@
 import { LIMITS } from "@/lib/limits";
 import { thinTo } from "@/lib/media/motion";
 import { mediaSize } from "@/lib/render/compositor";
-import type { MediaClip, OpInput, TimelineDoc } from "@/lib/timeline";
+import { movedAlike, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { clipFrameAt, sourceFrameAt } from "@/lib/timeline/time-map";
 
 // Reframe: a video shot in one shape, shown in a project of another (a wide shot in an upright project). The clip is
@@ -12,7 +12,7 @@ export const REFRAME_TOLERANCE = 0.004; // keyframes are left out while the path
 const FITS = 1.02; // a picture within 2% of the frame's shape has nothing to reframe
 
 type Video = MediaClip & { type: "video" };
-export type ReframeRefusal = "not-a-video" | "locked" | "fits" | "turned" | "backwards" | "too-long" | "no-size";
+export type ReframeRefusal = "not-a-video" | "locked" | "fits" | "turned" | "backwards" | "too-long" | "no-size" | "camera";
 // axis: the way the picture is larger than the frame once it fills it. shown: its size that way, in frames (above 1).
 // first, last: the frames of its file the clip plays.
 export type ReframePlan = { ok: true; clip: Video; axis: "x" | "y"; shown: number; first: number; last: number } | { ok: false; why: ReframeRefusal };
@@ -34,6 +34,10 @@ export function reframePlan(doc: TimelineDoc, clipId: string, source: { width: n
   const first = Math.max(0, Math.round(video.in));
   const last = Math.round(sourceFrameAt(video, video.start + video.duration));
   if (last - first + 1 > LIMITS.steadyFrames) return { ok: false, why: "too-long" };
+  // Reframing writes the video's own place, and a camera in front would then move the result again, off what it
+  // follows: refused where a camera moves the video on any of its frames, as Follow is (camera.ts movedAlike). The
+  // video at depth 0 is one no camera moves, so the two are moved alike only where no camera moves it.
+  if (!movedAlike(doc, video, { ...video, depth: 0 }, video.start, video.start + video.duration)) return { ok: false, why: "camera" };
   return across >= down ? { ok: true, clip: video, axis: "x", shown: across, first, last } : { ok: true, clip: video, axis: "y", shown: down, first, last };
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reframeOps, reframePlace, reframePlan } from "@/lib/editor/reframe";
 import { LIMITS } from "@/lib/limits";
-import { applyOps, prepareOps, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, prepareOps, type CameraClip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "./fixtures";
 
 const WIDE = { width: 1920, height: 1080 };
@@ -52,6 +52,33 @@ describe("whether there is anything to reframe", () => {
     expect(planOf(doc(), null)).toEqual({ ok: false, why: "no-size" });
     expect(reframePlan(doc(), "x1", WIDE)).toEqual({ ok: false, why: "not-a-video" });
     expect(reframePlan(doc(), "nope", WIDE)).toEqual({ ok: false, why: "not-a-video" });
+  });
+});
+
+describe("under a camera", () => {
+  // c1 with a camera on an overlay track in front of it: pushing in from 100% to 140% over its first second, unless
+  // told otherwise.
+  const filmed = (camera: Partial<CameraClip> = {}, change: (clip: MediaClip) => void = () => {}) =>
+    doc((clip, d) => {
+      change(clip);
+      const move: CameraClip = { id: "k1", type: "camera", start: 0, duration: 90, transform: { ...DEFAULT_TRANSFORM }, keyframes: { scale: [{ at: 0, value: 1 }, { at: 30, value: 1.4 }] }, ...camera };
+      d.tracks.splice(1, 0, { id: "o1", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false, clips: [move] });
+    });
+
+  it("is refused where the camera moves the video, which would move the reframed picture off the action again", () => {
+    expect(planOf(filmed())).toEqual({ ok: false, why: "camera" });
+    // A camera that pans and never zooms moves it too.
+    expect(planOf(filmed({ keyframes: undefined, transform: { ...DEFAULT_TRANSFORM, x: 0.6 } }))).toEqual({ ok: false, why: "camera" });
+  });
+
+  it("is not refused under a camera at rest, one whose move is over before the clip, or for a video the camera leaves alone at depth 0", () => {
+    expect(good(filmed({ keyframes: undefined })).axis).toBe("x");
+    expect(good(filmed({ start: 0, duration: 30, keyframes: undefined, transform: { ...DEFAULT_TRANSFORM, scale: 1.4 } }, (clip) => void (clip.start = 30))).axis).toBe("x");
+    expect(good(filmed({}, (clip) => Object.assign(clip, { depth: 0 }))).axis).toBe("x");
+  });
+
+  it("a video that already fits says so first, as without a camera, so its section stays hidden", () => {
+    expect(planOf(filmed(), { width: 1080, height: 1920 })).toEqual({ ok: false, why: "fits" });
   });
 });
 

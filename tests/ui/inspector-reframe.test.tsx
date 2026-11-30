@@ -4,7 +4,7 @@ import { EditorProvider } from "@/components/editor/context";
 import { Inspector } from "@/components/editor/inspector";
 import { MediaProvider } from "@/components/editor/media/media-context";
 import { MESSAGES } from "@/lib/editor/messages";
-import type { MediaClip, TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, sampleDoc } from "../editor/fixtures";
 import { FRAME, wall } from "../editor/follow-scene";
 import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
@@ -87,6 +87,21 @@ it("says why a clip that is turned can't be reframed, and changes nothing", asyn
   fireEvent.click(button()!);
   await flush();
   expect(notices).toEqual([MESSAGES.reframeRefused.turned]);
+  expect(store.getState().queue).toEqual([]);
+});
+
+it("says why a clip a camera moves can't be reframed, and changes nothing", async () => {
+  const { store, notices } = show({
+    change: (d) =>
+      void d.tracks.splice(1, 0, {
+        id: "o1", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false,
+        clips: [{ id: "k1", type: "camera", start: 0, duration: 30, transform: { ...DEFAULT_TRANSFORM, scale: 1.3 } }],
+      }),
+  });
+  fireEvent.click(button()!);
+  await flush();
+  expect(notices).toEqual([MESSAGES.reframeRefused.camera]);
+  expect(MESSAGES.reframeRefused.camera).toBe("A camera moves this clip, so it can't be reframed yet: the camera would carry it off the action again. Set its Depth to 0, or reframe it with no camera in front.");
   expect(store.getState().queue).toEqual([]);
 });
 
