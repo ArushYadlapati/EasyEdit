@@ -200,23 +200,35 @@ function driftTo(field: Field, startX: number, startY: number, heading: number, 
   };
 }
 
-// Small soft motes drifting slowly at several depths: the near ones larger, quicker and brighter, and a few so near
-// they are out of focus. Each wanders a little off its line and catches the light now and then.
+// Small motes drifting slowly at several depths, lit: each a soft halo round a hot heart, the near ones larger,
+// quicker and brighter, their brightness varied from mote to mote, and each catching the light now and then, as dust
+// turning in a beam does. A few are so near they are out of focus: wide faint soft blurs.
 function drawDust(pen: Pen): void {
   const { unit, time, seed } = pen;
-  const field = fieldOf(pen, unit * 0.04 * pen.size);
+  const field = fieldOf(pen, unit * DUST_MARGIN * pen.size);
   for (let i = 0; i < pen.count; i++) {
     const s = (channel: number) => lightShare(seed, i, channel);
     const depth = s(0) ** 1.5;
-    const near = s(11) < 0.15;
-    const r = unit * (0.003 + 0.01 * depth) * pen.size * (near ? 2.4 : 1);
+    const near = s(11) < 0.12;
+    const r = unit * (0.0028 + 0.009 * depth) * pen.size;
     const heading = pen.turn + (s(1) - 0.5) * 2.2;
     const wander = { x: unit * 0.012 * Math.sin(time * (0.3 + 0.5 * s(4)) + TAU * s(5)), y: unit * 0.012 * Math.sin(time * (0.25 + 0.45 * s(6)) + TAU * s(7)) };
     const at = driftTo(field, s(2), s(3), heading, unit * (0.012 + 0.05 * depth) * time, wander);
     const twinkle = 0.5 + 0.5 * Math.sin(time * (0.6 + 1.6 * s(8)) + TAU * s(9));
-    mote(pen, "soft", s(10) < 0.33 ? pen.color2 : pen.color, at.x, at.y, r, (0.16 + 0.5 * depth) * (0.35 + 0.65 * twinkle) * (near ? 0.4 : 1));
+    const color = s(10) < 0.33 ? pen.color2 : pen.color;
+    if (near) {
+      mote(pen, "soft", color, at.x, at.y, r * 4.5, 0.1 + 0.1 * twinkle);
+      continue;
+    }
+    // How bright it is: its own share, more for the near ones, and a glint when it turns to catch the light.
+    const bright = (0.3 + 0.45 * s(12)) * (0.45 + 0.55 * depth) + 0.55 * twinkle ** 6;
+    mote(pen, "soft", color, at.x, at.y, r * 2.6, bright * 0.4);
+    mote(pen, "hot", color, at.x, at.y, r, bright);
   }
 }
+// How far past the frame dust's field reaches, as a share of the frame's shorter side at a size of 1: further than
+// its widest blur out of focus.
+const DUST_MARGIN = 0.07;
 
 // Falling flakes at several depths, each swaying from side to side as it falls. The nearest are large, soft and
 // faint, as flakes close to a lens are.
@@ -228,16 +240,22 @@ function drawSnow(pen: Pen): void {
     const s = (channel: number) => lightShare(seed, i, channel);
     const depth = s(0);
     const close = depth ** 8;
-    const r = unit * (0.0022 + 0.0065 * depth + 0.024 * close) * pen.size;
+    const r = unit * (0.0028 + 0.008 * depth + 0.024 * close) * pen.size;
     const sway = unit * (0.006 + 0.022 * depth) * Math.sin(time * (0.6 + 0.8 * s(3)) + TAU * s(4));
     // The sway is across the way it falls.
     const at = driftTo(field, s(1), s(2), heading, pen.h * (0.1 + 0.3 * depth + 0.25 * close) * time, { x: -Math.sin(heading) * sway, y: Math.cos(heading) * sway });
-    mote(pen, "soft", s(5) < 0.25 ? pen.color2 : pen.color, at.x, at.y, r, 0.3 + 0.6 * depth - 0.62 * close);
+    mote(pen, "soft", s(5) < 0.25 ? pen.color2 : pen.color, at.x, at.y, r, 0.42 + 0.58 * depth - 0.7 * close);
   }
 }
 
-// Slow rising glows that sway and flicker. They come up over the edge they rise from at their brightest and burn
-// down as they climb, so most are spent before they are across the frame; each then starts again.
+// Embers: each is born in the lowest EMBER_BIRTH of its field (the frame-sized box about the clip's place, turned by
+// the angle, so the clip's y and its scale choose where they rise from), climbs a share of the field between the two
+// EMBER_CLIMB numbers, burning down as it goes, and dies; the next of it is born somewhere else along the bottom.
+const EMBER_BIRTH = 0.22;
+const EMBER_CLIMB = [0.28, 0.72] as const;
+
+// Slow rising glows that sway and flicker, from the lower part of their field: a soft glow, a body and a hot heart
+// each, the nearer ones larger, quicker and brighter.
 function drawEmbers(pen: Pen): void {
   const { unit, time, seed } = pen;
   const heading = -Math.PI / 2 + pen.turn;
@@ -248,24 +266,30 @@ function drawEmbers(pen: Pen): void {
   const long = Math.abs(ax) * pen.w + Math.abs(ay) * pen.h + margin * 2;
   const wide = Math.abs(ay) * pen.w + Math.abs(ax) * pen.h + margin * 2;
   for (let i = 0; i < pen.count; i++) {
-    const s = (channel: number) => lightShare(seed, i, channel);
-    const depth = s(0);
-    const gone = wrap(s(1) * long + long * (0.07 + 0.13 * depth) * time, long);
-    const sway = unit * (0.012 + 0.03 * s(3)) * Math.sin(time * (0.5 + 0.9 * s(4)) + TAU * s(5)) + unit * 0.006 * Math.sin(time * (1.7 + s(6)) + TAU * s(7));
-    const across = (s(2) - 0.5) * wide + sway;
+    const depth = lightShare(seed, i, 0);
+    // How far it climbs in a life, and in how long: the nearer ones rise faster.
+    const climb = long * (EMBER_CLIMB[0] + (EMBER_CLIMB[1] - EMBER_CLIMB[0]) * lightShare(seed, i, 1));
+    const length = climb / (long * (0.09 + 0.13 * depth));
+    const lived = time / length + lightShare(seed, i, 2);
+    const life = Math.floor(lived);
+    const age = lived - life;
+    // This life's own numbers.
+    const s = (channel: number) => lightShare(seed + Math.imul(life + 1, 7919), i, channel);
+    const gone = long * EMBER_BIRTH * s(3) + climb * age;
+    const sway = unit * (0.012 + 0.03 * s(4)) * Math.sin(time * (0.5 + 0.9 * s(5)) + TAU * s(6)) + unit * 0.006 * Math.sin(time * (1.7 + s(7)) + TAU * s(8));
+    const across = (s(9) - 0.5) * wide + sway;
     const x = ax * (gone - long / 2) - ay * across;
     const y = ay * (gone - long / 2) + ax * across;
-    // How much of its climb is behind it. Each burns out at its own height.
-    const spent = clamp01(gone / (long * (0.45 + 0.55 * s(8))));
-    const life = Math.min(1, spent / 0.04) * (1 - spent) ** 0.9;
-    const flicker = 0.72 + 0.28 * Math.sin(time * (7 + 9 * s(10)) + TAU * s(11)) * Math.sin(time * (2.3 + 3 * s(12)) + TAU * s(13));
-    const r = unit * (0.0045 + 0.008 * depth) * pen.size * (1 - 0.4 * spent);
+    // It flares up as it is born and burns down as it climbs.
+    const burn = Math.min(1, age / 0.06) * (1 - age) ** 1.1;
+    const flicker = 0.75 + 0.25 * Math.sin(time * (7 + 9 * s(10)) + TAU * s(11)) * Math.sin(time * (2.3 + 3 * s(12)) + TAU * s(13));
+    const r = unit * (0.0065 + 0.012 * depth) * pen.size * (1 - 0.35 * age);
     const color = s(14) < 0.4 ? pen.color2 : pen.color;
-    const alpha = life * flicker * (0.55 + 0.45 * depth);
-    // Its glow, its body, then its hot heart, which shows only while it burns brightly.
-    mote(pen, "soft", color, x, y, r * 3.2, alpha * 0.3);
-    mote(pen, "soft", color, x, y, r * 1.25, alpha);
-    mote(pen, "hot", color, x, y, r * 0.6, alpha * alpha * 0.7);
+    const alpha = burn * flicker * (0.6 + 0.4 * depth);
+    // Its glow, its body, then its hot heart, which shows most while it burns brightly.
+    mote(pen, "soft", color, x, y, r * 3.6, alpha * 0.45);
+    mote(pen, "soft", color, x, y, r * 1.3, alpha);
+    mote(pen, "hot", color, x, y, r * 0.7, alpha * (0.35 + 0.65 * alpha));
   }
 }
 
@@ -290,8 +314,9 @@ function drawBokeh(pen: Pen): void {
 const SPARK_SHUTTER = 0.08;
 const SPARK_FALL = 1.5;
 
-// Quick bright streaks thrown up from the lower part of the frame: each rises, slows, falls and dies, and another is
-// thrown from somewhere else. A spark's life is its own length; each new life has its own start and throw.
+// Quick bright streaks thrown up from the lower part of their field: each rises, slows, falls and dies, and another is
+// thrown from somewhere else along the bottom. A spark's life is its own length; each new life has its own start and
+// throw.
 function drawSparks(pen: Pen): void {
   const { ctx, unit, time, seed } = pen;
   const spanX = pen.w + unit * 0.1;
@@ -304,18 +329,18 @@ function drawSparks(pen: Pen): void {
     // This life's own numbers.
     const s = (channel: number) => lightShare(seed + Math.imul(life + 1, 7919), i, channel);
     const throwAt = -Math.PI / 2 + pen.turn + (s(2) - 0.5) * 1.3;
-    const speed = pen.h * (0.5 + 0.8 * s(3));
+    const speed = pen.h * (0.45 + 0.75 * s(3));
     const vx = Math.cos(throwAt) * speed;
     const vy = Math.sin(throwAt) * speed + pen.h * SPARK_FALL * age;
     const x = (s(4) - 0.5) * spanX + Math.cos(throwAt) * speed * age;
-    const y = pen.h * (0.12 + 0.5 * s(5)) + Math.sin(throwAt) * speed * age + 0.5 * pen.h * SPARK_FALL * age * age;
-    const thick = unit * (0.0045 + 0.005 * s(6)) * pen.size;
+    const y = pen.h * (0.3 + 0.24 * s(5)) + Math.sin(throwAt) * speed * age + 0.5 * pen.h * SPARK_FALL * age * age;
+    const thick = unit * (0.006 + 0.006 * s(6)) * pen.size;
     const long = Math.hypot(vx, vy) * SPARK_SHUTTER + thick * 2;
     const spent = age / length;
-    const alpha = Math.min(1, age / 0.05) * (1 - spent) ** 0.9 * (0.75 + 0.25 * s(7));
+    const alpha = Math.min(1, age / 0.05) * (1 - spent) ** 0.9 * (0.8 + 0.2 * s(7));
     if (alpha <= 0.003) continue;
     // The glow around it, then the streak itself.
-    mote(pen, "soft", pen.color, x, y, thick * 3.5, alpha * 0.22);
+    mote(pen, "soft", pen.color, x, y, thick * 4.5, alpha * 0.32);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(vy, vx));
@@ -323,10 +348,10 @@ function drawSparks(pen: Pen): void {
     // through it.
     for (const [made, color, share] of [[sprite.young, pen.color, 1 - spent], [sprite.old, pen.color2, spent]] as const) {
       if (made) {
-        ctx.globalAlpha = pen.alpha * alpha * share * 0.6;
+        ctx.globalAlpha = pen.alpha * alpha * share * 0.7;
         ctx.drawImage(made.image, -long / 2, -thick, long, thick * 2);
         ctx.globalAlpha = pen.alpha * alpha * share;
-        ctx.drawImage(made.image, -long / 2, -thick * 0.4, long, thick * 0.8);
+        ctx.drawImage(made.image, -long / 2, -thick * 0.45, long, thick * 0.9);
       } else {
         ctx.globalAlpha = pen.alpha * alpha * share;
         ctx.fillStyle = color;
@@ -339,38 +364,97 @@ function drawSparks(pen: Pen): void {
 
 // --- The lights with a shape of their own. ---
 
-// A lens flare. At the source: a wide glow, a bright core and a long thin streak across it. Then its rings: soft
-// discs and hoops strung along the line from the source through the middle of the frame and out the far side, as a
-// lens throws them, so they swing across the picture as the source moves. centre: the middle of the frame, in the
-// clip's own space.
+// A lens flare. At the source: a soft glare that falls off smoothly, a small hot core and a long thin streak across
+// it. Then its ghosts: discs, soft blurs and hoops of many sizes and tints strung along the line from the source
+// through the middle of the frame and out the far side, as a lens throws them, so they swing across the picture as the
+// source moves; one has a faint rainbow edge. A wide faint halo lifts the dark round the source. centre: the middle of
+// the frame, in the clip's own space.
 function drawFlare(pen: Pen, centre: { x: number; y: number }): void {
   const { time, seed } = pen;
   const g = pen.unit * pen.size;
   const phase = (channel: number) => TAU * lightShare(seed, 0, channel);
   const shimmer = 1 + 0.035 * Math.sin(time * 2.3 + phase(20)) + 0.025 * Math.sin(time * 5.1 + phase(21));
   const flutter = 1 + 0.05 * Math.sin(time * 3.1 + phase(22)) + 0.03 * Math.sin(time * 7.3 + phase(23));
-  glow(pen, 0, 0, g * 0.5 * shimmer, [[0, pen.color, 0.5], [0.12, pen.color, 0.3], [0.3, pen.color, 0.12], [0.6, pen.color, 0.03], [1, pen.color, 0]]);
-  // The streak takes the second colour, as a wide lens tints one; two shorter spikes cross it.
-  streak(pen, 0, 0, pen.turn, g * 1.25 * flutter, g * 0.02, [[0, pen.color2, 0.85], [0.25, pen.color2, 0.35], [1, pen.color2, 0]]);
-  streak(pen, 0, 0, pen.turn, g * 0.55 * flutter, g * 0.008, [[0, WHITE, 0.9], [0.4, WHITE, 0.3], [1, WHITE, 0]]);
-  for (const side of [-1, 1]) streak(pen, 0, 0, pen.turn + side * 1.05, g * 0.3 * shimmer, g * 0.007, [[0, pen.color, 0.5], [1, pen.color, 0]]);
-  glow(pen, 0, 0, g * 0.075 * shimmer, [[0, WHITE, 1], [0.35, pen.color, 0.9], [1, pen.color, 0]]);
-  for (let i = 0; i < pen.count; i++) {
-    const s = (channel: number) => lightShare(seed, i, channel);
-    const color = i % 2 === 0 ? pen.color2 : pen.color;
-    const breath = 1 + 0.04 * Math.sin(time * (0.9 + s(4)) + TAU * s(5));
-    if (i === 0) {
-      // The first ring is a faint hoop around the source itself.
-      glow(pen, 0, 0, g * 0.3 * breath, [[0, color, 0], [0.8, color, 0], [0.92, color, 0.14], [1, color, 0]]);
+  glow(pen, 0, 0, g * FLARE_GLARE * shimmer, GLARE_FALLOFF.map(([at, alpha]) => [at, pen.color, alpha] as const));
+  // The streak takes the second colour, as a wide lens tints one, with a shorter white line through its middle.
+  streak(pen, 0, 0, pen.turn, g * 1.25 * flutter, g * 0.016, [[0, pen.color2, 0.7], [0.15, pen.color2, 0.35], [0.45, pen.color2, 0.1], [1, pen.color2, 0]]);
+  streak(pen, 0, 0, pen.turn, g * 0.4 * flutter, g * 0.005, [[0, WHITE, 0.8], [0.3, WHITE, 0.25], [1, WHITE, 0]]);
+  glow(pen, 0, 0, g * FLARE_CORE * shimmer, [[0, WHITE, 1], [0.3, WHITE, 0.75], [0.6, pen.color, 0.3], [1, pen.color, 0]]);
+  for (const ghost of flareGhosts(seed, pen.count, time)) {
+    const color = mixColor(pen.color, pen.color2, ghost.tint);
+    if (ghost.look === "halo") {
+      glow(pen, 0, 0, g * ghost.r, [[0, color, 0], [0.35, color, 0], [0.7, color, 0.03], [1, color, 0]]);
       continue;
     }
-    // The rest are spread from just off the source to as far past the middle again, each a little off its even place.
-    const along = 0.3 + (1.95 * (i - 0.5 + (s(0) - 0.5) * 0.7)) / Math.max(1, pen.count - 1);
-    const r = g * (0.022 + 0.075 * s(1)) * (1 + 0.6 * Math.abs(along - 1)) * breath;
-    const alpha = 0.12 + 0.2 * s(2);
-    const hoop = s(3) < 0.4;
-    glow(pen, centre.x * along, centre.y * along, r, hoop ? [[0, color, 0.1], [0.7, color, 0.14], [0.9, color, 1], [1, color, 0]] : [[0, color, 0.55], [0.8, color, 0.75], [0.93, color, 1], [1, color, 0]], alpha);
+    const r = g * ghost.r;
+    glow(pen, centre.x * ghost.along, centre.y * ghost.along, r, ghostStops(ghost.look, color), ghost.alpha);
   }
+}
+
+// How far a flare's glare reaches and how big its white core is, as shares of the frame's shorter side at a size of 1.
+export const FLARE_GLARE = 0.55;
+export const FLARE_CORE = 0.04;
+
+// The glare's falloff from the source out to its edge: e^(-3.5t), eased to nothing at the edge, sampled finely enough
+// that the canvas's straight runs between stops do not show as rings.
+export const GLARE_FALLOFF: readonly (readonly [at: number, alpha: number])[] = Array.from({ length: 11 }, (_, i) => {
+  const t = i / 10;
+  return [t, Number((0.5 * Math.exp(-3.5 * t) * (1 - t * t) ** 2).toFixed(4))] as const;
+});
+
+// soft: a blur with no edge. disc: a soft-edged disc, a little brighter just inside its rim. hoop: a faint ring.
+// rainbow: a faint disc with a red, green and blue fringe at its edge. halo: a wide faint lift round the source itself.
+export type GhostLook = "soft" | "disc" | "hoop" | "rainbow" | "halo";
+// One of a flare's ghosts: along the line from the source (0) through the middle of the frame (1); its radius as a
+// share of the frame's shorter side at a size of 1; its tint, from the light's colour (0) to its second (1); how it
+// looks; and its opacity.
+export type Ghost = { along: number; r: number; tint: number; look: GhostLook; alpha: number };
+
+// A flare's ghosts at a moment of its motion (they breathe a little): as many as it has rings, the first the halo
+// round the source. Their sizes run from small and bright to large and faint, and the largest past the middle of the
+// frame has the rainbow edge.
+export function flareGhosts(seed: number, count: number, time: number): Ghost[] {
+  const ghosts: Ghost[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = (channel: number) => lightShare(seed, i, channel);
+    const breath = 1 + 0.04 * Math.sin(time * (0.9 + s(4)) + TAU * s(5));
+    if (i === 0) {
+      ghosts.push({ along: 0, r: 0.4 * breath, tint: 1, look: "halo", alpha: 1 });
+      continue;
+    }
+    // Spread from just off the source to as far past the middle again, each a little off its even place.
+    const along = 0.3 + (1.95 * (i - 0.5 + (s(0) - 0.5) * 0.7)) / Math.max(1, count - 1);
+    const big = s(1) ** 1.6;
+    const r = (0.012 + 0.1 * big) * (1 + 0.6 * Math.abs(along - 1)) * breath;
+    const look: GhostLook = s(3) < 0.4 ? "soft" : s(3) < 0.75 ? "disc" : "hoop";
+    // The small ones are the bright ones.
+    // Most take one of the two colours, a little of the other mixed in, so they read as tinted, not grey.
+    const tint = s(6) < 0.5 ? 0.3 * s(7) : 1 - 0.3 * s(7);
+    ghosts.push({ along, r, tint, look, alpha: (0.2 + 0.35 * (1 - big)) * (0.75 + 0.25 * s(2)) });
+  }
+  const past = ghosts.filter((ghost) => ghost.along > 1);
+  if (past.length > 0) {
+    const widest = past.reduce((a, b) => (b.r > a.r ? b : a));
+    widest.look = "rainbow";
+    widest.alpha = Math.max(widest.alpha, 0.3);
+  }
+  return ghosts;
+}
+
+// A ghost's look as a round glow's stops, in its colour.
+function ghostStops(look: GhostLook, color: string): (readonly [at: number, color: string, alpha: number])[] {
+  if (look === "soft") return [[0, color, 0.8], [0.35, color, 0.5], [0.7, color, 0.15], [1, color, 0]];
+  if (look === "disc") return [[0, color, 0.55], [0.75, color, 0.6], [0.9, color, 0.75], [0.97, color, 0.3], [1, color, 0]];
+  if (look === "hoop") return [[0, color, 0.04], [0.7, color, 0.08], [0.88, color, 0.6], [0.95, color, 0.2], [1, color, 0]];
+  // The rainbow fringe: red outside, then green, then blue, over a faint disc of its own colour.
+  return [[0, color, 0.2], [0.76, color, 0.25], [0.84, "#ff5a5a", 0.5], [0.9, "#5aff8c", 0.45], [0.95, "#5a8cff", 0.5], [1, "#5a8cff", 0]];
+}
+
+// A colour part way from one #rrggbb colour to another.
+function mixColor(from: string, to: string, share: number): string {
+  const a = rgbOf(from);
+  const b = rgbOf(to);
+  return `#${a.map((c, i) => Math.round(c + (b[i] - c) * share).toString(16).padStart(2, "0")).join("")}`;
 }
 
 // A light leak: large warm patches that drift in over one edge and back, each at its own slow pace, glowing and

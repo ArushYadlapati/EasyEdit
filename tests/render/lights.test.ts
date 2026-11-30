@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LIMITS } from "@/lib/limits";
 import { crossfadeFrom, drawFrame, drawnClips, type Ctx2D, type LayerUse } from "@/lib/render/compositor";
-import { drawLight, lightShare } from "@/lib/render/lights";
+import { FLARE_CORE, FLARE_GLARE, GLARE_FALLOFF, drawLight, flareGhosts, lightShare } from "@/lib/render/lights";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { Clip, DEFAULT_TRANSFORM, LIGHT_KINDS, effectiveTransform, lightMotes, type LightClip, type LightKind, type TimelineDoc, type Transform } from "@/lib/timeline";
 import { video } from "../editor/fixtures";
@@ -96,10 +96,10 @@ describe("a light's drawing", () => {
 });
 
 describe("a field of motes", () => {
-  // With no OffscreenCanvas to keep a sprite on, a mote is one plain dot; an ember is three (glow, body, heart) and a
-  // spark a dot and a streak.
+  // With no OffscreenCanvas to keep a sprite on, a mote is one plain dot; a speck of dust is two (halo and heart) or
+  // one (out of focus), an ember three (glow, body, heart) and a spark a dot and a streak.
   const dots = (kind: (typeof FIELDS)[number], extra: Partial<LightClip> = {}, at = 45) => named(drawn(light(kind, extra), at), "arc");
-  const PER_MOTE = { dust: 1, snow: 1, bokeh: 1, embers: 3, sparks: 1 };
+  const PER_MOTE = { dust: 2, snow: 1, bokeh: 1, embers: 3, sparks: 1 };
 
   it("has as many motes as its density asks for, none at 0 and never more than the limit", () => {
     for (const kind of FIELDS) {
@@ -159,6 +159,60 @@ describe("a field of motes", () => {
     expect(before.filter(([, , y]) => y < 0).length).toBeLessThan(before.filter(([, , y]) => y > 0).length);
   });
 
+  it("embers rise from the lower part of their field, not over the whole of it: most of their light is in its lowest third, and almost none in its top", () => {
+    // Each body's light: the opacity set just before it is drawn.
+    const light3 = (at: number) => {
+      const calls = drawn(light("embers"), at);
+      const lit: { y: number; alpha: number }[] = [];
+      let alpha = 0;
+      let n = 0;
+      for (const call of calls) {
+        if (call[0] === "set globalAlpha") alpha = call[1] as number;
+        if (call[0] === "arc" && n++ % 3 === 1) lit.push({ y: call[2] as number, alpha });
+      }
+      return lit;
+    };
+    let low = 0;
+    let top = 0;
+    let all = 0;
+    for (let at = 0; at < 300; at += 15) {
+      for (const { y, alpha } of light3(at)) {
+        all += alpha;
+        if (y > 540 / 3) low += alpha;
+        if (y < -540 / 3) top += alpha;
+      }
+    }
+    expect(low / all).toBeGreaterThan(0.6);
+    expect(top / all).toBeLessThan(0.05);
+    // They are born in the lowest part: none is ever below the field's foot, and the youngest are all low.
+    for (let at = 0; at < 300; at += 15) for (const { y } of light3(at)) expect(y).toBeLessThanOrEqual(540 + 1080 * 0.05 + 1e-6);
+  });
+
+  it("embers are drawn about the clip's own place, so its y and its scale choose where they rise from", () => {
+    // In the light's own space they rise from the same place whatever the transform; the compositor moves and scales
+    // that space to the clip (the field's foot follows y, its height follows the scale).
+    expect(drawn(light("embers"), 45, { t: { ...DEFAULT_TRANSFORM, y: 0.3, scale: 0.5 } })).toEqual(drawn(light("embers"), 45));
+  });
+
+  it("dust is lit motes: a soft halo round a hot heart, of varied brightness, and a few out of focus, wide and faint", () => {
+    const calls = drawn(light("dust", { density: 1 }), 45);
+    // Each dot comes after the opacity it is drawn at.
+    const parts: { r: number; alpha: number }[] = [];
+    let alpha = 0;
+    for (const call of calls) {
+      if (call[0] === "set globalAlpha") alpha = call[1] as number;
+      if (call[0] === "arc") parts.push({ r: call[3] as number, alpha });
+    }
+    const motes = lightMotes({ light: "dust", density: 1 });
+    // In focus a halo and a heart, out of focus one blur: about one in eight is out of focus.
+    const blurs = motes * 2 - parts.length;
+    expect(blurs).toBeGreaterThan(motes * 0.06);
+    expect(blurs).toBeLessThan(motes * 0.2);
+    // The hearts' brightness runs from faint to bright: the brightest is more than three times the faintest.
+    const hearts = parts.filter((_, i) => i > 0 && parts[i - 1].r > parts[i].r * 2).map((part) => part.alpha);
+    expect(hearts.length).toBeGreaterThan(motes * 0.7);
+    expect(Math.max(...hearts) / Math.min(...hearts)).toBeGreaterThan(3);
+  });
   it("never pops a mote in or out where it can be seen: one goes round its field only wholly off the frame", () => {
     // How far each look's sprite reaches, as a share of the plain dot drawn in its place here.
     const REACH = { soft: 1 / 0.5, disc: 1 / 0.9 };
@@ -206,7 +260,7 @@ describe("a field of motes", () => {
 describe("a spark's flight", () => {
   it("is thrown, slows and falls back: straight across, and pulled down evenly, frame after frame", () => {
     // One spark alone, so each frame's streak is its own.
-    const one = light("sparks", { density: 1 / 160 });
+    const one = light("sparks", { density: 1 / 200 });
     const at = Array.from({ length: 90 }, (_, frame) => (named(drawn(one, frame), "translate") as [string, number, number][])[0]);
     let flights = 0;
     for (let frame = 2; frame < at.length; frame++) {
@@ -226,22 +280,71 @@ describe("a spark's flight", () => {
 
 describe("a lens flare", () => {
   const glows = (calls: Call[]) => named(calls, "createRadialGradient") as [string, number, number, number, number, number, number][];
-  // The glow, the streak in two parts, two spikes and the core.
-  const AT_SOURCE = 6;
+  // The glare, the streak in two parts and the core: no spikes.
+  const AT_SOURCE = 4;
 
-  it("has a core, a streak and as many rings as its density asks for", () => {
+  it("has a glare, a core, a streak and as many rings as its density asks for", () => {
     expect(glows(drawn(light("flare", { density: 0 }), 0))).toHaveLength(AT_SOURCE);
-    expect(glows(drawn(light("flare"), 0))).toHaveLength(AT_SOURCE + 5);
-    expect(glows(drawn(light("flare", { density: 1 }), 0))).toHaveLength(AT_SOURCE + 10);
+    expect(glows(drawn(light("flare"), 0))).toHaveLength(AT_SOURCE + 6);
+    expect(glows(drawn(light("flare", { density: 1 }), 0))).toHaveLength(AT_SOURCE + 12);
     // Everything at the source is drawn around 0, 0: the context already stands there.
     for (const [, x, y] of glows(drawn(light("flare", { density: 0 }), 0))) expect([x, y]).toEqual([0, 0]);
+    // Only the streak is turned: there are no spikes crossing it.
+    expect(named(drawn(light("flare", { density: 0 }), 0), "rotate")).toHaveLength(2);
+  });
+
+  it("keeps its white core small and its glare's falloff smooth, so it does not white out what is under it", () => {
+    const [glare, , , core] = glows(drawn(light("flare", { density: 0, speed: 0 }), 0));
+    // A share of the frame's shorter side (1080 here), give or take its shimmer.
+    expect(core[6] / 1080).toBeGreaterThan(FLARE_CORE * 0.9);
+    expect(core[6] / 1080).toBeLessThan(FLARE_CORE * 1.1);
+    expect(FLARE_CORE).toBeLessThanOrEqual(0.04);
+    expect(glare[6] / 1080).toBeCloseTo(FLARE_GLARE, 1);
+    // From its middle to nothing at its edge, always falling, in steps that themselves shrink: no ring in it.
+    expect(GLARE_FALLOFF[0]).toEqual([0, 0.5]);
+    expect(GLARE_FALLOFF.at(-1)).toEqual([1, 0]);
+    for (let i = 1; i < GLARE_FALLOFF.length; i++) {
+      expect(GLARE_FALLOFF[i][1]).toBeLessThan(GLARE_FALLOFF[i - 1][1]);
+      if (i > 1) expect(GLARE_FALLOFF[i - 1][1] - GLARE_FALLOFF[i][1]).toBeLessThan(GLARE_FALLOFF[i - 2][1] - GLARE_FALLOFF[i - 1][1] + 1e-9);
+    }
+  });
+
+  it("varies its ghosts: sizes from small to large, tinted towards one colour or the other, soft, disc and hoop, and one rainbow edge past the middle", () => {
+    for (const seed of [7, 11, 2718, 999_999]) {
+      const ghosts = flareGhosts(seed, 12, 0);
+      expect(ghosts).toHaveLength(12);
+      // The first is the faint halo round the source.
+      expect(ghosts[0]).toMatchObject({ along: 0, look: "halo" });
+      const rest = ghosts.slice(1);
+      const sizes = rest.map((ghost) => ghost.r);
+      expect(Math.max(...sizes) / Math.min(...sizes), `${seed}`).toBeGreaterThan(3);
+      for (const ghost of rest) expect(ghost.tint <= 0.3 || ghost.tint >= 0.7, `${seed}`).toBe(true);
+      expect(new Set(rest.map((ghost) => ghost.look)).size, `${seed}`).toBeGreaterThanOrEqual(3);
+      const rainbow = rest.filter((ghost) => ghost.look === "rainbow");
+      expect(rainbow, `${seed}`).toHaveLength(1);
+      expect(rainbow[0].along).toBeGreaterThan(1);
+      // The small ones are the bright ones.
+      const smallest = rest.reduce((a, b) => (b.r < a.r ? b : a));
+      const largest = rest.filter((ghost) => ghost.look !== "rainbow").reduce((a, b) => (b.r > a.r ? b : a));
+      expect(smallest.alpha).toBeGreaterThan(largest.alpha);
+    }
+    // The same every time for the same seed and moment.
+    expect(flareGhosts(7, 12, 1.5)).toEqual(flareGhosts(7, 12, 1.5));
+  });
+
+  it("draws its rainbow edge in red, green and blue, and every other ghost in a mix of its own two colours", () => {
+    const stops = (calls: Call[]) => named(calls, "set fillStyle").map((call) => call[1]).filter((fill): fill is { stops: [number, string][] } => typeof fill === "object" && fill !== null && "stops" in fill);
+    const fills = stops(drawn(light("flare", { density: 1, color: "#ffe2b8", color2: "#7fb4ff" }), 0));
+    const rainbow = fills.filter((fill) => fill.stops.some(([, color]) => color.startsWith("rgba(255, 90, 90")));
+    expect(rainbow).toHaveLength(1);
+    expect(rainbow[0].stops.map(([, color]) => color.slice(0, 16))).toEqual(expect.arrayContaining(["rgba(255, 90, 90", "rgba(90, 255, 14", "rgba(90, 140, 25"]));
   });
 
   it("strings its rings along the line from the source through the middle of the frame and out the far side", () => {
     const t = { ...DEFAULT_TRANSFORM, x: 0.25, y: 0.25 };
     // The middle of the frame, from a source a quarter of the way in: 480 across and 270 down.
     const rings = glows(drawn(light("flare", { density: 1 }), 0, { t })).slice(AT_SOURCE + 1);
-    expect(rings).toHaveLength(9);
+    expect(rings).toHaveLength(11);
     const along = rings.map(([, x, y]) => {
       expect(y / x).toBeCloseTo(270 / 480);
       return x / 480;
@@ -341,16 +444,27 @@ describe("a mote's sprite", () => {
 
   it("is made once for a look and a colour, and stamped for every mote, on this frame and the next", () => {
     const made = countCanvases();
-    const calls = drawn(light("dust", { color: "#a1b2c3", color2: "#c3b2a1" }), 0);
+    const calls = drawn(light("snow", { color: "#a1b2c3", color2: "#c3b2a1" }), 0);
     expect(made).toHaveLength(2);
-    expect(named(calls, "drawImage")).toHaveLength(160);
+    expect(named(calls, "drawImage")).toHaveLength(300);
     expect(named(calls, "arc")).toEqual([]);
-    drawn(light("dust", { color: "#a1b2c3", color2: "#c3b2a1" }), 1);
+    drawn(light("snow", { color: "#a1b2c3", color2: "#c3b2a1" }), 1);
     drawn(light("snow", { color: "#a1b2c3" }), 1);
     expect(made).toHaveLength(2);
     // Another look in the same colour is another sprite.
     drawn(light("bokeh", { color: "#a1b2c3" }), 1);
     expect(made).toHaveLength(3);
+  });
+
+  it("gives dust a hot heart: its motes are stamped from a soft dot and from a dot with a white heart", () => {
+    const made = countCanvases();
+    drawn(light("dust", { color: "#d0a070" }), 0);
+    // The soft dot and the hot one, in the one colour.
+    expect(made).toHaveLength(2);
+    // In the middle, one is the colour itself and the other near white.
+    const middles = made.map(({ data }) => [...data!.slice((32 * 64 + 32) * 4, (32 * 64 + 32) * 4 + 3)]);
+    expect(middles).toContainEqual([0xd0, 0xa0, 0x70]);
+    expect(middles.some(([r, g, b]) => r > 245 && g > 240 && b > 230)).toBe(true);
   });
 
   it("is a soft dot of the light's colour: solid in the middle, gone at its rim", () => {
@@ -436,7 +550,7 @@ describe("a light on the frame", () => {
     expect(layer.calls.slice(0, 5)).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["setTransform", expect.anything()], ["set globalCompositeOperation", "lighter"]]);
     expect(layer.calls.at(-1)).toEqual(["restore"]);
     // On its layer every part is drawn at its own opacity alone.
-    expect(named(layer.calls, "createRadialGradient")).toHaveLength(6);
+    expect(named(layer.calls, "createRadialGradient")).toHaveLength(4);
     expect(Math.max(...named(layer.calls, "set globalAlpha").map((call) => call[1] as number))).toBe(1);
   });
 
@@ -449,7 +563,7 @@ describe("a light on the frame", () => {
   it("with no layer to be had it is drawn straight onto the frame, each part at the clip's opacity", () => {
     const { onFrame, asked } = frameOf(project([flare({ blend: "screen", transform: { ...DEFAULT_TRANSFORM, opacity: 0.5 } })]), 10, false);
     expect(asked).toEqual(["light"]);
-    expect(named(onFrame, "createRadialGradient")).toHaveLength(6);
+    expect(named(onFrame, "createRadialGradient")).toHaveLength(4);
     expect(named(onFrame, "set globalCompositeOperation")).toEqual([["set globalCompositeOperation", "screen"]]);
     expect(Math.max(...named(onFrame, "set globalAlpha").map((call) => call[1] as number))).toBe(0.5);
   });
@@ -544,8 +658,8 @@ describe("a light on the frame", () => {
         expect(everyGradient(flat).flatMap(([, ...numbers]) => numbers).every((n) => Number.isFinite(n)), `${x}, ${y}`).toBe(true);
         expect(everyGradient(flat)).toEqual([]);
         // Either side of that frame it is drawn as ever.
-        expect(everyGradient(frameOf(project([dipping(x, y)]), 0, layered))).toHaveLength(6 + 10);
-        expect(everyGradient(frameOf(project([dipping(x, y)]), 2, layered))).toHaveLength(6 + 10);
+        expect(everyGradient(frameOf(project([dipping(x, y)]), 0, layered))).toHaveLength(4 + 12);
+        expect(everyGradient(frameOf(project([dipping(x, y)]), 2, layered))).toHaveLength(4 + 12);
       }
     }
     // Handed a transform of no size by any other caller, it draws nothing too.
