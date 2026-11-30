@@ -8,6 +8,7 @@ import { OPEN_BY_DEFAULT, SECTION_ORDER } from "@/lib/editor/inspector-folds";
 import { clipMenu } from "@/lib/editor/menus";
 import { nestOps } from "@/lib/editor/nest";
 import { homeKindOf } from "@/lib/editor/placement";
+import { freezeFrameOps } from "@/lib/editor/speed";
 import { findClip } from "@/lib/editor/store";
 import { DEFAULT_TRANSFORM, applyOps, prepareOps, type CameraClip, type Clip, type NestClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc } from "./fixtures";
@@ -62,4 +63,18 @@ it("a camera is nested with the clips under it, on a track of its own in front o
   const nest = findClip(nested, nesting.clipId)!.clip as NestClip;
   expect(nest.tracks.map((track) => track.clips.map((clip) => clip.type))).toEqual([["video"], ["camera"]]);
   expect(findClip(nested, "k1")).toBeNull();
+});
+
+it("a freeze frame keeps the clip's depth on the frame it holds, so a camera moves it as the frames either side", () => {
+  const d = filmed();
+  d.tracks[0].clips[0] = { ...d.tracks[0].clips[0], depth: 0.5 } as Clip;
+  let n = 0;
+  const frozen = freezeFrameOps(d, ["c1"], 10, () => `g${++n}`);
+  if (!frozen.ok) throw new Error("not frozen");
+  const after = applyOps(d, prepareOps(frozen.ops)).doc;
+  expect(after.tracks[0].clips.map((clip) => [clip.id, (clip as { depth?: number }).depth])).toEqual([["c1", 0.5], ["g1", 0.5], ["g2", 0.5], ["c2", undefined]]);
+  // A clip with no depth of its own gives the held frame none either.
+  const plain = freezeFrameOps(filmed(), ["c1"], 10, () => `h${++n}`);
+  if (!plain.ok) throw new Error("not frozen");
+  expect(applyOps(filmed(), prepareOps(plain.ops)).doc.tracks[0].clips.every((clip) => !("depth" in clip))).toBe(true);
 });
