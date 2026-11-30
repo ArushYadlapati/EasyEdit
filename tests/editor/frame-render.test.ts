@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderFrame, saveFrameRequest, type FrameCanvas, type FrameDeps } from "@/lib/editor/frame-render";
+import { planPreviewSheet } from "@/lib/editor/preview-sheet";
+import { planThumbnail } from "@/lib/editor/thumbnail";
 import { PROBE_BASE } from "@/lib/export/fonts";
 import { planExportMedia } from "@/lib/export/media-sources";
 import type { AssetView } from "@/lib/media/types";
 import { PLACEHOLDER_FILL } from "@/lib/render/compositor";
-import { DEFAULT_TRANSFORM, type MediaClip } from "@/lib/timeline";
+import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
+import { DEFAULT_TRANSFORM, type Clip, type MediaClip } from "@/lib/timeline";
 import { assetView } from "../helpers/media-services";
 import { fakeCtx } from "../render/fake-ctx";
 import { sampleDoc, video } from "./fixtures";
@@ -52,6 +55,27 @@ describe("which pictures a saved frame needs", () => {
     ]);
     expect(saveFrameRequest(d, 5, TALL, plan).sources.map((s) => s.clipId)).toEqual(["c1"]);
     expect(saveFrameRequest(d, 40, TALL, plan).sources.map((s) => s.clipId)).toEqual(["c2"]);
+  });
+
+  it("a nest's clips are read where the nest plays them, under the ids the nest draws them by, as the export and the contact sheet read them", () => {
+    const d = sampleDoc();
+    const inner = video("in1", 0, 90, { in: 30 });
+    d.tracks[0].clips = [
+      { id: "n1", type: "nest", name: "Nest", start: 0, duration: 60, in: 15, volume: 1, transform: { ...DEFAULT_TRANSFORM }, tracks: [{ id: "nv", kind: "video", name: "nv", muted: false, hidden: false, locked: false, clips: [inner] }] } as unknown as Clip,
+    ];
+    d.tracks[1].clips = [];
+    const library = lib();
+    // Project frame 10 is the nest's frame 25, and the clip starts 30 frames into its file.
+    expect(saveFrameRequest(d, 10, TALL, planExportMedia(d, library)).sources).toEqual([{ clipId: "n1/in1", kind: "video", fileId: "prev-a", seconds: (30 + 25) / 30, stillId: null }]);
+    // At the dashboard picture's frame, Save frame, the dashboard picture and the contact sheet name the same pictures.
+    const at = thumbnailFrame(d);
+    const thumbnail = planThumbnail(d, library);
+    const sheet = planPreviewSheet(d, library);
+    if (thumbnail.kind !== "draw" || sheet.kind !== "draw") throw new Error("expected pictures");
+    const ids = (sources: { clipId: string }[]) => sources.map((source) => source.clipId);
+    expect(ids(saveFrameRequest(d, at, TALL, planExportMedia(d, library)).sources)).toEqual(["n1/in1"]);
+    expect(ids(thumbnail.sources)).toEqual(["n1/in1"]);
+    expect(ids(sheet.tiles.find((tile) => tile.frame === at)!.sources)).toEqual(["n1/in1"]);
   });
 
   it("a clip whose media was removed draws the preview's placeholder, with its label", async () => {

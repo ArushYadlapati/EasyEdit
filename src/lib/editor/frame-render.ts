@@ -3,11 +3,11 @@ import { exportPlaceholderLabel } from "@/lib/export/media-schedule";
 import { jobClips, type ExportMediaPlan } from "@/lib/export/media-sources";
 import { fileGone } from "@/lib/export/messages";
 import type { ExportSize } from "@/lib/export/presets";
-import { drawFrame, drawnClips, type Ctx2D, type ResolvedSource } from "@/lib/render/compositor";
-import { sourceSeconds } from "@/lib/render/source-time";
-import type { MediaClip, TimelineDoc } from "@/lib/timeline";
+import { mediaWants, type MediaWant } from "@/lib/editor/media-plan";
+import { drawFrame, type Ctx2D, type ResolvedSource } from "@/lib/render/compositor";
+import type { Clip, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
-import { blendsFrames } from "@/lib/timeline/speed";
+import { expandNests } from "@/lib/timeline/nest";
 
 // One frame of a doc drawn off-screen with real media: the dashboard picture, and Save frame as image.
 
@@ -172,6 +172,13 @@ export async function renderFrame(
   return { kind: "picture", blob };
 }
 
+// Each picture the frame draws as the preview finds it (mediaWants: a nest's clips where the nest plays them, under the
+// ids it draws them by, and a crossfade's outgoing clip past its out point), with its clip where the project has one.
+export function picturesAt(doc: TimelineDoc, frame: number): { want: MediaWant & { type: "video" | "image" }; clip: Clip | undefined }[] {
+  const clips = new Map(expandNests(doc).tracks.flatMap((track) => track.clips.map((clip) => [clip.id, clip] as const)));
+  return mediaWants(doc, frame, { playing: false, rate: 1 }).flatMap((want) => (want.type === "audio" ? [] : [{ want: want as MediaWant & { type: "video" | "image" }, clip: clips.get(want.clipId) }]));
+}
+
 // Save frame: the frame under the playhead at the export's size, as a PNG, drawn from the export's files with the
 // export's placeholder rule, never a still. Each video or image clip under the frame that shows and whose plan is use
 // is decoded at its moment; every other media clip draws its placeholder. A clip whose slow motion is smoothed is
@@ -179,19 +186,17 @@ export async function renderFrame(
 // fall back on.
 export function saveFrameRequest(doc: TimelineDoc, frame: number, size: ExportSize, plan: ExportMediaPlan): FrameRequest {
   const sources: FrameSource[] = [];
-  // drawnClips includes a crossfade's outgoing clip, whose moment runs on past its out point.
-  for (const { clip } of drawnClips(doc, frame)) {
-    if (clip.type !== "video" && clip.type !== "image") continue;
-    if (!mayShow(clip)) continue;
-    const media = plan.clips[clip.id];
+  for (const { want, clip } of picturesAt(doc, frame)) {
+    if (clip && !mayShow(clip)) continue;
+    const media = plan.clips[want.clipId];
     if (media?.kind !== "use") continue;
     sources.push({
-      clipId: clip.id,
-      kind: clip.type,
+      clipId: want.clipId,
+      kind: want.type,
       fileId: media.fileId,
-      seconds: sourceSeconds(clip, frame, doc.fps),
+      seconds: want.seconds,
       stillId: null,
-      ...(blendsFrames(clip) && { blend: true as const }),
+      ...(want.blend && { blend: true as const }),
       ...(media.fallback !== undefined && { fallbackId: media.fallback }),
     });
   }

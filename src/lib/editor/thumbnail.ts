@@ -1,12 +1,9 @@
-import { renderFrame, type FrameCanvas, type FrameDeps, type FrameRequest, type FrameSource } from "@/lib/editor/frame-render";
-import { mediaWants } from "@/lib/editor/media-plan";
+import { picturesAt, renderFrame, type FrameCanvas, type FrameDeps, type FrameRequest, type FrameSource } from "@/lib/editor/frame-render";
 import type { LibraryState } from "@/lib/media/library-store";
 import { playbackFileFor, posterFileFor } from "@/lib/media/playback";
-import { drawnClips } from "@/lib/render/compositor";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import type { TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
-import { blendsFrames } from "@/lib/timeline/speed";
 
 export const THUMBNAIL_LONG_SIDE = 640;
 export const THUMBNAIL_QUALITY = 0.8;
@@ -29,15 +26,13 @@ export type ThumbnailPlan =
 // cannot be drawn yet (wait) or at all (skip). Every picture is looked at, so a skip anywhere wins over a wait anywhere.
 export function planThumbnail(doc: TimelineDoc, library: Pick<LibraryState, "assets" | "loaded">): ThumbnailPlan {
   const frame = thumbnailFrame(doc);
-  const seconds = new Map(mediaWants(doc, frame, { playing: false, rate: 1 }).map((want) => [want.clipId, want.seconds]));
   const sources: ThumbnailSource[] = [];
   let wait = false;
   let skip = false;
-  // A crossfade's outgoing clip drawn under the frame is a picture too; mediaWants gives its moment past its out point.
-  for (const { clip } of drawnClips(doc, frame)) {
-    if (clip.type !== "video" && clip.type !== "image") continue;
-    if (!mayShow(clip)) continue; // shows nothing, so it is neither waited for nor a reason to skip
-    const asset = library.assets[clip.assetId];
+  // A nest's clips where the nest plays them, and a crossfade's outgoing clip past its out point, are pictures too.
+  for (const { want, clip } of picturesAt(doc, frame)) {
+    if (clip && !mayShow(clip)) continue; // shows nothing, so it is neither waited for nor a reason to skip
+    const asset = library.assets[want.assetId];
     if (asset === undefined && !library.loaded) {
       wait = true;
       continue;
@@ -46,11 +41,11 @@ export function planThumbnail(doc: TimelineDoc, library: Pick<LibraryState, "ass
     const stillId = posterFileFor(asset);
     if (file.fileId !== null) {
       // A clip whose slow motion is smoothed is drawn from two frames here too, of the file the editor plays.
-      sources.push({ clipId: clip.id, kind: clip.type, fileId: file.fileId, seconds: seconds.get(clip.id) ?? 0, stillId, ...(blendsFrames(clip) && { blend: true as const }) });
+      sources.push({ clipId: want.clipId, kind: want.type, fileId: file.fileId, seconds: want.seconds, stillId, ...(want.blend && { blend: true as const }) });
     } else if (file.why === "uploading" || file.why === "preparing") {
       wait = true;
     } else if (file.why === "no-preview" && stillId !== null) {
-      sources.push({ clipId: clip.id, kind: clip.type, fileId: null, seconds: seconds.get(clip.id) ?? 0, stillId });
+      sources.push({ clipId: want.clipId, kind: want.type, fileId: null, seconds: want.seconds, stillId });
     } else {
       skip = true;
     }

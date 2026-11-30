@@ -152,6 +152,21 @@ describe("planThumbnail", () => {
     expect((planThumbnail(d, lib({ a: assetView() })) as { sources: object[] }).sources[0]).not.toHaveProperty("blend");
   });
 
+  it("a nest's clips are pictures too, read where the nest plays them, under the ids the nest draws them by", () => {
+    const d = createEmptyDoc("short_9x16");
+    const inner = video("in1", 0, 90, { in: 30 });
+    d.tracks[0].clips = [{ id: "n1", type: "nest", name: "Nest", start: 0, duration: 60, in: 15, volume: 1, transform: { ...DEFAULT_TRANSFORM }, tracks: [track("nv", "video", [inner])] } as never];
+    // The picture's frame is 30, the nest's own 45, and the clip starts 30 frames into its file.
+    expect(planThumbnail(d, lib({ a: assetView() }))).toEqual({
+      kind: "draw",
+      frame: 30,
+      sources: [{ clipId: "n1/in1", kind: "video", fileId: "prev-a", seconds: (30 + 45) / 30, stillId: "post-a" }],
+    });
+    // What the nest holds counts toward waiting and skipping as any picture does.
+    expect(planThumbnail(d, lib({ a: assetView({ removed: true }) }))).toEqual({ kind: "skip" });
+    expect(planThumbnail(d, lib({ a: assetView({ status: "uploading" }) }))).toEqual({ kind: "wait" });
+  });
+
   it("text alone needs no file", () => {
     const d = createEmptyDoc("short_9x16");
     d.tracks[1].clips = [text("x1", 0, 60)];
