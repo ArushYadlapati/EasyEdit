@@ -96,6 +96,8 @@ export function placedTracks(nest: NestClip): Track[] {
         if (clip.type === "video" || clip.type === "audio") copy.in = clip.in + Math.round(footage(clip, 0, cut));
         // A light starts as much further into its own motion as it runs over those frames.
         if (clip.type === "light") copy.in = (clip.in ?? 0) + lightFramesOver(clip, cut);
+        // A camera's shake goes on from as far into it as the cut falls.
+        if (clip.type === "camera") copy.in = (clip.in ?? 0) + cut;
         if ("keyframes" in clip && clip.keyframes) copy.keyframes = shiftKeyframes(clip.keyframes, -cut);
         if (clip.type === "text" && clip.shine) copy.shine = shiftShine(clip.shine, -cut);
         for (const key of WAY_IN) delete copy[key];

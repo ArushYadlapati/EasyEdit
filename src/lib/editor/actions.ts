@@ -52,6 +52,7 @@ import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, hasRampedVideo, rampOps, removeRampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS, isMaskProp } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
+import { addCameraOps, placedUnderCamera } from "./camera";
 import { addLightOps } from "./lights";
 import { findClip, type EditorStore } from "./store";
 import type { BrandFonts } from "@/lib/brand/types";
@@ -78,7 +79,9 @@ export function addText(
     state.notify("error", MESSAGES.noRoom);
     return null;
   }
-  const result = state.edit(placement.ops, "add text");
+  // Clicked on the preview under a camera: its own place is where the camera then draws it at the click.
+  const ops = at ? placedUnderCamera(state.doc, placement.ops, state.playhead, false) : placement.ops;
+  const result = state.edit(ops, "add text");
   if (!result.ok) return null;
   state.select(placement.clipIds);
   return placement.clipIds[0] ?? null;
@@ -95,6 +98,21 @@ export function addAdjustmentLayer(store: EditorStore): string | null {
     return null;
   }
   if (!state.edit(plan.ops, "add adjustment layer").ok) return null;
+  state.select([plan.clipId]);
+  return plan.clipId;
+}
+
+// Puts a camera at the playhead, in front of every picture, and selects it, so where it looks, its zoom and its roll can
+// be set and keyed right away. Returns its id.
+export function addCamera(store: EditorStore): string | null {
+  const state = store.getState();
+  if (!state.canEdit) return null;
+  const plan = addCameraOps(state.doc, state.playhead, { clip: nanoid(10), track: nanoid(10) });
+  if (!plan.ok) {
+    state.notify("error", MESSAGES.noRoomForCamera);
+    return null;
+  }
+  if (!state.edit(plan.ops, "add camera").ok) return null;
   state.select([plan.clipId]);
   return plan.clipId;
 }
@@ -622,11 +640,11 @@ function focusClip(store: EditorStore, clipId: string): void {
 
 // The clip menu's Crop: shows the clip with its crop marks, and its next handle drag on the preview crops without Ctrl.
 // A notice says Alt (Option on a Mac) does it any time. Nothing for a viewer, while a drag or a typed value is live, or
-// for audio, a light or a clip on a locked track. On a hidden track it says so instead.
+// for audio, a light, a camera or a clip on a locked track. On a hidden track it says so instead.
 export function armCrop(store: EditorStore, clipId: string, isMac: boolean): void {
   const state = store.getState();
   const found = findClip(state.doc, clipId);
-  if (!state.canEdit || state.gesture !== null || !found || found.track.locked || found.clip.type === "audio" || found.clip.type === "light" || (found.clip.type === "placeholder" && found.clip.accepts === "audio")) return;
+  if (!state.canEdit || state.gesture !== null || !found || found.track.locked || found.clip.type === "audio" || found.clip.type === "light" || found.clip.type === "camera" || (found.clip.type === "placeholder" && found.clip.accepts === "audio")) return;
   if (found.track.hidden) {
     state.notify("error", MESSAGES.trackHidden);
     return;

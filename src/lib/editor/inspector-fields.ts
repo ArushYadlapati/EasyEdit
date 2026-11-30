@@ -1,7 +1,7 @@
 import { ECHO_SECONDS_MAX, ECHO_SECONDS_MIN } from "@/lib/audio/clean-dsp";
 import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
-import { ArrowHead, ArrowHeads, BlendMode, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, TILT_PERSPECTIVE, TILT_RANGE, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
+import { ArrowHead, ArrowHeads, BlendMode, CAMERA_SHAKE, DEPTH_RANGE, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, TILT_PERSPECTIVE, TILT_RANGE, VOLUME_MAX, adjustOf, depthOf, isColorClip, isMediaClip, lookMatch, lookPatch, takesDepth, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
 import { ARROW_DEFAULTS, CURVED_BEND, arrowThrough, takesRadius } from "@/lib/timeline/shapes";
 import { BACKGROUND_START, glowPasses, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
 import { straightenOps } from "./arrow-drag";
@@ -185,7 +185,13 @@ export type ClipField =
   | "lightSize"
   | "lightDensity"
   | "lightSpeed"
-  | "lightAngle";
+  | "lightAngle"
+  // How near a clip is to a camera that moves it, in percent: 100 moves with the camera, 0 stays put, 200 moves twice
+  // as far.
+  | "depth"
+  // A camera's shake, in percent of its fullest, and how fast it shakes, in percent of its usual speed.
+  | "shake"
+  | "shakeSpeed";
 
 export type CropField = "cropLeft" | "cropTop" | "cropRight" | "cropBottom";
 
@@ -316,7 +322,19 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   lightDensity: "light change",
   lightSpeed: "light change",
   lightAngle: "light change",
+  depth: "depth change",
+  shake: "camera shake",
+  shakeSpeed: "camera shake",
 };
+
+// A camera's look-at point, zoom and roll are its transform's own x, y, scale and rotation: their edits are named for
+// what they are to a camera.
+const CAMERA_LABEL: Partial<Record<ClipField, string>> = { x: "camera move", y: "camera move", scale: "camera zoom", rotation: "camera roll" };
+
+// What an edit of a field is called in the undo list: FIELD_LABEL's name, or a camera's own for its move.
+export function fieldLabel(clip: Pick<Clip, "type"> | undefined, field: ClipField): string {
+  return (clip?.type === "camera" && CAMERA_LABEL[field]) || FIELD_LABEL[field];
+}
 
 export const WEIGHTS: { value: number; label: string }[] = [
   { value: 400, label: "Regular" },
@@ -646,6 +664,13 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
     case "chromaTolerance":
     case "chromaSoftness":
       return isPicture(clip) && clip.chroma ? oneDecimal(clip.chroma[field === "chromaTolerance" ? "tolerance" : "softness"] * 100) : "";
+    case "depth":
+      return takesDepth(clip) ? oneDecimal(depthOf(clip) * 100) : "";
+    case "shake":
+      return clip.type === "camera" ? oneDecimal((clip.shake?.amount ?? 0) * 100) : "";
+    case "shakeSpeed":
+      // Only a camera that shakes has a speed to show.
+      return clip.type === "camera" && clip.shake ? oneDecimal((clip.shake.speed ?? 1) * 100) : "";
   }
   if (clip.type === "shape") return shapeFieldValue(clip, field);
   if (clip.type === "light") return lightFieldValue(clip, field);
@@ -938,6 +963,13 @@ export const LIGHT_FIELD_RANGE: Record<LightNumber, { min: number; max: number }
   lightSpeed: lightRange("lightSpeed"),
   lightAngle: lightRange("lightAngle"),
 };
+
+// What a clip's depth and a camera's shake take as typed, in percent.
+export const CAMERA_FIELD_RANGE = {
+  depth: { min: DEPTH_RANGE.min * 100, max: DEPTH_RANGE.max * 100 },
+  shake: { min: CAMERA_SHAKE.amount.min * 100, max: CAMERA_SHAKE.amount.max * 100 },
+  shakeSpeed: { min: CAMERA_SHAKE.speed.min * 100, max: CAMERA_SHAKE.speed.max * 100 },
+} as const;
 
 // A light's own fields, as they are shown. A number left out shows as what its absence means; no second colour is "".
 function lightFieldValue(clip: LightClip, field: ClipField): string {
@@ -1289,6 +1321,29 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       const value = round(clamp(n, 0, 100) / 100, 3);
       // The key is one value: it is sent whole.
       return value === clip.chroma[key] ? [] : update({ chroma: { ...clip.chroma, [key]: value } });
+    }
+    case "depth": {
+      const n = parseNumber(raw);
+      if (n === null || !takesDepth(clip)) return null;
+      const depth = round(clamp(n, CAMERA_FIELD_RANGE.depth.min, CAMERA_FIELD_RANGE.depth.max) / 100, 3);
+      return depth === depthOf(clip) ? [] : update({ depth });
+    }
+    case "shake": {
+      // A shake is one value: it is sent whole, keeping its speed. At 0 it is taken off.
+      const n = parseNumber(raw);
+      if (n === null || clip.type !== "camera") return null;
+      const amount = round(clamp(n, CAMERA_FIELD_RANGE.shake.min, CAMERA_FIELD_RANGE.shake.max) / 100, 3);
+      if (amount === (clip.shake?.amount ?? 0)) return [];
+      if (amount === 0) return update({ shake: null });
+      return update({ shake: { amount, ...(clip.shake?.speed !== undefined && { speed: clip.shake.speed }) } });
+    }
+    case "shakeSpeed": {
+      // Sent whole with the shake's amount. Its usual speed is left out, as a new shake has it.
+      const n = parseNumber(raw);
+      if (n === null || clip.type !== "camera" || !clip.shake) return null;
+      const speed = round(clamp(n, CAMERA_FIELD_RANGE.shakeSpeed.min, CAMERA_FIELD_RANGE.shakeSpeed.max) / 100, 3);
+      if (speed === (clip.shake.speed ?? 1)) return [];
+      return update({ shake: { amount: clip.shake.amount, ...(speed !== 1 && { speed }) } });
     }
     case "blend": {
       const blend = BlendMode.safeParse(raw);

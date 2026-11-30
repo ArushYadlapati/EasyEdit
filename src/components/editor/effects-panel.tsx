@@ -20,7 +20,7 @@ import { useEditor, useEditorStore, useSettings } from "./context";
 import { useSpeedFit } from "./use-speed-fit";
 import { AnimationSection, TransitionsSection } from "./effects-section";
 import { KeyframeEaseCurve } from "./ease-curve";
-import { KenBurnsButton, PROP_LABEL } from "./keyframe-button";
+import { KenBurnsButton, keyframeName } from "./keyframe-button";
 
 const TEXT = "text-[13px] leading-5";
 const CAPTION = "text-xs font-medium text-ed-muted";
@@ -149,6 +149,7 @@ function typedNumber(text: string, suffix: string, min = -Infinity, max = Infini
 type RowProps = {
   clipId: string;
   prop: KeyframeProp;
+  name: string; // what the property is called on this kind of clip
   keyframe: Keyframe;
   fps: number;
   canEdit: boolean;
@@ -157,7 +158,7 @@ type RowProps = {
 };
 
 // One keyframe: its time from the clip's start in seconds, its value, the ease to the next keyframe, Go to and Delete.
-function KeyframeRow({ clipId, prop, keyframe, fps, canEdit, onMoved, onDelete }: RowProps) {
+function KeyframeRow({ clipId, prop, name, keyframe, fps, canEdit, onMoved, onDelete }: RowProps) {
   const store = useEditorStore();
   const units = useSettings((s) => s.units);
   const width = useEditor((s) => viewDoc(s).width);
@@ -214,7 +215,7 @@ function KeyframeRow({ clipId, prop, keyframe, fps, canEdit, onMoved, onDelete }
   }
 
   return (
-    <div role="group" aria-label={`${PROP_LABEL[prop]} keyframe at ${seconds(at, fps)}s`} className="flex flex-col gap-1">
+    <div role="group" aria-label={`${name} keyframe at ${seconds(at, fps)}s`} className="flex flex-col gap-1">
       <div className={ROW}>
         <NumberInput
           ref={timeBox}
@@ -312,7 +313,7 @@ function focusAfterDelete(section: Element | null, prop: KeyframeProp, index: nu
   (clears.find((el) => order(el) > KEYFRAME_PROPS.indexOf(prop)) ?? clears.at(-1))?.focus();
 }
 
-function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: string; prop: KeyframeProp; keyframes: Keyframe[]; fps: number; canEdit: boolean }) {
+function PropertyKeyframes({ clipId, prop, name, keyframes, fps, canEdit }: { clipId: string; prop: KeyframeProp; name: string; keyframes: Keyframe[]; fps: number; canEdit: boolean }) {
   const store = useEditorStore();
   const fit = useSpeedFit();
   const headingId = useId();
@@ -342,7 +343,7 @@ function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: 
     <div ref={group} role="group" aria-labelledby={headingId} data-prop={prop} className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2">
         <h3 id={headingId} className={cx(TEXT, "font-medium text-ed-text")}>
-          {PROP_LABEL[prop]}
+          {name}
         </h3>
         <Button variant="ghost" size="sm" data-edit-control data-clear disabled={!canEdit} onClick={() => send(store, clipId, (clip) => clearKeyframesOps(clip, prop), fit)}>
           Clear
@@ -359,6 +360,7 @@ function PropertyKeyframes({ clipId, prop, keyframes, fps, canEdit }: { clipId: 
             key={keys[i]}
             clipId={clipId}
             prop={prop}
+            name={name}
             keyframe={k}
             fps={fps}
             canEdit={canEdit}
@@ -383,7 +385,7 @@ function KeyframesSection({ clip }: { clip: Clip }) {
       ) : (
         <div data-keyframes className="flex flex-col gap-4">
           {rows.map((r) => (
-            <PropertyKeyframes key={r.prop} clipId={clip.id} prop={r.prop} keyframes={r.keyframes} fps={fps} canEdit={canEdit} />
+            <PropertyKeyframes key={r.prop} clipId={clip.id} prop={r.prop} name={keyframeName(clip, r.prop)} keyframes={r.keyframes} fps={fps} canEdit={canEdit} />
           ))}
         </div>
       )}

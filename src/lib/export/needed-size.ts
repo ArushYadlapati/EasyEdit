@@ -1,9 +1,10 @@
 import { fitRect } from "@/lib/render/compositor";
 import { noLargerThan, type PictureSize } from "@/lib/render/decode-image";
 import { transitionScalePeak } from "@/lib/render/effects";
-import type { MediaClip, TimelineDoc, Transform } from "@/lib/timeline";
+import type { MediaClip, TimelineDoc, Track, Transform } from "@/lib/timeline";
 import { stretchOf } from "@/lib/timeline/presets";
-import { expandNests } from "@/lib/timeline/nest";
+import { expandNests, nestTracks } from "@/lib/timeline/nest";
+import { cameraPeakZoom } from "@/lib/timeline/camera";
 
 // The size each clip's picture is decoded at for an export: as large as the frame draws it, so no source pixel is
 // stretched over more than one export pixel, and no larger, so a small picture in picture holds small canvases.
@@ -52,13 +53,38 @@ export function peakTransform(clip: MediaClip): Transform {
   return scale === clip.transform.scale ? clip.transform : { ...clip.transform, scale };
 }
 
+// How much larger a camera draws each video or image (cameraPeakZoom), by its id, where it is more than 1. A camera
+// moves the tracks under it at its own level: the project's, or a nest's own, whose clips are drawn at their own
+// sizes before the nest is placed (so a camera that zooms in on a nest draws the nest's picture larger, as the nest's
+// own scale does, and asks nothing more of what it holds).
+function cameraZooms(doc: TimelineDoc): Map<string, number> {
+  const zooms = new Map<string, number>();
+  const look = (tracks: readonly Track[]) =>
+    tracks.forEach((track, at) => {
+      for (const clip of track.clips) {
+        if (clip.type === "nest") look(nestTracks(clip));
+        if (clip.type !== "video" && clip.type !== "image") continue;
+        const zoom = cameraPeakZoom(tracks, at, clip);
+        if (zoom > 1) zooms.set(clip.id, zoom);
+      }
+    });
+  look(doc.tracks);
+  return zooms;
+}
+
 // Each video or image clip of the doc by its id: the size to decode its source at. A clip the doc does not have
 // (never, for a schedule made from the same doc) keeps the old rule, the output's long side.
 export function clipSizes(doc: TimelineDoc, output: PictureSize): (clipId: string, source: PictureSize) => PictureSize {
+  const zooms = cameraZooms(doc);
   const transforms = new Map<string, Transform>();
   // A nest's clips are drawn at their own sizes before the nest is placed.
   for (const track of expandNests(doc).tracks) {
-    for (const clip of track.clips) if (clip.type === "video" || clip.type === "image") transforms.set(clip.id, peakTransform(clip));
+    for (const clip of track.clips) {
+      if (clip.type !== "video" && clip.type !== "image") continue;
+      const peak = peakTransform(clip);
+      const zoom = zooms.get(clip.id) ?? 1;
+      transforms.set(clip.id, zoom === 1 ? peak : { ...peak, scale: peak.scale * zoom });
+    }
   }
   const fallback = noLargerThan(Math.max(output.width, output.height));
   return (clipId, source) => {

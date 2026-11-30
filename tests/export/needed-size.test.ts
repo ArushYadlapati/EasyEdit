@@ -94,6 +94,46 @@ describe("clipSizes", () => {
     expect(sizeOf("pop", UHD).height).toBeLessThan(1540);
   });
 
+  it("a camera that zooms in asks for its zoom to the power of the picture's depth; one that pulls back asks for no less", () => {
+    const doc = docWithCaptions("short_9x16"); // v1, t1, cap, a1
+    const small = t({ scale: 0.25 });
+    const zoomIn = { id: "k1", type: "camera", start: 0, duration: 20, transform: t(), keyframes: { scale: [{ at: 0, value: 1 }, { at: 19, value: 2 }] } };
+    doc.tracks[0].clips = [video("near", 0, 10, { transform: small, depth: 2 }), video("level", 10, 10, { assetId: "b", transform: small }), video("pinned", 20, 10, { assetId: "c", transform: small, depth: 0 }), video("back", 40, 10, { assetId: "d", transform: small })];
+    doc.tracks.splice(1, 0, {
+      id: "cam",
+      kind: "overlay",
+      name: "Camera",
+      muted: false,
+      hidden: false,
+      locked: false,
+      clips: [zoomIn as never, { id: "k2", type: "camera", start: 40, duration: 10, transform: t({ scale: 0.5 }) } as never],
+    });
+    const sizeOf = clipSizes(doc, TALL);
+    // Cover draws 2160 → 1920 tall, a quarter of that is 480 tall.
+    expect(sizeOf("near", UHD)).toEqual({ width: 3414, height: 1920 }); // × 2 ** 2
+    expect(sizeOf("level", UHD)).toEqual({ width: 1707, height: 960 }); // × 2
+    expect(sizeOf("pinned", UHD)).toEqual({ width: 854, height: 480 });
+    expect(sizeOf("back", UHD)).toEqual({ width: 854, height: 480 });
+  });
+
+  it("a camera inside a nest asks for its zoom for the pictures the nest holds under it", () => {
+    const doc = docWithCaptions("short_9x16");
+    const inner = (id: string, clips: unknown[]) => ({ id, kind: "overlay", name: id, muted: false, hidden: false, locked: false, clips });
+    doc.tracks[0].clips = [
+      {
+        id: "n1",
+        type: "nest",
+        start: 0,
+        duration: 10,
+        in: 0,
+        volume: 1,
+        transform: t(),
+        tracks: [inner("nv", [video("held", 0, 10, { transform: t({ scale: 0.25 }) })]), inner("nc", [{ id: "k1", type: "camera", start: 0, duration: 10, transform: t({ scale: 3 }) }])],
+      } as never,
+    ];
+    expect(clipSizes(doc, TALL)("n1/held", UHD)).toEqual({ width: 2560, height: 1440 }); // 480 × 3
+  });
+
   it("a clip the doc does not have keeps the old rule: the output's long side", () => {
     const doc = docWithCaptions("short_9x16");
     expect(clipSizes(doc, TALL)("nope", UHD)).toEqual({ width: 1920, height: 1080 });

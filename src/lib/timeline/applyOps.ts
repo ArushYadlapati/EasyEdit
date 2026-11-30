@@ -19,12 +19,13 @@ import { captionStyleOf, captionTrack, defaultCaptionStyle, rewordRun, transcrip
 import { ADJUST_KEYS } from "./adjust";
 import { ARROW_DEFAULTS } from "./shapes";
 import { LIGHT_DEFAULTS, lightFramesOver } from "./lights";
+import { CAMERA_IN_DEFAULT, CAMERA_PROPS } from "./camera";
 import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { footage } from "./time-map";
-import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
+import { AdjustmentClip, CameraClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
 // update_clip re-validates strictly so a typo'd or foreign key is rejected, not dropped.
@@ -36,6 +37,7 @@ const StrictAdjustmentClip = AdjustmentClip.extend({ transform: Transform.strict
 const StrictNestClip = NestClip.extend({ transform: Transform.strict() }).strict();
 const StrictCaptionClip = CaptionClip.extend({ transform: Transform.strict() }).strict();
 const StrictLightClip = LightClip.extend({ transform: Transform.strict() }).strict();
+const StrictCameraClip = CameraClip.extend({ transform: Transform.strict() }).strict();
 // tracks: what a nest holds is set when it is made, and changed by taking it apart and nesting again.
 const FROZEN_CLIP_KEYS = ["id", "type", "start", "duration", "tracks"];
 // The clip fields whose sub-keys are set, undone and expected one by one. Every other field, a transition or an
@@ -67,6 +69,8 @@ const CLIP_FILL: Record<string, () => unknown> = {
   motionBlur: () => 0,
   frameBlend: () => false,
   tilt: () => null,
+  depth: () => 1,
+  shake: () => null,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -87,6 +91,9 @@ const SHAPE_FILL: Record<string, () => unknown> = {
 // A light's optional fields, filled the same way.
 const LIGHT_FILL: Record<string, () => unknown> = Object.fromEntries(Object.entries(LIGHT_DEFAULTS).map(([key, value]) => [key, () => value]));
 
+// A camera's own optional field, filled the same way: how far into its shake it starts.
+const CAMERA_FILL: Record<string, () => unknown> = { in: () => CAMERA_IN_DEFAULT };
+
 // Which of those fields each kind of clip may carry. Sound has no picture to move or fade, and text animates
 // itself instead of transitioning. A placeholder carries what the clip that fills it would: a visual slot the
 // video and image effects (so a template's fade or move survives the fill), an audio slot none.
@@ -98,17 +105,20 @@ const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const
 // A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS). motionBlur goes to whatever is placed on
 // the frame and can be moved there: not sound, not an adjustment layer, and not an empty slot, which draws nothing.
 // tilt goes to what is placed on the frame as a picture of its own: not a light, which fills the frame with light.
+// depth goes to whatever a camera moves: every clip that draws on the frame but captions, an adjustment layer (which
+// changes the frame where it stands) and a camera itself.
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
   // Only a video has a camera's shake to take out, and frames to mix when it is slowed down.
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "frameBlend", "motionBlur", "tilt"],
-  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur", "tilt"],
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "frameBlend", "motionBlur", "tilt", "depth"],
+  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur", "tilt", "depth"],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
-  text: ["keyframes", "animationIn", "animationOut", "emphasis", "shine", "blend", "spans", "motionBlur", "tilt"],
-  shape: [...VISUAL_EFFECTS, "blend", "motionBlur", "tilt"],
+  text: ["keyframes", "animationIn", "animationOut", "emphasis", "shine", "blend", "spans", "motionBlur", "tilt", "depth"],
+  shape: [...VISUAL_EFFECTS, "blend", "motionBlur", "tilt", "depth"],
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
-  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur", "tilt"], // one picture: placed, faded, graded and masked whole
+  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur", "tilt", "depth"], // one picture: placed, faded, graded and masked whole
   caption: [], // its lines take the project's caption style
-  light: [...VISUAL_EFFECTS, "blend"], // it is placed, faded and mixed like a picture; it has no colours but its own
+  light: [...VISUAL_EFFECTS, "blend", "depth"], // it is placed, faded and mixed like a picture; it has no colours but its own
+  camera: ["keyframes", "shake"], // its look-at point's, zoom's and roll's keyframes only (assertKeyframesFit); no way in or out
 };
 
 // A clip's ways in and out, each with the value that means it has none. A split takes the way out off the left piece
@@ -314,6 +324,10 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   const keys = clip.keyframes;
   if (!keys) return;
   const has = (prop: KeyframeProp) => (keys[prop]?.length ?? 0) > 0;
+  // A camera's move is where it looks, its zoom and its roll: nothing else of it is keyed.
+  if (clip.type === "camera" && KEYFRAME_PROPS.some((prop) => has(prop) && !CAMERA_PROPS.includes(prop))) {
+    throw new OpError("INVALID", `${opName}: a camera takes only x, y, scale and rotation keyframes`, opIndex);
+  }
   if (has("speed")) {
     if (clip.type !== "video" && clip.type !== "audio") throw new OpError("INVALID", `${opName}: only a video or audio clip takes speed keyframes`, opIndex);
     if (clip.speed <= 0) throw new OpError("INVALID", `${opName}: only a clip that plays forward takes speed keyframes: clip "${clip.id}" has speed ${clip.speed}`, opIndex);
@@ -603,10 +617,11 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         const { track, clipIndex } = findClip(doc, op.clipId, opIndex, name);
         assertUnlocked(track, opIndex, name);
         const target = track.clips[clipIndex];
-        // A light that never had an `in` is expected at the value its absence means, as update_clip fills one.
+        // A light or a camera that never had an `in` is expected at the value its absence means, as update_clip fills one.
         if (target.type === "light" && op.expect?.in !== undefined && target.in === undefined) target.in = LIGHT_DEFAULTS.in;
+        if (target.type === "camera" && op.expect?.in !== undefined && target.in === undefined) target.in = CAMERA_IN_DEFAULT;
         if (op.expect && !holds(target, op.expect)) throw stale(`clip "${op.clipId}"`);
-        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest" || target.type === "light"))) {
+        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest" || target.type === "light" || target.type === "camera"))) {
           throw new OpError(
             "INVALID",
             `${name}: "in" is only allowed when trimming the start of a media clip`,
@@ -641,6 +656,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
             // picture. It has no start to run out of: pulled earlier than its motion begins, it starts from the
             // beginning.
             sourceIn = Math.max(0, (target.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(target, delta));
+          } else if (target.type === "camera") {
+            // So does a camera's shake, frame for frame. Pulled earlier than its shake begins, it starts from the
+            // beginning.
+            sourceIn = Math.max(0, (target.in ?? CAMERA_IN_DEFAULT) + delta);
           }
         } else {
           duration = op.to - target.start;
@@ -658,7 +677,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (op.edge === "end") {
           const to = target.start + target.duration;
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "end", to, expect: { start, duration } }]);
-        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest" || target.type === "light")) {
+        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest" || target.type === "light" || target.type === "camera")) {
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "start", to: target.start, expect: { start } }]);
         } else {
           groups.push([
@@ -667,7 +686,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
               clipId: op.clipId,
               edge: "start",
               to: target.start,
-              in: target.in ?? LIGHT_DEFAULTS.in,
+              in: target.in ?? (target.type === "camera" ? CAMERA_IN_DEFAULT : LIGHT_DEFAULTS.in),
               expect: { start, in: sourceIn },
             },
           ]);
@@ -679,7 +698,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (target.type === "text" && target.shine) target.shine = shiftShine(target.shine, target.start - start);
         target.start = start;
         target.duration = duration;
-        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest" || target.type === "light") && sourceIn !== undefined) target.in = sourceIn;
+        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest" || target.type === "light" || target.type === "camera") && sourceIn !== undefined) target.in = sourceIn;
         sortTrack(track);
         assertNoOverlap(track, opIndex, name);
         break;
@@ -749,6 +768,9 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         } else if (right.type === "light" && left.type === "light") {
           // The right piece carries on from where the cut falls in the light's motion.
           right.in = (left.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(left, op.at - left.start);
+        } else if (right.type === "camera" && left.type === "camera") {
+          // The right piece's shake goes on from where the cut falls in it.
+          right.in = (left.in ?? CAMERA_IN_DEFAULT) + (op.at - left.start);
         }
         left.duration = op.at - left.start;
         track.clips.push(right);
@@ -782,6 +804,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           if (clipEffects(current).includes(key) && fields[key] === undefined) fields[key] = CLIP_FILL[key]();
           if (current.type === "shape" && Object.hasOwn(SHAPE_FILL, key) && fields[key] === undefined) fields[key] = SHAPE_FILL[key]();
           if (current.type === "light" && Object.hasOwn(LIGHT_FILL, key) && fields[key] === undefined) fields[key] = LIGHT_FILL[key]();
+          if (current.type === "camera" && Object.hasOwn(CAMERA_FILL, key) && fields[key] === undefined) fields[key] = CAMERA_FILL[key]();
         }
         // Colour changes merge one level deep too, and each one named starts from 0.
         const adjust = fields.adjust;
@@ -841,6 +864,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           : current.type === "nest" ? StrictNestClip
           : current.type === "caption" ? StrictCaptionClip
           : current.type === "light" ? StrictLightClip
+          : current.type === "camera" ? StrictCameraClip
           : StrictMediaClip;
         const result = schema.safeParse(merged);
         if (!result.success) {

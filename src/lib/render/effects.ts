@@ -167,7 +167,7 @@ function heldAt(t: { ease?: Ease; curve?: unknown } | null | undefined, from: nu
 // The keyed parts of a transform a sample reads, and the clip's transform at a sample of a frame: as at that moment,
 // but for each keyed part that jumps by a hold between the two, which is as at the frame.
 const SAMPLED: readonly (TransformProp | CropProp)[] = [...TRANSFORM_PROPS, ...CROP_PROPS];
-function transformAt(clip: Clip, frame: number, moment: number): Transform {
+export function transformAt(clip: Clip, frame: number, moment: number): Transform {
   const at = effectiveTransform(clip, moment);
   const keys = clip.keyframes;
   if (moment === frame || !keys) return at;

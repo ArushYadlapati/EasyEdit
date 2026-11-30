@@ -22,7 +22,7 @@ import {
   ADJUST_RANGE,
   ECHO_TIME,
   TONE_DB,
-  FIELD_LABEL,
+  fieldLabel,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   SPEED_PERCENT,
@@ -37,7 +37,8 @@ import {
   showsTiltEye,
   takesMotionBlur,
   takesTilt,
-  type ClipField, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
+  type ClipField, CAMERA_FIELD_RANGE, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
+import { cameraInFront } from "@/lib/editor/camera";
 import { LIGHT_HINT, secondColorStart } from "@/lib/editor/lights";
 import type { Guide } from "@/lib/timeline";
 import { SECTION_ORDER, createFoldStore, isOpen, sectionChanges, type Folds, type SectionId } from "@/lib/editor/inspector-folds";
@@ -64,7 +65,7 @@ import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
 import { PLACEHOLDER_LABELS, copyHasFewerFrames } from "@/lib/media/playback";
 import { PREVIEW } from "@/lib/media/preview-spec";
-import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TILT_RANGE, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
+import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TILT_RANGE, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CameraClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, takesDepth, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, mixVolume, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
@@ -98,7 +99,7 @@ import { useSyncSound } from "./use-sync-sound";
 const TEXT = "text-[13px] leading-5";
 const CAPTION = "text-xs font-medium text-ed-muted";
 
-const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption" | "light">, string> = {
+const MEDIA_TITLE: Record<Exclude<Clip["type"], "text" | "placeholder" | "shape" | "adjustment" | "nest" | "caption" | "light" | "camera">, string> = {
   video: "Video clip",
   image: "Image",
   audio: "Audio clip",
@@ -117,7 +118,7 @@ const HEX = /^#[0-9a-f]{6}$/; // what a color input accepts
 // Select, Segmented and Toggle change the project at once.
 function editField(store: EditorStore, clipId: string, field: ClipField, raw: string) {
   const ops = fieldOps(store, clipId, field, raw);
-  if (ops && ops.length > 0) store.getState().edit(ops, FIELD_LABEL[field]);
+  if (ops && ops.length > 0) store.getState().edit(ops, fieldLabel(findClip(store.getState().doc, clipId)?.clip, field));
 }
 
 // The open or closed choice a person makes on a clip's sections, kept in this browser. The server, and the first paint
@@ -296,6 +297,9 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
     case "lightDensity":
     case "lightSpeed":
     case "lightAngle":
+    case "depth":
+    case "shake":
+    case "shakeSpeed":
       return { scrub: 1, decimals: 0 };
     default:
       return null;
@@ -399,6 +403,9 @@ function NumberField(props: {
     scrubRange = () => ({ min, max });
   } else if (Object.hasOwn(LIGHT_FIELD_RANGE, field)) {
     const range = LIGHT_FIELD_RANGE[field as keyof typeof LIGHT_FIELD_RANGE];
+    scrubRange = () => range;
+  } else if (Object.hasOwn(CAMERA_FIELD_RANGE, field)) {
+    const range = CAMERA_FIELD_RANGE[field as keyof typeof CAMERA_FIELD_RANGE];
     scrubRange = () => range;
   } else {
     const range = lookRange(field);
@@ -854,13 +861,43 @@ function LightSection({ clip, canEdit }: { clip: LightClip; canEdit: boolean }) 
   );
 }
 
-// A field with its keyframe diamond beside it.
-function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp; children: ReactNode }) {
+// A field with its keyframe diamond beside it. name: what the field calls the property, when not its usual name.
+function Keyed({ clipId, prop, name, children }: { clipId: string; prop: KeyframeProp; name?: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-end gap-1">
       <div className="min-w-0 flex-1">{children}</div>
-      <KeyframeButton clipId={clipId} prop={prop} />
+      <KeyframeButton clipId={clipId} prop={prop} name={name} />
     </div>
+  );
+}
+
+// A camera: the point of the frame it looks at, how close it is and its roll, each keyed at the playhead by its
+// diamond, and a hand-held shake with how fast it shakes. The fields show the camera at the playhead.
+function CameraSection({ clip }: { clip: CameraClip }) {
+  const units = useSettings((s) => s.units);
+  const length = { suffix: UNIT_SUFFIX[units], step: units === "px" ? 1 : 0.1 };
+  const shakes = (clip.shake?.amount ?? 0) > 0;
+  return (
+    <Section title="Camera" fold="camera" actions={<KeyframeSteps clipId={clip.id} />}>
+      <div className="grid grid-cols-2 gap-2">
+        <Keyed clipId={clip.id} prop="x" name="Look at X">
+          <NumberField clipId={clip.id} field="x" label="Look at X" {...length} />
+        </Keyed>
+        <Keyed clipId={clip.id} prop="y" name="Look at Y">
+          <NumberField clipId={clip.id} field="y" label="Look at Y" {...length} />
+        </Keyed>
+        <Keyed clipId={clip.id} prop="scale" name="Zoom">
+          <NumberField clipId={clip.id} field="scale" label="Zoom" suffix="%" min={1} />
+        </Keyed>
+        <Keyed clipId={clip.id} prop="rotation" name="Roll">
+          <NumberField clipId={clip.id} field="rotation" label="Roll" suffix="°" />
+        </Keyed>
+        <NumberField clipId={clip.id} field="shake" label="Shake" suffix="%" {...CAMERA_FIELD_RANGE.shake} step={5} />
+        {shakes && <NumberField clipId={clip.id} field="shakeSpeed" label="Speed" suffix="%" {...CAMERA_FIELD_RANGE.shakeSpeed} step={5} />}
+      </div>
+      <Hint>Moves the clips on the tracks under it, each as far as its Depth says. Roll turns the camera, so the picture turns the other way.</Hint>
+      <Hint>Footage that fills the frame shows its edges once the camera pans or pulls back. Scale the footage up a little to keep them out.</Hint>
+    </Section>
   );
 }
 
@@ -873,6 +910,8 @@ function Keyed({ clipId, prop, children }: { clipId: string; prop: KeyframeProp;
 // motionBlur: the clip is one that can have motion blur. blurred: it has some. Left out: neither.
 // tilt: the clip is one that can be tilted, with whether it is turned at some time (turned) and whether its eye can be
 // set (eye: it is turned, or has an eye of its own). Null or left out: it cannot.
+// depth: the clip is one a camera moves. Its Depth shows while a camera is in front of its track, or while it is not
+// 100%; elsewhere it would do nothing.
 function PositionSection({
   clipId,
   lengthLabel,
@@ -880,6 +919,7 @@ function PositionSection({
   motionBlur = false,
   blurred = false,
   tilt = null,
+  depth = false,
 }: {
   clipId: string;
   lengthLabel?: string;
@@ -887,11 +927,18 @@ function PositionSection({
   motionBlur?: boolean;
   blurred?: boolean;
   tilt?: { turned: boolean; eye: boolean } | null;
+  depth?: boolean;
 }) {
   const settings = useSettingsStore();
   const units = useSettings((s) => s.units);
   const lockAspect = useSettings((s) => s.lockAspect);
   const canEdit = useEditor((s) => s.canEdit);
+  const deep = useEditor((s) => {
+    if (!depth) return false;
+    const doc = viewDoc(s);
+    const clip = findClip(doc, clipId)?.clip;
+    return cameraInFront(doc, clipId) || (!!clip && "depth" in clip && clip.depth !== undefined && clip.depth !== 1);
+  });
   const length = { suffix: UNIT_SUFFIX[units], step: units === "px" ? 1 : 0.1 };
   return (
     <Section title="Position" fold="position" actions={<KeyframeSteps clipId={clipId} />}>
@@ -931,8 +978,10 @@ function PositionSection({
           <NumberField clipId={clipId} field="opacity" label="Opacity" suffix="%" min={0} max={100} />
         </Keyed>
         {motionBlur && <NumberField clipId={clipId} field="motionBlur" label="Motion blur" suffix="%" min={0} max={100} step={5} />}
+        {deep && <NumberField clipId={clipId} field="depth" label="Depth" suffix="%" {...CAMERA_FIELD_RANGE.depth} step={10} />}
       </div>
       {blurred && <Hint>Blurs the clip along its way while keyframes or a transition move, turn or resize it, as a camera&apos;s shutter does. 50% is how most cameras film.</Hint>}
+      {deep && <Hint>How far the camera in front moves this clip: 100% moves with it, 0% stays put, 200% moves twice as far, like something near.</Hint>}
       {tilt && <TiltGroup clipId={clipId} turned={tilt.turned} eye={tilt.eye} />}
     </Section>
   );
@@ -1839,6 +1888,8 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
       return clip.type === "adjustment" ? <AdjustmentSection clip={clip} /> : null;
     case "light":
       return clip.type === "light" ? <LightSection clip={clip} canEdit={canEdit} /> : null;
+    case "camera":
+      return clip.type === "camera" ? <CameraSection clip={clip} /> : null;
     case "position":
       return drawsOnCanvas ? (
         <PositionSection
@@ -1848,6 +1899,7 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
           motionBlur={takesMotionBlur(clip)}
           blurred={takesMotionBlur(clip) && (clip.motionBlur ?? 0) > 0}
           tilt={takesTilt(clip) ? { turned: mayTilt(clip), eye: showsTiltEye(clip) } : null}
+          depth={takesDepth(clip)}
         />
       ) : null;
     case "crop":

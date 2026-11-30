@@ -23,6 +23,7 @@ export type SearchAction =
   | { kind: "track"; track: TrackKind }
   | { kind: "adjustment" }
   | { kind: "light"; light: LightKind }
+  | { kind: "camera" }
   | { kind: "panel"; side: PanelSide; tab: string }
   | { kind: "settings"; page: SettingsPage }
   | { kind: "safe-zones" }
@@ -192,7 +193,7 @@ const LIGHT_WORDS: Record<LightKind, string[]> = {
 const PANEL_WORDS: Record<string, string[]> = {
   text: ["titles", "presets", "heading"],
   media: ["upload", "import", "files", "library", "video", "image", "photo", "audio", "music", "assets"],
-  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays", "sounds", "sound effects", "sfx", "whoosh", "swish", "impact", "boom", "riser", "braam", "horn", "drone", "glitch", "heartbeat"],
+  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays", "camera", "sounds", "sound effects", "sfx", "whoosh", "swish", "impact", "boom", "riser", "braam", "horn", "drone", "glitch", "heartbeat"],
   brand: ["brand", "colors", "colours", "fonts", "logo", "kit"],
   inspect: ["properties", "position", "size", "opacity", "volume", "details", "transform"],
   activity: ["history", "changes", "log", "who", "edits"],
@@ -246,6 +247,8 @@ const PANEL_FEATURES: PanelFeature[] = [
   { id: "mix-volume", label: "Mix volume", group: "Inspect", side: "right", tab: "inspect", names: ["master volume", "overall volume"], keywords: ["master", "overall", "whole", "everything", "loudness", "louder", "quieter", "output", "audio", "sound"], needsNone: true },
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "iris", "push", "slide", "dip", "cross", "spin", "flash", "custom", "ease", "easing"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
+  // After the transitions, so a push is still found as one first; a push in is the camera's.
+  inspect("camera", "Camera", ["parallax", "pan", "push in", "pull back", "zoom", "roll", "shake", "handheld", "look at", "depth", "dolly", "2.5d"]),
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title", "letter by letter", "word by word", "stagger", "custom", "shine", "light sweep"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },
   { id: "versions", label: "Versions", group: "Review", side: "right", tab: "review", names: ["version"], keywords: ["history", "restore", "snapshot", "save point", "backup", "earlier", "review"] },
@@ -408,6 +411,17 @@ export function searchItems(input: SearchInput): SearchItem[] {
           ...(FOLDED_LIGHTS.includes(kind) && { findOnly: true }),
         });
       }
+      // After the lights, a camera, added at the playhead. Not found by a push, which is a transition's; a push in finds
+      // the camera's section.
+      items.push({
+        id: "camera",
+        label: "Add camera",
+        group: "Add",
+        names: ["camera"],
+        keywords: ["parallax", "pan", "zoom", "pull back", "dolly", "roll", "shake", "handheld", "depth", "2.5d", "move"],
+        action: { kind: "camera" },
+        disabled: editBlocked,
+      });
       const full = input.trackCount >= LIMITS.tracksPerProject;
       for (const { kind, label } of TRACKS) {
         items.push({

@@ -4,13 +4,14 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { cx } from "@/components/ui/cx";
+import { boardPlace } from "@/lib/editor/camera";
 import { toOverlay, type PreviewSurface } from "@/lib/editor/canvas-geometry";
 import { makeFontResolver } from "@/lib/editor/fonts";
 import { findClip, viewDoc } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import { TEXT_BOX_WIDTH, lineHeightOf } from "@/lib/render/text-layout";
 import { stretchOf } from "@/lib/timeline";
-import { effectiveTransform, textAt } from "@/lib/timeline/keyframes";
+import { textAt } from "@/lib/timeline/keyframes";
 import { useEditor, useEditorStore } from "./context";
 import { useTextMeasure } from "./text-measure";
 import { useTextField } from "./use-field-gesture";
@@ -78,9 +79,10 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
       const doc = viewDoc(state);
       const saved = findClip(doc, clipId)?.clip;
       if (!overlay || !view || saved?.type !== "text") return;
-      // As it stands at the playhead: its keyed place, and the keyed room between its letters.
+      // As it stands at the playhead: where the preview draws it, a camera in front included (found by the clip the
+      // document holds), and the keyed room between its letters.
+      const t = boardPlace(doc, saved, state.playhead);
       const clip = textAt(saved, state.playhead);
-      const t = effectiveTransform(clip, state.playhead);
       const at = toOverlay(view, overlay.getBoundingClientRect(), { x: t.x * doc.width, y: t.y * doc.height });
       const fontSize = clip.style.fontSize * view.k * t.scale;
       const shownSize = Math.max(fontSize, MIN_FONT_PX);

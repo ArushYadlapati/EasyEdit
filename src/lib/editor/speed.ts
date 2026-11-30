@@ -147,6 +147,8 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
       speed: 0,
       volume: clip.volume,
       transform: structuredClone(effectiveTransform(clip, playhead)),
+      // As near a camera as the clip, so a camera moves the held frame as it moves the frames either side.
+      ...(clip.depth !== undefined && { depth: clip.depth }),
     },
   };
   const ops: OpInput[] = at > 0 ? [{ op: "split_clip", clipId: clip.id, at: playhead, newClipId: genId() }, held] : [held];

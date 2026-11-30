@@ -35,8 +35,9 @@ function pointsPatch(clip: ShapeClip, points: ArrowPoint[]): Record<string, unkn
 // A point goes exactly where the pointer is, anywhere on or off the frame, and the line passes through it; the other
 // points and both ends stay where they are. An "add" grip puts a new point there, between its two neighbours.
 // An end follows the pointer while the other end and every point stay put on the frame (Shift keeps the straight run
-// between the two ends to 15° steps). The arrow keeps its scale, so its length is the distance over the scale.
-export function arrowGripOps(clip: ShapeClip, grip: ArrowGrip, p: Point, frame: Size, shift: boolean): OpInput[] {
+// between the two ends to 15° steps). The arrow keeps its scale, so its length is the distance over the scale. turn: how
+// far a camera turns the arrow where it is drawn, in radians, so the steps are of the line as it is seen.
+export function arrowGripOps(clip: ShapeClip, grip: ArrowGrip, p: Point, frame: Size, shift: boolean, turn = 0): OpInput[] {
   const t = clip.transform;
   const through = arrowThrough(clip);
   const { kind, index } = readGrip(grip);
@@ -58,7 +59,7 @@ export function arrowGripOps(clip: ShapeClip, grip: ArrowGrip, p: Point, frame: 
   if (shift) {
     const length = Math.hypot(p.x - fixed.x, p.y - fixed.y);
     const step = (ANGLE_STEP * Math.PI) / 180;
-    const angle = Math.round(Math.atan2(p.y - fixed.y, p.x - fixed.x) / step) * step;
+    const angle = Math.round((Math.atan2(p.y - fixed.y, p.x - fixed.x) + turn) / step) * step - turn;
     moved = { x: fixed.x + Math.cos(angle) * length, y: fixed.y + Math.sin(angle) * length };
   }
   const a = grip === "tail" ? arrowFromEnds(moved, fixed, frame) : arrowFromEnds(fixed, moved, frame);

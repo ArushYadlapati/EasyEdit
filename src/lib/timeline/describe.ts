@@ -9,9 +9,10 @@ import { KEYFRAME_PROPS } from "./keyframes";
 import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
 import { LIGHT_DEFAULTS } from "./lights";
+import { CAMERA_IN_DEFAULT, DEPTH_DEFAULT, depthOf, takesDepth } from "./camera";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { isColorClip } from "./types";
-import type { Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextAnimationIn, TextAnimationOut, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
+import type { CameraClip, Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextAnimationIn, TextAnimationOut, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
 
 const TEXT_PREVIEW_CHARS = 40;
 
@@ -127,7 +128,7 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
     if (clip.shine) out += ` shine=${JSON.stringify(clip.shine)}`;
     // The stretches of its words with a look of their own, as update_clip takes them.
     if (detail && clip.spans && clip.spans.length > 0) out += ` spans=${JSON.stringify(clip.spans)}`;
-  } else if (clip.type !== "adjustment") {
+  } else if (clip.type !== "adjustment" && clip.type !== "camera") {
     if (clip.transitionIn) out += ` in=${transitionToken(clip.transitionIn)} ${framesToSeconds(clip.transitionIn.frames, fps)}s`;
     if (clip.transitionOut) out += ` out=${transitionToken(clip.transitionOut)} ${framesToSeconds(clip.transitionOut.frames, fps)}s`;
   }
@@ -144,11 +145,13 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   if (isColorClip(clip)) out += gradeToken(clip.grade);
   if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.blend && clip.blend !== "normal") out += ` blend=${clip.blend}`;
   // The share of a frame its shutter is open, as update_clip takes it; nothing for a clip with none.
-  if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && clip.type !== "light" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
+  if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && clip.type !== "light" && clip.type !== "camera" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
   // Its turns in depth and its eye, as update_clip takes them and an expect holds them; nothing for a clip with none. A
   // tilt with both turns 0 draws flat but is still said, so that what is said is what the clip has.
   const tilt = "tilt" in clip ? clip.tilt : null;
   if (tilt) out += ` tilt=${JSON.stringify(tilt)}`;
+  // How near a camera's move takes it, as update_clip takes it; nothing for a clip at the depth leaving it out means.
+  if (takesDepth(clip) && depthOf(clip) !== DEPTH_DEFAULT) out += ` depth=${clip.depth}`;
   if ((clip.type === "video" || clip.type === "image") && (clip.rounding ?? 0) > 0) out += ` rounding=${clip.rounding}`;
   if ((clip.type === "video" || clip.type === "image") && clip.chroma) out += ` chroma=${JSON.stringify(clip.chroma)}`;
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;
@@ -180,6 +183,19 @@ function describeLight(clip: LightClip): string {
   return `light="${clip.light}" seed=${clip.seed} color="${clip.color}"${set.join("")}`;
 }
 
+// A camera's move as an update_clip patch takes it: where it looks always, then its zoom and its roll when they are
+// not at rest, then its shake as the JSON its `shake` takes, and how far into its shake it starts, in whole frames,
+// when that is not 0. Its opacity, stretch, flips and crop are never used, so they are left out.
+function describeCamera(clip: CameraClip): string {
+  const t = clip.transform;
+  let out = `x=${t.x} y=${t.y}`;
+  if (t.scale !== 1) out += ` scale=${t.scale}`;
+  if (t.rotation !== 0) out += ` rotation=${t.rotation}`;
+  if (clip.shake) out += ` shake=${JSON.stringify(clip.shake)}`;
+  if ((clip.in ?? CAMERA_IN_DEFAULT) !== CAMERA_IN_DEFAULT) out += ` in=${clip.in}`;
+  return out;
+}
+
 // A sound fade is only worth a word when the clip has one, in frames as update_clip takes them.
 function fadeSuffix(clip: MediaClip): string {
   return `${(clip.fadeIn ?? 0) > 0 ? ` fadeIn=${clip.fadeIn}` : ""}${(clip.fadeOut ?? 0) > 0 ? ` fadeOut=${clip.fadeOut}` : ""}`;
@@ -205,6 +221,8 @@ function describeClip(clip: Clip, fps: number): string {
   if (clip.type === "caption") return `  ${clip.id}  caption  ${range}  asset=${clip.assetId}`;
   // A light draws itself: its kind and its colour say what.
   if (clip.type === "light") return `  ${clip.id}  light(${clip.light})  ${range}  ${clip.color}${describeEffects(clip, fps, false)}`;
+  // A camera draws nothing: where it looks says what it does.
+  if (clip.type === "camera") return `  ${clip.id}  camera  ${range}  ${describeCamera(clip)}${describeEffects(clip, fps, false)}`;
   return `  ${clip.id}  ${clip.type}  ${range}  asset=${clip.assetId} in=${framesToSeconds(clip.in, fps)}s speed=${clip.speed} vol=${clip.volume}${fadeSuffix(clip)}${captionsSuffix(clip)}${slotSuffix(clip.slot)}${describeEffects(clip, fps, false)}`;
 }
 
@@ -271,6 +289,7 @@ function describeClipInDetail(clip: Clip, fps: number): string {
   if (clip.type === "adjustment") return `${head}  amount=${t.opacity}` + describeEffects(clip, fps, true);
   if (clip.type === "caption") return `${head}  asset="${escapeQuoted(clip.assetId)}"`;
   if (clip.type === "light") return `${head}  ${describeLight(clip)}  x=${t.x} y=${t.y}` + describeTransformChanges(t, clip.type) + describeEffects(clip, fps, true);
+  if (clip.type === "camera") return `${head}  ${describeCamera(clip)}` + describeEffects(clip, fps, true);
   if (clip.type === "nest") {
     // Its own line, then what it holds, each clip as it is on the nest's own timeline (which starts at 0).
     const inner = clip.tracks.flatMap((track) => track.clips.map((held) => `\n      in ${track.kind} "${track.name}": ${describeClipInDetail(held, fps).trimStart()}`));

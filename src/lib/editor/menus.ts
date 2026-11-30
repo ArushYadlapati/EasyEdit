@@ -3,6 +3,7 @@ import { docDuration, isCropped, isNest, type LightKind, type MediaClip, type Tr
 import { splitIntoLinesOps } from "@/lib/captions/actions";
 import { addAdjustmentOps } from "./adjustment";
 import { addLightOps } from "./lights";
+import { addCameraOps } from "./camera";
 import { duplicateTrackOps, reorderTrackOps, splitOps } from "./commands";
 import { soundClipsOf } from "./sound";
 import { CUT_SOUNDS, cutSoundOps } from "./sound-design";
@@ -229,8 +230,8 @@ export function clipMenu(state: EditorState): MenuEntry[] {
     return { id: command, label, command, disabled: (edit && blocked) || unavailable, ...extra, ...(edit && { edit }) };
   };
   const single = selection.clipIds.length === 1 ? (findClip(doc, selection.clipIds[0])?.clip ?? null) : null;
-  // A light has no picture to cut the sides off.
-  const croppable = single !== null && single.type !== "audio" && single.type !== "caption" && single.type !== "light" && !(single.type === "placeholder" && single.accepts === "audio");
+  // A light and a camera have no picture to cut the sides off.
+  const croppable = single !== null && single.type !== "audio" && single.type !== "caption" && single.type !== "light" && single.type !== "camera" && !(single.type === "placeholder" && single.accepts === "audio");
   const typeable = single !== null && single.type === "text";
   // A sound meets a picture or a title on its cut: not another sound, and not a caption.
   const soundable = single !== null && single.type !== "audio" && single.type !== "caption" && !(single.type === "placeholder" && single.accepts === "audio");
@@ -289,7 +290,7 @@ export function clipMenu(state: EditorState): MenuEntry[] {
   ];
 }
 
-export type LaneMenuId = "paste" | "track-duplicate" | "track-remove" | "adjustment-layer" | "light" | "add-video" | "add-overlay" | "add-text" | "add-audio" | "add-caption" | "add-shape";
+export type LaneMenuId = "paste" | "track-duplicate" | "track-remove" | "adjustment-layer" | "light" | "camera" | "add-video" | "add-overlay" | "add-text" | "add-audio" | "add-caption" | "add-shape";
 
 // The kind of light the timeline's menu adds.
 export const LANE_LIGHT: LightKind = "flare";
@@ -332,6 +333,8 @@ export function laneMenu(state: EditorState, canPaste: boolean, trackId: string 
   entries.push(entry("adjustment-layer", "Add adjustment layer", !addAdjustmentOps(doc, state.playhead, { clip: "new", track: "new" }).ok, { separatorBefore: true }));
   // A light goes in the same way. The menu adds a lens flare, the first of the kinds; its Kind in Inspect picks another.
   entries.push(entry("light", "Add light", !addLightOps(doc, state.playhead, LANE_LIGHT, { clip: "new", track: "new" }, 0).ok));
+  // And a camera, which moves the pictures under it.
+  entries.push(entry("camera", "Add camera", !addCameraOps(doc, state.playhead, { clip: "new", track: "new" }).ok));
   return entries;
 }
 

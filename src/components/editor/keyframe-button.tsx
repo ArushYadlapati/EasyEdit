@@ -7,7 +7,7 @@ import { kenBurns, toggleKeyframe } from "@/lib/editor/actions";
 import { clipFrame, keyState, neighbourKeyframe, type KeyState } from "@/lib/editor/keyframe-edit";
 import { findClip, viewDoc, type EditorState } from "@/lib/editor/store";
 import { useSpeedFit } from "./use-speed-fit";
-import type { KeyframeProp } from "@/lib/timeline";
+import type { Clip, KeyframeProp } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "./context";
 
 export const PROP_LABEL: Record<KeyframeProp, string> = {
@@ -50,6 +50,14 @@ export const PROP_LABEL: Record<KeyframeProp, string> = {
   cropBottom: "Crop bottom",
 };
 
+// A camera's keyframes by the names its fields go by: where it looks, its zoom and its roll.
+const CAMERA_KEY_LABEL: Partial<Record<KeyframeProp, string>> = { x: "Look at X", y: "Look at Y", scale: "Zoom", rotation: "Roll" };
+
+// What a keyframed property of this kind of clip is called, in Inspect and in the Effects tab.
+export function keyframeName(clip: Pick<Clip, "type">, prop: KeyframeProp): string {
+  return (clip.type === "camera" ? CAMERA_KEY_LABEL[prop] : undefined) ?? PROP_LABEL[prop];
+}
+
 function stateOf(s: EditorState, clipId: string, prop: KeyframeProp): KeyState {
   const clip = findClip(viewDoc(s), clipId)?.clip;
   return clip ? keyState(clip, prop, clipFrame(clip, s.playhead)) : "none";
@@ -66,14 +74,15 @@ function Diamond({ state }: { state: KeyState }) {
 }
 
 // Adds a keyframe of the property at the playhead, or removes the one there; its name says which a click does.
-export function KeyframeButton({ clipId, prop }: { clipId: string; prop: KeyframeProp }) {
+// name: what the property is called beside it, when not its usual name.
+export function KeyframeButton({ clipId, prop, name = PROP_LABEL[prop] }: { clipId: string; prop: KeyframeProp; name?: string }) {
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
   const state = useEditor((s) => stateOf(s, clipId, prop));
   const fit = useSpeedFit();
   return (
     <IconButton
-      label={`${state === "here" ? "Remove" : "Add"} ${PROP_LABEL[prop]} keyframe`}
+      label={`${state === "here" ? "Remove" : "Add"} ${name} keyframe`}
       pressed={state === "here"}
       data-key={state}
       data-edit-control

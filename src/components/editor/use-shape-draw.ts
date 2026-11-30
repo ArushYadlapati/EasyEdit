@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { useEffect, useMemo, type PointerEvent as ReactPointerEvent } from "react";
 import { SNAP_CSS_PX } from "@/lib/editor/canvas-drag";
 import { fromScreen, type PreviewSurface } from "@/lib/editor/canvas-geometry";
+import { placedUnderCamera } from "@/lib/editor/camera";
 import { MESSAGES } from "@/lib/editor/messages";
 import { drawnGeometry, placeShape, redrawShape, snapPoint } from "@/lib/editor/shape-draw";
 import { viewDoc, type EditorStore } from "@/lib/editor/store";
@@ -72,7 +73,8 @@ export function createShapeDraw(store: EditorStore, surface: PreviewSurface, dep
       s.clipId = placement.clipIds[0] ?? null;
     }
     s.ops = redrawShape(s.ops, geometry);
-    state.setGesture(s.ops);
+    // Under a camera the shape's own place, size and turn are what the camera then draws on the drag.
+    state.setGesture(placedUnderCamera(state.doc, s.ops, state.playhead, true));
   }
 
   function onMove(e: PointerEvent) {

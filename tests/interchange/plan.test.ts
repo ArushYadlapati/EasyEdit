@@ -174,7 +174,7 @@ describe("writing the project out", () => {
     expect(xml.clips).toBe(5);
     expect(xml.text).toContain("<name>My cut</name>");
     expect(xml.notes).toEqual([
-      "1 clip that is text, a shape, a light, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.",
+      "1 clip that is text, a shape, a light, a camera, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.",
       "1 freeze frame is written as plain clips.",
       "Colors, effects, crops, positions and keyframes are not part of these files. Relink the media by file name in the other program.",
     ]);
@@ -189,7 +189,7 @@ describe("writing the project out", () => {
     for (const format of ["fcp7", "otio", "edl"] as const) {
       const written = exportTimeline(d, "My cut", LIBRARY, format);
       expect(written.clips, format).toBe(5);
-      expect(written.notes, format).toContain("2 clips that are text, a shape, a light, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.");
+      expect(written.notes, format).toContain("2 clips that are text, a shape, a light, a camera, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.");
       expect(written.text, format).not.toMatch(/flare/i);
     }
   });
@@ -211,6 +211,15 @@ describe("writing the project out", () => {
     expect(exportTimeline(project(), "My cut", LIBRARY, "fcp7").notes.join(" ")).not.toContain("built-in");
   });
 
+  it("a camera stays behind too, and the note counts it", () => {
+    const d = project();
+    d.tracks[0].clips.push({ id: "k1", type: "camera", start: 300, duration: 60, transform: { ...DEFAULT_TRANSFORM, scale: 1.5 } });
+    for (const format of ["fcp7", "otio", "edl"] as const) {
+      const written = exportTimeline(d, "My cut", LIBRARY, format);
+      expect(written.clips, format).toBe(5);
+      expect(written.notes, format).toContain("2 clips that are text, a shape, a light, a camera, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.");
+    }
+  });
   it("and what was written comes back into an empty project as the same cut", () => {
     const original = project();
     for (const format of ["fcp7", "otio"] as const) {

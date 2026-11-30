@@ -40,7 +40,7 @@ export type ClipKind = Clip["type"];
 // Says what kind of clip an id is, when that is known.
 export type KindOf = (clipId: string) => ClipKind | undefined;
 
-const KIND_NOUN: Record<ClipKind, string> = { text: "text", video: "a video clip", image: "an image", audio: "an audio clip", placeholder: "an empty slot", shape: "a shape", adjustment: "an adjustment layer", nest: "a nest", caption: "captions", light: "a light" };
+const KIND_NOUN: Record<ClipKind, string> = { text: "text", video: "a video clip", image: "an image", audio: "an audio clip", placeholder: "an empty slot", shape: "a shape", adjustment: "an adjustment layer", nest: "a nest", caption: "captions", light: "a light", camera: "a camera" };
 const nounFor = (kind: ClipKind | undefined) => (kind ? KIND_NOUN[kind] : "a clip");
 
 // What a row can say about one clip besides its kind: its words or its file's name, else the name of its track.
@@ -84,6 +84,8 @@ const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boole
   ["opacity", (p) => has(p.transform, "opacity")],
   ["motion blur", (p) => "motionBlur" in p],
   ["tilt", (p) => "tilt" in p],
+  ["depth", (p) => "depth" in p], // how near a camera's move takes a clip
+  ["shake", (p) => "shake" in p], // a camera's
   ["fit", (p) => has(p.transform, "fit")],
   ["crop", (p) => has(p.transform, "crop")],
   ["source", (p) => "assetId" in p],
@@ -94,6 +96,11 @@ const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boole
   ["reverb", (p) => has(p.sound, "reverb") || has(p.sound, "reverbSize")],
   ["stereo width", (p) => has(p.sound, "width")],
 ];
+
+// A camera's transform is its move and its `in` is how far into its shake it starts, so those parts of it go by what
+// they are to a camera.
+const CAMERA_ASPECT: Record<string, string> = { position: "look at", scale: "zoom", rotation: "roll", "start point": "shake" };
+const asCamera = (names: string[]) => [...new Set(names.map((name) => CAMERA_ASPECT[name] ?? name))];
 
 function has(part: unknown, key: string): boolean {
   return typeof part === "object" && part !== null && key in part;
@@ -110,12 +117,13 @@ function listed(names: string[]): string {
 // is named ("Changed “beach.mp4”: volume"), and new words alone read "Changed text to “Summer trip”".
 function summarizeClipUpdates(ops: OpOf<"update_clip">[], kindOf: KindOf, aboutOf?: AboutOf): string {
   const clips = new Set(ops.map((o) => o.clipId));
-  const aspects = ASPECTS.filter(([, touched]) => ops.some((o) => touched(o.patch))).map(([name]) => name);
+  let aspects = ASPECTS.filter(([, touched]) => ops.some((o) => touched(o.patch))).map(([name]) => name);
   if (aspects.length === 0) return count(clips.size, "Edited a clip", (k) => `Edited ${k} clips`);
   if (clips.size > 1) return `Changed ${clips.size} clips: ${listed(aspects)}`;
   // Only text has wording and a text style, so a patch that touches them names its own kind.
   const isText = ops.some((o) => "text" in o.patch || "style" in o.patch);
   const kind = kindOf(ops[0].clipId) ?? (isText ? "text" : undefined);
+  if (kind === "camera") aspects = asCamera(aspects);
   if (!aboutOf) return `Changed ${nounFor(kind)}: ${listed(aspects)}`;
   const words = ops.findLast((o) => typeof o.patch.text === "string")?.patch.text;
   if (aspects.length === 1 && aspects[0] === "wording" && typeof words === "string" && words.trim() !== "") return `Changed text to ${quoted(words)}`;

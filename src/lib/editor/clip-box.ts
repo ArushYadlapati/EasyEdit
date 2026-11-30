@@ -26,8 +26,8 @@ export const CROP_MIN_SHOWN = 0.05;
 // A clip's box as the preview draws it, from its centre, before scale, stretch and rotation: the whole picture or
 // text box, and the part the crop keeps. Audio has none, nor has a light that fills the frame.
 export function clipRects(doc: TimelineDoc, clip: Clip, sizer: Sizer): { full: LocalRect; kept: LocalRect } | null {
-  // Sound, an adjustment layer and captions have no box of their own on the frame.
-  if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) return null;
+  // Sound, an adjustment layer, captions and a camera have no box of their own on the frame.
+  if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || clip.type === "camera" || (clip.type === "placeholder" && clip.accepts === "audio")) return null;
   // A light is not a picture with sides. One with a source has a box round that source; one that fills the frame has
   // none. Neither takes a crop.
   if (clip.type === "light") {
