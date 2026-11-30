@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookMatch, filmLookPatch } from "@/lib/color/film-looks";
+import { clipMenu } from "@/lib/editor/menus";
+import { nestOps } from "@/lib/editor/nest";
 import { separateAudioOps } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import {
@@ -30,6 +32,7 @@ import {
 import {
   CAMERA_EXAMPLES,
   COLOR_EXAMPLES,
+  EXAMPLE_ADD_IMPACT,
   EXAMPLE_BACKWARD,
   EXAMPLE_BLUR_A_FACE,
   EXAMPLE_BUILD_RISE_FROM_MIDDLE,
@@ -54,6 +57,7 @@ import {
   EXAMPLE_SHINE,
   EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE,
   EXAMPLE_SOUND_TRACK,
+  EXAMPLE_SPANS,
   EXAMPLE_TILT_FLOOR,
   EXAMPLE_TILT_SWING,
   EXAMPLE_TITLE_DESIGNED,
@@ -75,7 +79,7 @@ import { needsFinisher } from "@/lib/render/grade";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines } from "@/lib/skills";
 import { BlendMode, KeyframeProp, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, isHeld, isReversed, prepareOps, sourceRange, type MediaClip, type TimelineDoc } from "@/lib/timeline";
-import { sampleDoc } from "../editor/fixtures";
+import { makeStore, sampleDoc } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 import { insertAsset } from "../media/context";
@@ -452,6 +456,18 @@ describe("the Stock and Sound sections", () => {
     }
   });
 
+  it("say which sounds that hit at their start still start before the cut at 30 frames a second, as their anchors put them", () => {
+    const early = BUILT_IN_SOUNDS.filter((s) => s.group !== "whoosh" && s.group !== "riser" && Math.floor(s.anchor * 30) > 0);
+    expect(early.length).toBeGreaterThan(0);
+    const before = (n: number) => `${n} ${n === 1 ? "frame" : "frames"} before it`;
+    expect(SOUND_REFERENCE).toContain(`At 30 fps that is the cut itself for every impact, horn, tick and other sound whose hit is at its start, but ${andList(early.map((s) => `${s.id} (${before(Math.floor(s.anchor * 30))})`))};`);
+    expect(SOUND_REFERENCE).not.toContain("So an impact, a boom, a horn or a tick starts on the cut");
+  });
+
+  it("show add_media putting a built-in sound on the timeline with the input its own test sends", () => {
+    expect(SOUND_REFERENCE).toContain(`through add_media (${JSON.stringify(EXAMPLE_ADD_IMPACT)}) or add_clip`);
+  });
+
   it("place each example sound by its anchor, so its hit lands on the cut the guide says, at 30 frames a second", () => {
     for (const [example, cut] of [[EXAMPLE_IMPACT, 120], [EXAMPLE_WHOOSH, 90], [EXAMPLE_RISER, 300]] as const) {
       expect(example.clip.start, example.clip.id).toBe(cut - Math.floor(builtInSound(example.clip.assetId)!.anchor * 30));
@@ -483,6 +499,25 @@ describe("the Text looks section", () => {
     }
     const designed = d.tracks[1].clips.find((clip) => clip.type === "text" && clip.text === "THE RETURN");
     expect(designed).toMatchObject({ style: EXAMPLE_TITLE_DESIGNED.clip.style });
+  });
+
+  it("says how a title gets a picture's glow, blur or grade: a person nests it with the editor's own Nest, and the nest takes them", () => {
+    expect(TEXT_LOOKS_REFERENCE).toContain('ask the person to right-click it on the timeline and press Nest ("Nest clips" for several), then set them on the nest by the id get_project shows for it');
+    const store = makeStore();
+    store.getState().select(["x1"]);
+    expect(clipMenu(store.getState()).find((entry) => entry.id === "nest")).toMatchObject({ label: "Nest", disabled: false });
+    const nesting = nestOps(sampleDoc(), ["x1"], () => "n1");
+    expect(nesting.ok).toBe(true);
+    const nested = run(sampleDoc(), nesting.ok ? nesting.ops : []);
+    expect(() => run(sampleDoc(), [{ op: "update_clip", clipId: "x1", patch: { adjust: { glow: 0.5 } } }])).toThrow();
+    expect(clipIn(run(nested, [{ op: "update_clip", clipId: "n1", patch: { adjust: { glow: 0.5, glowThreshold: 0.6 } } }]), "n1")).toMatchObject({ type: "nest", adjust: { glow: 0.5 } });
+  });
+
+  it("shows word styles the engine takes on the spaced title, and the project text shows them", () => {
+    expect(TEXT_LOOKS_REFERENCE).toContain(`- spans give part of the text its own color, fontWeight, italic or underline: ${JSON.stringify(EXAMPLE_SPANS.patch.spans)}, from and to counting characters`);
+    const d = run(sampleDoc(), [EXAMPLE_TITLE_SPACED, EXAMPLE_SPANS]);
+    expect(clipIn(d, "x1")).toMatchObject({ text: "COMING SOON", spans: EXAMPLE_SPANS.patch.spans });
+    expect(lineOf(d, "x1")).toContain(`spans=${JSON.stringify(EXAMPLE_SPANS.patch.spans)}`);
   });
 
   it("teaches the fix for letters typed apart, and that a glow needs a size", () => {

@@ -1,4 +1,5 @@
 import type { OpInput } from "@/lib/timeline";
+import type { MediaItem } from "./tools/add-media";
 
 // Example ops for agents, as the notes of the work that built each feature give them, kept in one place so that what
 // agents are shown is what the tests apply. Each list is applied, as written and in its order, by the test named
@@ -27,6 +28,9 @@ export const EXAMPLE_TITLE_DESIGNED = {
     style: { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center", letterSpacing: 0.15, wrap: false, gradientColor: "#ff8a00", glowColor: "#ff5a00", glowSize: 30, glowStrength: 2, outlineColor: "#3a1200", outlineWidth: 3 },
   },
 } satisfies OpInput;
+// The first word of the spaced title in its own colour: tests/mcp/guide.test.ts, "the Text looks section". The guide
+// prints its spans.
+export const EXAMPLE_SPANS = { op: "update_clip", clipId: "x1", patch: { spans: [{ from: 0, to: 4, color: "#ffd400" }] } } satisfies OpInput;
 export const DESIGNED_TITLE_EXAMPLES: OpInput[] = [
   EXAMPLE_TITLE_SPACED,
   EXAMPLE_TITLE_GOLD,
@@ -308,6 +312,9 @@ export const EXAMPLE_SHORT_RISER = { op: "add_clip", trackId: "a2", clip: { id: 
 export const EXAMPLE_DRONE = { op: "add_clip", trackId: "a1", clip: { id: "bed", type: "audio", assetId: "sfx:drone-dark", start: 300, duration: 240, in: 0, speed: 1, volume: 0.5, fadeOut: 30, transform: { ...MIDDLE } } } satisfies OpInput;
 export const EXAMPLE_HIT_TONE = { op: "update_clip", clipId: "hit", patch: { volume: 0.9, pan: -0.2, sound: { bass: 3 } } } satisfies OpInput;
 export const SOUND_KIT_EXAMPLES: OpInput[] = [EXAMPLE_IMPACT, EXAMPLE_SOUND_TRACK, EXAMPLE_WHOOSH, EXAMPLE_RISER, EXAMPLE_SHORT_RISER, EXAMPLE_DRONE, EXAMPLE_HIT_TONE];
+// The same impact through add_media, four seconds in: tests/mcp/built-in-sounds.test.ts, "add_media takes one by its
+// id".
+export const EXAMPLE_ADD_IMPACT = { asset_id: "sfx:impact-deep", start_seconds: 4 } satisfies MediaItem;
 
 // Mixing: tests/mcp/mixing.test.ts, "takes the notes' example ops as written", sent through the connector at 30
 // frames a second.

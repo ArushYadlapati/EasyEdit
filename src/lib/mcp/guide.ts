@@ -43,6 +43,7 @@ import {
 } from "@/lib/timeline";
 import {
   COLOR_EXAMPLES,
+  EXAMPLE_ADD_IMPACT,
   EXAMPLE_BACKWARD,
   EXAMPLE_BLUR_A_FACE,
   EXAMPLE_BUILD_RISE_FROM_MIDDLE,
@@ -66,6 +67,7 @@ import {
   EXAMPLE_SHINE,
   EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE,
   EXAMPLE_SOUND_TRACK,
+  EXAMPLE_SPANS,
   EXAMPLE_TILT_FLOOR,
   EXAMPLE_TILT_SWING,
   EXAMPLE_TITLE_DESIGNED,
@@ -210,6 +212,16 @@ export const STOCK_REFERENCE = [
 ].join("\n");
 
 export const EXAMPLE_VOLUME_KEYS = [{ at: 0, value: 1 }, { at: 15, value: 0.25 }];
+// "sfx:stinger (9 frames before it) and sfx:braam-low (1 frame before it)": the sounds that hit near their start (not
+// a whoosh or a riser) but still start before the cut at 30 fps, as floor(anchor × 30) puts them.
+const EARLY_AT_30 = (() => {
+  const early = BUILT_IN_SOUNDS.filter((s) => s.group !== "whoosh" && s.group !== "riser" && Math.floor(s.anchor * 30) > 0);
+  const named = early.map((s) => {
+    const n = Math.floor(s.anchor * 30);
+    return `${s.id} (${n} ${n === 1 ? "frame" : "frames"} before it)`;
+  });
+  return named.length <= 1 ? named.join("") : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+})();
 export const SOUND_REFERENCE = [
   `- pan (video and audio clips, set with update_clip) places the sound from -1 (left) through 0 (the middle) to 1 (right). get_project shows pan=N.`,
   `- sound is a clip's clean-up: {"lowCut":true,"gate":G,"bass":dB,"mid":dB,"treble":dB,"compress":C,"denoise":D}. gate, compress and denoise run 0 to 1, the three tone bands -12 to 12 dB. It merges part by part: name only the parts you change, and a part never set is off. The editor's Clean up voice is ${JSON.stringify({ op: "update_clip", clipId: "C", patch: { sound: VOICE_CLEANUP } })}. get_project shows sound={...}.`,
@@ -217,10 +229,9 @@ export const SOUND_REFERENCE = [
   `- A track's volume, ${JSON.stringify({ op: "update_track", trackId: "a1", patch: { volume: 0.5 } })}, makes every clip on it louder or quieter on top of its own; get_project shows vol=N after the track. muted:true silences a track.`,
   `- To duck music under speech, key the music clip's volume down to ${DUCK_LEVEL} of its level over about ${DUCK_RAMP_SECONDS} s before each stretch of speech, and back up over the same after it. You can't hear the footage, so go by its captions, or ask where people talk.`,
   "- Music under a short video starts at frame 0, sits at about 0.2 to 0.35 while someone talks, and fades out (fadeOut) over its last second or so.",
-  "- Built-in sounds need no file, upload, storage or stock search, in any space: an audio clip whose assetId is one of the kit's ids, through add_media (" +
-    '{"asset_id":"sfx:impact-deep","start_seconds":4}) or add_clip. list_assets does not list them; get_project shows asset="sfx:…". Each is listed with its length and its anchor, the seconds from its start to its hit:',
+  `- Built-in sounds need no file, upload, storage or stock search, in any space: an audio clip whose assetId is one of the kit's ids, through add_media (${JSON.stringify(EXAMPLE_ADD_IMPACT)}) or add_clip. list_assets does not list them; get_project shows asset="sfx:…". Each is listed with its length and its anchor, the seconds from its start to its hit:`,
   ...SOUND_GROUPS.map((group) => `  ${group.name}: ${BUILT_IN_SOUNDS.filter((s) => s.group === group.id).map((s) => `${s.id} (${s.name}, ${s.seconds} s, ${s.anchor === 0 ? "no hit" : `hit at ${s.anchor} s`})`).join("; ")}.`),
-  "- To put a sound's hit on a cut at frame C, start it at C - floor(anchor × fps). So an impact, a boom, a horn or a tick starts on the cut; a whoosh starts its anchor before the cut and passes on it; a riser or the reverse swell starts its anchor before the cut and stops on it. A drone has no hit (anchor 0). A clip of one runs at most floor(seconds × fps) frames at speed 1.",
+  `- To put a sound's hit on a cut at frame C, start it at C - floor(anchor × fps). At 30 fps that is the cut itself for every impact, horn, tick and other sound whose hit is at its start, but ${EARLY_AT_30}; at another frame rate, work it out. A whoosh starts its anchor before the cut and passes on it; a riser or the reverse swell starts its anchor before the cut and stops on it. A drone has no hit (anchor 0). A clip of one runs at most floor(seconds × fps) frames at speed 1.`,
   "- For a shorter build, raise the riser's in by N frames and its start by N, so its top stays on the cut. Use a shorter riser rather than a faster speed.",
   "- The kit is balanced against itself: a hit at volume 1, a whoosh or a riser under speech at 0.6 to 0.8, a drone under a voice at 0.3 to 0.5. sfx:impact-deep, sfx:boom and sfx:sub-drop are mostly below 80 Hz and barely heard on a phone's speaker: for a short, use sfx:impact-hard, or lay the two together.",
   `- sound also places the sound in a space: echo (0 to 1, how loud the repeats are) with echoTime (${ECHO_SECONDS_MIN} to ${ECHO_SECONDS_MAX} s between repeats; ${ECHO_SECONDS} when left out), reverb (0 to 1, how much of a room) with reverbSize (0 a small room to 1 a hall; 0.5 when left out), and width (-1 one channel, 0 as recorded, 1 wide). echoTime and reverbSize alone switch nothing on.`,
@@ -242,12 +253,12 @@ export const TEXT_LOOKS_REFERENCE = [
   "- gradientColor (hex) makes the fill travel from color to it, over the letters' own height; gradientAngle -180 to 180 degrees is the way it travels (90, top to bottom, when left out; 0 is left to right). A word with a color of its own in spans keeps it.",
   "- glowColor and glowSize together give a soft light round the letters, drawn under the shadow and the letters. Send both: glowSize (0 to 400 project px) is 0 until set, and a glowColor alone draws nothing. About a quarter of the font size is a good size. glowStrength 0 to 3: 1 (when left out) is soft, 3 is hot.",
   "- Send a look's color as null to take it off: gradientColor, glowColor, outlineColor, shadowColor, backgroundColor.",
-  '- spans give part of the text its own color, fontWeight, italic or underline: [{"from":0,"to":4,"color":"#ffd400"}], from and to counting characters, in order and never overlapping. null removes them.',
+  `- spans give part of the text its own color, fontWeight, italic or underline: ${JSON.stringify(EXAMPLE_SPANS.patch.spans)}, from and to counting characters, in order and never overlapping. null removes them.`,
   '- A build moves the text a piece at a time. animationIn and animationOut also take by ("clip", the whole text, when left out; "line", "word" or "letter"), stagger (0 every piece together to 1 one after another; 0.5 when left out), order ("forward", "backward", "center", "edges" or "random") and ease. frames is the whole build, not each piece\'s. typewriter always types letter by letter and ignores by, stagger and order.',
   '- preset "custom" travels from a state of its own, from {"x","y" (in font sizes, -4 to 4, right and down), "scale" (0 to 4), "rotation" (-360 to 360), "opacity" (0 to 1), "blur" (0 to 100 project px)}: in from it to rest, out from rest to it. custom needs from, and no other preset takes it. A part left out is as at rest.',
   `- shine sends a band of light across the letters: {"at":F,"frames":F}, at counted from the clip's start (it may be negative), frames 1 to ${LIMITS.effectFramesMax}; every (frames from one crossing's start to the next, at least frames; once when left out), angle (-80 to 80, 20 when left out), width (0.02 to 1 of the text's width, 0.25), color (#ffffff) and strength (0 to 1, 0.8). null removes it. It lights only the letters.`,
   "- keyframes.letterSpacing opens a title out or closes it up as it plays. Its lines are broken once, at the widest spacing it reaches, so a long title may sit on two lines throughout: set wrap false and break it yourself.",
-  "- Text takes no adjust or grade. For Stylize's glow, a blur or a grade on a title, nest it and set them on the nest (see Color and effects).",
+  '- Text takes no adjust or grade. For Stylize\'s glow, a blur or a grade on a title, it must be inside a nest: ask the person to right-click it on the timeline and press Nest ("Nest clips" for several), then set them on the nest by the id get_project shows for it (see Color and effects).',
   "Examples, on a text x1 on track t1: a wide title kept on one line; a soft glow; letters rising out of a blur from the middle out; one shine; a whole designed title added in one op:",
   ...examples([EXAMPLE_TITLE_SPACED, EXAMPLE_TITLE_GLOW, EXAMPLE_BUILD_RISE_FROM_MIDDLE, EXAMPLE_SHINE, EXAMPLE_TITLE_DESIGNED]),
   'For type that reads well, see topic "on-screen-text".',
@@ -262,7 +273,7 @@ const filmLookLines = () =>
 
 // A picture's colour numbers, its grade, the film looks, and the ways one picture is laid over another.
 export const COLOR_REFERENCE = [
-  "- Video, image, nest and adjustment layer clips take adjust and grade; text, shapes and lights do not (nest a title to grade it or make it glow). update_clip merges both part by part: name only what you change.",
+  "- Video, image, nest and adjustment layer clips take adjust and grade; text, shapes and lights do not (a title nested in the editor does: see Text looks). update_clip merges both part by part: name only what you change.",
   "- adjust: brightness, contrast, saturation, temperature (each -1 to 1; temperature below 0 cooler), hue (-180 to 180 degrees), blur (0 to 200 project px), vignette (0 to 1). The stylized ones, drawn on the graphics card: sharpen, grain, split, glitch, vhs (0 to 1) and pixelate (its blocks' size, 0 to 200 px). 0, or left out, is off.",
   `- glow (0 to 1) lays the bright parts back over the picture as light. glowSpread (0 to 1) is how far it reaches, ${share(GLOW_REACH_LEAST)} to ${share(GLOW_REACH_MOST)} of the frame's shorter side, and glowThreshold (0 to 1) how bright a part must be to glow. Send glowThreshold with glow: at 0 the whole picture glows as a haze; about 0.7 only the highlights bloom. Keep glow under about 0.7. A glow over the whole picture belongs on an adjustment layer.`,
   "- dirBlur (0 to 400 project px) smears the picture along a line at dirBlurAngle (-180 to 180 degrees; 0 sideways, 90 up and down). zoomBlur (0 to 1) smears it towards its middle. glowSpread, glowThreshold and dirBlurAngle only shape an effect: alone they change nothing.",

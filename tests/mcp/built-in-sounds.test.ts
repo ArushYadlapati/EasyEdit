@@ -9,7 +9,7 @@ import type { MediaClip } from "@/lib/timeline";
 import { makeTestDb } from "../helpers/db";
 import { CLIP_TRANSFORM as transform, insertAsset } from "../media/context";
 import { toolContext } from "./context";
-import { SOUND_KIT_EXAMPLES } from "@/lib/mcp/guide-examples";
+import { EXAMPLE_ADD_IMPACT, SOUND_KIT_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 // A project in a space whose library is empty: nothing a built-in sound needs is there.
 async function setup() {
@@ -52,7 +52,7 @@ describe("built-in sounds on the server", () => {
 
   it("add_media takes one by its id and puts it on an audio track for its whole length", async () => {
     const { ctx, id, sounds } = await setup();
-    const result = await addMediaTool(ctx, { project_id: id, expected_version: 0, items: [{ asset_id: "sfx:impact-deep", start_seconds: 4 }] });
+    const result = await addMediaTool(ctx, { project_id: id, expected_version: 0, items: [EXAMPLE_ADD_IMPACT] });
     expect(result.isError, result.text).toBe(false);
     expect(result.text.split("\n")[0]).toBe("Added 1 clip as version 1.");
     expect((await sounds()).map((c) => [c.type, c.assetId, c.start, c.duration, c.in])).toEqual([["audio", "sfx:impact-deep", 120, 84, 0]]);
