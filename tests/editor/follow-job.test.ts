@@ -3,7 +3,8 @@ import { followClip, stickClip, type FollowDeps, type Scan } from "@/lib/editor/
 import { MESSAGES } from "@/lib/editor/messages";
 import type { ScanStep } from "@/lib/editor/scan-step";
 import { packMoves } from "@/lib/media/steady";
-import { DEFAULT_TRANSFORM, type Keyframe, type TimelineDoc } from "@/lib/timeline";
+import { sourceSeconds } from "@/lib/render/source-time";
+import { DEFAULT_TRANSFORM, effectiveTransform, type Keyframe, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { assetView } from "../helpers/media-services";
 import { docWithCaptions } from "../helpers/docs";
 import { makeStore, noticesOf, text, video } from "./fixtures";
@@ -183,6 +184,26 @@ describe("following what is under a clip", () => {
     expect([x![0].at, x!.at(-1)!.at]).toEqual([0, 59]);
     expect(Math.abs(x![0].value - share(slow(2)).x)).toBeLessThan(0.012);
     expect(Math.abs(x!.at(-1)!.value - share(slow(2 + (59 * 2) / 30)).x)).toBeLessThan(0.012);
+  });
+
+  it("takes each frame of the clip from its own moment of the file along a video's speed ramp", async () => {
+    // The video plays as recorded up to the title, then speeds up evenly to twice as fast at its end: the title's two
+    // seconds are three of the file, from 1 s on, and more of them near its end.
+    const slow = (seconds: number) => ({ x: 20 + seconds * 30 * 0.75, y: 30 + seconds * 30 * 0.25 });
+    const ramp = { speed: [{ at: 30, value: 1 }, { at: 90, value: 2 }] };
+    const { store, run, scanned, notices } = setUp({ at: share(slow(sourceSeconds(video("c1", 0, 300, { keyframes: ramp }) as MediaClip, 60, 30))), playhead: 60, where: slow, change: (d) => Object.assign(d.tracks[0].clips[0], { keyframes: ramp }) });
+    const under = store.getState().doc.tracks[0].clips[0] as MediaClip;
+    await run();
+    expect(notices).toEqual([MESSAGES.followed]);
+    expect(scanned).toEqual([{ from: 1, to: 4, side: 256 }]);
+    const title = store.getState().doc.tracks[1].clips[0];
+    // At each frame the title sits where the time map says the file is then, not where an even speed would have it.
+    for (const frame of [30, 45, 75, 89]) {
+      const got = effectiveTransform(title, frame).x;
+      expect(Math.abs(got - share(slow(sourceSeconds(under, frame, 30))).x), `frame ${frame}`).toBeLessThan(0.012);
+    }
+    const even = share(slow(1 + (15 * 1.5) / 30)).x; // at the ramp's mean speed, frame 45 would show 1.75 s
+    expect(Math.abs(effectiveTransform(title, 45).x - even)).toBeGreaterThan(0.02);
   });
 
   it("over a stabilized video, it goes where the picture is drawn, not where the file has it", async () => {
