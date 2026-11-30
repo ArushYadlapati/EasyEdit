@@ -3,6 +3,7 @@ import { LIMITS } from "@/lib/limits";
 import { DEFAULT_TRANSFORM, OpInput, TimelineDoc, Transition, applyOps, describe, prepareOps, type Op } from "@/lib/timeline";
 import type { Clip, MediaClip } from "@/lib/timeline/types";
 import { docWithCaptions } from "../helpers/docs";
+import { EXAMPLE_BLUR, EXAMPLE_CUSTOM_IN, EXAMPLE_CUSTOM_OUT, EXAMPLE_EASED_SLIDE, EXAMPLE_FLASH, EXAMPLE_SPIN } from "@/lib/mcp/guide-examples";
 
 const video = (id: string, start: number, duration: number, extra: Record<string, unknown> = {}) =>
   ({ id, type: "video", assetId: "a", start, duration, in: 0, speed: 1, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra }) as Clip;
@@ -34,13 +35,8 @@ function refused(fn: () => unknown, message: RegExp) {
 }
 const line = (d: TimelineDoc, id: string) => describe(d, { detail: true }).split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
 
-// The examples the notes for this work give: each is applied here, as written.
-export const EXAMPLE_CUSTOM_IN = { op: "update_clip", clipId: "c1", patch: { transitionIn: { kind: "custom", frames: 12, from: { x: 0.25, scale: 1.4, rotation: -8, opacity: 0, blur: 30 } } } };
-export const EXAMPLE_CUSTOM_OUT = { op: "update_clip", clipId: "c1", patch: { transitionOut: { kind: "custom", frames: 10, from: { y: -0.3, opacity: 0 }, curve: [0.6, 0, 0.9, 0.4] } } };
-export const EXAMPLE_EASED_SLIDE = { op: "update_clip", clipId: "c1", patch: { transitionIn: { kind: "slide", frames: 14, direction: "up", ease: "ease_in_out" } } };
-export const EXAMPLE_SPIN = { op: "update_clip", clipId: "c1", patch: { transitionIn: { kind: "spin", frames: 12 }, transitionOut: { kind: "spin", frames: 12, direction: "left" } } };
-export const EXAMPLE_BLUR = { op: "update_clip", clipId: "c1", patch: { transitionIn: { kind: "blur", frames: 18 } } };
-export const EXAMPLE_FLASH = { op: "update_clip", clipId: "c1", patch: { transitionIn: { kind: "flash", frames: 6 } } };
+// The examples the notes for this work give, which the editing guide shows agents (guide-examples.ts): each is
+// applied here, as written.
 
 group("a transition's ease, curve and new kinds", () => {
   it("every example in the notes is taken as written, and is what the clip then holds", () => {

@@ -2,6 +2,7 @@ import { describe as group, expect, it } from "vitest";
 import { DEFAULT_TRANSFORM, OpInput, TimelineDoc, applyOps, describe, prepareOps, type Op } from "@/lib/timeline";
 import type { Clip, NestClip } from "@/lib/timeline/types";
 import { docWithCaptions } from "../helpers/docs";
+import { EXAMPLE_MOTION_BLUR, EXAMPLE_MOTION_BLUR_OFF } from "@/lib/mcp/guide-examples";
 
 const media = (id: string, type: "video" | "image" | "audio", start: number, extra: Record<string, unknown> = {}) =>
   ({ id, type, assetId: "a", start, duration: 30, in: 0, speed: 1, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra }) as Clip;
@@ -45,9 +46,8 @@ function refused(fn: () => unknown, message: RegExp) {
 }
 const line = (d: TimelineDoc, id: string) => describe(d, { detail: true }).split("\n").find((l) => l.trimStart().startsWith(`${id} `))!;
 
-// The examples the notes for this work give: each is applied here, as written.
-export const EXAMPLE_MOTION_BLUR = { op: "update_clip", clipId: "x1", patch: { motionBlur: 0.5, keyframes: { x: [{ at: 0, value: -0.3, ease: "ease_out" }, { at: 12, value: 0.5 }] } } };
-export const EXAMPLE_MOTION_BLUR_OFF = { op: "update_clip", clipId: "x1", patch: { motionBlur: 0 } };
+// The examples the notes for this work give, which the editing guide shows agents (guide-examples.ts): each is
+// applied here, as written.
 
 group("motion blur on a clip", () => {
   it("is one number set through update_clip, undone to none through JSON, and set again by the redo", () => {

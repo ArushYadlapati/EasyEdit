@@ -26,6 +26,7 @@ import {
   type TimelineDoc,
 } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
+import { LIGHT_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const patch = (clipId: string, p: Record<string, unknown>, expect?: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId, patch: p, ...(expect && { expect }) }];
@@ -403,34 +404,7 @@ describe("how many motes a light has", () => {
 });
 
 // The ops the lane's notes give as examples, as an agent would send them, in order, to a project with one video
-// track. Kept here so they cannot go stale: each is checked and applied by the real engine.
-const LIGHT_EXAMPLES: OpInput[] = [
-  { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
-  {
-    op: "add_clip",
-    trackId: "lights",
-    clip: { id: "flare1", type: "light", light: "flare", seed: 7, color: "#ffe2b8", color2: "#7fb4ff", start: 0, duration: 90, blend: "screen", transform: { x: 0.28, y: 0.3, scale: 1, rotation: 0, opacity: 1, fit: "cover" } },
-  },
-  {
-    op: "update_clip",
-    clipId: "flare1",
-    patch: { keyframes: { x: [{ at: 0, value: 0.2 }, { at: 90, value: 0.8, ease: "ease_in_out" }] }, transitionIn: { kind: "fade", frames: 12 }, transitionOut: { kind: "fade", frames: 12 } },
-  },
-  {
-    op: "add_clip",
-    trackId: "lights",
-    clip: { id: "leak1", type: "light", light: "leak", seed: 21, color: "#ff7a2f", color2: "#ffc46b", angle: 180, size: 1.2, speed: 1.5, start: 90, duration: 60, blend: "screen", transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 0.8, fit: "cover" } },
-  },
-  {
-    op: "add_clip",
-    trackId: "lights",
-    clip: { id: "snow1", type: "light", light: "snow", seed: 3, color: "#ffffff", density: 0.8, angle: 15, start: 150, duration: 150, blend: "screen", transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" } },
-  },
-  { op: "update_clip", clipId: "snow1", patch: { density: 0.3, size: 1.5, speed: 0.6 }, expect: { density: 0.8 } },
-  { op: "split_clip", clipId: "snow1", at: 210, newClipId: "snow2" },
-  { op: "update_clip", clipId: "snow2", patch: { light: "embers", color: "#ff7a2a", color2: "#ffb347", blend: "add" } },
-];
-
+// track (LIGHT_EXAMPLES, which the editing guide shows agents). Each is checked and applied by the real engine.
 describe("the examples in the lane's notes", () => {
   it("are taken by the engine as written, one after another, and undone whole", () => {
     const start = sampleDoc();

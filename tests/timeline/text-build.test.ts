@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TextAnimationIn, TextAnimationOut, applyOps, describe as describeDoc, prepareOps, type Op, type OpInput, type TextClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
+import { ANIMATED_TITLE_EXAMPLES } from "@/lib/mcp/guide-examples";
 
 // The sample project's x1 is "hi" at 64 px, on frames 0 to 60 of a 30 fps project.
 const x1 = (d: TimelineDoc) => d.tracks[1].clips[0] as TextClip;
@@ -106,32 +107,10 @@ describe("a text animation that builds the text piece by piece", () => {
   });
 });
 
-// The ops the notes for this work give as examples, word for word and in this order.
+// The ops the notes for this work give as examples, word for word and in this order, which the editing guide shows
+// agents (guide-examples.ts).
 describe("the animated-title examples", () => {
-  const EXAMPLES: OpInput[] = [
-    { op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "fade", frames: 24, by: "letter" } } },
-    { op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "custom", frames: 30, by: "letter", stagger: 0.4, order: "center", from: { y: 0.6, opacity: 0, blur: 12 } } } },
-    { op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "pop", frames: 24, by: "word", stagger: 1 } } },
-    { op: "update_clip", clipId: "x1", patch: { animationOut: { preset: "slide_up", frames: 18, by: "line", order: "backward" } } },
-    { op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "custom", frames: 20, ease: "ease_out", from: { scale: 1.3, opacity: 0, blur: 16 } } } },
-    { op: "update_clip", clipId: "x1", patch: { shine: { at: 20, frames: 24 } } },
-    { op: "update_clip", clipId: "x1", patch: { shine: { at: 0, frames: 20, every: 90, angle: 30, width: 0.3, color: "#ffe9a8", strength: 0.6 } } },
-    { op: "update_clip", clipId: "x1", patch: { style: { wrap: false }, keyframes: { letterSpacing: [{ at: 0, value: 0.05, ease: "ease_out" }, { at: 60, value: 0.35 }] } } },
-    { op: "update_clip", clipId: "x1", patch: { animationOut: null, shine: null, keyframes: { letterSpacing: [] } } },
-    {
-      op: "add_clip",
-      trackId: "t1",
-      clip: {
-        type: "text", start: 120, duration: 90, text: "COMING SOON",
-        transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "contain" },
-        style: { fontFamily: "Geist", fontSize: 120, fontWeight: 700, color: "#ffffff", align: "center", letterSpacing: 0.2, wrap: false },
-        animationIn: { preset: "custom", frames: 30, by: "letter", order: "random", from: { y: 0.5, opacity: 0, blur: 10 } },
-        animationOut: { preset: "fade", frames: 15, by: "word", order: "backward" },
-        shine: { at: 36, frames: 24 },
-        keyframes: { letterSpacing: [{ at: 0, value: 0.2 }, { at: 90, value: 0.3 }] },
-      },
-    },
-  ];
+  const EXAMPLES = ANIMATED_TITLE_EXAMPLES;
 
   it("each go through as written, one after another, and every one can be undone", () => {
     let d = sampleDoc();

@@ -3,7 +3,7 @@ import { findClip } from "@/lib/editor/store";
 import { assetIdsToCheck, findMediaProblem } from "@/lib/media/refs";
 import type { AssetFact } from "@/lib/media/service";
 import { sourceSeconds } from "@/lib/render/source-time";
-import { ADJUST_KEYS, DEFAULT_TRANSFORM, applyOps, describe as describeDoc, prepareOps, sourceRange, toTemplateDoc, type Keyframe, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { ADJUST_KEYS, applyOps, describe as describeDoc, prepareOps, sourceRange, toTemplateDoc, type Keyframe, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { KEYFRAME_PROPS, basePatch, propValue, speedValueAt } from "@/lib/timeline/keyframes";
 import { placedTracks } from "@/lib/timeline/nest";
 import { speedAt } from "@/lib/timeline/time-map";
@@ -12,6 +12,7 @@ import { clipMarks } from "@/lib/editor/clip-marks";
 import { LIMITS } from "@/lib/limits";
 import { sampleDoc, video } from "../editor/fixtures";
 import { UP, ramped } from "../helpers/ramp";
+import { EXAMPLE_ADD_RAMPED, EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE, EXAMPLE_RAMP_IF_STILL_PLAIN, EXAMPLE_RAMP_OFF, EXAMPLE_RAMP_UP, EXAMPLE_SLOW_MOMENT } from "@/lib/mcp/guide-examples";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const clipOf = (d: TimelineDoc, id = "c1") => findClip(d, id)!.clip as MediaClip;
@@ -19,33 +20,11 @@ const keys = (clipId: string, speed: unknown, extra: Record<string, unknown> = {
 // Undo data is stored and sent as JSON, so it must still work after the trip.
 const roundTrip = (inverse: Op[]): Op[] => JSON.parse(JSON.stringify(inverse));
 
-// The ops a person or an agent sends, each applied below. The sample project's v1 holds c1 on frames 0 to 30 and c2
-// on 30 to 60, both of asset "a" from its first frame, as recorded.
-// A speed curve never changes a clip's length: c1 still lasts 30 frames, and plays 60 frames of its file (a mean of
-// twice the speed) where it played 30.
-const RAMP_UP: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { speed: [{ at: 0, value: 1 }, { at: 30, value: 3 }] } } };
-// The same footage as before, on a ramp: c2 played 30 frames of its file. From as recorded down to half speed, eased,
-// is a mean of 0.75, so the clip is made 40 frames long (to 70) to play the same 30.
-const RAMP_DOWN_KEEPING_ITS_FOOTAGE: OpInput[] = [
-  { op: "update_clip", clipId: "c2", patch: { keyframes: { speed: [{ at: 0, value: 1, ease: "ease_in_out" }, { at: 40, value: 0.5 }] } } },
-  { op: "trim_clip", clipId: "c2", edge: "end", to: 70 },
-];
-// A slow-motion moment in the middle with a hand-shaped way out of it, smoothed: slow from frame 10 to 20.
-const SLOW_MOMENT: OpInput = {
-  op: "update_clip",
-  clipId: "c1",
-  patch: { frameBlend: true, keyframes: { speed: [{ at: 0, value: 1 }, { at: 6, value: 1, ease: "ease_in_out" }, { at: 10, value: 0.25 }, { at: 20, value: 0.25, curve: [0.4, 0, 0.2, 1] }, { at: 26, value: 1 }] } },
-};
-// Only if the clip still has no ramp and still plays as recorded.
-const RAMP_IF_STILL_PLAIN: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { speed: [{ at: 0, value: 1 }, { at: 30, value: 2 }] } }, expect: { keyframes: { speed: [] }, speed: 1 } };
-// The ramp off again: the clip plays at its own speed.
-const RAMP_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { speed: [] } } };
-// A new clip with its ramp on it: 60 frames from frame 0 of the file, a mean of twice the speed, 120 frames of footage.
-const ADD_RAMPED: OpInput = {
-  op: "add_clip",
-  trackId: "v1",
-  clip: { id: "r1", type: "video", assetId: "a", start: 60, duration: 60, in: 0, speed: 1, volume: 1, keyframes: { speed: [{ at: 0, value: 1 }, { at: 60, value: 3 }] }, transform: { ...DEFAULT_TRANSFORM } },
-};
+// The ops a person or an agent sends, each applied below, as the editing guide shows them (guide-examples.ts). The
+// sample project's v1 holds c1 on frames 0 to 30 and c2 on 30 to 60, both of asset "a" from its first frame, as
+// recorded.
+const [RAMP_UP, SLOW_MOMENT, RAMP_IF_STILL_PLAIN, RAMP_OFF, ADD_RAMPED] = [EXAMPLE_RAMP_UP, EXAMPLE_SLOW_MOMENT, EXAMPLE_RAMP_IF_STILL_PLAIN, EXAMPLE_RAMP_OFF, EXAMPLE_ADD_RAMPED];
+const RAMP_DOWN_KEEPING_ITS_FOOTAGE = EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE;
 
 describe("a clip's speed keyframes in the ops", () => {
   it("are a keyframe property after the colours and before the crop sides", () => {

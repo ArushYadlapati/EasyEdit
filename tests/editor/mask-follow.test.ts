@@ -9,6 +9,7 @@ import { assetView } from "../helpers/media-services";
 import { docWithCaptions } from "../helpers/docs";
 import { makeStore, noticesOf, text, video } from "./fixtures";
 import { FRAME, blank, share, wall } from "./follow-scene";
+import { EXAMPLE_BLUR_A_FACE, EXAMPLE_MASK_FOLLOWED, EXAMPLE_MASK_GROW, EXAMPLE_MASK_OFF, EXAMPLE_MASK_SLIDE, EXAMPLE_MASK_STILL } from "@/lib/mcp/guide-examples";
 
 type Place = { x: number; y: number };
 const MASK: Mask = { shape: "ellipse", x: 0.5, y: 0.5, width: 0.2, height: 0.3, feather: 0.1 };
@@ -325,22 +326,8 @@ describe("a mask following what is under its middle", () => {
 });
 
 describe("a moving mask, as ops anyone could write", () => {
-  const SLIDE: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [{ at: 0, value: 0.2 }, { at: 60, value: 0.8, ease: "ease_in_out" }] } } };
-  const GROW: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskWidth: [{ at: 0, value: 0.2 }, { at: 60, value: 0.6 }], maskHeight: [{ at: 0, value: 0.3 }, { at: 60, value: 0.9 }] } } };
-  const BLUR_A_FACE: OpInput = {
-    op: "add_clip",
-    trackId: "o1",
-    clip: {
-      id: "blur1", type: "adjustment", start: 0, duration: 180, transform: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" }, adjust: { blur: 24 },
-      mask: { shape: "ellipse", x: 0.43, y: 0.27, width: 0.12, height: 0.26, feather: 0.3 },
-      keyframes: { maskX: [{ at: 0, value: 0.41 }, { at: 45, value: 0.43 }, { at: 89, value: 0.46 }], maskY: [{ at: 0, value: 0.28 }, { at: 89, value: 0.26 }] },
-    } as never,
-  };
-  // What Follow in the Mask section wrote over the real footage (friends, 6 s, a blurred face; the first and last of
-  // its 41 keyframes).
-  const FOLLOWED: OpInput = { op: "update_clip", clipId: "blur1", patch: { keyframes: { maskX: [{ at: 0, value: 0.4421 }, { at: 179, value: 0.4383 }], maskY: [{ at: 0, value: 0.2767 }, { at: 179, value: 0.2433 }] } } };
-  const STOP: OpInput = { op: "update_clip", clipId: "c1", patch: { keyframes: { maskX: [], maskY: [], maskWidth: [], maskHeight: [] } } };
-  const OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { mask: null, keyframes: { maskX: [], maskY: [] } } };
+  // The editing guide shows these to agents (guide-examples.ts).
+  const [SLIDE, GROW, BLUR_A_FACE, FOLLOWED, STOP, OFF] = [EXAMPLE_MASK_SLIDE, EXAMPLE_MASK_GROW, EXAMPLE_BLUR_A_FACE, EXAMPLE_MASK_FOLLOWED, EXAMPLE_MASK_STILL, EXAMPLE_MASK_OFF];
   const run = (d: TimelineDoc, op: OpInput) => applyOps(d, prepareOps([op]));
   const c1 = (d: TimelineDoc) => d.tracks[0].clips[0];
 

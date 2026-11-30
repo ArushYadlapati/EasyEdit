@@ -5,25 +5,12 @@ import { createProject, getProject } from "@/lib/projects/service";
 import { soundSchedule } from "@/lib/export/sound-schedule";
 import type { MediaClip } from "@/lib/timeline";
 import { makeTestDb } from "../helpers/db";
-import { CLIP_TRANSFORM as transform } from "../media/context";
 import { toolContext } from "./context";
+import { MIX_EXAMPLES } from "@/lib/mcp/guide-examples";
 
-// The ops the notes for this work show, word for word, sent by an agent through the connector. Frames at 30 a second.
-// - hit: an impact on a cut at frame 90 with an echo a quarter of a second apart, which rings on two seconds past it.
-// - pass: a whoosh on a second audio track in a large room, then faded out over its last 6 frames, so its reverb is
-//   taken down with it and nothing rings on after it.
-// - bed: a drone under the scene, made wider.
-// - the whole mix turned down to 80%, then up to 120% with a guard that it was still at 80%.
-export const EXAMPLE_MIX_OPS = [
-  { op: "add_clip", trackId: "a1", clip: { id: "hit", type: "audio", assetId: "sfx:impact-hard", start: 90, duration: 36, in: 0, speed: 1, volume: 1, transform } },
-  { op: "update_clip", clipId: "hit", patch: { sound: { echo: 0.4, echoTime: 0.25 } } },
-  { op: "add_track", track: { id: "a2", kind: "audio", name: "Audio 2" } },
-  { op: "add_clip", trackId: "a2", clip: { id: "pass", type: "audio", assetId: "sfx:whoosh-short", start: 83, duration: 15, in: 0, speed: 1, volume: 0.8, transform } },
-  { op: "update_clip", clipId: "pass", patch: { sound: { reverb: 0.5, reverbSize: 0.8 }, fadeOut: 6 } },
-  { op: "add_clip", trackId: "a1", clip: { id: "bed", type: "audio", assetId: "sfx:drone-dark", start: 150, duration: 240, in: 0, speed: 1, volume: 0.5, sound: { width: 0.6 }, transform } },
-  { op: "set_mix", patch: { volume: 0.8 } },
-  { op: "set_mix", patch: { volume: 1.2 }, expect: { volume: 0.8 } },
-];
+// The ops the notes for this work show, word for word, sent by an agent through the connector, as the editing guide
+// shows them (MIX_EXAMPLES in guide-examples.ts, where each is explained). Frames at 30 a second.
+const EXAMPLE_MIX_OPS = MIX_EXAMPLES;
 
 async function setup() {
   const db = await makeTestDb();

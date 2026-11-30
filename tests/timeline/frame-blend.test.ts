@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { FIELD_LABEL, clipFieldOps, clipFieldValue, fieldContext } from "@/lib/editor/inspector-fields";
 import { sectionChanges } from "@/lib/editor/inspector-folds";
 import { findClip } from "@/lib/editor/store";
-import { DEFAULT_TRANSFORM, applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { applyOps, blendsFrames, describe as describeDoc, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
+import { EXAMPLE_ADD_SLOWED_AND_SMOOTHED, EXAMPLE_SLOW_AND_SMOOTH, EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE, EXAMPLE_SMOOTH_IF_STILL_OFF, EXAMPLE_SMOOTH_OFF, EXAMPLE_SMOOTH_ON } from "@/lib/mcp/guide-examples";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const c1 = (d: TimelineDoc) => findClip(d, "c1")!.clip as MediaClip;
@@ -11,23 +12,10 @@ const patch = (clipId: string, frameBlend: unknown): OpInput[] => [{ op: "update
 // Undo data is stored and sent as JSON, so it must still work after the trip.
 const roundTrip = (inverse: Op[]): Op[] => JSON.parse(JSON.stringify(inverse));
 
-// The ops a person or an agent sends, each applied below. The sample project's v1 holds c1 on frames 0 to 30 and c2
-// on 30 to 60, both of asset "a" from its first frame.
-const SMOOTH_ON: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true } };
-const SMOOTH_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: false } };
-// A speed never changes a clip's length: at a quarter of the speed c1 still lasts 30 frames and shows 7.5 of its file's.
-const SLOW_AND_SMOOTH: OpInput = { op: "update_clip", clipId: "c1", patch: { speed: 0.25, frameBlend: true } };
-// The same footage at half speed: the speed first, then the clip made twice as long.
-const SLOW_TO_HALF_KEEPING_ITS_FOOTAGE: OpInput[] = [
-  { op: "update_clip", clipId: "c2", patch: { speed: 0.5, frameBlend: true } },
-  { op: "trim_clip", clipId: "c2", edge: "end", to: 90 },
-];
-const SMOOTH_IF_STILL_OFF: OpInput = { op: "update_clip", clipId: "c1", patch: { frameBlend: true }, expect: { frameBlend: false, speed: 0.5 } };
-const ADD_SLOWED_AND_SMOOTHED: OpInput = {
-  op: "add_clip",
-  trackId: "v1",
-  clip: { id: "s1", type: "video", assetId: "a", start: 60, duration: 60, in: 0, speed: 0.5, volume: 1, frameBlend: true, transform: { ...DEFAULT_TRANSFORM } },
-};
+// The ops a person or an agent sends, each applied below, as the editing guide shows them (guide-examples.ts). The
+// sample project's v1 holds c1 on frames 0 to 30 and c2 on 30 to 60, both of asset "a" from its first frame.
+const [SMOOTH_ON, SMOOTH_OFF, SLOW_AND_SMOOTH, SMOOTH_IF_STILL_OFF, ADD_SLOWED_AND_SMOOTHED] = [EXAMPLE_SMOOTH_ON, EXAMPLE_SMOOTH_OFF, EXAMPLE_SLOW_AND_SMOOTH, EXAMPLE_SMOOTH_IF_STILL_OFF, EXAMPLE_ADD_SLOWED_AND_SMOOTHED];
+const SLOW_TO_HALF_KEEPING_ITS_FOOTAGE = EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE;
 
 describe("a clip's smooth slow motion in the ops", () => {
   it("is a switch on a video: set, undone back to off through JSON, and set again by the redo", () => {
