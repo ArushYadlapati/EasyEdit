@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { Sizer } from "@/lib/editor/clip-box";
 import { FOLLOW_MAX_SECONDS, FOLLOW_SIDE, PAIR_SIDE_MOST, STICK_TOLERANCE, filePlace, followEnds, followOps, followPlan, frameToPicture, pairFits, pairSide, pairStart, pictureToFrame, shownPlace, stuckPlaces, turnsOf } from "@/lib/editor/follow";
 import { packMoves } from "@/lib/media/steady";
+import { drawFrame } from "@/lib/render/compositor";
 import { applyOps, effectiveTransform, prepareOps, DEFAULT_TRANSFORM, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "./fixtures";
 import { dotted } from "./follow-scene";
 import { docWithCaptions } from "../helpers/docs";
+import { fakeCtx } from "../render/fake-ctx";
 
 type Video = MediaClip & { type: "video" };
 const HD = { width: 1920, height: 1080 };
@@ -40,7 +42,67 @@ describe("a place in a video's picture and on the frame", () => {
     expect(pictureToFrame(doc(), c1(doc()), square, 0.5, 0)).toMatchObject({ x: 0.5 });
     expect(pictureToFrame(doc(), c1(doc()), square, 0.5, 0).y).toBeLessThan(0);
   });
+  it("count a stretched picture's width: half size and twice as wide for its height is as wide as the frame", () => {
+    const stretched = doc((d) => void (d.tracks[0].clips[0].transform = { ...DEFAULT_TRANSFORM, scale: 0.5, stretch: 2 }));
+    expect(pictureToFrame(stretched, c1(stretched), HD, 0.75, 0.5)).toEqual({ x: 0.75, y: 0.5 });
+    expect(frameToPicture(stretched, c1(stretched), HD, 0.75, 0.5)).toEqual({ u: 0.75, v: 0.5 });
+    // Its height is not stretched: half the frame's, about its middle.
+    expect(pictureToFrame(stretched, c1(stretched), HD, 0.5, 1)).toEqual({ x: 0.5, y: 0.75 });
+  });
+  it("are where the compositor draws a place of the file, however the picture is placed, sized, stretched, fitted, cropped or stabilized", () => {
+    const moves = Array.from({ length: 300 }, (_, i) => ({ dx: 0.03 - i * 0.0001, dy: -0.02 }));
+    const square = { width: 1000, height: 1000 };
+    const cases: [string, Partial<MediaClip>, { width: number; height: number }][] = [
+      ["as recorded", {}, HD],
+      ["moved and smaller", { transform: { ...DEFAULT_TRANSFORM, x: 0.75, y: 0.25, scale: 0.5 } }, HD],
+      ["stretched", { transform: { ...DEFAULT_TRANSFORM, scale: 0.5, stretch: 2 } }, HD],
+      ["moved, larger and narrowed", { transform: { ...DEFAULT_TRANSFORM, x: 0.4, y: 0.6, scale: 1.3, stretch: 0.6 } }, HD],
+      ["fitted inside", { transform: { ...DEFAULT_TRANSFORM, fit: "contain", stretch: 1.5 } }, square],
+      ["cropped", { transform: { ...DEFAULT_TRANSFORM, scale: 0.8, stretch: 1.2, crop: { left: 0.2, top: 0.1, right: 0.05, bottom: 0.3 } } }, HD],
+      ["stabilized", { in: 12, steady: { from: 0, zoom: 1.2, data: packMoves(moves) }, transform: { ...DEFAULT_TRANSFORM, x: 0.45, scale: 0.7, stretch: 1.4 } }, HD],
+    ];
+    for (const [name, change, source] of cases) {
+      const d = doc((d) => Object.assign(d.tracks[0].clips[0], change));
+      const video = c1(d);
+      for (const [u, v] of [[0.5, 0.5], [0.3, 0.8], [0.9, 0.15]]) {
+        const drawn = drawnAt(d, 90, source, u, v);
+        const shown = shownPlace(video, 90, d.fps, u, v);
+        const there = pictureToFrame(d, video, source, shown.u, shown.v);
+        expect([there.x, there.y].map((n) => Number(n.toFixed(9))), `${name}: ${u}, ${v} on the frame`).toEqual([drawn.x, drawn.y].map((n) => Number(n.toFixed(9))));
+        const back = frameToPicture(d, video, source, drawn.x, drawn.y);
+        expect([back.u, back.v].map((n) => Number(n.toFixed(9))), `${name}: ${u}, ${v} in the picture`).toEqual([shown.u, shown.v].map((n) => Number(n.toFixed(9))));
+      }
+    }
+  });
 });
+
+// Where the compositor draws a place of the video's file (0 to 1 each way) on the frame, in shares of it: the frame
+// is drawn on a fake canvas, and its moves, turns and scales are played back up to the call that draws the picture.
+function drawnAt(d: TimelineDoc, frame: number, source: { width: number; height: number }, u: number, v: number): { x: number; y: number } {
+  const image = { picture: true } as unknown as CanvasImageSource;
+  const { ctx, calls } = fakeCtx();
+  drawFrame(ctx, d, frame, { resolveSource: () => ({ image, ...source }) });
+  let m = [1, 0, 0, 1, 0, 0];
+  const kept: number[][] = [];
+  for (const [name, ...args] of calls) {
+    const [a, b, c, e, f, g] = m;
+    const n = args as number[];
+    if (name === "save") kept.push(m);
+    else if (name === "restore") m = kept.pop()!;
+    else if (name === "translate") m = [a, b, c, e, f + a * n[0] + c * n[1], g + b * n[0] + e * n[1]];
+    else if (name === "scale") m = [a * n[0], b * n[0], c * n[1], e * n[1], f, g];
+    else if (name === "rotate") m = [a * Math.cos(n[0]) + c * Math.sin(n[0]), b * Math.cos(n[0]) + e * Math.sin(n[0]), c * Math.cos(n[0]) - a * Math.sin(n[0]), e * Math.cos(n[0]) - b * Math.sin(n[0]), f, g];
+    else if (name === "setTransform" || name === "transform") throw new Error(`${name} is not played back`);
+    else if (name === "drawImage" && args[0] === image) {
+      // From the part of the file drawn (all of it, or what a crop leaves) to the box it is drawn in.
+      const [sx, sy, sw, sh, dx, dy, dw, dh] = args.length === 5 ? [0, 0, source.width, source.height, ...n.slice(1)] : n.slice(1);
+      const lx = dx + ((u * source.width - sx) / sw) * dw;
+      const ly = dy + ((v * source.height - sy) / sh) * dh;
+      return { x: (a * lx + c * ly + f) / d.width, y: (b * lx + e * ly + g) / d.height };
+    }
+  }
+  throw new Error("the picture was not drawn");
+}
 
 describe("a place in a video's file and in its picture as drawn", () => {
   it("are the same place for a video drawn as recorded", () => {
@@ -320,6 +382,12 @@ describe("staying on the background as the camera moves", () => {
       d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5 };
     });
     expect(at(stuckPlaces(small, planOf(small), HD, 30, path, 1), 179)).toEqual([0.5445, 0.47775]);
+    // Half size and twice as wide for its height: as wide as the frame, so it goes as far across as the picture does.
+    const stretched = doc((d) => {
+      d.tracks[0].clips[0].transform = { ...DEFAULT_TRANSFORM, scale: 0.5, stretch: 2 };
+      d.tracks[1].clips[0].transform = { ...DEFAULT_TRANSFORM, x: 0.5, y: 0.5 };
+    });
+    expect(at(stuckPlaces(stretched, planOf(stretched), HD, 30, path, 1), 179)).toEqual([0.589, 0.47775]);
   });
   it("over a stabilized video, it follows the background where that is drawn: where the steadying undoes the camera's move, it stays put", () => {
     // The moves that take this very path out, from the file's frame 60 on.

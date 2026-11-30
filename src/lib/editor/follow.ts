@@ -47,11 +47,12 @@ export type FollowPlan = { ok: true; follower: Clip; video: Video; from: number;
 const FOLLOWERS: readonly Clip["type"][] = ["text", "shape", "image"];
 const keyed = (clip: Clip, props: readonly string[]) => props.some((prop) => ((clip.keyframes as Record<string, unknown[]> | undefined)?.[prop]?.length ?? 0) > 0);
 
-// The video's picture on the frame, in project pixels: where its middle is and how large it is drawn.
+// The video's picture on the frame, in project pixels: where its middle is and how large it is drawn, its width
+// stretched as the compositor stretches it.
 function pictureBox(doc: TimelineDoc, video: Video, source: { width: number; height: number } | null) {
   const size = mediaSize(doc, video, source);
   const t = video.transform;
-  return { cx: t.x * doc.width, cy: t.y * doc.height, width: size.width * t.scale, height: size.height * t.scale };
+  return { cx: t.x * doc.width, cy: t.y * doc.height, width: size.width * t.scale * stretchOf(t), height: size.height * t.scale };
 }
 
 // A place in the video's picture (0 to 1 each way) as a place on the frame (0 to 1 each way), and back.

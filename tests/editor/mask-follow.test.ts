@@ -64,6 +64,24 @@ describe("which video a mask follows on", () => {
     if (!held.ok) throw new Error("planned");
     expect(maskPlace(steadied, held, SOURCE, 45, { u: 0.5, v: 0.5 })).toEqual({ x: expect.closeTo(0.6, 9), y: expect.closeTo(0.5, 9) });
   });
+  it("an adjustment layer's mask over a stretched video: the place of the file the picture is drawn with under its middle", () => {
+    // Twice as wide for its height at full size, a 16:9 picture is drawn twice the frame's width: the frame's 0.75 is
+    // a quarter of the frame right of the middle, an eighth of the picture's width, so the file's 0.625.
+    const wide = doc(null, (d) => {
+      Object.assign(c1Of(d).transform, { stretch: 2 });
+      d.tracks[1].clips = [ADJ({ mask: { ...MASK, x: 0.75, y: 0.5 } })];
+    });
+    const plan = maskFollowPlan(wide, "adj", 45, sizeOf);
+    expect(plan).toMatchObject({ ok: true, file: { u: expect.closeTo(0.625, 9), v: expect.closeTo(0.5, 9) } });
+    if (!plan.ok) throw new Error("planned");
+    expect(maskPlace(wide, plan, SOURCE, 45, { u: 0.625, v: 0.5 })).toEqual({ x: expect.closeTo(0.75, 9), y: expect.closeTo(0.5, 9) });
+    // Half that size, it is as wide as the frame: a place is where it is on the frame.
+    const fitted = doc(null, (d) => {
+      Object.assign(c1Of(d).transform, { scale: 0.5, stretch: 2 });
+      d.tracks[1].clips = [ADJ({ mask: { ...MASK, x: 0.75, y: 0.5 } })];
+    });
+    expect(maskFollowPlan(fitted, "adj", 45, sizeOf)).toMatchObject({ ok: true, file: { u: expect.closeTo(0.75, 9), v: expect.closeTo(0.5, 9) } });
+  });
   it("says why it cannot", () => {
     const why = (d: TimelineDoc, clipId: string, playhead = 45) => {
       const plan = maskFollowPlan(d, clipId, playhead, sizeOf);
