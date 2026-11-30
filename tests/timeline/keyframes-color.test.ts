@@ -24,7 +24,7 @@ const n1 = (d: TimelineDoc) => findClip(d, "n1")!.clip as NestClip;
 describe("a picture's colours over time", () => {
   it("every colour change and stylised effect can be keyed", () => {
     expect(ADJUST_KEYS).toHaveLength(19);
-    expect(KEYFRAME_PROPS.slice(0, 25)).toEqual(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_KEYS]); // then the crop's sides
+    expect(KEYFRAME_PROPS.slice(0, 25)).toEqual(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_KEYS]); // then the tilt's two turns and the crop's sides
     // The document's own list of them is written out by hand, and is the same list in the same order.
     expect(KeyframeProp.options.slice(6, 25)).toEqual([...ADJUST_KEYS]);
     expect([isAdjustProp("blur"), isAdjustProp("vhs"), isAdjustProp("opacity"), isAdjustProp("volume")]).toEqual([true, true, false, false]);

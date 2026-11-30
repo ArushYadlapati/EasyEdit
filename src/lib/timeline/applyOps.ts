@@ -2,7 +2,7 @@ import { z } from "zod";
 import { bandsSet, type ColorBands } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
-import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
+import { CROP_PROPS, KEYFRAME_PROPS, TILT_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
 import type { Op } from "./ops";
 import {
   CUSTOM_SIZE_ONLY,
@@ -62,6 +62,7 @@ const CLIP_FILL: Record<string, () => unknown> = {
   rounding: () => 0,
   steady: () => null,
   motionBlur: () => 0,
+  tilt: () => null,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -92,14 +93,15 @@ const PICTURE_EFFECTS = ["adjust", "grade", "blend", "chroma", "mask", "rounding
 const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const;
 // A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS). motionBlur goes to whatever is placed on
 // the frame and can be moved there: not sound, not an adjustment layer, and not an empty slot, which draws nothing.
+// tilt goes to what is placed on the frame as a picture of its own: not a light, which fills the frame with light.
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur"], // only a video has a camera's shake to take out
-  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur"],
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur", "tilt"], // only a video has a camera's shake to take out
+  image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur", "tilt"],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
-  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur"],
-  shape: [...VISUAL_EFFECTS, "blend", "motionBlur"],
+  text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur", "tilt"],
+  shape: [...VISUAL_EFFECTS, "blend", "motionBlur", "tilt"],
   adjustment: ["keyframes", "adjust", "grade", "mask"], // its opacity's and colours' keyframes only (assertKeyframesFit)
-  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur"], // one picture: placed, faded, graded and masked whole
+  nest: [...VISUAL_EFFECTS, "adjust", "grade", "blend", "mask", "name", "motionBlur", "tilt"], // one picture: placed, faded, graded and masked whole
   caption: [], // its lines take the project's caption style
   light: [...VISUAL_EFFECTS, "blend"], // it is placed, faded and mixed like a picture; it has no colours but its own
 };
@@ -319,6 +321,11 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   const pictured = clip.type === "video" || clip.type === "image" || clip.type === "placeholder" || clip.type === "adjustment" || clip.type === "nest";
   const colour = pictured ? undefined : ADJUST_KEYS.find(has);
   if (colour) throw new OpError("INVALID", `${opName}: only a video or image takes ${colour} keyframes`, opIndex);
+  // A turn in depth is keyed where a tilt can be set (and on the slot a video or image will fill).
+  if ((clip.type === "audio" || clip.type === "adjustment" || clip.type === "light") && TILT_PROPS.some(has)) {
+    const kind = clip.type === "audio" ? "an audio clip" : clip.type === "adjustment" ? "an adjustment layer" : "a light";
+    throw new OpError("INVALID", `${opName}: ${kind} takes no tilt keyframes`, opIndex);
+  }
 }
 
 function assertNoOverlap(track: Track, opIndex: number, opName: string) {

@@ -204,9 +204,14 @@ export type Ease = z.infer<typeof Ease>;
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
 const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"] as const;
+// A clip's two turns in depth (its tilt's x and y, below), in degrees, and how far its eye is when it has no tilt of
+// its own to say, in frame heights.
+const TILT_PROPS = ["tiltX", "tiltY"] as const;
+export const TILT_RANGE = { turn: { min: -80, max: 80 }, perspective: { min: 0.2, max: 5 } } as const;
+export const TILT_PERSPECTIVE = 1.2;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
-export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
+export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...TILT_PROPS, ...CROP_PROPS]);
 export type KeyframeProp = z.infer<typeof KeyframeProp>;
 
 // `at` counts frames from the clip's start. It may be negative or past the end: a keyframe outside the clip only
@@ -254,6 +259,8 @@ export const Keyframes = z
     dirBlur: KeyframeList.optional(),
     dirBlurAngle: KeyframeList.optional(),
     zoomBlur: KeyframeList.optional(),
+    tiltX: KeyframeList.optional(),
+    tiltY: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),
@@ -280,6 +287,12 @@ export const Keyframes = z
     for (const key of ADJUST_PROPS) {
       if (k[key]?.some((f) => !Adjust.shape[key].safeParse(f.value).success)) {
         ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be in ${key}'s own range` });
+      }
+    }
+    // A turn in depth takes what the tilt's own turn takes.
+    for (const key of TILT_PROPS) {
+      if (k[key]?.some((f) => f.value < TILT_RANGE.turn.min || f.value > TILT_RANGE.turn.max)) {
+        ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be between ${TILT_RANGE.turn.min} and ${TILT_RANGE.turn.max}` });
       }
     }
   });
@@ -391,6 +404,20 @@ export type Emphasis = z.infer<typeof Emphasis>;
 // and a clip that is not moving is never blurred. Video, image, text, shape and nest clips take it (checked in the ops).
 const MotionBlur = z.number().min(0).max(1);
 
+// A clip turned in depth, as if its picture were a flat card seen in perspective (render/tilt.ts), so a title can lie
+// on a floor, stand on a wall or swing in. x leans it back about its level middle line, in degrees: positive takes its
+// top away from the eye, so a title lies back like a floor. y turns it about its upright middle line: positive takes
+// its right side away. Each is −80 to 80. perspective is how far away the eye is, in frame heights, 0.2 to 5: small is
+// a strong wide-lens look, large is nearly flat; absent, TILT_PERSPECTIVE. It turns about the clip's own place (its
+// transform's x and y), as its rotation does. Both turns 0 is flat, as null or absent is. Replaced whole. Video, image,
+// text, shape and nest clips take it (checked in the ops); keyframes tiltX and tiltY take the place of its turns.
+export const Tilt = z.strictObject({
+  x: z.number().min(TILT_RANGE.turn.min).max(TILT_RANGE.turn.max),
+  y: z.number().min(TILT_RANGE.turn.min).max(TILT_RANGE.turn.max),
+  perspective: z.number().min(TILT_RANGE.perspective.min).max(TILT_RANGE.perspective.max).optional(),
+});
+export type Tilt = z.infer<typeof Tilt>;
+
 const ClipBase = {
   id: z.string().min(1),
   start: z.number().int().min(0),
@@ -449,6 +476,7 @@ export const MediaClip = z.object({
   rounding: z.number().min(0).max(1).optional(), // how round its corners are: 0 square, 1 as round as its short side allows
   steady: Steady.nullable().optional(), // video only (checked in the ops); null or absent: drawn as recorded
   motionBlur: MotionBlur.optional(), // video and image only (checked in the ops)
+  tilt: Tilt.nullable().optional(), // video and image only (checked in the ops); null or absent: flat
 });
 export type MediaClip = z.infer<typeof MediaClip>;
 
@@ -505,6 +533,7 @@ export const TextClip = z.object({
   emphasis: Emphasis.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),
+  tilt: Tilt.nullable().optional(),
 });
 export type TextClip = z.infer<typeof TextClip>;
 
@@ -566,6 +595,7 @@ export const ShapeClipFields = z.object({
   transitionOut: TransitionOut.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),
+  tilt: Tilt.nullable().optional(),
 });
 
 export function shapeRules(c: Omit<z.infer<typeof ShapeClipFields>, "id">, ctx: z.RefinementCtx): void {
@@ -674,6 +704,7 @@ export const NestClip = z.object({
   blend: BlendMode.optional(),
   mask: Mask.nullable().optional(),
   motionBlur: MotionBlur.optional(),
+  tilt: Tilt.nullable().optional(),
 });
 export type NestClip = z.infer<typeof NestClip>;
 

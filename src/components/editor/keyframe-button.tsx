@@ -35,6 +35,8 @@ export const PROP_LABEL: Record<KeyframeProp, string> = {
   dirBlur: "Directional blur",
   dirBlurAngle: "Blur direction",
   zoomBlur: "Zoom blur",
+  tiltX: "Lean back",
+  tiltY: "Turn",
   cropLeft: "Crop left",
   cropTop: "Crop top",
   cropRight: "Crop right",

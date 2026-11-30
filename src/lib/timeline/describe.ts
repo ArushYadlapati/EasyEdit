@@ -132,6 +132,9 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.blend && clip.blend !== "normal") out += ` blend=${clip.blend}`;
   // The share of a frame its shutter is open, as update_clip takes it; nothing for a clip with none.
   if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && clip.type !== "light" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
+  // Its turns in depth and its eye, as update_clip takes them; nothing for one that is flat with no eye of its own.
+  const tilt = "tilt" in clip ? clip.tilt : null;
+  if (tilt && (tilt.x !== 0 || tilt.y !== 0 || tilt.perspective !== undefined)) out += ` tilt=${JSON.stringify(tilt)}`;
   if ((clip.type === "video" || clip.type === "image") && (clip.rounding ?? 0) > 0) out += ` rounding=${clip.rounding}`;
   if ((clip.type === "video" || clip.type === "image") && clip.chroma) out += ` chroma=${JSON.stringify(clip.chroma)}`;
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;

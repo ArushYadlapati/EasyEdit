@@ -15,7 +15,7 @@ import { KEYFRAME_PROPS } from "@/lib/timeline/keyframes";
 import type { Units } from "@/lib/editor/settings";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import { UNIT_SUFFIX, fromUnit, showUnit } from "@/lib/editor/units";
-import { CROP_KEY_MAX, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
+import { CROP_KEY_MAX, TILT_RANGE, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
 import { useEditor, useEditorStore, useSettings } from "./context";
 import { AnimationSection, TransitionsSection } from "./effects-section";
 import { KeyframeEaseCurve } from "./ease-curve";
@@ -98,6 +98,12 @@ function valueView(prop: KeyframeProp, value: number, units: Units, frame: { wid
     case "cropRight":
     case "cropBottom":
       return { shown: round(value * 100, 1), suffix: "%", step: 1, min: 0, max: CROP_KEY_MAX * 100, kept: (typed) => Math.min(CROP_KEY_MAX, Math.max(0, round(typed / 100, 4))) };
+    case "tiltX":
+    case "tiltY": {
+      // A turn in depth, in degrees, as far as a tilt turns.
+      const { min, max } = TILT_RANGE.turn;
+      return { shown: round(value, 1), suffix: "°", step: 1, min, max, kept: (typed) => Math.min(max, Math.max(min, round(typed, 4))) };
+    }
     default: {
       // A colour change or a stylised effect, shown as its Inspect field shows it: percent, degrees or pixels.
       const range = ADJUST_RANGE[prop];
