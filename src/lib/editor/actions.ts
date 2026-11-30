@@ -52,7 +52,7 @@ import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, rampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
-import { addCameraOps } from "./camera";
+import { addCameraOps, placedUnderCamera } from "./camera";
 import { addLightOps } from "./lights";
 import { findClip, type EditorStore } from "./store";
 import type { BrandFonts } from "@/lib/brand/types";
@@ -79,7 +79,9 @@ export function addText(
     state.notify("error", MESSAGES.noRoom);
     return null;
   }
-  const result = state.edit(placement.ops, "add text");
+  // Clicked on the preview under a camera: its own place is where the camera then draws it at the click.
+  const ops = at ? placedUnderCamera(state.doc, placement.ops, state.playhead, false) : placement.ops;
+  const result = state.edit(ops, "add text");
   if (!result.ok) return null;
   state.select(placement.clipIds);
   return placement.clipIds[0] ?? null;

@@ -2,7 +2,7 @@ import { applyTo, invert, type Matrix } from "@/lib/render/affine";
 import { cameraMatrix, cameraOver, cameraView, camerasAt, depthOf, isCamera, takesDepth, throughCamera, type CameraView } from "@/lib/timeline/camera";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
 import { DEFAULT_TRANSFORM } from "@/lib/timeline/presets";
-import type { Clip, TimelineDoc, Transform } from "@/lib/timeline";
+import { applyOps, prepareOps, type Clip, type OpInput, type TimelineDoc, type Transform } from "@/lib/timeline";
 import { addInFrontOps, type FrontPlan } from "./adjustment";
 import type { Point } from "./board";
 
@@ -70,3 +70,35 @@ export function unCamera(camera: Matrix, p: Point): Point | null {
   const back = invert(camera);
   return back && applyTo(back, p.x, p.y);
 }
+
+// Ops that add a clip put on the board with the pointer (a click of the Text tool, a shape drawn with a drag), with the
+// new clip's own place worked back through the camera that will move it, so it is drawn where the pointer put it: its
+// middle, and with `size` (a drawn shape) its size and turn as well, its scale left at its own. The very ops given
+// where no camera will move it, or where they do not apply.
+export function placedUnderCamera(doc: TimelineDoc, ops: OpInput[], frame: number, size: boolean): OpInput[] {
+  const at = ops.findIndex((op) => op.op === "add_clip");
+  const add = ops[at];
+  if (!add || add.op !== "add_clip" || camerasAt(doc.tracks, frame).length === 0) return ops;
+  let after: TimelineDoc;
+  try {
+    after = applyOps(doc, prepareOps(ops)).doc;
+  } catch {
+    return ops;
+  }
+  const trackAt = after.tracks.findIndex((track) => track.id === add.trackId);
+  const clip = trackAt < 0 ? undefined : after.tracks[trackAt].clips.find((c) => c.id === add.clip.id);
+  const lens = clip ? boardLenses(after, frame)(trackAt, clip) : null;
+  const t = add.clip.transform;
+  const middle = lens && unCamera(lens.matrix, { x: t.x * doc.width, y: t.y * doc.height });
+  if (!lens || !middle) return ops;
+  const transform = { ...t, x: round(middle.x / doc.width, 4), y: round(middle.y / doc.height, 4) };
+  let placed = { ...add.clip, transform };
+  if (size) {
+    transform.rotation = round(t.rotation + lens.view.roll, 2);
+    const zoom = lens.view.zoom ** lens.depth;
+    if (placed.type === "shape") placed = { ...placed, width: round(Math.max(1, placed.width / zoom), 2), height: placed.height === 0 ? 0 : round(Math.max(1, placed.height / zoom), 2) };
+  }
+  return ops.map((op, i) => (i === at ? { ...add, clip: placed } : op));
+}
+
+const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;

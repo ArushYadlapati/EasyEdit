@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { arrowGripOps } from "@/lib/editor/arrow-drag";
-import { boardPlace, unCamera } from "@/lib/editor/camera";
+import { boardPlace, placedUnderCamera, unCamera } from "@/lib/editor/camera";
 import { beginCanvasDrag, resolveCanvasDrag, type CanvasDragInput } from "@/lib/editor/canvas-drag";
 import { canvasItems, corners, hitTest, type CanvasItem } from "@/lib/editor/canvas-geometry";
 import type { Sizer } from "@/lib/editor/clip-box";
+import { drawnGeometry, placeShape } from "@/lib/editor/shape-draw";
 import type { Point } from "@/lib/editor/board";
 import { findClip } from "@/lib/editor/store";
 import { applyTo, multiply, placement } from "@/lib/render/affine";
@@ -239,5 +240,63 @@ describe("dragging under a camera", () => {
     expect(Math.abs(seen / 15 - Math.round(seen / 15))).toBeLessThan(0.01);
     // With no camera to turn it, the steps are as they always were.
     expect(arrowGripOps(arrow, "tip", { x: 1250, y: 230 }, frame, true, 0)).toEqual(arrowGripOps(arrow, "tip", { x: 1250, y: 230 }, frame, true));
+  });
+});
+
+describe("adding with the pointer under a camera", () => {
+  const frame = { width: W, height: H };
+  // The scene with its shapes track empty, so a new shape goes there, under the camera.
+  const open = (cam: Clip | null = camera({ x: 0.6, y: 0.45, scale: 1.5, rotation: 10 })) => {
+    const doc = scene(cam);
+    doc.tracks[3].clips = [];
+    return doc;
+  };
+  const drawn = (doc: TimelineDoc, tool: "rect" | "arrow", from: Point, to: Point) => {
+    const placement = placeShape(doc, tool, drawnGeometry(tool, from, to, { shift: false, centre: false }, frame), { start: 0, duration: 60, trackId: "box" }, () => "new");
+    if (!placement.ok) throw new Error("no room");
+    return placement.ops;
+  };
+
+  it("a shape drawn with a drag is drawn where the drag went: its box on the two points, at the size dragged", () => {
+    const doc = open();
+    const ops = placedUnderCamera(doc, drawn(doc, "rect", { x: 900, y: 300 }, { x: 1300, y: 600 }), 10, true);
+    const after = run(doc, ops);
+    expect(findClip(after, "new")?.track.id).toBe("box");
+    const want = [{ x: 900, y: 300 }, { x: 1300, y: 300 }, { x: 1300, y: 600 }, { x: 900, y: 600 }];
+    corners(itemOf(after, "new")).forEach((corner, i) => close(corner, want[i]));
+    // Its own size is the drag's over the zoom, so its outline keeps its width.
+    expect(findClip(after, "new")!.clip).toMatchObject({ width: 266.67, height: 200, transform: { rotation: 10, scale: 1 } });
+  });
+
+  it("a line drawn with a drag runs from the press to the pointer as it is seen", () => {
+    const doc = open();
+    const after = run(doc, placedUnderCamera(doc, drawn(doc, "arrow", { x: 400, y: 700 }, { x: 1100, y: 250 }), 10, true));
+    const m = itemOf(after, "new").camera!;
+    const { tail, tip } = arrowEnds(findClip(after, "new")!.clip as ShapeClip, frame);
+    close(applyTo(m, tail.x, tail.y), { x: 400, y: 700 });
+    close(applyTo(m, tip.x, tip.y), { x: 1100, y: 250 });
+  });
+
+  it("text added with a click has its middle drawn where the click was", () => {
+    const doc = open();
+    doc.tracks.splice(4, 0, track("words", "text", []) as never);
+    const ops: OpInput[] = [{ op: "add_clip", trackId: "words", clip: { id: "title", type: "text", text: "hello", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM, x: 0.25, y: 0.75 }, style: { fontFamily: "Geist", fontSize: 64, fontWeight: 700, color: "#ffffff", align: "center" } } }];
+    const after = run(doc, placedUnderCamera(doc, ops, 10, false));
+    close(itemOf(after, "title").center, { x: 0.25 * W, y: 0.75 * H });
+    // Only its place: its size and turn are its own, and the camera's zoom and roll draw it as they draw the rest.
+    expect(findClip(after, "title")!.clip.transform).toMatchObject({ scale: 1, rotation: 0 });
+  });
+
+  it("leaves the ops as they are where no camera will move what they add", () => {
+    for (const doc of [open(null), open(camera()), open(camera({ x: 0.7 }, { start: 30, duration: 30 }))]) {
+      const ops = drawn(doc, "rect", { x: 900, y: 300 }, { x: 1300, y: 600 });
+      expect(placedUnderCamera(doc, ops, 10, true)).toBe(ops);
+    }
+    // A shape on a track in front of the camera is drawn where it is put already.
+    const front = open();
+    front.tracks.push(track("top", "shape", []) as never);
+    const ops = placeShape(front, "rect", drawnGeometry("rect", { x: 900, y: 300 }, { x: 1300, y: 600 }, { shift: false, centre: false }, frame), { start: 0, duration: 60, trackId: "top" }, () => "new");
+    if (!ops.ok) throw new Error("no room");
+    expect(placedUnderCamera(front, ops.ops, 10, true)).toBe(ops.ops);
   });
 });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorProvider } from "@/components/editor/context";
 import { Preview } from "@/components/editor/preview";
 import { ContextMenuProvider } from "@/components/ui/context-menu";
+import { boardPlace } from "@/lib/editor/camera";
 import { DEFAULT_PREFS, createSettingsStore } from "@/lib/editor/settings";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import { drawFrame } from "@/lib/render/compositor";
@@ -151,4 +152,37 @@ it("typing in place opens over the text where the camera draws it, at the size i
   const box = document.querySelector<HTMLTextAreaElement>("[data-canvas-text-editor]")!;
   // Drawn at (0, 0) of the frame: overlay (16, 16). Its 64 px font, drawn twice as large, is 64 on screen.
   expect([box.style.left, box.style.top, box.style.fontSize]).toEqual(["16px", "16px", "64px"]);
+});
+
+it("the Text tool's click adds text whose middle is drawn where the click was, under the camera", () => {
+  const { st } = show();
+  act(() => st().setTool("text"));
+  press(...client(200, 1500));
+  release(...client(200, 1500));
+  const added = st().doc.tracks.flatMap((t) => t.clips).find((c) => c.type === "text" && c.id !== "x1" && c.id !== "x2")!;
+  const place = boardPlace(st().doc, added, 10);
+  expect(place.x * 1080).toBeCloseTo(200, 0);
+  expect(place.y * 1920).toBeCloseTo(1500, 0);
+  // Its own place is halfway to the middle: the camera draws it twice as far out.
+  expect(added.transform).toMatchObject({ x: 0.3426, y: 0.6406 });
+  expect(st().queue.map((edit) => edit.label)).toEqual(["add text"]);
+});
+
+it("a shape drawn with the Shape tool under the camera is drawn on the drag, its own size the drag's over the zoom", () => {
+  const { st } = show();
+  act(() => {
+    st().setSnapping(false);
+    st().setTool("shape");
+  });
+  press(...client(300, 600));
+  move(...client(500, 800));
+  move(...client(700, 1000));
+  release(...client(700, 1000));
+  const shape = st().doc.tracks.flatMap((t) => t.clips).find((c) => c.type === "shape")!;
+  // A new Shapes track goes in under the text, so the camera in front of the text moves it.
+  expect(st().doc.tracks.map((t) => t.kind)).toEqual(["video", "shape", "text", "overlay", "caption", "audio"]);
+  const place = boardPlace(st().doc, shape, 10);
+  expect([place.x * 1080, place.y * 1920]).toEqual([expect.closeTo(500, 0), expect.closeTo(800, 0)]);
+  expect(shape).toMatchObject({ width: 200, height: 200, transform: { scale: 1, rotation: 0 } });
+  expect(place.scale).toBe(2);
 });
