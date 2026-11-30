@@ -82,7 +82,7 @@ Take them from the built-in kit first: audio clips whose assetId is an sfx: id, 
 - When the effect is in the library and measured, `fetch` shows its loudest moment. Start it at the event time minus that moment.
 - Use 2 or 3 different whooshes if you need several, never the same one each time.
 - When the song's own drums are busy, use fewer effects.
-- An effect should sit 3 to 6 dB above the music at that moment, which is 1.4 to 2 times the music's level. Start an impact at volume 1 with the song at 0.8, and ask the person to listen.
+- An effect must stand well clear of the music to be heard: in one trailer, whooshes 2 to 4 dB above the music went unheard, and the hits that were heard rose 9 to 13 dB. Start a hit at volume 1, duck the song to about half under it (topic "sound-design" has the levels), and ask the person to listen.
 - The footage's own sound is often the best effect. A crowd roar or a splash at the payoff, brought up for 2 to 4 s, beats any stock boom.
 
 ## Kinds of montage

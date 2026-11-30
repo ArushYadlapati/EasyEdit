@@ -4064,7 +4064,7 @@ Take them from the built-in kit first: audio clips whose assetId is an sfx: id, 
 - When the effect is in the library and measured, \`fetch\` shows its loudest moment. Start it at the event time minus that moment.
 - Use 2 or 3 different whooshes if you need several, never the same one each time.
 - When the song's own drums are busy, use fewer effects.
-- An effect should sit 3 to 6 dB above the music at that moment, which is 1.4 to 2 times the music's level. Start an impact at volume 1 with the song at 0.8, and ask the person to listen.
+- An effect must stand well clear of the music to be heard: in one trailer, whooshes 2 to 4 dB above the music went unheard, and the hits that were heard rose 9 to 13 dB. Start a hit at volume 1, duck the song to about half under it (topic "sound-design" has the levels), and ask the person to listen.
 - The footage's own sound is often the best effect. A crowd roar or a splash at the payoff, brought up for 2 to 4 s, beats any stock boom.
 
 ## Kinds of montage
@@ -4902,7 +4902,7 @@ Read this when you decide how much to add to an edit, pick a starting style, or 
 - Text lands and then holds still. Exits are shorter than entrances. Use two fonts at most.
 - Match the shots to each other first, using each file's measured colour. Then put one look over the whole video at 60 to 85% strength, with skin kept natural.
 - Leave text up long enough to read: 0.5 s plus 0.3 s a word. Captions shouldn't run faster than about 20 characters a second.
-- Music sits 15 to 20 dB under the voice. Sound effects sit 3 to 6 dB over the music. Aim the finished voice near -14 dB for posting, without pushing past the peak limit.
+- Music sits 15 to 20 dB under the voice. Sound effects sit well over the music: 2 to 4 dB over it isn't heard (topic "sound-design"). Aim the finished voice near -14 dB for posting, without pushing past the peak limit.
 - Let shots breathe, cut on action, keep the eye where it was, and keep people on their side of the 180° line.
 - Before you hand it back, run the checklist at the end of this topic on a fresh \`get_project\`.
 
@@ -5029,7 +5029,7 @@ You can't listen, but you can do the arithmetic.
 
 **Music 15 to 20 dB under the voice.** The usual starting volumes (0.15 to 0.25) assume song and voice files are about as loud. Songs are usually mastered far louder than phone speech, so check. A voice file at -22 dB at volume 1 sits at -22. A song file at -10 at volume 0.2 sits at -24, only 2 dB under. For 18 dB under it needs -40: 30 dB down, volume 0.03. Duck it there while people talk (the music-and-sound topic), and let it come back up 6 to 10 dB in quiet stretches of 1.5 s or more.
 
-**Sound effects 3 to 6 dB over the music** at that moment, still under the voice, few, and each with a cause on screen.
+**Sound effects well over the music** at that moment, still under the voice, few, and each with a cause on screen. In one trailer, effects 2 to 4 dB over the music went unheard and the hits that were heard rose 9 to 13 dB; topic "sound-design" has the levels and how to duck the music under a hit.
 
 **Loud enough to post.** YouTube and most apps turn videos louder than about -14 down to it, and leave quieter ones quiet. EasyEdit's export doesn't set loudness; it only stops peaks past -1 dB. Level volume puts each voice near -20, about 6 dB quieter than most videos. To bring it up:
 
@@ -5091,7 +5091,7 @@ Run this on a fresh \`get_project\`, every page, before you hand the video back.
 10. **Look.** One look, on one layer at amount 0.6 to 0.85 (1 for B&W or Sepia), or on the clips, not both. Total saturation +0.3 or less where faces show.
 11. **Matching.** Every file's measured colour within 0.1 brightness and 0.15 warmth and saturation of the anchor, or corrected with adjust.
 12. **Shot lengths.** No three shots in a row within 2 frames of each other. The payoff is among the longest. The last shot holds 1 s or more.
-13. **Sound.** Music 15 to 20 dB under the voice while people talk. Effects 3 to 6 dB over the music. Voice near -16 to -14 for posting, with peak plus gain under -1.
+13. **Sound.** Music 15 to 20 dB under the voice while people talk. Effects well over the music (2 to 4 dB over it isn't heard). Voice near -16 to -14 for posting, with peak plus gain under -1.
 14. **Continuity.** In the frame sheets of shots you used, people stay on their side and moving things keep their direction.
 15. **Change.** In a Short, nothing holds over about 6 s without a change. No b-roll run over 6 s.
 `,
