@@ -1528,9 +1528,13 @@ function drawMoved(
     sum.drawImage(one.canvas, 0, 0);
   });
   sum.restore();
-  // A fast move leaves its copies further apart than that: they are smeared along it until they meet.
-  const corners = (t: Transform) => cornersOf(measured.box).map(([x, y]) => tiltedPoint(placed(t), tiltAxes(onCanvas, draw.camera), tilt, eye, x, y));
-  const step = widestStep(moments.map((moment) => corners(shutter.at(moment))));
+  // A fast move leaves its copies further apart than that: they are smeared along it until they meet. Each copy's
+  // corners are where its place and, for a whole text's custom way in or out, its build at that moment have them.
+  const corners = (moment: number) => {
+    const piece = built ? wholeState(built(moment)) : null;
+    return cornersOf(measured.box).map(([x, y]) => tiltedPoint(placed(shutter.at(moment)), tiltAxes(onCanvas, draw.camera), tilt, eye, ...pieceMoved(piece, measured.box, x, y)));
+  };
+  const step = widestStep(moments.map(corners));
   return step && step.gap > MOTION_GAP ? fillGaps(sum, one, step.move, step.gap, !whole) : sum;
 }
 

@@ -534,6 +534,26 @@ describe("motion blur on text and shapes", () => {
     expect(drawn(project([], [flown()]), 15).asked).toEqual([]);
   });
 
+  it("the gaps between the copies of a whole text's custom way in are filled along that way in, as a slide's are, though the text's place stands still", () => {
+    const flown = (from: Record<string, number>) => text("t", 0, 30, { text: "Hello", animationIn: { preset: "custom", frames: 10, from }, motionBlur: 1 } as never);
+    // The fill's moves: every transform it draws a copy under but the plain one it clears and clips with.
+    const moves = (fill: { motion: Call[]; spread: Call[] }) =>
+      [...fill.motion, ...fill.spread].filter(([name, ...m]) => name === "setTransform" && m.join() !== "1,0,0,1,0,0").map(([, ...m]) => m as number[]);
+    // Four font sizes across in ten frames: the copies sit far apart, and are smeared straight across between them.
+    const slid = drawn(project([], [flown({ x: 4 })]), 3);
+    expect(slid.paints).toBeGreaterThan(2);
+    const across = moves(slid.fill);
+    expect(across.length).toBeGreaterThanOrEqual(2);
+    for (const [a, b, c, d, e, f] of across) {
+      [a - 1, b, c, d - 1, f].forEach((n) => expect(n).toBeCloseTo(0, 9));
+      expect(Math.abs(e)).toBeGreaterThan(0);
+    }
+    // Turning as it comes, the smear turns with it.
+    const turned = moves(drawn(project([], [flown({ rotation: 90 })]), 3).fill);
+    expect(turned.length).toBeGreaterThanOrEqual(2);
+    expect(turned.some(([, b]) => Math.abs(b) > 1e-3)).toBe(true);
+  });
+
   it("a text's way in or out that holds jumps on its last frame, as a transition's does, and is not blurred there", () => {
     const held = text("t", 0, 30, { text: "Hello", animationIn: { preset: "slide_left", frames: 10, ease: "hold" }, animationOut: { preset: "slide_up", frames: 10, ease: "hold" }, motionBlur: 1 } as never);
     for (const frame of [8, 9, 10, 28, 29]) expect(drawn(project([], [held]), frame).asked, `frame ${frame}`).toEqual([]);
