@@ -4,6 +4,8 @@ import { useEffect, useMemo, type PointerEvent as ReactPointerEvent } from "reac
 import { SNAP_CSS_PX } from "@/lib/editor/canvas-drag";
 import { fromScreen, type PreviewSurface } from "@/lib/editor/canvas-geometry";
 import { arrowGripOps, readGrip, type ArrowGrip } from "@/lib/editor/arrow-drag";
+import { unCamera } from "@/lib/editor/camera";
+import type { Matrix } from "@/lib/render/affine";
 import { snapPoint } from "@/lib/editor/shape-draw";
 import { findClip, viewDoc, type EditorStore } from "@/lib/editor/store";
 import type { ShapeClip } from "@/lib/timeline";
@@ -13,8 +15,9 @@ import { useEditorStore } from "./context";
 // (Shift keeps the arrow to 15° steps, and it snaps like a drawn shape's corner). A point follows the pointer anywhere,
 // unsnapped, and the line bends to pass through it; a press on the small handle between two points adds one there
 // first. Shown through the store's gesture and saved once on release. Escape, a cancelled pointer, the loss of edit
-// access or the arrow going away drop it.
-type Session = { pointerId: number; target: HTMLElement; clip: ShapeClip; grip: ArrowGrip; moved: boolean };
+// access or the arrow going away drop it. Under a camera the handle follows the pointer where the camera draws the
+// arrow: camera is its move at the press (CanvasItem.camera), undone to find the arrow's own place.
+type Session = { pointerId: number; target: HTMLElement; clip: ShapeClip; grip: ArrowGrip; moved: boolean; camera?: Matrix };
 
 // The label of the change, for undo and the activity list.
 const GESTURE_LABEL = { end: "move arrow end", point: "bend arrow", add: "bend arrow" } as const;
@@ -39,7 +42,9 @@ export function createArrowDrag(store: EditorStore, surface: PreviewSurface): Ar
     let p = fromScreen(view, e.clientX, e.clientY);
     const end = readGrip(s.grip).kind === "end";
     if (state.snapping && end) p = snapPoint(p, frame, state.showGuides ? (doc.guides ?? []) : [], SNAP_CSS_PX / view.k);
-    const ops = arrowGripOps(s.clip, s.grip, p, frame, e.shiftKey);
+    const own = s.camera ? unCamera(s.camera, p) : p;
+    if (!own) return;
+    const ops = arrowGripOps(s.clip, s.grip, own, frame, e.shiftKey);
     if (ops.length === 0) return;
     s.moved = true;
     state.setGesture(ops);
@@ -94,7 +99,8 @@ export function createArrowDrag(store: EditorStore, surface: PreviewSurface): Ar
       const found = findClip(state.doc, clipId);
       if (!found || found.track.locked || found.clip.type !== "shape" || found.clip.shape !== "arrow") return;
       const target = e.currentTarget as HTMLElement;
-      session = { pointerId: e.pointerId, target, clip: found.clip, grip, moved: false };
+      const camera = surface.items().find((item) => item.clipId === clipId)?.camera;
+      session = { pointerId: e.pointerId, target, clip: found.clip, grip, moved: false, ...(camera && { camera }) };
       try {
         target.setPointerCapture(e.pointerId);
       } catch {

@@ -1,5 +1,6 @@
 import { captionsShow, cueKey, type CueKey } from "@/lib/captions/cues";
 import { captionLayout } from "@/lib/render/captions";
+import type { Matrix } from "@/lib/render/affine";
 import { activeClips, type LocalRect } from "@/lib/render/compositor";
 import { captionTrack } from "@/lib/timeline/captions";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
@@ -7,14 +8,19 @@ import { stretchOf } from "@/lib/timeline/presets";
 import type { ShapeClip, TimelineDoc } from "@/lib/timeline";
 import { distanceToPath, distanceToStretch } from "@/lib/timeline/arrow-path";
 import { arrowPath, headHalfWidth, shapeCorners } from "@/lib/timeline/shapes";
+import { throughCamera } from "@/lib/timeline/camera";
 import type { Point, Size } from "./board";
+import { boardLenses } from "./camera";
 import { clipRects, type Sizer } from "./clip-box";
 
 // The preview's clips as boxes on the frame, and the mapping between project pixels, the screen and the overlay
 // drawn over the board. Project pixels have y pointing down, so a positive rotation turns clockwise, as drawn.
 
 // One clip as the compositor draws it: its centre, turn and drawn factors (sx = scale × stretch across, sy = scale
-// down), its whole box and the part its crop keeps, both from the centre before scale, stretch and rotation.
+// down), its whole box and the part its crop keeps, both from the centre before scale, stretch and rotation. Under a
+// camera that moves it, all of that is where the camera shows it, and camera is the camera's move at the clip's depth:
+// the matrix from where the clip's own place puts a point of the frame to where it is drawn, in project pixels. A drag
+// undoes it to find the clip's own place. Absent where no camera moves the clip.
 export type CanvasItem = {
   clipId: string;
   trackId: string;
@@ -30,6 +36,7 @@ export type CanvasItem = {
   sy: number;
   full: LocalRect;
   rect: LocalRect;
+  camera?: Matrix;
 };
 
 // What is drawn at a frame, back to front: the last item is on top. Audio is never drawn.
@@ -38,6 +45,8 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
   // The captions showing go in at their track's place, as the compositor draws them: over the tracks before it.
   const captionAt = captionsShow(doc) ? doc.tracks.findIndex((t) => t.kind === "caption") : -1;
   let captionsIn = captionAt < 0;
+  // The cameras' moves at this frame: none in a project that has no camera.
+  const lensOf = boardLenses(doc, frame);
   for (const { track, clip } of activeClips(doc, frame)) {
     if (!captionsIn && doc.tracks.indexOf(track) > captionAt) {
       items.push(...captionItems(doc, frame, sizer));
@@ -48,10 +57,12 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
     // A camera is never active here (activeClips leaves it out: it draws nothing), and has no box.
     if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || clip.type === "camera" || (clip.type === "placeholder" && clip.accepts === "audio")) continue;
     // Keyframes move the box with the picture, and a keyed crop cuts it. Transitions do not: they play for a moment
-    // and the box stays at rest.
-    const t = effectiveTransform(clip, frame);
-    const rects = clipRects(doc, t === clip.transform ? clip : ({ ...clip, transform: t } as typeof clip), sizer);
+    // and the box stays at rest. A camera in front moves it as it moves the picture.
+    const own = effectiveTransform(clip, frame);
+    const rects = clipRects(doc, own === clip.transform ? clip : ({ ...clip, transform: own } as typeof clip), sizer);
     if (!rects) continue;
+    const lens = lensOf(doc.tracks.indexOf(track), clip);
+    const t = lens ? throughCamera(own, lens.view, lens.depth, doc) : own;
     items.push({
       clipId: clip.id,
       trackId: track.id,
@@ -66,6 +77,7 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
       sy: t.scale,
       full: rects.full,
       rect: rects.kept,
+      ...(lens && { camera: lens.matrix }),
     });
   }
   if (!captionsIn) items.push(...captionItems(doc, frame, sizer));

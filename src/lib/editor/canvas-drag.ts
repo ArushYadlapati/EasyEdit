@@ -1,8 +1,10 @@
+import { applyTo, type Matrix } from "@/lib/render/affine";
 import { cropRect } from "@/lib/render/compositor";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import type { Clip, Crop, Guide, OpInput, TimelineDoc } from "@/lib/timeline";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
 import type { Point, Size } from "./board";
+import { unCamera } from "./camera";
 import { HANDLE_SIGNS, corners, rectPoint, toLocal, toWorld, type CanvasItem, type Handle } from "./canvas-geometry";
 import { CROP_MIN_SHOWN } from "./clip-box";
 import { guideLines } from "./guides";
@@ -22,7 +24,9 @@ export const SCALE_MIN = 0.01, SCALE_MAX = 10, ROTATE_STEP = 15, ROTATE_SNAP_DEG
 export type Grip = Handle | "rotate" | "body";
 
 // keyed: the clip at the press and the frame inside it the press keys, when the drag began at a playhead frame. The
-// whole drag keys that one frame, even if the playhead moves on meanwhile.
+// whole drag keys that one frame, even if the playhead moves on meanwhile. camera: the move of a camera in front of the
+// clip at the press (CanvasItem.camera): the pointer moves, turns and sizes the clip where the camera shows it, and the
+// drag undoes the camera to find the clip's own place, so the picture follows the pointer.
 export type CanvasDrag = (
   | { type: "move"; clipId: string; grab: Point; from: { x: number; y: number }; frame: Size; box: Box; lines: Lines }
   | { type: "rotate"; clipId: string; grab: Point; center: Point; from: number }
@@ -41,7 +45,7 @@ export type CanvasDrag = (
       // It has no sides to cut, so a handle never crops it.
       source?: true;
     }
-) & { keyed?: { clip: Clip; at: number } };
+) & { keyed?: { clip: Clip; at: number }; camera?: Matrix };
 
 // What of a moved clip snaps, on each axis, as offsets in project pixels from its centre: the sides of the box its kept
 // part fills on screen (turned, that box holds the corners), and its middles (the box's middle and the centre itself).
@@ -107,13 +111,15 @@ export function beginCanvasDrag(
   const keyAt = at === undefined ? undefined : clipFrame(found.clip, at);
   const t = keyAt === undefined ? found.clip.transform : effectiveTransform(found.clip, keyAt);
   const keyed = keyAt === undefined ? {} : { keyed: { clip: found.clip, at: keyAt } };
+  const camera = item.camera ? { camera: item.camera } : {};
   const frame = { width: doc.width, height: doc.height };
   if (grip === "body") {
-    return { type: "move", clipId: item.clipId, grab, from: { x: t.x, y: t.y }, frame, box: boxOf(item), lines: linesOf(item, frame, others, guides), ...keyed };
+    return { type: "move", clipId: item.clipId, grab, from: { x: t.x, y: t.y }, frame, box: boxOf(item), lines: linesOf(item, frame, others, guides), ...keyed, ...camera };
   }
-  if (grip === "rotate") return { type: "rotate", clipId: item.clipId, grab, center: item.center, from: t.rotation, ...keyed };
+  if (grip === "rotate") return { type: "rotate", clipId: item.clipId, grab, center: item.center, from: t.rotation, ...keyed, ...camera };
   return {
     ...keyed,
+    ...camera,
     type: "resize",
     clipId: item.clipId,
     handle: grip,
@@ -184,16 +190,24 @@ function resolveMove(drag: Extract<CanvasDrag, { type: "move" }>, input: CanvasD
     if (Math.abs(dx) >= Math.abs(dy)) [dy, held] = [0, "y"];
     else [dx, held] = [0, "x"];
   }
-  let x = drag.from.x + dx / W;
-  let y = drag.from.y + dy / H;
+  // Under a camera the centre moves where the camera draws it, and snaps there, onto what is seen.
+  const drawn = drag.camera ? applyTo(drag.camera, drag.from.x * W, drag.from.y * H) : null;
+  const from = drawn ? { x: drawn.x / W, y: drawn.y / H } : drag.from;
+  let x = drawn ? (drawn.x + dx) / W : drag.from.x + dx / W;
+  let y = drawn ? (drawn.y + dy) / H : drag.from.y + dy / H;
   const guides: CanvasDragResult["guides"] = { x: null, y: null };
   if (input.snapping && held !== "x") {
-    const s = snapAxis(x * W, drag.from.x * W, drag.box.x, drag.lines.x, input.snapPx);
+    const s = snapAxis(x * W, from.x * W, drag.box.x, drag.lines.x, input.snapPx);
     if (s) [x, guides.x] = [s.centre / W, s.line];
   }
   if (input.snapping && held !== "y") {
-    const s = snapAxis(y * H, drag.from.y * H, drag.box.y, drag.lines.y, input.snapPx);
+    const s = snapAxis(y * H, from.y * H, drag.box.y, drag.lines.y, input.snapPx);
     if (s) [y, guides.y] = [s.centre / H, s.line];
+  }
+  if (drag.camera) {
+    const own = unCamera(drag.camera, { x: x * W, y: y * H });
+    if (!own) return { ops: [], label: "position change", guides: NO_GUIDES };
+    [x, y] = [own.x / W, own.y / H];
   }
   const patch = changedKeys({ x, y }, drag.from);
   return { ops: Object.keys(patch).length ? update(drag.clipId, patch) : [], label: "position change", guides };
@@ -232,15 +246,17 @@ function apart(a: number, b: number): number {
 function resolveRotate(drag: Extract<CanvasDrag, { type: "rotate" }>, input: CanvasDragInput): CanvasDragResult {
   const { center: c, grab } = drag;
   const p = input.pointer;
-  let theta = drag.from + degrees(Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(grab.y - c.y, grab.x - c.x));
+  // Under a camera the clip is drawn turned by the camera's roll too: the steps and quarter turns are of the turn seen.
+  const roll = drag.camera ? degrees(Math.atan2(drag.camera.b, drag.camera.a)) : 0;
+  let theta = drag.from + roll + degrees(Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(grab.y - c.y, grab.x - c.x));
   if (input.shift) {
     theta = Math.round(theta / ROTATE_STEP) * ROTATE_STEP;
   } else if (input.snapping) {
     // A turn snaps onto a quarter turn within ROTATE_SNAP_DEG of it, and only when closer to it than at the press.
     const quarter = Math.round(theta / 90) * 90;
-    if (Math.abs(theta - quarter) <= ROTATE_SNAP_DEG && Math.abs(theta - quarter) < apart(drag.from, quarter)) theta = quarter;
+    if (Math.abs(theta - quarter) <= ROTATE_SNAP_DEG && Math.abs(theta - quarter) < apart(drag.from + roll, quarter)) theta = quarter;
   }
-  const rotation = tenth(theta);
+  const rotation = tenth(theta - roll);
   const unchanged = rotation === drag.from || rotation === tenth(drag.from);
   return { ops: unchanged ? [] : update(drag.clipId, { rotation }), label: "position change", guides: NO_GUIDES };
 }
@@ -253,13 +269,19 @@ function axes(rotation: number): { u: Point; v: Point } {
 
 // A drawn factor stays in [min(SCALE_MIN, now), max(SCALE_MAX, now)], so a clip already past a limit does not jump.
 const factorRange = (now: number) => ({ lo: Math.min(SCALE_MIN, now), hi: Math.max(SCALE_MAX, now) });
+// A range of the clip's own scale as drawn under a camera's zoom.
+const zoomed = (range: { lo: number; hi: number }, zoom: number) => (zoom === 1 ? range : { lo: range.lo * zoom, hi: range.hi * zoom });
 
 type Resize = Extract<CanvasDrag, { type: "resize" }>;
 
 // A side or corner moves and the opposite side or corner stays put in the clip's turned axes; with centre the box's
 // middle stays put instead, so the opposite side moves the other way as far. The shape is kept unless Shift is held.
+// Under a camera the box is sized where the camera draws it, by its zoom at the clip's depth: the clip's own scale is
+// what is drawn over that zoom, and its own centre is where the camera's move takes the drawn one back to.
 function resolveResize(drag: Resize, input: CanvasDragInput): CanvasDragResult {
   const { item, frame } = drag;
+  const zoom = drag.camera ? Math.hypot(drag.camera.a, drag.camera.b) : 1;
+  const own = (p: Point): Point | null => (drag.camera ? unCamera(drag.camera, p) : p);
   const { hx, hy } = HANDLE_SIGNS[drag.handle];
   const { u, v } = axes(item.rotation);
   const d = { x: input.pointer.x - drag.grab.x, y: input.pointer.y - drag.grab.y };
@@ -272,8 +294,9 @@ function resolveResize(drag: Resize, input: CanvasDragInput): CanvasDragResult {
   const A = input.centre ? rectPoint(K, 0, 0) : rectPoint(K, -hx, -hy);
   const reachX = input.centre ? kw / 2 : kw;
   const reachY = input.centre ? kh / 2 : kh;
-  const rangeX = factorRange(sx);
-  const rangeY = factorRange(sy);
+  // The limits are of the clip's own scale, so under a zoom they are the zoom's times as much drawn.
+  const rangeX = zoomed(factorRange(sx / zoom), zoom);
+  const rangeY = zoomed(factorRange(sy / zoom), zoom);
 
   // Each axis's factor as the dragged side alone would make it.
   const freeX = hx !== 0 ? (sx * reachX + hx * dot(d, u)) / reachX : sx;
@@ -304,20 +327,22 @@ function resolveResize(drag: Resize, input: CanvasDragInput): CanvasDragResult {
   const anchor = toWorld(item, A);
   const ax = nx * A.x;
   const ay = ny * A.y;
-  const cx = anchor.x - (ax * u.x + ay * v.x);
-  const cy = anchor.y - (ax * u.y + ay * v.y);
+  const centre = own({ x: anchor.x - (ax * u.x + ay * v.x), y: anchor.y - (ax * u.y + ay * v.y) });
+  const start = own(item.center);
+  if (!centre || !start) return { ops: [], label: "size change", guides: NO_GUIDES };
+  const { x: cx, y: cy } = centre;
   if (drag.shape) {
     // The drawn factors become the shape's own width and height at its scale, which stays as it was.
-    const s = drag.from.scale;
-    const pos = changedKeys({ x: cx / frame.width, y: cy / frame.height }, { x: item.center.x / frame.width, y: item.center.y / frame.height });
+    const s = drag.from.scale * zoom;
+    const pos = changedKeys({ x: cx / frame.width, y: cy / frame.height }, { x: start.x / frame.width, y: start.y / frame.height });
     const width = round2((kw * nx) / s);
     const height = drag.shape.height === 0 ? 0 : round2((kh * ny) / s);
     const size = { ...(width !== drag.shape.width && { width }), ...(height !== drag.shape.height && { height }) };
     if (!Object.keys(pos).length && !Object.keys(size).length) return { ops: [], label: "size change", guides: NO_GUIDES };
     return { ops: [{ op: "update_clip", clipId: drag.clipId, patch: { ...(Object.keys(pos).length && { transform: pos }), ...size } }], label: "size change", guides: NO_GUIDES };
   }
-  const next = { x: cx / frame.width, y: cy / frame.height, scale: ny, stretch: nx / ny };
-  const from = { x: item.center.x / frame.width, y: item.center.y / frame.height, scale: drag.from.scale, stretch: drag.from.stretch };
+  const next = { x: cx / frame.width, y: cy / frame.height, scale: ny / zoom, stretch: nx / ny };
+  const from = { x: start.x / frame.width, y: start.y / frame.height, scale: drag.from.scale, stretch: drag.from.stretch };
   const patch = changedKeys(next, from);
   return { ops: Object.keys(patch).length ? update(drag.clipId, patch) : [], label: "size change", guides: NO_GUIDES };
 }

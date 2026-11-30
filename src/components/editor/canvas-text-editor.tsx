@@ -4,13 +4,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { cx } from "@/components/ui/cx";
+import { boardPlace } from "@/lib/editor/camera";
 import { toOverlay, type PreviewSurface } from "@/lib/editor/canvas-geometry";
 import { makeFontResolver } from "@/lib/editor/fonts";
 import { findClip, viewDoc } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import { TEXT_BOX_WIDTH, lineHeightOf } from "@/lib/render/text-layout";
 import { stretchOf } from "@/lib/timeline";
-import { effectiveTransform } from "@/lib/timeline/keyframes";
 import { useEditor, useEditorStore } from "./context";
 import { useTextField } from "./use-field-gesture";
 
@@ -69,7 +69,8 @@ export function CanvasTextEditor({ clipId, surface }: { clipId: string; surface:
       const doc = viewDoc(state);
       const clip = findClip(doc, clipId)?.clip;
       if (!overlay || !view || clip?.type !== "text") return;
-      const t = effectiveTransform(clip, state.playhead);
+      // Where the preview draws the text, a camera in front included.
+      const t = boardPlace(doc, clip, state.playhead);
       const at = toOverlay(view, overlay.getBoundingClientRect(), { x: t.x * doc.width, y: t.y * doc.height });
       const fontSize = clip.style.fontSize * view.k * t.scale;
       const shownSize = Math.max(fontSize, MIN_FONT_PX);
