@@ -1,6 +1,7 @@
 import { AudioSample } from "mediabunny";
 import { describe, expect, it } from "vitest";
-import type { VoicePart } from "@/lib/export/mix";
+import { NO_FX, createChain } from "@/lib/audio/clean-dsp";
+import { EDGE_RAMP_SAMPLES, edgeGain, type VoicePart } from "@/lib/export/mix";
 import { sincKernel } from "@/lib/export/resample";
 import { audioBlocks } from "@/lib/export/schedule";
 import { rampFootage, soundSchedule, sourceAt, voiceWindow, type SoundSchedule } from "@/lib/export/sound-schedule";
@@ -11,6 +12,7 @@ import type { Clip, Keyframe } from "@/lib/timeline";
 import { levelDb, maxDiff, planar, tone, zeroCrossHz } from "./audio-helpers";
 import { docWithCaptions } from "../helpers/docs";
 import { UP, media, ramped } from "../helpers/ramp";
+import { text } from "../editor/fixtures";
 
 const K = sincKernel();
 const RATE = 48_000;
@@ -154,6 +156,34 @@ describe("a voice whose speed is keyed, from decoded packets", () => {
     const file = Float32Array.from({ length: 400_000 }, (_, j) => (j >= from && j < to ? 0 : 0.9 * ((Math.sin(j * 12.9898) * 43_758.5453) % 1)));
     const heard = await play(schedule(song(UP, { in: 30 })), file, 60);
     expect(heard.findIndex((v) => v !== 0)).toBe(-1);
+  });
+  it("rings on past its end through its echo, as a clip with one speed does: the curve's sound eased out, then silence through the echo", async () => {
+    const file = tone(440, RATE, 5 * RATE);
+    const sound = { echo: 0.5, echoTime: 0.25 };
+    // The project runs on past the clip, so the ring is heard whole: a title over 150 frames.
+    const d = onAudio(song(UP, { sound }));
+    d.tracks[1].clips = [text("t", 0, 150)];
+    const s = soundSchedule(d, { m1: "song" }, 30, RATE);
+    const [voice] = s.voices;
+    expect(voice.ramp).toEqual(UP);
+    expect(voice.ring).toBe(2 * RATE); // eight repeats a quarter of a second apart
+    const length = voice.end - voice.start;
+    const total = length + voice.ring!;
+    const out = await play(s, file, 150);
+    // By hand: the stretcher along the curve with its last 4 ms eased out, silence after it, the echo over all of it in
+    // one go, then the edge ramps at the voice's start and at the end of its ring.
+    const left = new Float32Array(total);
+    left.set(stretched(upPlace, length, (_ch, m) => (m >= 0 && m < file.length ? file[m] : 0)));
+    for (let i = length - EDGE_RAMP_SAMPLES; i < length; i++) left[i] *= edgeGain(i, length);
+    const right = left.slice();
+    const chain = createChain(RATE);
+    chain.set({ ...NO_FX, ...sound });
+    chain.process(left, right);
+    for (let i = 0; i < total; i++) left[i] *= edgeGain(i, total);
+    expect(maxDiff(out.subarray(0, total), left)).toBeLessThan(1e-6);
+    // Heard after the clip as its first repeat, and nothing at all after the ring.
+    expect(levelDb(out.subarray(length + 12_000, length + 13_000))).toBeGreaterThan(-40);
+    expect(out.subarray(total).every((x) => x === 0)).toBe(true);
   });
   it("follows a curve that slows to a tenth and races to sixteen times, in a 44.1 kHz file, without reading behind what it kept", async () => {
     // About 760 frames of footage in 75: as much of the file as a clip at ten times the speed would read.
