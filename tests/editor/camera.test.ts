@@ -36,7 +36,8 @@ it("the inspector shows a camera its own section, then its timing", () => {
 it("a camera is never cropped", () => {
   const store = makeStore({ doc: filmed() });
   store.getState().select(["k1"]);
-  expect(clipMenu(store.getState()).map((entry) => entry.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Nest", "Delete"]);
+  // A built-in sound goes on its start as on any clip that is not itself sound: a whoosh as the move begins.
+  expect(clipMenu(store.getState()).map((entry) => entry.label)).toEqual(["Cut", "Copy", "Duplicate", "Split at the playhead", "Add impact here", "Add whoosh here", "Add riser here", "Nest", "Delete"]);
   armCrop(store, "k1", false);
   expect(store.getState().cropArmed).toBeNull();
 });
