@@ -65,10 +65,15 @@ export function cameraShake(shake: CameraShake | null | undefined, seconds: numb
   };
 }
 
+// The least a camera zooms: a curve shaped by hand can carry its zoom to 0 or past it between two keyframes, where
+// nothing could be placed (and a zoom below 0 has no power for a depth between whole numbers). At this it shows next
+// to nothing anyway.
+const ZOOM_LEAST = 0.001;
+
 // Where a camera looks at a moment of its timeline (a frame, or a moment between frames): its placement there, which
 // the caller reads with its keyframes counted in, and its shake at that time.
 export function cameraView(camera: Pick<CameraClip, "shake">, placed: Pick<Transform, "x" | "y" | "scale" | "rotation">, moment: number, frame: { width: number; height: number; fps: number }): CameraView {
-  const seen = { x: placed.x, y: placed.y, zoom: placed.scale, roll: placed.rotation };
+  const seen = { x: placed.x, y: placed.y, zoom: Math.max(ZOOM_LEAST, placed.scale), roll: placed.rotation };
   if (!camera.shake || camera.shake.amount <= 0) return seen;
   const shake = cameraShake(camera.shake, moment / frame.fps, frame.fps);
   const side = Math.min(frame.width, frame.height);

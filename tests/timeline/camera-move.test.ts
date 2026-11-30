@@ -131,6 +131,21 @@ describe("where a camera looks", () => {
   });
 });
 
+describe("a zoom that dips to nothing", () => {
+  it("is held to a sliver, so a curve that overshoots past 0 still places every clip somewhere", () => {
+    // A hand-shaped curve on the zoom can carry it to 0 or below between two keyframes.
+    const dipping = camera("k1", 0, 60, { keyframes: { scale: [{ at: 0, value: 1, curve: [0.3, -2, 0.6, -2] }, { at: 60, value: 1.5 }] } });
+    for (const frame of [10, 20, 30]) {
+      const seen = cameraView(dipping, { ...DEFAULT_TRANSFORM, scale: frame === 10 ? 0 : -0.8 }, frame, WIDE);
+      expect(seen.zoom).toBeGreaterThan(0);
+      for (const depth of [0.5, 1, 2]) {
+        const t = throughCamera(at(0.3, 0.6), seen, depth, WIDE);
+        expect([t.x, t.y, t.scale, t.rotation].every(Number.isFinite), `frame ${frame} depth ${depth}`).toBe(true);
+      }
+    }
+  });
+});
+
 describe("a shake", () => {
   it("is none with no shake or no amount", () => {
     expect(cameraShake(null, 3, 30)).toEqual({ dx: 0, dy: 0, roll: 0 });
