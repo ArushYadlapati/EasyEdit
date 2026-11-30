@@ -24,17 +24,20 @@ export const PREVIEW_SHEET_TRIES: readonly { tile: number; quality: number }[] =
 
 // The frames a project's sheet shows, earliest first, and which of them are at a marker. They start as the middles of
 // twelve equal parts of the project. Then each frame that must be seen takes the place of the one nearest to it that
-// is still free: the dashboard picture's frame, and a frame at each marker inside the project, so an agent can ask for
-// a moment by putting a marker there. With more markers than tiles, the markers added last are the ones kept. A
-// project shorter than twelve frames shows each of its frames once, and an empty one its first frame.
+// is still free: a frame at each marker inside the project, so an agent can ask for a moment by putting a marker
+// there, and the dashboard picture's frame. Markers come first: with as many markers as tiles, or more, the sheet is
+// all markers, the ones added last, and the dashboard picture's frame is left out. A project shorter than twelve
+// frames shows each of its frames once, and an empty one its first frame.
 export function previewSheetFrames(doc: TimelineDoc): { frames: number[]; markers: number[] } {
   const length = docDuration(doc);
   const atMarker = new Set((doc.markers ?? []).map((marker) => marker.at).filter((at) => at < length));
-  // What must be seen, the dashboard picture's frame first so it is never the one left out.
-  const wanted = new Set([thumbnailFrame(doc)]);
+  // What must be seen: the markers' frames, the last added first, then the dashboard picture's frame while a tile is
+  // left for it.
+  const wanted = new Set<number>();
   for (const marker of [...(doc.markers ?? [])].reverse()) {
     if (wanted.size < PREVIEW_SHEET_FRAMES && atMarker.has(marker.at)) wanted.add(marker.at);
   }
+  if (wanted.size < PREVIEW_SHEET_FRAMES) wanted.add(thumbnailFrame(doc));
   const spread = new Set<number>();
   for (let i = 0; i < PREVIEW_SHEET_FRAMES && length > 0; i++) spread.add(Math.floor(((i + 0.5) * length) / PREVIEW_SHEET_FRAMES));
   const slots = [...spread].map((frame) => ({ frame, free: true }));

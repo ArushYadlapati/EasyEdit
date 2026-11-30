@@ -55,13 +55,28 @@ describe("previewSheetFrames", () => {
     expect(PreviewSheetPlan.safeParse({ fps: 30, columns: 4, frames, markers }).success).toBe(true);
   });
 
-  it("with more markers than fit, the ones added last are kept, with the dashboard picture's frame", () => {
+  it("with more markers than fit, the twelve added last are the sheet, and the dashboard picture's frame gives up its tile", () => {
     const d = textOnly(900);
     // Added in this order: frames 0, 20, 40 … 580.
     d.markers = Array.from({ length: 30 }, (_, i) => marker(`m${i}`, i * 20));
     const { frames, markers } = previewSheetFrames(d);
-    expect(frames).toEqual([30, 380, 400, 420, 440, 460, 480, 500, 520, 540, 560, 580]);
-    expect(markers).toEqual([380, 400, 420, 440, 460, 480, 500, 520, 540, 560, 580]);
+    expect(frames).toEqual([360, 380, 400, 420, 440, 460, 480, 500, 520, 540, 560, 580]);
+    expect(markers).toEqual(frames);
+  });
+
+  it("markers come first: with twelve, every one has its tile and the dashboard picture's frame is left out; with eleven, it keeps the twelfth", () => {
+    const d = textOnly(900);
+    expect(thumbnailFrame(d)).toBe(30);
+    // Twelve markers, the first of them just before the dashboard picture's frame (as a title's build would be).
+    const twelve = [25, 62, 150, 217, 232, 287, 339, 385, 412, 460, 501, 583];
+    d.markers = twelve.map((at, i) => marker(`m${i}`, at));
+    expect(previewSheetFrames(d)).toEqual({ frames: twelve, markers: twelve });
+    // Two markers on one frame are one: eleven frames, and the dashboard picture's comes back.
+    d.markers = [...twelve.slice(0, 11), 583].map((at, i) => marker(`m${i}`, at === 583 ? 501 : at));
+    expect(previewSheetFrames(d)).toEqual({ frames: [25, 30, ...twelve.slice(1, 11)], markers: twelve.slice(0, 11) });
+    // A marker on the dashboard picture's frame is one of the twelve, and its tile is there as a marker.
+    d.markers = [30, ...twelve.slice(1)].map((at, i) => marker(`m${i}`, at));
+    expect(previewSheetFrames(d)).toEqual({ frames: [30, ...twelve.slice(1)], markers: [30, ...twelve.slice(1)] });
   });
 
   it("a marker on the dashboard picture's frame is one tile, and counts as a marker", () => {
