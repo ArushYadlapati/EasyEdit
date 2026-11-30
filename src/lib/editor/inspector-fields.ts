@@ -2,7 +2,7 @@ import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
 import { ArrowHead, ArrowHeads, BlendMode, LOOKS, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
 import { ARROW_DEFAULTS, CURVED_BEND, arrowThrough, takesRadius } from "@/lib/timeline/shapes";
-import { BACKGROUND_START, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
+import { BACKGROUND_START, glowPasses, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
 import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
@@ -662,7 +662,7 @@ function textLookOps(clip: TextClip, field: ClipField, raw: string): OpInput[] |
       // In the text's own colour. A glow that was set up keeps its size and strength; one with none of either gets
       // what shows, since a glow turned on must be seen.
       const start = glowStart(clip.style.fontSize, HEX_COLOR.test(clip.style.color) ? clip.style.color.toLowerCase() : undefined);
-      return style({ glowColor: start.glowColor, ...(look.glowSize === 0 && { glowSize: start.glowSize }), ...(look.glowStrength === 0 && { glowStrength: 1 }) });
+      return style({ glowColor: start.glowColor, ...(look.glowSize === 0 && { glowSize: start.glowSize }), ...(glowPasses(look.glowStrength).length === 0 && { glowStrength: 1 }) });
     }
     case "outline":
       if (raw !== "on" && raw !== "off") return null;

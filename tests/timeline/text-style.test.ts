@@ -154,6 +154,10 @@ describe("a text's glow", () => {
     expect(x1(d).style).toMatchObject({ glowColor: "#00ffff", glowSize: 24 });
     expect(hasGlow(textExtras(x1(d).style))).toBe(true);
     expect(hasGlow(textExtras(x1(run(d, style({ glowStrength: 0 })).doc).style))).toBe(false);
+    // A strength too small to lay down even one faint pass is no glow either, as the drawing has none to lay down.
+    expect(glowPasses(0.0004)).toEqual([]);
+    expect(hasGlow(textExtras(x1(run(d, style({ glowStrength: 0.0004 })).doc).style))).toBe(false);
+    expect(hasGlow(textExtras(x1(run(d, style({ glowStrength: 0.0005 })).doc).style))).toBe(true);
   });
 
   it("starts at a quarter of the font size, in white unless it is given the text's colour", () => {
@@ -318,6 +322,8 @@ describe("the inspector's fields for a text's look", () => {
     expect(x1(after(sizeless, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 16 });
     const faint = run(sampleDoc(), style({ glowSize: 30, glowStrength: 0 })).doc;
     expect(x1(after(faint, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
+    const fainter = run(sampleDoc(), style({ glowSize: 30, glowStrength: 0.0004 })).doc;
+    expect(x1(after(fainter, "glow", "on")).style).toMatchObject({ glowColor: "#ffffff", glowSize: 30, glowStrength: 1 });
   });
 
   it("the gradient's angle and the glow's size and strength are kept in range", () => {

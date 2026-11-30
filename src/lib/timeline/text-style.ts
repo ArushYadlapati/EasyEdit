@@ -43,11 +43,14 @@ export function hasGradient(look: Pick<TextExtras, "gradientColor">): look is Te
   return look.gradientColor !== null;
 }
 
+// A glow is on with a colour, a size and a strength that lays down at least one pass: a strength too small for even
+// one faint pass is none, so the letters are never left undrawn waiting for a glow that does not come.
 export function hasGlow(look: Pick<TextExtras, "glowColor" | "glowSize" | "glowStrength">): look is TextExtras & { glowColor: string } {
-  return look.glowColor !== null && look.glowSize > 0 && look.glowStrength > 0;
+  return look.glowColor !== null && look.glowSize > 0 && glowPasses(look.glowStrength).length > 0;
 }
 
-// How a glow of a strength is laid down: once for each whole part of it, and once more at what is left over.
+// How a glow of a strength is laid down: once for each whole part of it, and once more at what is left over, kept to
+// a thousandth.
 export function glowPasses(strength: number): number[] {
   const whole = Math.floor(strength);
   const rest = Math.round((strength - whole) * 1000) / 1000;

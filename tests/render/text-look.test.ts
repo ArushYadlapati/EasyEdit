@@ -416,6 +416,9 @@ describe("a glow around a text", () => {
     expect(draw(styled({ ...GLOW, glowSize: 0 }))).toEqual(plain);
     expect(draw(styled({ ...GLOW, glowStrength: 0 }))).toEqual(plain);
     expect(draw(styled({ ...GLOW, glowColor: null }))).toEqual(plain);
+    // A strength too small for one pass is no glow, and the letters are still drawn.
+    expect(draw(styled({ ...GLOW, glowStrength: 0.0004 }))).toEqual(plain);
+    expect(draw(styled({ ...GLOW, glowStrength: 0.0004 }, { transform: { ...DEFAULT_TRANSFORM, opacity: 0.5 } })).filter(([name]) => name === "fillText")).toHaveLength(1);
   });
 
   it("is the same share of the picture on a canvas of any size", () => {
