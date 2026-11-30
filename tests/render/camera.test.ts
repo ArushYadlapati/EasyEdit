@@ -3,7 +3,9 @@ import { applyTo, multiply, placement, type Matrix } from "@/lib/render/affine";
 import { drawFrame, drawnClips, type ResolvedSource } from "@/lib/render/compositor";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
-import { DEFAULT_TRANSFORM, cameraMatrix, cameraView, type CameraClip, type Clip, type TimelineDoc, type Track, type Transform } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, cameraMatrix, cameraView, prepareOps, type CameraClip, type Clip, type OpInput, type TimelineDoc, type Track, type Transform } from "@/lib/timeline";
+import { rangeDoc } from "@/lib/editor/export-range";
+import { nestOps, unnestOps } from "@/lib/editor/nest";
 import { text, video } from "../editor/fixtures";
 import { fakeCtx, type Call } from "./fake-ctx";
 import { landing, placedFrame, type Placed } from "./placed-ctx";
@@ -185,6 +187,59 @@ describe("a camera's shake", () => {
     }
     expect(new Set(seen.map((p) => `${p.x},${p.y}`)).size).toBe(4);
     expect(middle(11)).toEqual(seen[1]);
+  });
+});
+
+describe("a camera's shake is the camera's own", () => {
+  // A picture from frame 100 for 100 frames under a camera over the same frames that shakes as hard as it can. Where
+  // the picture's corner lands says where the camera looked and how it rolled.
+  const shaky = (extra: Partial<CameraClip> = {}) => camera("k1", 100, 100, { shake: { amount: 1 }, ...extra });
+  const scene = (cam = shaky()) => project([track("v1", [image("a", 100, 100, { transform: at(0.5, 0.5, { scale: 0.5 }) })]), track("cam", [cam])]);
+  const corner = (d: TimelineDoc, frame: number) => draw(d, frame).lands("a", W, H)!;
+  const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops)).doc;
+  const ids = (prefix: string) => {
+    let n = 0;
+    return () => `${prefix}${++n}`;
+  };
+  const close = (got: { x: number; y: number }, want: { x: number; y: number }, why: string) => {
+    expect(got.x, why).toBeCloseTo(want.x, 6);
+    expect(got.y, why).toBeCloseTo(want.y, 6);
+  };
+
+  it("is the same in a part of the project exported on its own as in the whole at that moment", () => {
+    const whole = scene();
+    for (const from of [100, 130]) {
+      const part = rangeDoc(whole, { from, to: 200 });
+      for (const frame of [Math.max(from, 110), 150, 199]) close(corner(part, frame - from), corner(whole, frame), `from ${from} frame ${frame}`);
+    }
+  });
+
+  it("moves with the camera: the camera and its picture a second later shake as they did", () => {
+    const later = run(scene(), [{ op: "move_clip", clipId: "a", start: 130 }, { op: "move_clip", clipId: "k1", start: 130 }]);
+    for (const frame of [100, 125, 150, 199]) expect(corner(later, frame + 30), `frame ${frame}`).toEqual(corner(scene(), frame));
+  });
+
+  it("is the same after the camera and its picture are made one nest, and after that nest is taken apart", () => {
+    const whole = scene();
+    const nesting = nestOps(whole, ["a", "k1"], ids("n"));
+    if (!nesting.ok) throw new Error(nesting.why);
+    const nested = run(whole, nesting.ops);
+    for (const frame of [110, 150, 199]) close(corner(nested, frame), corner(whole, frame), `nested, frame ${frame}`);
+    // Cut at its start, the nest still shows each frame it keeps as it was.
+    const cut = run(nested, [{ op: "trim_clip", clipId: nesting.clipId, edge: "start", to: 140 }]);
+    for (const frame of [140, 170, 199]) close(corner(cut, frame), corner(whole, frame), `cut nest, frame ${frame}`);
+    const apart = unnestOps(cut, nesting.clipId, ids("u"));
+    if (!apart.ok) throw new Error(apart.why);
+    const unnested = run(cut, apart.ops);
+    for (const frame of [140, 170, 199]) close(corner(unnested, frame), corner(whole, frame), `taken apart, frame ${frame}`);
+  });
+
+  it("never jumps at a split or where the camera's start is trimmed", () => {
+    const whole = scene();
+    const split = run(whole, [{ op: "split_clip", clipId: "k1", at: 150, newClipId: "k2" }]);
+    const trimmed = run(whole, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 140 }]);
+    for (const frame of [149, 150, 151, 199]) expect(corner(split, frame), `split, frame ${frame}`).toEqual(corner(whole, frame));
+    for (const frame of [140, 141, 199]) expect(corner(trimmed, frame), `trimmed, frame ${frame}`).toEqual(corner(whole, frame));
   });
 });
 

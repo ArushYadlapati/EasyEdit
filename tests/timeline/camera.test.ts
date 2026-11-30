@@ -146,8 +146,8 @@ describe("a camera in the ops", () => {
       name: "Camera",
     };
     for (const [key, value] of Object.entries(values)) refused(() => run(d, patch("k1", { [key]: value })), new RegExp(`"${key}" is not allowed on a camera clip`));
-    for (const key of ["assetId", "volume", "text", "style", "slot", "width", "light", "speed", "in"]) {
-      refused(() => run(d, patch("k1", { [key]: key === "volume" || key === "width" || key === "speed" || key === "in" ? 1 : key === "slot" ? { name: "hero" } : "a" })), /update_clip: clip "k1" patch is invalid/);
+    for (const key of ["assetId", "volume", "text", "style", "slot", "width", "light", "speed"]) {
+      refused(() => run(d, patch("k1", { [key]: key === "volume" || key === "width" || key === "speed" ? 1 : key === "slot" ? { name: "hero" } : "a" })), /update_clip: clip "k1" patch is invalid/);
     }
     refused(() => run(d, patch("k1", { type: "video" })), /"type" cannot be changed/);
     for (const id of ["c1", "x1"]) refused(() => run(d, patch(id, { shake: { amount: 0.5 } })), /"shake" is not allowed on a (video|text) clip/);
@@ -167,15 +167,21 @@ describe("a camera in the ops", () => {
     expect(find(toTemplateDoc(d), "k1")).toEqual(find(d, "k1"));
   });
 
-  it("is moved, trimmed and removed like any clip; a start trim carries its keyframes and takes no `in`", () => {
+  it("is moved, trimmed and removed like any clip; a start trim carries its keyframes and moves its shake's `in` on", () => {
     const d = filmed({ keyframes: { x: [{ at: 0, value: 0.4 }, { at: 60, value: 0.6 }] } });
     const moved = run(d, [{ op: "move_clip", clipId: "k1", start: 30 }, { op: "trim_clip", clipId: "k1", edge: "end", to: 70 }]).doc;
     expect(find(moved, "k1")).toMatchObject({ start: 30, duration: 40 });
+    expect(find(moved, "k1")).not.toHaveProperty("in");
     const trimmed = run(d, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 10 }]);
-    expect(find(trimmed.doc, "k1")).toMatchObject({ start: 10, duration: 50, keyframes: { x: [{ at: -10, value: 0.4 }, { at: 50, value: 0.6 }] } });
-    expect(find(trimmed.doc, "k1")).not.toHaveProperty("in");
-    expect(find(applyOps(trimmed.doc, prepareOps(roundTrip(trimmed.inverse))).doc, "k1")).toEqual(find(d, "k1"));
-    refused(() => run(d, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 10, in: 3 }]), /"in" is only allowed when trimming the start/);
+    expect(find(trimmed.doc, "k1")).toMatchObject({ start: 10, duration: 50, in: 10, keyframes: { x: [{ at: -10, value: 0.4 }, { at: 50, value: 0.6 }] } });
+    // The undo puts it back with the `in` its absence meant.
+    expect(trimmed.inverse).toEqual([{ op: "trim_clip", clipId: "k1", edge: "start", to: 0, in: 0, expect: { start: 10, in: 10 } }]);
+    expect(find(applyOps(trimmed.doc, prepareOps(roundTrip(trimmed.inverse))).doc, "k1")).toEqual({ ...find(d, "k1"), in: 0 });
+    // Pulled back earlier than its shake begins, it starts from the beginning.
+    const later = run(d, [{ op: "move_clip", clipId: "k1", start: 100 }]).doc;
+    expect(find(run(later, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 90 }]).doc, "k1")).toMatchObject({ start: 90, in: 0 });
+    expect(find(run(d, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 10, in: 3 }]).doc, "k1")).toMatchObject({ start: 10, in: 3 });
+    refused(() => run(d, [{ op: "trim_clip", clipId: "k1", edge: "end", to: 50, in: 3 }]), /"in" is only allowed when trimming the start/);
     const removed = run(moved, [{ op: "remove_clip", clipId: "k1" }]);
     expect(find(applyOps(removed.doc, prepareOps(roundTrip(removed.inverse))).doc, "k1")).toEqual(find(moved, "k1"));
   });
@@ -184,8 +190,53 @@ describe("a camera in the ops", () => {
     const d = filmed({ shake: { amount: 0.3 }, keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 2 }] } });
     const split = run(d, [{ op: "split_clip", clipId: "k1", at: 20, newClipId: "k2" }]);
     expect(find(split.doc, "k1")).toMatchObject({ start: 0, duration: 20, shake: { amount: 0.3 }, keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 2 }] } });
-    expect(find(split.doc, "k2")).toMatchObject({ type: "camera", start: 20, duration: 40, shake: { amount: 0.3 }, keyframes: { scale: [{ at: -20, value: 1 }, { at: 40, value: 2 }] } });
+    expect(find(split.doc, "k2")).toMatchObject({ type: "camera", start: 20, duration: 40, in: 20, shake: { amount: 0.3 }, keyframes: { scale: [{ at: -20, value: 1 }, { at: 40, value: 2 }] } });
+    expect(find(split.doc, "k1")).not.toHaveProperty("in");
     expect(find(applyOps(split.doc, prepareOps(roundTrip(split.inverse))).doc, "k1")).toEqual(find(d, "k1"));
+    // Split again further on, the piece goes on from further in.
+    expect(find(run(split.doc, [{ op: "split_clip", clipId: "k2", at: 50, newClipId: "k3" }]).doc, "k3")).toMatchObject({ start: 50, in: 50 });
+  });
+});
+
+describe("how far into its shake a camera starts, its `in`", () => {
+  it("is a whole number of frames, 0 or more, set and undone to 0 through a JSON round trip, and set again by the redo", () => {
+    const d = filmed({ shake: { amount: 0.5 } });
+    const set = run(d, patch("k1", { in: 45 }));
+    expect(find(set.doc, "k1").in).toBe(45);
+    expect(set.inverse).toEqual([{ op: "update_clip", clipId: "k1", patch: { in: 0 }, expect: { in: 45 } }]);
+    const undone = applyOps(set.doc, prepareOps(roundTrip(set.inverse)));
+    expect(find(undone.doc, "k1")).toEqual({ ...find(d, "k1"), in: 0 });
+    const redone = applyOps(undone.doc, prepareOps(roundTrip(undone.inverse)));
+    expect(find(redone.doc, "k1")).toEqual(find(set.doc, "k1"));
+    for (const value of [-1, 2.5, "3"]) refused(() => run(d, patch("k1", { in: value })), /update_clip: clip "k1" patch is invalid: in/);
+    expect(() => prepareOps([{ op: "add_clip", trackId: "o1", clip: camera("k2", 100, 30, { in: -4 }) as never }])).toThrow(/invalid/);
+    expect(find(run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: camera("k2", 100, 30, { in: 12 }) }]).doc, "k2").in).toBe(12);
+  });
+
+  it("is refused on a clip that is not a camera and has none of its own", () => {
+    const d = filmed();
+    refused(() => run(d, patch("x1", { in: 10 })), /update_clip: clip "x1" patch is invalid/);
+    refused(() => run(d, [{ op: "trim_clip", clipId: "x1", edge: "start", to: 10, in: 3 }]), /"in" is only allowed when trimming the start/);
+  });
+
+  it("a change guarded by an expect is refused once it is no longer as expected; one that never had an `in` is expected at 0", () => {
+    const d = filmed();
+    expect(() => run(d, patch("k1", { in: 30 }, { in: 0 }))).not.toThrow();
+    expect(() => run(d, patch("k1", { in: 30 }, { in: 5 }))).toThrow(expect.objectContaining({ code: "STALE" }));
+    const set = run(d, patch("k1", { in: 30 })).doc;
+    expect(() => run(set, patch("k1", { in: 60 }, { in: 30 }))).not.toThrow();
+    expect(() => run(set, patch("k1", { in: 60 }, { in: 0 }))).toThrow(expect.objectContaining({ code: "STALE" }));
+    expect(() => run(d, [{ op: "trim_clip", clipId: "k1", edge: "start", to: 10, expect: { start: 0, in: 0 } }])).not.toThrow();
+  });
+
+  it("is printed for agents in whole frames when it is not 0, as a patch that sets it again", () => {
+    const d = run(filmed({ shake: { amount: 0.3 } }), patch("k1", { in: 0 })).doc;
+    expect(describeDoc(d, { detail: true })).toContain('  k1  camera  0.00–2.00s  frames 0–60  x=0.5 y=0.5 shake={"amount":0.3}\n');
+    const later = run(d, patch("k1", { in: 24 })).doc;
+    expect(describeDoc(later, { detail: true })).toContain('  k1  camera  0.00–2.00s  frames 0–60  x=0.5 y=0.5 shake={"amount":0.3} in=24\n');
+    expect(describeDoc(later)).toContain('  k1  camera  0.00–2.00s  x=0.5 y=0.5 shake={"amount":0.3} in=24\n');
+    const printed = Number(/ in=(\d+)\n/.exec(describeDoc(later))![1]);
+    expect(find(run(d, patch("k1", { in: printed })).doc, "k1")).toEqual(find(later, "k1"));
   });
 });
 
@@ -216,7 +267,7 @@ describe("a camera in a nest", () => {
   it("cut at the nest's start, its keyframes are cut with it", () => {
     const d = run(withOverlay(), [{ op: "add_clip", trackId: "o1", clip: nest(camera("k1", 0, 60, { keyframes: { x: [{ at: 0, value: 0.4 }, { at: 60, value: 0.6 }] } }), { in: 20, duration: 40 }) as never }]).doc;
     const held = d.tracks.flatMap((t) => t.clips).find((c) => c.id === "n1") as NestClip;
-    expect(placedTracks(held).flatMap((t) => t.clips).find((c) => c.type === "camera")).toMatchObject({ start: 100, duration: 40, keyframes: { x: [{ at: -20, value: 0.4 }, { at: 40, value: 0.6 }] } });
+    expect(placedTracks(held).flatMap((t) => t.clips).find((c) => c.type === "camera")).toMatchObject({ start: 100, duration: 40, in: 20, keyframes: { x: [{ at: -20, value: 0.4 }, { at: 40, value: 0.6 }] } });
   });
 });
 

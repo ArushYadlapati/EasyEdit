@@ -8,7 +8,7 @@ import { KEYFRAME_PROPS } from "./keyframes";
 import { nestClips, nestLength } from "./nest";
 import { shapeToolOf } from "./shapes";
 import { LIGHT_DEFAULTS } from "./lights";
-import { DEPTH_DEFAULT, depthOf, takesDepth } from "./camera";
+import { CAMERA_IN_DEFAULT, DEPTH_DEFAULT, depthOf, takesDepth } from "./camera";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { isColorClip } from "./types";
 import type { CameraClip, Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
@@ -165,14 +165,15 @@ function describeLight(clip: LightClip): string {
 }
 
 // A camera's move as an update_clip patch takes it: where it looks always, then its zoom and its roll when they are
-// not at rest, then its shake as the JSON its `shake` takes. Its opacity, stretch, flips and crop are never used, so
-// they are left out.
+// not at rest, then its shake as the JSON its `shake` takes, and how far into its shake it starts, in whole frames,
+// when that is not 0. Its opacity, stretch, flips and crop are never used, so they are left out.
 function describeCamera(clip: CameraClip): string {
   const t = clip.transform;
   let out = `x=${t.x} y=${t.y}`;
   if (t.scale !== 1) out += ` scale=${t.scale}`;
   if (t.rotation !== 0) out += ` rotation=${t.rotation}`;
   if (clip.shake) out += ` shake=${JSON.stringify(clip.shake)}`;
+  if ((clip.in ?? CAMERA_IN_DEFAULT) !== CAMERA_IN_DEFAULT) out += ` in=${clip.in}`;
   return out;
 }
 

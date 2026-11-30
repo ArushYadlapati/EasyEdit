@@ -18,7 +18,7 @@ import { captionStyleOf, captionTrack, defaultCaptionStyle, rewordRun, transcrip
 import { ADJUST_KEYS } from "./adjust";
 import { ARROW_DEFAULTS } from "./shapes";
 import { LIGHT_DEFAULTS, lightFramesOver } from "./lights";
-import { CAMERA_PROPS } from "./camera";
+import { CAMERA_IN_DEFAULT, CAMERA_PROPS } from "./camera";
 import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
@@ -85,6 +85,9 @@ const SHAPE_FILL: Record<string, () => unknown> = {
 
 // A light's optional fields, filled the same way.
 const LIGHT_FILL: Record<string, () => unknown> = Object.fromEntries(Object.entries(LIGHT_DEFAULTS).map(([key, value]) => [key, () => value]));
+
+// A camera's own optional field, filled the same way: how far into its shake it starts.
+const CAMERA_FILL: Record<string, () => unknown> = { in: () => CAMERA_IN_DEFAULT };
 
 // Which of those fields each kind of clip may carry. Sound has no picture to move or fade, and text animates
 // itself instead of transitioning. A placeholder carries what the clip that fills it would: a visual slot the
@@ -583,10 +586,11 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         const { track, clipIndex } = findClip(doc, op.clipId, opIndex, name);
         assertUnlocked(track, opIndex, name);
         const target = track.clips[clipIndex];
-        // A light that never had an `in` is expected at the value its absence means, as update_clip fills one.
+        // A light or a camera that never had an `in` is expected at the value its absence means, as update_clip fills one.
         if (target.type === "light" && op.expect?.in !== undefined && target.in === undefined) target.in = LIGHT_DEFAULTS.in;
+        if (target.type === "camera" && op.expect?.in !== undefined && target.in === undefined) target.in = CAMERA_IN_DEFAULT;
         if (op.expect && !holds(target, op.expect)) throw stale(`clip "${op.clipId}"`);
-        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest" || target.type === "light"))) {
+        if (op.in !== undefined && (op.edge !== "start" || !(isMediaClip(target) || target.type === "nest" || target.type === "light" || target.type === "camera"))) {
           throw new OpError(
             "INVALID",
             `${name}: "in" is only allowed when trimming the start of a media clip`,
@@ -620,6 +624,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
             // picture. It has no start to run out of: pulled earlier than its motion begins, it starts from the
             // beginning.
             sourceIn = Math.max(0, (target.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(target, delta));
+          } else if (target.type === "camera") {
+            // So does a camera's shake, frame for frame. Pulled earlier than its shake begins, it starts from the
+            // beginning.
+            sourceIn = Math.max(0, (target.in ?? CAMERA_IN_DEFAULT) + delta);
           }
         } else {
           duration = op.to - target.start;
@@ -637,7 +645,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (op.edge === "end") {
           const to = target.start + target.duration;
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "end", to, expect: { start, duration } }]);
-        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest" || target.type === "light")) {
+        } else if (sourceIn === undefined || !(isMediaClip(target) || target.type === "nest" || target.type === "light" || target.type === "camera")) {
           groups.push([{ op: "trim_clip", clipId: op.clipId, edge: "start", to: target.start, expect: { start } }]);
         } else {
           groups.push([
@@ -646,7 +654,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
               clipId: op.clipId,
               edge: "start",
               to: target.start,
-              in: target.in ?? LIGHT_DEFAULTS.in,
+              in: target.in ?? (target.type === "camera" ? CAMERA_IN_DEFAULT : LIGHT_DEFAULTS.in),
               expect: { start, in: sourceIn },
             },
           ]);
@@ -656,7 +664,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         if (target.keyframes && start !== target.start) target.keyframes = shiftKeyframes(target.keyframes, target.start - start);
         target.start = start;
         target.duration = duration;
-        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest" || target.type === "light") && sourceIn !== undefined) target.in = sourceIn;
+        if ((target.type === "video" || target.type === "audio" || target.type === "image" || target.type === "nest" || target.type === "light" || target.type === "camera") && sourceIn !== undefined) target.in = sourceIn;
         sortTrack(track);
         assertNoOverlap(track, opIndex, name);
         break;
@@ -723,6 +731,9 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         } else if (right.type === "light" && left.type === "light") {
           // The right piece carries on from where the cut falls in the light's motion.
           right.in = (left.in ?? LIGHT_DEFAULTS.in) + lightFramesOver(left, op.at - left.start);
+        } else if (right.type === "camera" && left.type === "camera") {
+          // The right piece's shake goes on from where the cut falls in it.
+          right.in = (left.in ?? CAMERA_IN_DEFAULT) + (op.at - left.start);
         }
         left.duration = op.at - left.start;
         track.clips.push(right);
@@ -756,6 +767,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           if (clipEffects(current).includes(key) && fields[key] === undefined) fields[key] = CLIP_FILL[key]();
           if (current.type === "shape" && Object.hasOwn(SHAPE_FILL, key) && fields[key] === undefined) fields[key] = SHAPE_FILL[key]();
           if (current.type === "light" && Object.hasOwn(LIGHT_FILL, key) && fields[key] === undefined) fields[key] = LIGHT_FILL[key]();
+          if (current.type === "camera" && Object.hasOwn(CAMERA_FILL, key) && fields[key] === undefined) fields[key] = CAMERA_FILL[key]();
         }
         // Colour changes merge one level deep too, and each one named starts from 0.
         const adjust = fields.adjust;

@@ -655,7 +655,8 @@ export type LightClip = z.infer<typeof LightClip>;
 
 // A camera shake, as a hand-held camera has: how much, 0 to 1 (1 moves the picture up to about 2% of the frame's
 // shorter side and rolls it up to about 1.5 degrees), and how fast, as a factor (absent 1). It is worked out from the
-// time of the timeline it is on, so it is the same at any frame rate and never jumps at a split or a trim.
+// camera's own time (its `in`, then the seconds since its start), so it is the same at any frame rate, goes where the
+// camera goes (a move, a nest, a part exported on its own) and never jumps at a split or a trim.
 export const CAMERA_SHAKE = { amount: { min: 0, max: 1 }, speed: { min: 0.25, max: 4 } } as const;
 export const CameraShake = z.strictObject({
   amount: z.number().min(CAMERA_SHAKE.amount.min).max(CAMERA_SHAKE.amount.max),
@@ -672,6 +673,9 @@ export const CameraClip = z.object({
   ...ClipBase,
   type: z.literal("camera"),
   shake: CameraShake.nullable().optional(), // null or absent: held steady
+  // How far into its shake it is at its start, in frames. A split and a start trim carry it on, so the shake goes on
+  // from where the cut falls. Absent = 0.
+  in: z.number().int().min(0).optional(),
   keyframes: Keyframes.optional(), // its x, y, scale and rotation only (checked in the ops)
   // None of these: named only so code that reads them from any clip may (they are always absent).
   transitionIn: z.undefined().optional(),

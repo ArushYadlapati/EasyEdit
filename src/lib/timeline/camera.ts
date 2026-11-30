@@ -49,9 +49,20 @@ const SHAKE_WAVES = {
 // frame (2.3 radians). Below it a shake is the same at any frame rate; a faster Speed at a low frame rate is held to it.
 const SHAKE_CYCLES_MOST = 2.3 / (2 * Math.PI);
 
-// Where a shake has moved the camera at a time of its timeline, in seconds: across and down as shares of the frame's
-// shorter side, and its roll in degrees. A function of the time alone, so the preview, a saved frame and the export
-// agree, a split or a trim never makes the camera jump, and a motion blur can read it between frames.
+// The `in` of a camera that says none: its shake starts from the beginning.
+export const CAMERA_IN_DEFAULT = 0;
+
+// How far a camera is into its own shake at a moment of the timeline it is on (a frame, or a moment between frames),
+// in seconds: its `in` frames at its start, then on from there. The camera's own time, so a move, a nest or a part
+// exported on its own (each of which moves the camera's start and the moment together) keeps every frame's shake, and
+// a split and a start trim, which move its `in` on as far as its start, never make it jump.
+export function cameraTime(camera: Pick<CameraClip, "start" | "in">, moment: number, fps: number): number {
+  return ((camera.in ?? CAMERA_IN_DEFAULT) + moment - camera.start) / fps;
+}
+
+// Where a shake has moved the camera at a time of its own, in seconds (cameraTime): across and down as shares of the
+// frame's shorter side, and its roll in degrees. A function of the time alone, so the preview, a saved frame and the
+// export agree, and a motion blur can read it between frames.
 export function cameraShake(shake: CameraShake | null | undefined, seconds: number, fps: number): { dx: number; dy: number; roll: number } {
   if (!shake || shake.amount <= 0) return { dx: 0, dy: 0, roll: 0 };
   const speed = shake.speed ?? 1;
@@ -70,12 +81,12 @@ export function cameraShake(shake: CameraShake | null | undefined, seconds: numb
 // to nothing anyway.
 const ZOOM_LEAST = 0.001;
 
-// Where a camera looks at a moment of its timeline (a frame, or a moment between frames): its placement there, which
-// the caller reads with its keyframes counted in, and its shake at that time.
-export function cameraView(camera: Pick<CameraClip, "shake">, placed: Pick<Transform, "x" | "y" | "scale" | "rotation">, moment: number, frame: { width: number; height: number; fps: number }): CameraView {
+// Where a camera looks at a moment of the timeline it is on (a frame, or a moment between frames): its placement
+// there, which the caller reads with its keyframes counted in, and its shake at that moment of its own time.
+export function cameraView(camera: Pick<CameraClip, "shake" | "start" | "in">, placed: Pick<Transform, "x" | "y" | "scale" | "rotation">, moment: number, frame: { width: number; height: number; fps: number }): CameraView {
   const seen = { x: placed.x, y: placed.y, zoom: Math.max(ZOOM_LEAST, placed.scale), roll: placed.rotation };
   if (!camera.shake || camera.shake.amount <= 0) return seen;
-  const shake = cameraShake(camera.shake, moment / frame.fps, frame.fps);
+  const shake = cameraShake(camera.shake, cameraTime(camera, moment, frame.fps), frame.fps);
   const side = Math.min(frame.width, frame.height);
   return { x: seen.x + (shake.dx * side) / frame.width, y: seen.y + (shake.dy * side) / frame.height, zoom: seen.zoom, roll: seen.roll + shake.roll };
 }
