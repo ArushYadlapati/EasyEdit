@@ -160,5 +160,12 @@ it("a video has none of this", () => {
   store.getState().select(["c1"]);
   render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
   expect(screen.queryByRole("switch", { name: "Shine" })).toBeNull();
-  expect(options("Transition in")).not.toContain("Custom");
+  // Its menu is the transitions, Custom there being a custom transition's own, and none of a text's ways in is in it.
+  const menu = options("Transition in");
+  for (const preset of ["Pop", "Typewriter", "Scale punch"]) expect(menu).not.toContain(preset);
+  // A custom transition has its own far end, with nothing of a text's build.
+  pick("Transition in", "custom");
+  expect(screen.getByRole("group", { name: "Where it starts" })).toBeTruthy();
+  for (const label of ["In animate", "In overlap", "In order"]) expect(screen.queryByLabelText(label)).toBeNull();
+  expect(screen.queryByText(/percent of the font size/)).toBeNull();
 });
