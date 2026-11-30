@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { toggleKeyframeOps } from "@/lib/editor/keyframe-edit";
 import { clearKeyframesOps, deleteKeyframeOps, editKeyframeOps, keyframeRows } from "@/lib/editor/keyframe-list";
-import type { Clip, Keyframes, MediaClip } from "@/lib/timeline";
-import { video } from "./fixtures";
+import { DEFAULT_TRANSFORM, applyOps, basePatch, prepareOps, type Clip, type Keyframes, type MediaClip, type OpInput } from "@/lib/timeline";
+import { sampleDoc, video } from "./fixtures";
 
 // c2 runs from frame 30 to 60.
 const c2 = (keyframes?: Keyframes, transform: Record<string, unknown> = {}) => {
@@ -77,5 +78,37 @@ describe("clearKeyframesOps", () => {
   });
   it("is nothing when the property is not keyed", () => {
     expect(clearKeyframesOps(c2(), "scale")).toEqual([]);
+  });
+});
+
+describe("a visual slot's colour keys", () => {
+  // A slot after c2 on the video track, its brightness and saturation keyed.
+  const keyed = (brightness: { at: number; value: number }[]) => {
+    const slot = { id: "p1", type: "placeholder", accepts: "visual", slot: { name: "hero" }, start: 60, duration: 30, transform: { ...DEFAULT_TRANSFORM }, keyframes: { brightness, saturation: [{ at: 0, value: 0.2 }] } };
+    const doc = applyOps(sampleDoc(), prepareOps([{ op: "add_clip", trackId: "v1", clip: slot }] as OpInput[])).doc;
+    return { doc, p1: doc.tracks[0].clips.find((c) => c.id === "p1")! };
+  };
+
+  it("come off with Clear, a delete or the diamond, as a slot has no colours of its own to keep the value on", () => {
+    const two = keyed([{ at: 0, value: -0.5 }, { at: 15, value: 0.3 }]);
+    const one = keyed([{ at: 0, value: -0.5 }]);
+    const cases: [string, ReturnType<typeof keyed>, OpInput[]][] = [
+      ["clear", two, clearKeyframesOps(two.p1, "brightness")],
+      ["delete the last", one, deleteKeyframeOps(one.p1, "brightness", 0)],
+      ["diamond off the last", one, toggleKeyframeOps(one.p1, "brightness", 60)],
+    ];
+    for (const [what, { doc }, ops] of cases) {
+      expect(ops, what).toEqual([{ op: "update_clip", clipId: "p1", patch: { keyframes: { brightness: [] } } }]);
+      const after = applyOps(doc, prepareOps(ops)).doc.tracks[0].clips.find((c) => c.id === "p1")!;
+      expect(after.keyframes?.brightness, what).toEqual([]);
+      // The other key is left as it was.
+      expect(after.keyframes?.saturation, what).toEqual([{ at: 0, value: 0.2 }]);
+      expect(after, what).not.toHaveProperty("adjust");
+    }
+  });
+
+  it("a clip that has colours of its own still keeps the value it was at", () => {
+    expect(basePatch(video("c1", 0, 30), "brightness", 0.3)).toEqual({ adjust: { brightness: 0.3 } });
+    expect(basePatch(keyed([]).p1, "brightness", 0.3)).toEqual({});
   });
 });

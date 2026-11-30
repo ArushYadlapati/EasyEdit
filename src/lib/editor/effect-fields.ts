@@ -39,9 +39,10 @@ export const TRANSITION_KINDS: { value: TransitionKind; label: string; in: boole
 ];
 
 // What a side's menu offers a clip. A kind that is only a way in is one that takes over from the clip before (a
-// crossfade, a push), and a shape or a light never has a clip before it, so neither is offered one.
+// crossfade, a push), which only a video or an image does (crossfadeFrom in compositor.ts): a shape, a light or a nest
+// is drawn over whatever is under it, so none is offered one.
 export function transitionKinds(side: "in" | "out", clipType: string | undefined): typeof TRANSITION_KINDS {
-  return TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.out || (clipType !== "shape" && clipType !== "light")));
+  return TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.out || (clipType !== "shape" && clipType !== "light" && clipType !== "nest")));
 }
 
 // The kinds whose direction is one of the four ways across the frame, and the two with an edge that has a softness.

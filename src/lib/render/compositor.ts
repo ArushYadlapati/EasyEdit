@@ -1624,11 +1624,24 @@ function drawClip(
     joinLayer(ctx, moved, { alpha: draw.alpha, composite, filter });
     return;
   }
-  // A text turned in depth at this frame is painted whole on the tilt's layer, which joins the frame as one picture
-  // with its opacity and blend already, so it needs no layer of its own as well.
-  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite) && !turnedAt(clip, frame)) {
+  // Set for a text turned in depth at this frame whose tilt's layer cannot be made: it is drawn flat, as drawTilted
+  // leaves any clip without that layer, and so on a layer of its own as a flat text is.
+  let flat = false;
+  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite)) {
+    // A text turned in depth at this frame is painted whole on the tilt's layer, which joins the frame as one picture
+    // with its opacity and blend already, so it needs no layer of its own as well.
+    const tiltLayer = turnedAt(clip, frame) ? layerFor(ctx, options, "tilt") : null;
+    if (tiltLayer) {
+      ctx.save();
+      ctx.globalAlpha = draw.alpha;
+      if (composite) ctx.globalCompositeOperation = composite;
+      drawTilted(ctx, doc, clip, frame, draw, options, resolveFont, tiltLayer);
+      ctx.restore();
+      return;
+    }
+    flat = turnedAt(clip, frame);
     // Where no layer can be made, it is drawn straight onto the frame below, as it always was.
-    const layer = paintOnLayer(ctx, options, "text", own);
+    const layer = paintOnLayer(ctx, options, "text", flat ? (target) => flatly(() => own(target)) : own);
     if (layer) {
       joinLayer(ctx, layer, { alpha: draw.alpha, composite });
       return;
@@ -1637,7 +1650,8 @@ function drawClip(
   ctx.save();
   ctx.globalAlpha = draw.alpha;
   if (composite) ctx.globalCompositeOperation = composite;
-  placeClip(ctx, doc, clip, frame, draw, options, resolveFont);
+  if (flat) flatly(() => placeClip(ctx, doc, clip, frame, draw, options, resolveFont));
+  else placeClip(ctx, doc, clip, frame, draw, options, resolveFont);
   ctx.restore();
 }
 
@@ -1686,6 +1700,18 @@ function turnedAt(clip: Clip, frame: number): boolean {
   return tilt.x !== 0 || tilt.y !== 0;
 }
 
+// Paints with every turn in depth left flat, as drawTilted leaves a clip whose tilt's layer could not be made: for a
+// text drawn that way on a layer of its own, so the tilt's layer is not asked for again.
+function flatly(paint: () => void): void {
+  const was = tilting;
+  tilting = true;
+  try {
+    paint();
+  } finally {
+    tilting = was;
+  }
+}
+
 // A clip turned in depth (its tilt, render/tilt.ts): painted flat and whole on a layer of its own, as it would be
 // drawn on the frame, then seen tilted by the graphics card, and that picture drawn onto the frame once, with the
 // opacity and blend the frame already carries for the clip. It turns about its own place on the canvas (the point it
@@ -1693,7 +1719,7 @@ function turnedAt(clip: Clip, frame: number): boolean {
 // part of how the clip is painted, it comes before a smear, a motion blur, a wipe's cut and a blur, which then work
 // on the tilted picture. A nest's clips are drawn before the layer is in use, so one tilted inside it keeps its own
 // tilt. Where the card cannot do it the clip is drawn flat, from the layer. False when the clip is flat at this frame,
-// or there is no layer: the caller then draws it as it is.
+// or there is no layer: the caller then draws it as it is. given: the tilt's layer, when the caller has asked for it.
 function drawTilted(
   ctx: Ctx2D,
   doc: TimelineDoc,
@@ -1702,11 +1728,12 @@ function drawTilted(
   draw: { t: Transform; text: TextLook; alpha: number; nest?: ResolvedSource | null; camera?: Axes },
   options: DrawOptions,
   resolveFont: (family: string) => string,
+  given?: Ctx2D,
 ): boolean {
   if (tilting) return false;
   const tilt = tiltAt(clip, frame);
   if (tilt.x === 0 && tilt.y === 0) return false;
-  const layer = layerFor(ctx, options, "tilt");
+  const layer = given ?? layerFor(ctx, options, "tilt");
   if (!layer) return false;
   const m = ctx.getTransform();
   const nest = clip.type === "nest" && draw.nest === undefined ? nestPicture(ctx, doc, clip, frame, options, m) : draw.nest;

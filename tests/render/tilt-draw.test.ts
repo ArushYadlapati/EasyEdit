@@ -218,6 +218,29 @@ describe("with the text lane's own layer", () => {
     }
   });
 
+  it("where the tilt's layer cannot be made, a tilted text that needs a layer is drawn flat on its own text layer and joined once", () => {
+    for (const look of looks) {
+      const { asked, layers, onFrame } = draw([text("x", 0, 30, { tilt: { x: 40, y: 0 }, ...look })], { layers: ["text"] });
+      expect(asked, JSON.stringify(look)).toEqual(["tilt", "text"]);
+      expect(layers.get("text")!.calls.map(([name]) => name), JSON.stringify(look)).toContain("fillText");
+      // Nothing of the text on the frame but its layer, once: the outline and the letters fade or blend as one.
+      expect(onFrame.filter(([name]) => name === "fillText" || name === "strokeText"), JSON.stringify(look)).toEqual([]);
+      expect(onFrame.filter(([name]) => name === "drawImage"), JSON.stringify(look)).toEqual([["drawImage", canvasOf(layers.get("text")!), 0, 0]]);
+      // Flat, as any clip is with no tilt's layer: drawn as the same text with no tilt would be.
+      const flat = draw([text("x", 0, 30, look)], { layers: ["text"] });
+      expect(layers.get("text")!.calls, JSON.stringify(look)).toEqual(flat.layers.get("text")!.calls);
+    }
+  });
+
+  it("with no layer at all, a tilted text is drawn flat straight onto the frame, as a flat one is", () => {
+    for (const look of looks) {
+      const tilted = draw([text("x", 0, 30, { tilt: { x: 40, y: 0 }, ...look })], { layers: [] });
+      const flat = draw([text("x", 0, 30, look)], { layers: [] });
+      expect(tilted.onFrame, JSON.stringify(look)).toEqual(flat.onFrame);
+      expect(tilted.asked, JSON.stringify(look)).toEqual(["tilt", "text"]);
+    }
+  });
+
   it("while its keyed turn is at 0 it takes its own text layer, as a flat text does", () => {
     const keyframes = { tiltX: [{ at: 0, value: 0 }, { at: 10, value: 0 }, { at: 20, value: 40 }] };
     for (const look of looks) {

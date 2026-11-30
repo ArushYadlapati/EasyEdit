@@ -401,8 +401,8 @@ function KeyframesSection({ clip }: { clip: Clip }) {
 function ClipEffects({ clip }: { clip: Clip }) {
   return (
     <>
-      {/* A visual slot carries its transitions over to the clip that fills it. */}
-      {(clip.type === "video" || clip.type === "image" || clip.type === "shape" || clip.type === "light" || clip.type === "placeholder") && <TransitionsSection clip={clip} />}
+      {/* A visual slot carries its transitions over to the clip that fills it. A nest comes and goes as one picture. */}
+      {(clip.type === "video" || clip.type === "image" || clip.type === "shape" || clip.type === "light" || clip.type === "nest" || clip.type === "placeholder") && <TransitionsSection clip={clip} />}
       {clip.type === "text" && <AnimationSection clip={clip} />}
       <KeyframesSection clip={clip} />
     </>

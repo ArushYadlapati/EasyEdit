@@ -133,6 +133,7 @@ export function TopBar({
       canSaveTemplate: onSaveTemplate !== undefined,
       guide,
       trackOrGuideSelected: state.selection.trackId !== null || state.guideId !== null,
+      hasCamera: state.doc.tracks.some((t) => t.clips.some((c) => c.type === "camera")),
     });
   }
 

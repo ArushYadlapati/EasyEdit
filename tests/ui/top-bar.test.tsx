@@ -11,6 +11,7 @@ import { createClipboard } from "@/lib/editor/clipboard";
 import { createPresenceStore } from "@/lib/editor/presence";
 import { DEFAULT_PREFS, createSettingsStore, type SettingsStore } from "@/lib/editor/settings";
 import type { SyncStatus } from "@/lib/editor/types";
+import { DEFAULT_TRANSFORM } from "@/lib/timeline";
 import { makeStore, text } from "../editor/fixtures";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
 import { pretendMediaServices } from "../helpers/media-services";
@@ -626,6 +627,36 @@ it("the search finds a lesson of the guide and opens it beside the project", () 
   expect(opened).toHaveBeenCalledWith("/learn/sound", "_blank", "noopener");
 });
 
+
+it("the search finds a clip's Depth first once the project has a camera, and opens Inspect for it", () => {
+  const opened: string[] = [];
+  const store = makeStore();
+  store.getState().select(["c1"]);
+  const find = () => {
+    const search = screen.getByRole("combobox", { name: "Search tools and actions" });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: "depth" } });
+    return screen.getAllByRole("option").map((o) => o.textContent ?? "");
+  };
+  const { unmount } = render(
+    <EditorProvider store={store}>
+      <TopBar spaceSlug="seattle-solvers" onShowShortcuts={() => {}} onOpenPanel={(side, tab) => opened.push(`${side}:${tab}`)} />
+    </EditorProvider>,
+  );
+  expect(find()[0]).toMatch(/^Add camera/);
+  unmount();
+  act(() => {
+    store.getState().edit([{ op: "add_clip", trackId: "v1", clip: { id: "cam", type: "camera", start: 200, duration: 30, transform: { ...DEFAULT_TRANSFORM } } }], "add camera");
+  });
+  render(
+    <EditorProvider store={store}>
+      <TopBar spaceSlug="seattle-solvers" onShowShortcuts={() => {}} onOpenPanel={(side, tab) => opened.push(`${side}:${tab}`)} />
+    </EditorProvider>,
+  );
+  expect(find()[0]).toMatch(/^Depth/);
+  fireEvent.click(screen.getAllByRole("option")[0]);
+  expect(opened).toEqual(["right:inspect"]);
+});
 
 // Whether an element is in something the narrow layout removes.
 const goneBelowLg = (el: Element | null | undefined) => {

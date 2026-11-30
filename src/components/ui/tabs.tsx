@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { CHOSEN_EDGE, FADE, FOCUS_RING, cx } from "./cx";
+import { Tip, useTip } from "./tooltip";
 
 export type TabsProps = {
   label: string;
@@ -51,45 +52,96 @@ export function Tabs({ label, value, tabs, onChange, idPrefix, autoFocusSelected
   return (
     <div role="tablist" aria-label={label} className={cx("flex min-w-0 items-center", dense ? "gap-0.5" : "gap-1", wrap && "flex-wrap", className)}>
       {tabs.map((tab, index) => (
-        <button
+        <Tab
           key={tab.id}
+          tab={tab}
           ref={(el) => {
             buttons.current[index] = el;
           }}
           id={tabIds(idPrefix ?? ownPrefix, tab.id).tab}
-          type="button"
-          role="tab"
-          aria-controls={idPrefix === undefined ? undefined : tabIds(idPrefix, tab.id).panel}
-          aria-selected={tab.id === value}
-          aria-label={tab.icon ? tab.label : undefined}
-          data-autofocus={autoFocusSelected && tab.id === value ? "" : undefined}
-          tabIndex={index === tabStop ? 0 : -1}
-          className={cx(
-            "h-7 rounded-md text-xs font-medium text-ed-muted select-none hover:bg-ed-hover hover:text-ed-text",
-            wrap ? "whitespace-nowrap" : "truncate",
-            dense ? "px-1.5" : compact ? "px-2" : "px-3",
-            "aria-selected:bg-ed-accent-weak aria-selected:text-ed-accent aria-selected:hover:bg-ed-accent-weak aria-selected:hover:text-ed-accent",
-            CHOSEN_EDGE.selected,
-            FOCUS_RING,
-            FADE,
-          )}
-          onClick={() => {
+          controls={idPrefix === undefined ? undefined : tabIds(idPrefix, tab.id).panel}
+          selected={tab.id === value}
+          autoFocus={autoFocusSelected && tab.id === value}
+          tabStop={index === tabStop}
+          className={cx(wrap ? "whitespace-nowrap" : "truncate", dense ? "px-1.5" : compact ? "px-2" : "px-3")}
+          onSelect={() => {
             if (tab.id !== value) onChange(tab.id);
           }}
           onKeyDown={(event) => handleKeyDown(event, index)}
-        >
-          {tab.icon ? (
-            <>
-              <span aria-hidden data-tab-icon className="flex items-center justify-center [&_svg]:size-4">
-                {tab.icon}
-              </span>
-              <span data-tab-label>{tab.label}</span>
-            </>
-          ) : (
-            tab.label
-          )}
-        </button>
+        />
       ))}
     </div>
+  );
+}
+
+// Whether a tab shows only its icon: its name is there for a screen reader, but the row is too narrow to show it.
+function nameHidden(tab: HTMLElement): boolean {
+  const name = tab.querySelector("[data-tab-label]");
+  return name instanceof HTMLElement && getComputedStyle(name).display === "none";
+}
+
+// One tab. A tab with an icon whose name is hidden draws its name in the app's own tooltip, as an icon button does
+// (never a title, whose tooltip is slow), and only then: once the name shows, there is nothing more to tell.
+function Tab({
+  tab, ref, id, controls, selected, autoFocus, tabStop, className, onSelect, onKeyDown,
+}: {
+  tab: TabsProps["tabs"][number];
+  ref: Ref<HTMLButtonElement>;
+  id: string;
+  controls?: string;
+  selected: boolean;
+  autoFocus: boolean;
+  tabStop: boolean;
+  className: string;
+  onSelect(): void;
+  onKeyDown(event: KeyboardEvent<HTMLButtonElement>): void;
+}) {
+  const tip = useTip(tab.icon !== undefined);
+  return (
+    <button
+      ref={ref}
+      id={id}
+      type="button"
+      role="tab"
+      aria-controls={controls}
+      aria-selected={selected}
+      aria-label={tab.icon ? tab.label : undefined}
+      data-autofocus={autoFocus ? "" : undefined}
+      tabIndex={tabStop ? 0 : -1}
+      className={cx(
+        "h-7 rounded-md text-xs font-medium text-ed-muted select-none hover:bg-ed-hover hover:text-ed-text",
+        className,
+        "aria-selected:bg-ed-accent-weak aria-selected:text-ed-accent aria-selected:hover:bg-ed-accent-weak aria-selected:hover:text-ed-accent",
+        CHOSEN_EDGE.selected,
+        FOCUS_RING,
+        FADE,
+      )}
+      onClick={onSelect}
+      onPointerEnter={(event) => {
+        if (nameHidden(event.currentTarget)) tip.enter(event.pointerType);
+      }}
+      onPointerLeave={tip.hide}
+      onPointerDown={tip.hide}
+      onFocus={(event) => {
+        if (nameHidden(event.currentTarget)) tip.focus(event.currentTarget);
+      }}
+      onBlur={tip.hide}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") tip.hide();
+        onKeyDown(event);
+      }}
+    >
+      {tab.icon ? (
+        <>
+          <span aria-hidden data-tab-icon className="flex items-center justify-center [&_svg]:size-4">
+            {tab.icon}
+          </span>
+          <span data-tab-label>{tab.label}</span>
+          {tip.open && <Tip side="bottom">{tab.label}</Tip>}
+        </>
+      ) : (
+        tab.label
+      )}
+    </button>
   );
 }

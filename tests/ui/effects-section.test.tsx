@@ -5,9 +5,9 @@ import { EditorProvider } from "@/components/editor/context";
 import { EffectsPanel } from "@/components/editor/effects-panel";
 import { SWATCH_BOX } from "@/components/ui/cx";
 import { findClip, viewDoc } from "@/lib/editor/store";
-import type { Clip, MediaClip, TextClip } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, type Clip, type MediaClip, type NestClip, type TextClip } from "@/lib/timeline";
 import { fireEvent, render, screen } from "../helpers/dom";
-import { makeStore, sampleDoc } from "../editor/fixtures";
+import { makeStore, sampleDoc, video } from "../editor/fixtures";
 
 // extra: fields put on x1, the first text clip, before the panel opens.
 function open(id: string, canEdit = true, extra: Record<string, unknown> = {}) {
@@ -324,4 +324,61 @@ it("a hold an agent set is shown as Hold, and a viewer can change none of a cust
   fireEvent.pointerUp(svg, { pointerId: 1 });
   expect(store.getState().gesture).toBeNull();
   expect(transitionOf(store, "transitionOut")).toEqual({ kind: "fade", frames: 9, curve: [0.4, 0, 0.2, 1] });
+});
+
+// The sample project with a nest of one video after c2 on the video track. extra: fields put on the nest.
+function openNest(extra: Partial<NestClip> = {}) {
+  const doc = sampleDoc();
+  const nest: NestClip = {
+    id: "n1", type: "nest", start: 60, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM },
+    tracks: [{ id: "nv", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("inner", 0, 30) as never] }],
+    ...extra,
+  };
+  doc.tracks[0].clips = [...doc.tracks[0].clips, nest];
+  const store = makeStore({ doc });
+  store.getState().select(["n1"]);
+  render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
+  return store;
+}
+
+it("a nest has Transitions, and a change to one is taken by the project, sent whole", () => {
+  const store = openNest();
+  expect(screen.getByRole("heading", { name: "Transitions" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Keyframes" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Transition in"), { target: { value: "spin" } });
+  fireEvent.change(screen.getByLabelText("Transition out"), { target: { value: "dip" } });
+  expect(store.getState().queue).toMatchObject([
+    { label: "transition", ops: [{ op: "update_clip", clipId: "n1", patch: { transitionIn: { kind: "spin", frames: 15 } } }] },
+    { label: "transition", ops: [{ op: "update_clip", clipId: "n1", patch: { transitionOut: { kind: "dip", frames: 15 } } }] },
+  ]);
+  expect(findClip(viewDoc(store.getState()), "n1")!.clip).toMatchObject({ transitionIn: { kind: "spin" }, transitionOut: { kind: "dip" } });
+  // Nothing comes before a nest for it to take over from, so neither way-in-only kind is offered.
+  expect(options("Transition in")).not.toContain("Crossfade");
+  expect(options("Transition in")).not.toContain("Push");
+});
+
+it("a transition a menu does not offer, set by an agent, is shown as it is rather than as None", () => {
+  openNest({ transitionIn: { kind: "crossfade", frames: 12 } });
+  expect((screen.getByLabelText("Transition in") as HTMLSelectElement).value).toBe("crossfade");
+  expect(options("Transition in")).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Custom", "Crossfade"]);
+  expect(screen.getByLabelText("In length")).toBeTruthy();
+});
+
+it("a transition's Ease menu takes the whole row where half the row is too narrow for Custom curve, and sits beside the length where it is not", () => {
+  const doc = sampleDoc();
+  doc.tracks[0].clips = doc.tracks[0].clips.map((c) => (c.id === "c1" ? ({ ...c, transitionIn: { kind: "wipe", frames: 15, curve: [0.4, 0, 0.2, 1] } } as Clip) : c));
+  const store = makeStore({ doc });
+  store.getState().select(["c1"]);
+  render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
+  const ease = screen.getByLabelText("In ease") as HTMLSelectElement;
+  expect(ease.selectedOptions[0].textContent).toBe("Custom curve");
+  // The field (the label's own box) and the grid it sits in, beside In length.
+  const field = ease.closest("label")!.parentElement!;
+  const grid = field.parentElement!;
+  expect(grid.contains(screen.getByLabelText("In length"))).toBe(true);
+  expect(grid.className).toMatch(/\bgrid-cols-2\b/);
+  // The grid is measured as a container. In Edge with Geist, "Custom curve" needs 82.5 px; half of a grid narrower
+  // than 16rem (a panel under 280 px, as at 240) leaves under 85 px beside the menu's arrow.
+  expect(grid.className).toMatch(/@container/);
+  expect(field.className).toMatch(/@max-\[16rem\]:col-span-2/);
 });

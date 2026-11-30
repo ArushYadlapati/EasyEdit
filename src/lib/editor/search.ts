@@ -63,6 +63,7 @@ export type SearchInput = TopMenuInput & {
   canSaveTemplate: boolean;
   guide?: readonly GuideLink[]; // the guide's lessons, on a server that has it
   trackOrGuideSelected?: boolean; // Inspect then shows the track or the guide, not the project
+  hasCamera?: boolean; // a camera is on one of the project's tracks, so a clip under it has a Depth to set
 };
 
 // Other words people use for a thing, so "blade" finds the Razor and "fade" the Effects tab.
@@ -177,10 +178,10 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
   { kind: "caption", label: "Add captions track" },
 ];
 
-// The words people use for each kind of light. None is a word for another part of the editor (glow, blur, shine,
-// effect, warm), so a search for one of those, or for a film look's name, still finds that part first.
+// The words people use for each kind of light. None is a word for another part of the editor (glow, blur, streak,
+// shine, effect, warm), so a search for one of those, or for a film look's name, still finds that part first.
 const LIGHT_WORDS: Record<LightKind, string[]> = {
-  flare: ["sun", "glare", "anamorphic", "streak"],
+  flare: ["sun", "glare", "anamorphic"],
   leak: ["film burn", "vintage", "wash"],
   rays: ["beams", "sunbeams", "god rays", "shafts", "sun", "volumetric"],
   dust: ["particles", "motes", "specks", "floating"],
@@ -205,8 +206,9 @@ const PANEL_WORDS: Record<string, string[]> = {
 
 // The parts of the side panels found by name: each opens the tab that holds it. needsClip: it is set on a selected
 // clip, so without one it is there but greyed, with why. needsNone: it is the project's own and shows while nothing is
-// selected, so with a clip, a track or a guide selected it is greyed, with why. Only what the editor has: a part added
-// to a panel is added here.
+// selected, so with a clip, a track or a guide selected it is greyed, with why. needsCamera: it shows only once the
+// project has a camera, so without one it is not offered at all. Only what the editor has: a part added to a panel is
+// added here.
 type PanelFeature = {
   id: string;
   label: string;
@@ -217,27 +219,32 @@ type PanelFeature = {
   keywords: string[];
   needsClip?: boolean;
   needsNone?: boolean;
+  needsCamera?: boolean;
 };
 
 const inspect = (id: string, label: string, keywords: string[], names?: string[]): PanelFeature =>
   ({ id, label, group: "Inspect", side: "right", tab: "inspect", keywords, needsClip: true, ...(names && { names }) });
 
 const PANEL_FEATURES: PanelFeature[] = [
-  // Every film look is found by its own name.
-  inspect("color", "Color", ["looks", "film look", ...FILM_LOOKS.map((look) => look.label.toLowerCase()), "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint"], ["colour", "grade", "grading", "color grading", "colour grading"]),
+  // Every film look is found by its own name, and "film" finds the looks first. Its own Blur is found after Stylize's
+  // blurs and Motion blur.
+  inspect("color", "Color", ["looks", "film look", ...FILM_LOOKS.map((look) => look.label.toLowerCase()), "filter", "filters", "lut", "wheels", "curves", "hsl", "reds", "blues", "greens", "contrast", "saturation", "exposure", "brightness", "temperature", "warm", "cool", "tint", "blur"], ["colour", "grade", "grading", "color grading", "colour grading", "film looks"]),
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight", "mask tracking", "tracked mask", "moving mask", "blur a face"], ["masks"]),
-  inspect("stylize", "Stylize", ["blur", "glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "color split", "colour split", "rgb split", "pixelate", "sharpen", "effect", "look"], ["stylise", "glitch"]),
+  // "blur" finds it first, for its zoom and directional blurs, and Motion blur after it. Its name has "blur" second, so
+  // the start of the word ("bl") still finds Blend first, whose own name starts so.
+  inspect("stylize", "Stylize", ["glow", "bloom", "zoom blur", "streak", "grain", "film", "vhs", "color split", "colour split", "rgb split", "pixelate", "sharpen", "effect", "look"], ["stylise", "directional blur", "glitch"]),
   inspect("text-style", "Text style", ["gradient", "glow", "outline", "stroke", "shadow", "background", "box", "letter spacing", "tracking", "line height", "wrap", "one line", "font", "bold", "italic", "underline"], ["text look"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent", "smooth slow motion", "frame blending", "blend frames", "choppy", "stutter"]),
   inspect("speed-ramp", "Speed ramp", ["ramp", "slow motion", "ease", "time", "speed up", "slow down"]),
   inspect("stabilize", "Stabilize", ["shake", "shaky", "steady", "smooth", "wobble", "handheld"], ["stabilise"]),
   inspect("reframe", "Reframe", ["vertical", "portrait", "shorts", "reels", "tiktok", "9:16", "auto", "crop"]),
-  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("motion-blur", "Motion blur", ["shutter", "smear", "streak", "moving", "movement"]),
   inspect("tilt", "Tilt", ["3d", "perspective", "floor", "wall", "lean back", "turn", "swing in", "in depth"]),
+  // After Tilt, so "depth" finds a turn in depth before a stick to the background that only looks like one.
+  inspect("follow", "Follow", ["track", "tracking", "motion tracking", "attach", "pin", "stick to the background", "parallax", "depth"]),
   inspect("nest", "Nest", ["group", "compound", "precompose", "sequence"]),
   inspect("scenes", "Scenes", ["scene detection", "detect", "shots", "cuts", "split"]),
   inspect("remove-background", "Remove background", ["cutout", "person", "background", "bg", "matte", "segment"]),
@@ -251,6 +258,9 @@ const PANEL_FEATURES: PanelFeature[] = [
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
   // After the transitions, so a push is still found as one first; a push in is the camera's.
   inspect("camera", "Camera", ["parallax", "pan", "push in", "pull back", "zoom", "roll", "shake", "handheld", "look at", "depth", "dolly", "2.5d"]),
+  // A clip's own Depth in Position, which shows once a camera is in front of it: with a camera in the project, the
+  // first answer to "depth".
+  { ...inspect("depth", "Depth", ["camera", "parallax", "near", "far", "distance"]), needsCamera: true },
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title", "letter by letter", "word by word", "stagger", "custom", "shine", "light sweep"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },
   { id: "versions", label: "Versions", group: "Review", side: "right", tab: "review", names: ["version"], keywords: ["history", "restore", "snapshot", "save point", "backup", "earlier", "review"] },
@@ -462,7 +472,7 @@ export function searchItems(input: SearchInput): SearchItem[] {
   // Only where the editor has the panels to open, as the panels themselves.
   const tabs = new Set([...input.leftTabs.map((t) => `left:${t.id}`), ...input.rightTabs.map((t) => `right:${t.id}`)]);
   for (const feature of PANEL_FEATURES) {
-    if (!tabs.has(`${feature.side}:${feature.tab}`)) continue;
+    if (!tabs.has(`${feature.side}:${feature.tab}`) || (feature.needsCamera && !input.hasCamera)) continue;
     const noClip = feature.needsClip === true && !input.hasSelection;
     const taken = feature.needsNone === true && (input.hasSelection || input.trackOrGuideSelected === true);
     items.push({

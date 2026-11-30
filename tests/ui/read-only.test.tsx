@@ -93,7 +93,7 @@ const STATES: [string, (store: EditorStore) => void, string[]][] = [
       "input Lean back", "button Add Lean back keyframe", "input Turn", "button Add Turn keyframe",
       "input Start", "input Length", "select Blend mode",
       "input Crop left", "button Add Crop left keyframe", "input Crop top", "button Add Crop top keyframe", "input Crop right", "button Add Crop right keyframe", "input Crop bottom", "button Add Crop bottom keyframe", "button Reset crop",
-      "button Also follow size and turn", "button Follow what is under it", "input Depth", "button Stick to the background", "button Make this a slot",
+      "button Also follow size and turn", "button Follow what is under it", "input Amount", "button Stick to the background", "button Make this a slot",
     ],
   ],
   ["nothing selected", (store) => store.getState().select([]), ["select Format", "input Mix volume", "button Add at playhead"]],

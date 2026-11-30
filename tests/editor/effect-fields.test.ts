@@ -102,7 +102,7 @@ describe("picking a kind", () => {
     // The two that are nothing without a clip before this one are ways in only.
     expect(TRANSITION_KINDS.filter((k) => !k.out).map((k) => k.value)).toEqual(["crossfade", "push"]);
   });
-  it("a side's menu is the kinds that go that way, and a shape or a light, which has no clip before it, is offered neither way-in-only kind", () => {
+  it("a side's menu is the kinds that go that way, and a shape, a light or a nest, which has no clip before it to take over from, is offered neither way-in-only kind", () => {
     const values = (kinds: { value: string }[]) => kinds.map((k) => k.value);
     expect(values(transitionKinds("in", "video"))).toEqual(TransitionKind.options);
     expect(values(transitionKinds("out", "video"))).toEqual(TransitionKind.options.filter((kind) => kind !== "crossfade" && kind !== "push"));
@@ -110,6 +110,9 @@ describe("picking a kind", () => {
     expect(values(transitionKinds("out", "shape"))).toEqual(values(transitionKinds("out", "video")));
     expect(values(transitionKinds("in", "light"))).toEqual(values(transitionKinds("out", "video")));
     expect(values(transitionKinds("out", "light"))).toEqual(values(transitionKinds("out", "video")));
+    // A nest is drawn over what is under it as a shape is: only a video or an image takes over from the clip before.
+    expect(values(transitionKinds("in", "nest"))).toEqual(values(transitionKinds("out", "video")));
+    expect(values(transitionKinds("out", "nest"))).toEqual(values(transitionKinds("out", "video")));
     expect(values(transitionKinds("in", undefined))).toEqual(TransitionKind.options);
     // Whatever a menu offers a shape, the project takes on one.
     for (const side of ["in", "out"] as const) for (const kind of transitionKinds(side, "shape")) expect(kind[side], kind.value).toBe(true);

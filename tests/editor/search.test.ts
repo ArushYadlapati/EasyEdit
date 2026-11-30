@@ -255,6 +255,21 @@ describe("the newer features", () => {
     expect(found[0]?.label).toBe(label);
   });
 
+  it("“depth” with no camera in the project finds Add camera first, then a turn in depth, then Follow's stick to the background", () => {
+    expect(labels("depth", selected)).toEqual(["Add camera", "Tilt", "Follow", "Camera"]);
+    expect(item("feature:depth", selected)).toBeUndefined();
+  });
+
+  it("“depth” with a camera in the project finds the clip's own Depth first, then the rest as without one", () => {
+    const camera = { ...selected, hasCamera: true };
+    expect(labels("depth", camera)).toEqual(["Depth", "Add camera", "Tilt", "Follow", "Camera"]);
+    expect(item("feature:depth", camera)).toMatchObject({ group: "Inspect", disabled: false, action: { kind: "panel", side: "right", tab: "inspect" } });
+    // It is set on a selected clip, as every part of Inspect is.
+    expect(item("feature:depth", { hasCamera: true })).toMatchObject({ disabled: true, note: "Select a clip first" });
+    // "parallax" is still the camera's to add first.
+    expect(labels("parallax", camera)[0]).toBe("Add camera");
+  });
+
   it("“parallax” and “depth” find Add camera first, the move made for them, and Follow's stick to the background too", () => {
     for (const query of ["parallax", "depth"]) {
       const found = searchFeatures(searchItems(input(selected)), query).map((i) => i.label);
@@ -275,6 +290,31 @@ describe("the newer features", () => {
   it("“glitch” finds Stylize's Glitch effect first and the built-in glitch sounds after it, and its color split by name", () => {
     expect(labels("glitch", selected)).toEqual(["Stylize", "Built-in panel"]);
     for (const query of ["color split", "colour split", "rgb split"]) expect(labels(query, selected)[0], query).toBe("Stylize");
+  });
+
+  it("“blur” finds Stylize's blurs first, then Motion blur, then Color's own Blur and a mask that blurs a face", () => {
+    expect(labels("blur", selected)).toEqual(["Stylize", "Motion blur", "Color", "Mask"]);
+    expect(labels("blu", selected).slice(0, 2)).toEqual(["Stylize", "Motion blur"]);
+    // Typed on the way to Blend, the start of the word still finds Blend first: Stylize's blurs come after it.
+    expect(labels("bl", selected).slice(0, 3)).toEqual(["Blend and flip", "Stylize", "Motion blur"]);
+  });
+
+  it("the start of “film” and “look” finds Color, which holds the filters and the film looks, before what only shares the letters", () => {
+    expect(labels("fi", selected).slice(0, 3)).toEqual(["Fit the timeline", "Color", "Subtitle files: SRT and VTT"]);
+    expect(labels("fil", selected).slice(0, 2)).toEqual(["Color", "Subtitle files: SRT and VTT"]);
+    // Color's Look menu first, then a text's own look.
+    expect(labels("look", selected).slice(0, 2)).toEqual(["Color", "Text style"]);
+  });
+
+  it("“film” and “warm” find Color's film looks before any light: a film burn is the light leak's, found after", () => {
+    expect(labels("film", selected)).toEqual(["Color", "Add light leak", "Stylize"]);
+    expect(labels("warm", selected)).toEqual(["Color"]);
+    expect(labels("film burn", selected)[0]).toBe("Add light leak");
+  });
+
+  it("“streak” finds the blurs that streak a picture, not a lens flare", () => {
+    expect(labels("streak", selected)).toEqual(["Stylize", "Motion blur"]);
+    expect(labels("anamorphic", selected)[0]).toBe("Add lens flare");
   });
 
   it.each(["mix volume", "master volume", "master", "overall volume", "mix"])("“%s” finds the whole mix's volume first", (query) => {

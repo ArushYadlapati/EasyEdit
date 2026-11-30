@@ -1124,7 +1124,8 @@ function ReframeSection({ clipId, assetId }: { clipId: string; assetId: string }
   const width = useLibrary((s) => s.assets[assetId]?.width ?? null);
   const height = useLibrary((s) => s.assets[assetId]?.height ?? null);
   const { run, cancel, step, busy } = useReframe(clipId);
-  const plan = reframePlan(doc, clipId, width && height ? { width, height } : null);
+  // Whether to show, without the camera's check: that one walks every frame of the clip, and only the press needs it.
+  const plan = reframePlan(doc, clipId, width && height ? { width, height } : null, { camera: false });
   if (!plan.ok && (plan.why === "fits" || plan.why === "no-size" || plan.why === "not-a-video")) return null;
   return (
     <Section title="Reframe" fold="reframe">
@@ -1180,12 +1181,13 @@ function FollowSection({ clipId }: { clipId: string }) {
       <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow(turn)}>
         Follow what is under it
       </Button>
-      <Hint>Or let it move as the camera moves, so it looks like part of the scene. There is no point to pick. Depth 100% is fixed to the background; less lags behind it like something far off, more runs ahead of it like something near.</Hint>
-      {/* The button's words do not fit beside a field at the panel's narrowest, so it sits under it. */}
+      <Hint>Or let it move as the camera moves, so it looks like part of the scene. There is no point to pick. Amount 100% is fixed to the background; less lags behind it like something far off, more runs ahead of it like something near.</Hint>
+      {/* The button's words do not fit beside a field at the panel's narrowest, so it sits under it. Not "Depth":
+          under a camera, Position has the clip's own Depth, which is another thing. */}
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Depth">
+        <Field label="Amount">
           <NumberInput
-            ariaLabel="Depth"
+            ariaLabel="Amount"
             data-edit-control
             disabled={!canEdit || busy}
             value={Math.round(depth * 100)}

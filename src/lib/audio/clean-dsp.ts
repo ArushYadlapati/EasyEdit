@@ -2,7 +2,8 @@
 // bands and a compressor to clean a clip up, then an echo, a reverb and a stereo width to place it, and a limiter for
 // the whole mix. The export runs it sample by sample in its worker, and the preview runs the very same code in an
 // audio worklet (public/audio/clean-worklet.js is this file turned into plain JavaScript by
-// scripts/make-worklet.mjs), so what is heard while editing is what is exported.
+// scripts/make-worklet.mjs), so what is heard while editing is what is exported. What only the preview and the export
+// ask comes last, after the line that says the worklet ends there, and the worklet leaves it out.
 //
 // It imports nothing and uses nothing of the page or of Node, so it can run in both places.
 
@@ -339,8 +340,6 @@ export const echoSeconds = (seconds: number) => within(seconds, ECHO_SECONDS_MIN
 
 // What each repeat of an echo keeps of the one before: about 8 dB less each time.
 export const ECHO_FEEDBACK = 0.4;
-// After this many repeats one is 60 dB under the first: gone.
-export const ECHO_REPEATS = 8;
 const ECHO_DULL_HZ = 5000; // each repeat loses a little of its top, as a far wall or a tape gives a sound back
 
 // An echo: the sound comes back after a time, at `amount` of its level, and again and again after that, each repeat
@@ -565,16 +564,6 @@ export function createReverb(sampleRate: number): Ringer {
   };
 }
 
-export const RING_SECONDS_MAX = 3; // the longest a clip's echo or reverb is let ring on after the clip has ended
-
-// How long a clip with these settings goes on sounding after it ends: an echo for its repeats, a reverb until it
-// has died away, one after the other when both are on, and never past RING_SECONDS_MAX. 0 with neither.
-export function ringSeconds(fx: FxSettings): number {
-  const echo = fx.echo > 0 ? ECHO_REPEATS * echoSeconds(fx.echoTime) : 0;
-  const reverb = fx.reverb > 0 ? reverbSeconds(fx.reverbSize) : 0;
-  return Math.min(RING_SECONDS_MAX, echo + reverb);
-}
-
 // One clip's sound: its clean-up, then its echo, its reverb and its width. set() changes its settings without
 // forgetting where the sound was, so a change made while it plays does not click. process() changes the two sides in
 // place; they must be as long as each other. rings(): an echo or a reverb is on, or still fading: silence given to
@@ -784,4 +773,19 @@ export function createLimiter(sampleRate: number, ceiling: number = LIMIT_CEILIN
       }
     },
   };
+}
+
+// The worklet ends here: scripts/make-worklet.mjs leaves out everything below, which the preview and the export ask and the worklet never does.
+
+// How long a clip's sound goes on after the clip ends, for the preview and the export to keep it playing.
+export const RING_SECONDS_MAX = 3; // the longest a clip's echo or reverb is let ring on after the clip has ended
+// After this many repeats an echo's repeat is 60 dB under the first (each keeps ECHO_FEEDBACK of the one before): gone.
+export const ECHO_REPEATS = 8;
+
+// How long a clip with these settings goes on sounding after it ends: an echo for its repeats, a reverb until it
+// has died away, one after the other when both are on, and never past RING_SECONDS_MAX. 0 with neither.
+export function ringSeconds(fx: FxSettings): number {
+  const echo = fx.echo > 0 ? ECHO_REPEATS * echoSeconds(fx.echoTime) : 0;
+  const reverb = fx.reverb > 0 ? reverbSeconds(fx.reverbSize) : 0;
+  return Math.min(RING_SECONDS_MAX, echo + reverb);
 }

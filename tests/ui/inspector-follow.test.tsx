@@ -210,19 +210,19 @@ it("with it off, the clip's size and turn are left alone", async () => {
 const camera = (seconds: number) => ({ x: Math.round(seconds * 30) * 2, y: -Math.round(seconds * 30) });
 const stickButton = () => screen.getByRole("button", { name: "Stick to the background" }) as HTMLButtonElement;
 
-it("Stick to the background moves the clip as the camera moves the picture, by its Depth, and says how far it has come", async () => {
+it("Stick to the background moves the clip as the camera moves the picture, by its Amount, and says how far it has come", async () => {
   picture = (seconds) => ({ rgba: wall(null, camera(seconds)), ...FRAME });
   const { store, notices, keys } = show({ x: 0.5, y: 0.5 }, 60);
-  expect(screen.getByText(/Depth 100% is fixed to the background/)).toBeTruthy();
-  expect((screen.getByLabelText("Depth") as HTMLInputElement).value).toBe("100");
-  fireEvent.change(screen.getByLabelText("Depth"), { target: { value: "50" } });
-  fireEvent.blur(screen.getByLabelText("Depth"));
+  expect(screen.getByText(/Amount 100% is fixed to the background/)).toBeTruthy();
+  expect((screen.getByLabelText("Amount") as HTMLInputElement).value).toBe("100");
+  fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "50" } });
+  fireEvent.blur(screen.getByLabelText("Amount"));
   expect(store.getState().queue).toEqual([]); // the depth is how the button works, not a change to the project
   const carryOn = holdAt(60);
   fireEvent.click(stickButton());
   await flush();
   expect(screen.getByRole("status").textContent).toMatch(/^Looking at the motion: 4\d%$/);
-  expect([stickButton().disabled, followButton().disabled, (screen.getByLabelText("Depth") as HTMLInputElement).disabled]).toEqual([true, true, true]);
+  expect([stickButton().disabled, followButton().disabled, (screen.getByLabelText("Amount") as HTMLInputElement).disabled]).toEqual([true, true, true]);
   await carryOn();
   await waitFor(() => expect(notices).toEqual([MESSAGES.stuck]));
   expect(scanned).toEqual([{ from: 1, to: 3, side: 192 }]);
@@ -249,7 +249,7 @@ it("Cancel stops sticking to the background and changes nothing", async () => {
 
 it("is for a text, a shape or an image, and off for someone who can't edit", () => {
   show({ x: 0.5, y: 0.5 }, 60, { canEdit: false });
-  expect([followButton().disabled, stickButton().disabled, (screen.getByLabelText("Depth") as HTMLInputElement).disabled]).toEqual([true, true, true]);
+  expect([followButton().disabled, stickButton().disabled, (screen.getByLabelText("Amount") as HTMLInputElement).disabled]).toEqual([true, true, true]);
   expect((screen.getByRole("switch", { name: "Also follow size and turn" }) as HTMLButtonElement).disabled).toBe(true);
   cleanup();
   const store = makeStore({ doc: doc({ x: 0.5, y: 0.5 }) });
@@ -262,4 +262,24 @@ it("is for a text, a shape or an image, and off for someone who can't edit", () 
     </EditorProvider>,
   );
   expect(screen.queryByRole("heading", { name: "Follow" })).toBeNull();
+});
+
+it("under a camera, Position's Depth and Follow's Amount are two fields with two names", () => {
+  const d = doc({ x: 0.5, y: 0.5 });
+  // A camera on a track in front of the title's, so Position shows the title's own Depth.
+  d.tracks.push({ id: "k", kind: "overlay", name: "Overlay 1", muted: false, hidden: false, locked: false, clips: [{ id: "cam", type: "camera", start: 0, duration: 300, transform: { ...DEFAULT_TRANSFORM } } as never] });
+  const store = makeStore({ doc: d });
+  store.getState().select(["x1"]);
+  render(
+    <EditorProvider store={store}>
+      <MediaProvider services={pretendMediaServices([assetView()])}>
+        <Inspector />
+      </MediaProvider>
+    </EditorProvider>,
+  );
+  const section = (name: string) => screen.getByRole("heading", { name }).closest("section")!;
+  expect(screen.getAllByLabelText("Depth")).toHaveLength(1);
+  expect(section("Position").contains(screen.getByLabelText("Depth"))).toBe(true);
+  expect(section("Follow").contains(screen.getByLabelText("Amount"))).toBe(true);
+  expect(section("Follow").textContent).toMatch(/Amount 100% is fixed to the background/);
 });

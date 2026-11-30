@@ -36,6 +36,7 @@ export const MESSAGES = {
     backwards: "A clip that plays backwards or is frozen can't be reframed.",
     "too-long": "This clip is too long to reframe at once (five minutes at most). Cut it and reframe each part.",
     "no-size": "Couldn't tell this video's size to reframe it.",
+    camera: "A camera moves this clip, so it can't be reframed yet: the camera would carry it off the action again. Set its Depth to 0, or reframe it with no camera in front.",
   },
   reframeUnreadable: "Couldn't read that video to reframe it.",
   reframeStill: "Nothing moves in this clip, so there is nothing to follow. It was left as it is.",
