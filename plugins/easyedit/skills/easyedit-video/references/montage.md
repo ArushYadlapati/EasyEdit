@@ -74,7 +74,7 @@ Cuts disappear when the eye doesn't have to search. Use the sheets to line shots
 
 ## Sound effects
 
-Find them with `search_stock` kind "sound" and add one with `add_media` and its stock_id, at most 3 stock items a call.
+Take them from the built-in kit first: audio clips whose assetId is an sfx: id, with no file. Topic "sound-design" lists each whoosh, riser and impact with its length and its hit. For what the kit doesn't have, `search_stock` kind "sound" and add one with `add_media` and its stock_id, at most 3 stock items a call.
 
 - Every effect needs a visible cause: a whoosh on a whip or a fast pan, an impact on the payoff. About 8 in 18 s sounds designed. About 20 sounds like a template.
 - One riser into one impact per video, on the payoff. Not at every section.
