@@ -363,3 +363,22 @@ it("a transition a menu does not offer, set by an agent, is shown as it is rathe
   expect(options("Transition in")).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Custom", "Crossfade"]);
   expect(screen.getByLabelText("In length")).toBeTruthy();
 });
+
+it("a transition's Ease menu takes the whole row where half the row is too narrow for Custom curve, and sits beside the length where it is not", () => {
+  const doc = sampleDoc();
+  doc.tracks[0].clips = doc.tracks[0].clips.map((c) => (c.id === "c1" ? ({ ...c, transitionIn: { kind: "wipe", frames: 15, curve: [0.4, 0, 0.2, 1] } } as Clip) : c));
+  const store = makeStore({ doc });
+  store.getState().select(["c1"]);
+  render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
+  const ease = screen.getByLabelText("In ease") as HTMLSelectElement;
+  expect(ease.selectedOptions[0].textContent).toBe("Custom curve");
+  // The field (the label's own box) and the grid it sits in, beside In length.
+  const field = ease.closest("label")!.parentElement!;
+  const grid = field.parentElement!;
+  expect(grid.contains(screen.getByLabelText("In length"))).toBe(true);
+  expect(grid.className).toMatch(/\bgrid-cols-2\b/);
+  // The grid is measured as a container. In Edge with Geist, "Custom curve" needs 82.5 px; half of a grid narrower
+  // than 16rem (a panel under 280 px, as at 240) leaves under 85 px beside the menu's arrow.
+  expect(grid.className).toMatch(/@container/);
+  expect(field.className).toMatch(/@max-\[16rem\]:col-span-2/);
+});

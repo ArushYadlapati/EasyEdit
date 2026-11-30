@@ -191,7 +191,9 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
         </Select>
       </Field>
       {current && (
-        <div className="grid grid-cols-2 gap-2">
+        // Measured as a container: where half of it cannot show the Ease menu's longest choice, Custom curve, beside
+        // the menu's arrow (under 16rem across, so a panel under 280 px), that menu takes the whole row.
+        <div className="@container grid grid-cols-2 gap-2">
           <LengthField label={`${title} length`} frames={current.frames} fps={fps} canEdit={canEdit} onCommit={(frames) => set({ ...current, frames })} />
           {goesAWay(current) && (
             <Field label={`${title} direction`}>
@@ -253,7 +255,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
               />
             </Field>
           )}
-          <Field label={`${title} ease`}>
+          <Field label={`${title} ease`} className="@max-[16rem]:col-span-2">
             <Select
               title="Easing shapes how the transition travels through its length"
               data-edit-control
