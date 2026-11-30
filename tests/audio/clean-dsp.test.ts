@@ -192,13 +192,27 @@ describe("the worklet's copy", () => {
     expect(readFileSync(TARGET, "utf8"), "run: node scripts/make-worklet.mjs").toBe(made());
   });
 
-  it("holds nothing it never uses: what only the page or the export needs is kept out of its source", async () => {
+  it("holds nothing it never uses: what only the page or the export needs goes after the source's WORKLET_END line", async () => {
     const { made } = (await import("../../scripts/make-worklet.mjs")) as { made(): string };
     const code = made();
     const declared = [...code.matchAll(/^(?:function|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
     expect(declared.length).toBeGreaterThan(20);
     const unused = declared.filter((name) => (code.match(new RegExp(`\\b${name.replace("$", "\\$")}\\b`, "g")) ?? []).length < 2);
-    expect(unused).toEqual([]);
+    expect(unused, "move these after WORKLET_END in src/lib/audio/clean-dsp.ts").toEqual([]);
+  });
+
+  it("leaves out how long a clip rings on, which the source keeps after its WORKLET_END line for the preview and the export", async () => {
+    const { WORKLET_END, made } = (await import("../../scripts/make-worklet.mjs")) as { WORKLET_END: string; made(): string };
+    const source = readFileSync("src/lib/audio/clean-dsp.ts", "utf8");
+    expect(source.split(`\n${WORKLET_END}\n`)).toHaveLength(2);
+    const after = source.split(WORKLET_END)[1];
+    for (const name of ["RING_SECONDS_MAX", "ECHO_REPEATS", "ringSeconds"]) {
+      expect(after, name).toMatch(new RegExp(`export (const|function) ${name}\\b`));
+      expect(made(), name).not.toMatch(new RegExp(`\\b${name}\\b`));
+    }
+    // What the worklet runs is all before it.
+    expect(made()).toMatch(/\bfunction createChain\b/);
+    expect(made()).toMatch(/\bfunction createLimiter\b/);
   });
 
   it("the processor cleans a clip to the settings it is sent, and limits the mix in its other mode", async () => {

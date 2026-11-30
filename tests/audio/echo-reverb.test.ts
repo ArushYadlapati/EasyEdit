@@ -2,16 +2,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ECHO_FEEDBACK,
+  ECHO_REPEATS,
   ECHO_SECONDS,
   NO_FX,
   REVERB_SIZE,
+  RING_SECONDS_MAX,
   createChain,
   echoSeconds,
   isPlainFx,
   reverbSeconds,
+  ringSeconds,
   type FxSettings,
 } from "@/lib/audio/clean-dsp";
-import { ECHO_REPEATS, RING_SECONDS_MAX, ringSeconds } from "@/lib/audio/ring";
 import { brightness, peak, powerSpectrum } from "./spectrum";
 
 // Nobody here can listen, so each test measures something an ear would judge: when a repeat comes back and how loud,

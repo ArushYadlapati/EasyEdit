@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameCount } from "@/lib/export/schedule";
-import { NO_FX } from "@/lib/audio/clean-dsp";
-import { ringSeconds } from "@/lib/audio/ring";
+import { NO_FX, ringSeconds } from "@/lib/audio/clean-dsp";
 import { SOURCE_MARGIN_SECONDS, soundEnd, soundSchedule, sourceAt, voiceWindow } from "@/lib/export/sound-schedule";
 import { sourceSeconds } from "@/lib/render/source-time";
 import { DEFAULT_TRANSFORM, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
