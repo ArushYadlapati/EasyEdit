@@ -473,9 +473,9 @@ Most J and L cuts run 0.3 to 1 s, which is 9 to 30 frames at 30 fps.
 
 First, separate the sound. In the editor, that's Separate audio (Shift+S), in a video clip's Sound section or its right-click menu. It links the video with its new audio clip. To do it with ops:
 
-- Add an audio clip of the same asset on an audio track with room at those times, with the same start, duration, in and speed, and its keyframes.speed if it has any.
+- Add an audio clip of the same asset on an audio track with room at those times, with the same start, duration, in and speed, and its keyframes.speed if it has any, and its sound, pan and keyframes.volume if it has them.
 - Give the video and the audio clip one group name: the video's own group if it has one, or else a name the project doesn't use yet.
-- Copy the video's volume and fades to the audio clip, then set the video's volume to 0.
+- Copy the video's volume and fades to the audio clip, then set the video's volume to 0, and its keyframes.volume to [] if it had any: keys sound over a volume of 0.
 - If the video shows captions=on, move the captions too: add the audio clip with "captions": true, and set the video's captions to false in the same batch.
 
 Here the coach shot c1 (frames 0–300) and the warm-up shot c2 (frames 300–540, starting 2 s into its footage) get their sound on audio track a1, the one a new project starts with:
@@ -1167,7 +1167,7 @@ Read this when you add music or sound effects, set how loud voices and songs are
 - Times are whole frames. At 30 fps, 0.5 s is 15 frames and 2 s is 60. Read the fps from the Format line at the top of \`get_project\` and use that.
 - Fade music in over about 0.5 s and out over 1 to 2 s (15, and 30 to 60 frames at 30 fps), unless it starts right on the hook or ends with the song's own ending.
 - Duck music under talking with volume keyframes. \`at\` counts from the music clip's start, and each ramp takes about 0.3 s (9 frames at 30 fps).
-- To work on a video's sound by itself, add an audio clip of the same asset with the same start, duration, in and speed, and its keyframes.speed if it has any, then set the video clip's volume to 0.
+- To work on a video's sound by itself, add an audio clip of the same asset with the same start, duration, in and speed, and its keyframes.speed if it has any, and its sound, pan and keyframes.volume if it has them, then set the video clip's volume to 0, and its keyframes.volume to [] if it had any.
 - Clean up a voice with the clip's sound fields. Never put noise reduction on music.
 - End on a beat: land the last cut on a strong beat, and stop the music on the video's last frame.
 - Sound effects come from the built-in kit first: whooshes, impacts, risers and more, as audio clips with an sfx: id and no file. Stock sounds from \`search_stock\` come second. Topic "sound-design" has the kit and where each sound goes against a cut.
@@ -1299,7 +1299,7 @@ A soccer club reel at 30 fps: the music clip c5 starts at frame 0 and plays at 0
 
 Sometimes a video's sound needs to live apart from its picture. A cooking creator's voice keeps going over close-ups of the pan, or an interview's audio needs its own clean-up and fades.
 
-- Add an audio clip of the same video asset on an audio track, with the same start, duration, in and speed, the video clip's volume, and its keyframes.speed if it has any (a ramped video's sound must ramp with it, or the two drift apart). Then set the video clip's volume to 0. \`get_project\` shows in as seconds, so turn it into frames (2.0 s is 60 frames at 30 fps).
+- Add an audio clip of the same video asset on an audio track, with the same start, duration, in and speed, the video clip's volume, and its keyframes.speed if it has any (a ramped video's sound must ramp with it, or the two drift apart), and its sound, pan and keyframes.volume if it has them. Then set the video clip's volume to 0, and its keyframes.volume to [] if it had any: keys sound over a volume of 0. \`get_project\` shows in as seconds, so turn it into frames (2.0 s is 60 frames at 30 fps).
 - Give both clips the same group name. In the editor, linked clips are selected, moved and deleted together.
 - Move the video clip's fades and captions over too: set them on the audio clip, and set fadeIn 0, fadeOut 0 and captions false on the video.
 - If the project has no audio track, add one first (\`add_track\` with kind "audio" and a name) and use the id from the result in your next call.

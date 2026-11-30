@@ -429,7 +429,7 @@ export function buildEditingGuide(): string {
     "- add_media lays clips end to end in the order you give them. To use part of a video, give in_seconds and duration_seconds.",
     "- A video's own sound plays with it, unless its track is hidden or muted. volume runs from 0 (silent) through 1 (as recorded) to 4 (four times as loud); sound past full scale distorts, so go above 1 only for quiet footage. A clip at another speed keeps its pitch.",
     "- fadeIn and fadeOut (video and audio clips, set with update_clip) are the frames a clip's sound fades over at its start and end; 0 removes one. get_project shows them after vol.",
-    "- To use a video's sound apart from its picture, add an audio clip of the same video asset on an audio track (same start, duration, in and speed, and its keyframes.speed if it has any) and set the video clip's volume to 0.",
+    "- To use a video's sound apart from its picture, add an audio clip of the same video asset on an audio track (same start, duration, in and speed, and its keyframes.speed if it has any; its sound, pan and keyframes.volume too, if it has them) and set the video clip's volume to 0, and its keyframes.volume to [] if it had any, since keys sound over a volume of 0.",
     "- A clip cannot run past the end of its footage. A trim that would is refused.",
     "- Captions show what is said in a captioned clip (see Captions below).",
     "- Built-in sounds are audio clips with no library file: their assetId is an sfx: id (see Sound below).",

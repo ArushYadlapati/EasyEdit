@@ -505,6 +505,10 @@ describe("what the topics say about the built-in sounds", () => {
       for (const line of text.split("\n").filter((l) => /audio clip of the same (video )?asset/.test(l))) {
         told++;
         expect(line, file).toContain("keyframes.speed");
+        // Separate audio also takes the video's sound settings, pan and keyed volume over, and clears the keyed volume
+        // the video had, which would sound over its volume of 0.
+        expect(line, file).toMatch(/sound, pan and keyframes\.volume/);
+        expect(text, file).toContain("keyframes.volume to [] if it had any");
       }
     }
     expect(told).toBeGreaterThanOrEqual(3);
