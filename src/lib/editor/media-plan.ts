@@ -90,8 +90,8 @@ function carriedOnBy(track: Track, clip: MediaClip): MediaClip[] {
 
 // The clips that ring on at this frame: while playing forward, for as long after a clip's end as its echo and reverb
 // ring (ringOf, the export's rule), counted at the speed the playhead moves, under the gain the export gives the ring.
-// Only a clip that was heard as it ended rings: on a muted track, at a speed the browser cannot play, or turned down
-// to nothing, none does. Where the next clips carry the sound on, the export plays them and this one as one voice:
+// Only a clip that was heard as it ended rings: on a muted track, at a speed the browser cannot play on its last frame
+// (a keyed speed's there, as mediaWants played it), or turned down to nothing, none does. Where the next clips carry the sound on, the export plays them and this one as one voice:
 // the ring is then taken down by a fade out on the last of them, as the rest of that voice is, and ends with it.
 export function ringingAt(doc: TimelineDoc, frame: number, play: { playing: boolean; rate: number }): Ringing[] {
   if (!play.playing || !(play.rate > 0)) return [];
@@ -102,7 +102,7 @@ export function ringingAt(doc: TimelineDoc, frame: number, play: { playing: bool
       const end = clip.start + clip.duration;
       const seconds = ringOf(clip);
       if (frame < end || seconds === 0 || frame >= end + seconds * doc.fps * play.rate) continue;
-      const product = play.rate * clip.speed;
+      const product = play.rate * rateAt(clip, clip.duration - 1);
       if (product < MIN_ELEMENT_RATE || product > MAX_ELEMENT_RATE) continue;
       let fade = 1;
       const run = carriedOnBy(track, clip);
