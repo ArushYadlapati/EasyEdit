@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RANGE_LABEL, rangeDoc, spanOf } from "@/lib/editor/export-range";
 import { frameCount } from "@/lib/export/schedule";
 import { asDrawn } from "@/lib/render/compositor";
-import { clipLook } from "@/lib/render/effects";
+import { FROM_BEFORE, clipLook } from "@/lib/render/effects";
 import { sourceSeconds } from "@/lib/render/source-time";
 import { docDuration, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "./fixtures";
@@ -63,9 +63,9 @@ describe("a project cut down to a part of itself", () => {
   });
 
   it("a clip that ends the part where the next one blends in from it draws whole to its end, as it does in the whole project", () => {
-    for (const kind of ["crossfade", "wipe", "iris", "blur", "push"] as const) {
+    for (const kind of FROM_BEFORE) {
       const d = sampleDoc();
-      d.tracks[0].clips = [video("c1", 0, 60, { transitionOut: { kind: "fade", frames: 15 } }), video("c2", 60, 60, { transitionIn: { kind, frames: 20 } })];
+      d.tracks[0].clips = [video("c1", 0, 60, { transitionOut: { kind: "fade", frames: 15 } }), video("c2", 60, 60, { transitionIn: { kind, frames: 20, ...(kind === "custom" ? { from: { opacity: 0 } } : {}) } })];
       // The whole project draws c1 whole up to the cut: the clip blending in from it owns the cut.
       const whole = asDrawn(d.tracks[0], clipOf(d, "c1"));
       for (const span of [{ from: 0, to: 60 }, { from: 10, to: 60 }]) {
