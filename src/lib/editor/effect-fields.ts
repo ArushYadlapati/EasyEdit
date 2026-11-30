@@ -171,7 +171,7 @@ export const ANIMATION_ORDER: { value: AnimationOrder; label: string }[] = [
 type TextAnimation = TextAnimationIn | TextAnimationOut;
 
 // Where a Custom animation starts from when it is first picked: half a font size below its place, and see-through.
-export const CUSTOM_START: AnimationFrom = { y: 0.5, opacity: 0 };
+export const CUSTOM_ANIMATION_START: AnimationFrom = { y: 0.5, opacity: 0 };
 
 // A typewriter always types letter by letter, so it is not asked what it moves.
 export const movesPieces = (a: TextAnimation | null | undefined): a is TextAnimation => !!a && a.preset !== "typewriter";
@@ -182,7 +182,7 @@ export function pickAnimation(prev: TextAnimation | null | undefined, preset: Te
   const next: Record<string, unknown> = { preset, frames: prev?.frames ?? defaultEffectFrames(fps) };
   if (preset !== "typewriter") for (const key of ["by", "stagger", "order"] as const) if (prev?.[key] !== undefined) next[key] = prev[key];
   if (prev?.ease !== undefined) next.ease = prev.ease;
-  if (preset === "custom") next.from = prev?.preset === "custom" && prev.from ? prev.from : { ...CUSTOM_START };
+  if (preset === "custom") next.from = prev?.preset === "custom" && prev.from ? prev.from : { ...CUSTOM_ANIMATION_START };
   return next as TextAnimation;
 }
 
@@ -221,7 +221,7 @@ export function withOrder<A extends TextAnimation>(a: A, order: AnimationOrder):
 // A Custom animation's state as its fields show it: moves in percent of the font size, scale and opacity in percent,
 // the turn in degrees and the blur in pixels. per: what one of the state's own units is as shown; rest: what the
 // text has at rest, shown when the part is left out.
-export const FROM_FIELDS = [
+export const ANIMATION_FROM_FIELDS = [
   { key: "x", label: "X", suffix: "%", per: 100, min: -400, max: 400, step: 5, rest: 0 },
   { key: "y", label: "Y", suffix: "%", per: 100, min: -400, max: 400, step: 5, rest: 0 },
   { key: "scale", label: "Scale", suffix: "%", per: 100, min: 0, max: 400, step: 5, rest: 1 },
@@ -229,16 +229,16 @@ export const FROM_FIELDS = [
   { key: "opacity", label: "Opacity", suffix: "%", per: 100, min: 0, max: 100, step: 5, rest: 1 },
   { key: "blur", label: "Blur", suffix: "px", per: 1, min: 0, max: 100, step: 1, rest: 0 },
 ] as const;
-export type FromField = (typeof FROM_FIELDS)[number]["key"];
+export type AnimationFromField = (typeof ANIMATION_FROM_FIELDS)[number]["key"];
 
-export function fromShown(from: AnimationFrom, key: FromField): number {
-  const field = FROM_FIELDS.find((f) => f.key === key)!;
+export function animationFromShown(from: AnimationFrom, key: AnimationFromField): number {
+  const field = ANIMATION_FROM_FIELDS.find((f) => f.key === key)!;
   return Number(((from[key] ?? field.rest) * field.per).toFixed(1));
 }
 
 // The animation with one part of its state set from what was typed, kept in range. A part at rest is kept as no value.
-export function withFromShown<A extends TextAnimation>(a: A, key: FromField, typed: number): A {
-  const field = FROM_FIELDS.find((f) => f.key === key)!;
+export function withAnimationFromShown<A extends TextAnimation>(a: A, key: AnimationFromField, typed: number): A {
+  const field = ANIMATION_FROM_FIELDS.find((f) => f.key === key)!;
   const value = Number((Math.min(field.max, Math.max(field.min, typed)) / field.per).toFixed(3));
   const from = { ...a.from };
   delete from[key];

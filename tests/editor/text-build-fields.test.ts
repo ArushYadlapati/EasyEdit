@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   ANIMATION_BY,
+  ANIMATION_FROM_FIELDS,
   ANIMATION_IN,
   ANIMATION_ORDER,
   ANIMATION_OUT,
-  CUSTOM_START,
-  FROM_FIELDS,
+  CUSTOM_ANIMATION_START,
   SHINE_FIELDS,
+  animationFromShown,
   animationOps,
-  fromShown,
   movesPieces,
   overlapPercent,
   pickAnimation,
@@ -16,7 +16,7 @@ import {
   shineShown,
   shineStart,
   withAnimationBy,
-  withFromShown,
+  withAnimationFromShown,
   withOrder,
   withOverlapPercent,
   withShineShown,
@@ -63,8 +63,8 @@ describe("picking a text animation", () => {
   });
 
   it("Custom starts from below and see-through, and keeps a state it had", () => {
-    expect(CUSTOM_START).toEqual({ y: 0.5, opacity: 0 });
-    expect(pickAnimation({ preset: "fade", frames: 20, by: "word" }, "custom", 30)).toEqual({ preset: "custom", frames: 20, by: "word", from: CUSTOM_START });
+    expect(CUSTOM_ANIMATION_START).toEqual({ y: 0.5, opacity: 0 });
+    expect(pickAnimation({ preset: "fade", frames: 20, by: "word" }, "custom", 30)).toEqual({ preset: "custom", frames: 20, by: "word", from: CUSTOM_ANIMATION_START });
     const custom: TextAnimationIn = { preset: "custom", frames: 9, from: { scale: 2 } };
     expect(pickAnimation(custom, "custom", 30)).toEqual(custom);
     // Another preset has no state to carry.
@@ -118,27 +118,27 @@ describe("a custom animation's state, as its fields show it", () => {
   const custom: TextAnimationIn = { preset: "custom", frames: 20, from: { x: -1, y: 0.5, scale: 0.5, rotation: -20, opacity: 0, blur: 12 } };
 
   it("moves show in percent of the font size, scale and opacity in percent, the turn in degrees and the blur in pixels", () => {
-    expect(FROM_FIELDS.map((f) => [f.key, f.label, f.suffix])).toEqual([["x", "X", "%"], ["y", "Y", "%"], ["scale", "Scale", "%"], ["rotation", "Rotation", "°"], ["opacity", "Opacity", "%"], ["blur", "Blur", "px"]]);
-    expect(FROM_FIELDS.map((f) => fromShown(custom.from!, f.key))).toEqual([-100, 50, 50, -20, 0, 12]);
+    expect(ANIMATION_FROM_FIELDS.map((f) => [f.key, f.label, f.suffix])).toEqual([["x", "X", "%"], ["y", "Y", "%"], ["scale", "Scale", "%"], ["rotation", "Rotation", "°"], ["opacity", "Opacity", "%"], ["blur", "Blur", "px"]]);
+    expect(ANIMATION_FROM_FIELDS.map((f) => animationFromShown(custom.from!, f.key))).toEqual([-100, 50, 50, -20, 0, 12]);
     // A part left out shows as the text at rest.
-    expect(FROM_FIELDS.map((f) => fromShown({}, f.key))).toEqual([0, 0, 100, 0, 100, 0]);
+    expect(ANIMATION_FROM_FIELDS.map((f) => animationFromShown({}, f.key))).toEqual([0, 0, 100, 0, 100, 0]);
   });
 
   it("a typed value is kept in the part's own units and range, and a part at rest is kept as nothing", () => {
-    expect(withFromShown(custom, "x", 150).from).toMatchObject({ x: 1.5 });
-    expect(withFromShown(custom, "x", 900).from).toMatchObject({ x: 4 });
-    expect(withFromShown(custom, "y", -900).from).toMatchObject({ y: -4 });
-    expect(withFromShown(custom, "scale", 250).from).toMatchObject({ scale: 2.5 });
-    expect(withFromShown(custom, "scale", 900).from).toMatchObject({ scale: 4 });
-    expect(withFromShown(custom, "rotation", 400).from).toMatchObject({ rotation: 360 });
-    expect(withFromShown(custom, "opacity", 35).from).toMatchObject({ opacity: 0.35 });
-    expect(withFromShown(custom, "blur", 250).from).toMatchObject({ blur: 100 });
-    expect(withFromShown(custom, "x", 0).from).toEqual({ y: 0.5, scale: 0.5, rotation: -20, opacity: 0, blur: 12 });
-    expect(withFromShown(custom, "scale", 100).from).not.toHaveProperty("scale");
-    expect(withFromShown(custom, "opacity", 100).from).not.toHaveProperty("opacity");
+    expect(withAnimationFromShown(custom, "x", 150).from).toMatchObject({ x: 1.5 });
+    expect(withAnimationFromShown(custom, "x", 900).from).toMatchObject({ x: 4 });
+    expect(withAnimationFromShown(custom, "y", -900).from).toMatchObject({ y: -4 });
+    expect(withAnimationFromShown(custom, "scale", 250).from).toMatchObject({ scale: 2.5 });
+    expect(withAnimationFromShown(custom, "scale", 900).from).toMatchObject({ scale: 4 });
+    expect(withAnimationFromShown(custom, "rotation", 400).from).toMatchObject({ rotation: 360 });
+    expect(withAnimationFromShown(custom, "opacity", 35).from).toMatchObject({ opacity: 0.35 });
+    expect(withAnimationFromShown(custom, "blur", 250).from).toMatchObject({ blur: 100 });
+    expect(withAnimationFromShown(custom, "x", 0).from).toEqual({ y: 0.5, scale: 0.5, rotation: -20, opacity: 0, blur: 12 });
+    expect(withAnimationFromShown(custom, "scale", 100).from).not.toHaveProperty("scale");
+    expect(withAnimationFromShown(custom, "opacity", 100).from).not.toHaveProperty("opacity");
     // The rest of the animation is untouched, and it is still one the project takes.
-    expect(withFromShown({ ...custom, by: "letter", stagger: 0.2 }, "blur", 0)).toMatchObject({ preset: "custom", frames: 20, by: "letter", stagger: 0.2 });
-    for (const f of FROM_FIELDS) for (const typed of [f.min, f.max, 0, 100]) takes({ animationIn: withFromShown(custom, f.key, typed) });
+    expect(withAnimationFromShown({ ...custom, by: "letter", stagger: 0.2 }, "blur", 0)).toMatchObject({ preset: "custom", frames: 20, by: "letter", stagger: 0.2 });
+    for (const f of ANIMATION_FROM_FIELDS) for (const typed of [f.min, f.max, 0, 100]) takes({ animationIn: withAnimationFromShown(custom, f.key, typed) });
   });
 });
 
@@ -188,6 +188,6 @@ describe("a shine, as its fields show it", () => {
     expect(shineOps(t({ shine: { at: 0, frames: 24 } }), { frames: 24, at: 0 })).toEqual([]);
     expect(shineOps(t({ shine: { at: 0, frames: 24 } }), null)).toEqual([{ op: "update_clip", clipId: "x1", patch: { shine: null } }]);
     expect(shineOps(t(), null)).toEqual([]);
-    expect(animationOps(t(), "in", pickAnimation(null, "custom", 30))).toEqual([{ op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "custom", frames: 15, from: CUSTOM_START } } }]);
+    expect(animationOps(t(), "in", pickAnimation(null, "custom", 30))).toEqual([{ op: "update_clip", clipId: "x1", patch: { animationIn: { preset: "custom", frames: 15, from: CUSTOM_ANIMATION_START } } }]);
   });
 });

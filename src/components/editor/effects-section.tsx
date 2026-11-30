@@ -16,9 +16,11 @@ import {
   DIRECTIONS,
   EASES,
   EMPHASIS_FIELDS,
+  ANIMATION_FROM_FIELDS,
   FROM_FIELDS,
   SHINE_FIELDS,
   SPIN_WAYS,
+  animationFromShown,
   animationOps,
   clampEffectFrames,
   emphasisOps,
@@ -41,9 +43,9 @@ import {
   transitionKinds,
   transitionOps,
   withAnimationBy,
+  withAnimationFromShown,
   withEmphasisPercent,
   withFrom,
-  withFromShown,
   withOrder,
   withOverlapPercent,
   withShineColor,
@@ -409,20 +411,20 @@ function AnimationSide({ clip, side, canEdit, fps }: { clip: TextClip; side: "in
         <div className="flex flex-col gap-1">
           <span className={CAPTION}>{side === "in" ? "Starts from" : "Ends at"}</span>
           <div className="grid grid-cols-3 gap-2">
-            {FROM_FIELDS.map((f) => (
+            {ANIMATION_FROM_FIELDS.map((f) => (
               <Field key={f.key} label={f.label}>
                 <NumberInput
                   ariaLabel={`${title} ${f.label.toLowerCase()}`}
                   data-edit-control
                   disabled={!canEdit}
-                  value={fromShown(current.from ?? {}, f.key)}
+                  value={animationFromShown(current.from ?? {}, f.key)}
                   suffix={f.suffix}
                   min={f.min}
                   max={f.max}
                   step={f.step}
                   scrub={1}
                   decimals={0}
-                  onCommit={(typed) => set(withFromShown(current, f.key, typed))}
+                  onCommit={(typed) => set(withAnimationFromShown(current, f.key, typed))}
                 />
               </Field>
             ))}
