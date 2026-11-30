@@ -220,6 +220,21 @@ describe("writing the project out", () => {
       expect(written.notes, format).toContain("2 clips that are text, a shape, a light, a camera, an adjustment layer or an empty slot stayed behind: these files carry video, images and sound only.");
     }
   });
+  it("writes each clip's level with the whole mix's volume in it, as it does its track's, so it plays as loud there", () => {
+    const original = project();
+    const mixed = applyOps(original, prepareOps([{ op: "set_mix", patch: { volume: 0.5 } }])).doc;
+    for (const format of ["fcp7", "otio"] as const) {
+      const back = (d: TimelineDoc) => {
+        const read = readTimeline(`cut.${format === "fcp7" ? "xml" : "otio"}`, exportTimeline(d, "My cut", LIBRARY, format).text, 30);
+        if (!read.ok) throw new Error(read.message);
+        return plan(createEmptyDoc("long_16x9"), read.sequence).doc;
+      };
+      const levels = (d: TimelineDoc) => [...clipsOf(d, "v1"), ...clipsOf(d, "a1")].map((c) => c.volume as number);
+      expect(levels(back(original)), format).toEqual([0.5, 1, 0, 1, 1.5]);
+      expect(levels(back(mixed)), format).toEqual([0.25, 0.5, 0, 0.5, 0.75]);
+    }
+  });
+
   it("and what was written comes back into an empty project as the same cut", () => {
     const original = project();
     for (const format of ["fcp7", "otio"] as const) {

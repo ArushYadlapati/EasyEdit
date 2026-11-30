@@ -4,7 +4,7 @@ import { footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 import { nextTrackName } from "@/lib/editor/placement";
 import { LIMITS } from "@/lib/limits";
 import type { AssetKind } from "@/lib/media/types";
-import { DEFAULT_TRANSFORM, VOLUME_MAX, fitsMedia, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, VOLUME_MAX, fitsMedia, mixVolume, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
 import { readEdl, writeEdl } from "./edl";
 import { readFcp7, writeFcp7 } from "./fcp7";
 import { formatOf, type InterchangeFormat, type SeqClip, type Sequence } from "./model";
@@ -254,6 +254,7 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
     return builtIn.get(assetId);
   };
   let fromKit = 0;
+  const mix = mixVolume(doc);
   const notes: string[] = [];
   const clips: SeqClip[] = [];
   let left = 0;
@@ -280,7 +281,8 @@ export function exportTimeline(doc: TimelineDoc, name: string, files: readonly L
       const speed = clip.speed === 0 ? 1 : keyed ? Number((footage(clip, 0, clip.duration) / clip.duration).toFixed(4)) : clip.speed;
       // Backward, this project counts a clip's `in` from the latest frame it uses; other programs from the earliest.
       const sourceIn = speed < 0 ? Math.max(0, clip.in - Math.round(clip.duration * -speed) + 1) : clip.in;
-      const volume = clip.type === "image" ? 0 : clip.volume * (track.muted ? 0 : (track.volume ?? 1));
+      // Its level as it is heard: its own, its track's and the whole mix's, as these files have no mix of their own.
+      const volume = clip.type === "image" ? 0 : clip.volume * (track.muted ? 0 : (track.volume ?? 1)) * mix;
       const seq: SeqClip = { name: file?.name ?? fileName, fileName, kind, track: index, start: clip.start / fps, duration: clip.duration / fps, in: sourceIn / fps, speed };
       if (clip.type === "video") seq.sound = volume > 0 && speed > 0 && file?.hasAudio !== false;
       if (clip.type !== "image" && volume !== 1 && volume > 0) seq.volume = volume;
