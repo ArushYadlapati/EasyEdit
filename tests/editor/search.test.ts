@@ -216,7 +216,6 @@ describe("the newer features", () => {
     ["shaky", "Stabilize"],
     ["reframe", "Reframe"],
     ["follow", "Follow"],
-    ["parallax", "Follow"],
     ["stick to the background", "Follow"],
     ["motion blur", "Motion blur"],
     ["shutter", "Motion blur"],
@@ -254,6 +253,14 @@ describe("the newer features", () => {
   ])("“%s” finds %s first", (query, label) => {
     const found = searchFeatures(searchItems(input(selected)), query);
     expect(found[0]?.label).toBe(label);
+  });
+
+  it("“parallax” and “depth” find Add camera first, the move made for them, and Follow's stick to the background too", () => {
+    for (const query of ["parallax", "depth"]) {
+      const found = searchFeatures(searchItems(input(selected)), query).map((i) => i.label);
+      expect(found[0], query).toBe("Add camera");
+      expect(found, query).toContain("Follow");
+    }
   });
 
   it.each(FILM_LOOKS.map((look) => look.label))("the film look “%s” finds Color first, by its own name", (name) => {
