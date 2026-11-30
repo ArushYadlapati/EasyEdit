@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTo, invert, multiply, placement, type Matrix } from "@/lib/render/affine";
+import { affineThrough, applyTo, invert, multiply, placement, toward, type Matrix } from "@/lib/render/affine";
 import { drawFrame, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
 import { DEFAULT_TRANSFORM, type Clip, type NestClip, type TimelineDoc } from "@/lib/timeline";
 import { text, video } from "../editor/fixtures";
@@ -45,8 +45,17 @@ function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true
     },
   });
   const canvasOf = (use: LayerUse) => (layers.get(use)?.ctx as unknown as { canvas: unknown } | undefined)?.canvas;
-  const motion = layers.get("motion")?.calls ?? [];
-  const spread = layers.get("motion-spread")?.calls ?? [];
+  // The copies are added up on the spread layer between its first save and restore. Anything after that is the smear
+  // that fills the gaps between copies a fast move leaves, which goes back and forth between the two layers: on the
+  // motion layer it begins where the layer is cleared to add copies with "lighter", as a painting never is.
+  const motionAll = layers.get("motion")?.calls ?? [];
+  const spreadAll = layers.get("motion-spread")?.calls ?? [];
+  const summed = spreadAll.findIndex(([name]) => name === "restore") + 1 || spreadAll.length;
+  const fillAt = motionAll.findIndex((call, i) => call[0] === "save" && motionAll[i + 2]?.[0] === "clearRect" && motionAll[i + 3]?.[0] === "set globalCompositeOperation");
+  const fillStart = fillAt < 0 ? motionAll.length : fillAt;
+  const motion = motionAll.slice(0, fillStart);
+  const spread = spreadAll.slice(0, summed);
+  const fill = { motion: motionAll.slice(fillStart), spread: spreadAll.slice(summed) };
   // Each copy added to the spread layer: the transform it was drawn under (as setTransform's six numbers).
   const copies: number[][] = [];
   let at: number[] = [1, 0, 0, 1, 0, 0];
@@ -68,7 +77,7 @@ function drawn(d: TimelineDoc, frame: number, { k = 1, layers: withLayers = true
     if (call[0] === "fillRect") weights.forEach((w, i) => (weights[i] = mode === "destination-out" ? w * (1 - alpha) : NaN));
     if (call[0] === "drawImage" && call[1] === canvasOf("motion")) weights.push(mode === "lighter" ? alpha : NaN);
   }
-  return { onFrame: made.calls, layers, asked, canvasOf, motion, spread, copies, paints, weights };
+  return { onFrame: made.calls, layers, asked, canvasOf, motion, spread, copies, paints, weights, fill };
 }
 
 // The same, with every layer to be had but the one for that use.
@@ -107,6 +116,24 @@ describe("the placement maths", () => {
     close(multiply(m, invert(m)!), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
     close(multiply(invert(m)!, m), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
     expect(invert({ a: 0, b: 0, c: 0, d: 0, e: 5, f: 5 })).toBeNull();
+  });
+
+  it("three points and where they go give the one move that takes them there, and none for three on a line", () => {
+    const m = placement({ x: 0.3, y: 0.6, scale: 0.7, rotation: 33, stretch: 1.2 }, frame);
+    const from = [{ x: -10, y: -20 }, { x: 40, y: -20 }, { x: -10, y: 30 }] as const;
+    const to = from.map((p) => applyTo(m, p.x, p.y)) as unknown as Parameters<typeof affineThrough>[1];
+    close(affineThrough(from, to)!, m);
+    expect(affineThrough([{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 2 }], to)).toBeNull();
+  });
+
+  it("a share of a move is that much of it, none at 0, all of it at 1, and as much the other way below 0", () => {
+    const move: Matrix = { a: 1.02, b: 0.03, c: -0.03, d: 1.02, e: 12, f: -4 };
+    close(toward(move, 0), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+    close(toward(move, 1), move);
+    close(toward(move, -0.5), { a: 0.99, b: -0.015, c: 0.015, d: 0.99, e: -6, f: 2 });
+    // A share of a move and the same share the other way, one after the other, are no move, to the second order.
+    const there = multiply(toward(move, 0.25), toward(move, -0.25));
+    for (const key of ["a", "b", "c", "d"] as const) expect(Math.abs(there[key] - (key === "a" || key === "d" ? 1 : 0))).toBeLessThan(1e-3);
   });
 });
 
@@ -270,6 +297,110 @@ describe("motion blur on a clip that sits inside the frame", () => {
     expect(turnOf(copies.at(-1)!) - turnOf(copies[0])).toBeCloseTo((9 * (copies.length - 1)) / copies.length, 6);
     expect(sizeOf(copies[0])).toBeLessThan(1);
     expect(sizeOf(copies.at(-1)!)).toBeGreaterThan(1);
+  });
+});
+
+describe("motion blur on a fast move", () => {
+  // The small picture in the middle crossing 0.4 of the width in 2 frames: 216 pixels a frame, 108 with the shutter
+  // half open, so its 16 copies would sit 6.75 pixels apart.
+  const fast = (extra: Record<string, unknown> = {}) => mover({ keyframes: { x: [{ at: 0, value: 0.3 }, { at: 2, value: 0.7 }] }, ...extra });
+  const shifts = (calls: Call[]) => only(calls, "setTransform").slice(1).map((call) => call.slice(1) as number[]);
+
+  it("fills the gaps: the added copies are smeared along the move from one to the next, until they sit two canvas pixels apart or closer", () => {
+    const { copies, fill, canvasOf, onFrame } = drawn(project([fast()]), 1);
+    expect(copies).toHaveLength(16);
+    const gap = copies[1][4] - copies[0][4];
+    expect(gap).toBeCloseTo(6.75, 9);
+    // Two steps, each adding the picture to itself a share of a gap either way at half strength: from the spread layer
+    // onto the motion layer and back.
+    const step = (calls: Call[], from: unknown, half: number) => {
+      expect(calls.map((call): Call => (call[0] === "setTransform" && call.length === 7 && call[5] !== 0 ? ["setTransform", "moved"] : call))).toEqual([
+        ["save"],
+        ["setTransform", 1, 0, 0, 1, 0, 0],
+        ["clearRect", 0, 0, 1080, 1920],
+        ["set globalCompositeOperation", "lighter"],
+        ["set globalAlpha", 0.5],
+        ["setTransform", "moved"],
+        ["drawImage", from, 0, 0],
+        ["setTransform", "moved"],
+        ["drawImage", from, 0, 0],
+        ["restore"],
+      ]);
+      const moves = shifts(calls);
+      for (const [a, b, c, d, , f] of moves) [a - 1, b, c, d - 1, f].forEach((n) => expect(n).toBeCloseTo(0, 9));
+      expect(moves.map((m) => m[4])).toEqual([expect.closeTo(-half * gap, 9), expect.closeTo(half * gap, 9)]);
+    };
+    step(fill.motion, canvasOf("motion-spread"), 1 / 8);
+    step(fill.spread, canvasOf("motion"), 1 / 4);
+    // So each copy becomes four, a quarter of it each, at −3/8, −1/8, 1/8 and 3/8 of a gap about it: 1.69 pixels
+    // apart, and the last of one copy's four as far from the first of the next's. The frame gets the smear once, from
+    // the layer it ends on.
+    expect(only(onFrame, "drawImage")).toEqual([["drawImage", canvasOf("motion-spread"), 0, 0]]);
+  });
+
+  it("smears as many steps as the gap needs: one more for each doubling, at most six, and none where the copies sit close enough", () => {
+    const stepsOf = (d: TimelineDoc, frame: number, k = 1) => {
+      const { fill } = drawn(d, frame, { k });
+      return only(fill.motion, "clearRect").length + only(fill.spread, "clearRect").length;
+    };
+    expect(stepsOf(project([fast()]), 1)).toBe(2);
+    expect(stepsOf(project([fast({ motionBlur: 1 })]), 1)).toBe(3); // 13.5 pixels apart
+    expect(stepsOf(project([fast()]), 1, 0.5)).toBe(1); // a half-size preview: 3.4 pixels apart
+    expect(stepsOf(project([fast()]), 1, 4)).toBe(4); // a frame four times the size: 27 pixels apart
+    expect(stepsOf(project([fast({ motionBlur: 1 })]), 1, 16)).toBe(6); // 216 pixels apart: the most
+    expect(stepsOf(project([mover()]), 5)).toBe(0); // 1.96 pixels apart
+  });
+
+  it("smears a turn and a change of size along its own turn and growth, about the clip's middle", () => {
+    const turning = video("c", 0, 30, { transform: { ...DEFAULT_TRANSFORM, scale: 0.25 }, keyframes: { rotation: [{ at: 0, value: 0 }, { at: 2, value: 90 }], scale: [{ at: 0, value: 0.25 }, { at: 2, value: 0.3 }] }, motionBlur: 1 });
+    const { fill, copies } = drawn(project([turning]), 1);
+    expect(copies).toHaveLength(16);
+    const moves = [...shifts(fill.motion), ...shifts(fill.spread)];
+    expect(moves.length).toBeGreaterThanOrEqual(4);
+    for (const [a, b, c, d, e, f] of moves) {
+      expect(a * 540 + c * 960 + e).toBeCloseTo(540, 6);
+      expect(b * 540 + d * 960 + f).toBeCloseTo(960, 6);
+    }
+    // Turned either way about it by a share of the turn between two copies (about 2.8 degrees), and grown or shrunk.
+    const turnOf = ([a, b]: number[]) => (Math.atan2(b, a) * 180) / Math.PI;
+    const [back, on] = shifts(fill.motion);
+    expect(turnOf(on)).toBeCloseTo(-turnOf(back), 3);
+    expect(Math.abs(turnOf(on))).toBeGreaterThan(0.1);
+    expect(Math.abs(turnOf(on))).toBeLessThan(2.8);
+    expect(Math.hypot(on[0], on[1])).toBeGreaterThan(Math.hypot(back[0], back[1]));
+  });
+
+  it("a clip that fills the frame or passes its edge has the edge's own pixels stretched across the strip a moved copy leaves bare", () => {
+    // The whole frame sliding 0.4 of the width in 2 frames, past the right edge: painted afresh 8 times, 13.5 pixels
+    // apart.
+    const wide = video("c", 0, 30, { keyframes: { x: [{ at: 0, value: 0.4 }, { at: 2, value: 0.8 }] }, motionBlur: 0.5 });
+    const { fill, canvasOf, paints } = drawn(project([wide]), 1);
+    expect(paints).toBe(8);
+    // Three steps: the first and the third on the motion layer. The first moves an eighth of a gap either way.
+    expect(only(fill.motion, "clearRect")).toHaveLength(2);
+    const first = fill.motion.slice(0, fill.motion.findIndex(([name], i) => i > 2 && name === "clearRect") - 2);
+    const from = canvasOf("motion-spread");
+    // Moved left by an eighth of a gap (0.84 pixels), the copy is drawn over the whole pixels it covers, all but the
+    // last column, and the canvas's last column is stretched across that one, out past the edge and in under the copy
+    // as far as its whole pixels begin; moved right, the same on the left from the first column. Nothing is bare at the
+    // top or bottom of a move straight across, so nothing is stretched there.
+    expect(only(first, "rect", "drawImage")).toEqual([
+      ["rect", 0, 0, 1079, 1920],
+      ["drawImage", from, 0, 0, 1080, 1920, 0, 0, 1080, 1920],
+      ["rect", 1079, 0, 1, 1920],
+      ["drawImage", from, 1079, 0, 1, 1920, 1078, 0, 4, 1920],
+      ["rect", 1, 0, 1079, 1920],
+      ["drawImage", from, 0, 0, 1080, 1920, 0, 0, 1080, 1920],
+      ["rect", 0, 0, 1, 1920],
+      ["drawImage", from, 0, 0, 1, 1920, -2, 0, 4, 1920],
+    ]);
+    const shifts = only(first, "setTransform").filter((call) => call[1] === 1 && call[5] !== 0).map((call) => call[5] as number);
+    expect(shifts).toEqual([expect.closeTo(-13.5 / 16, 9), expect.closeTo(-13.5 / 16, 9), expect.closeTo(13.5 / 16, 9), expect.closeTo(13.5 / 16, 9)]);
+    // A picture that sits inside the frame never reaches it: it is drawn whole, and nothing is stretched.
+    expect(only(drawn(project([fast()]), 1).fill.motion, "rect", "drawImage")).toEqual([
+      ["drawImage", canvasOf("motion-spread"), 0, 0],
+      ["drawImage", canvasOf("motion-spread"), 0, 0],
+    ]);
   });
 });
 

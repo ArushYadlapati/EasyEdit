@@ -14,7 +14,7 @@ import { slowAt } from "@/lib/timeline/speed";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
-import { applyTo, invert, multiply, placement, type Matrix } from "./affine";
+import { affineThrough, applyTo, invert, multiply, placement, toward, type Matrix } from "./affine";
 import { glowSpill } from "@/lib/color/glow";
 import { zoomSpill } from "@/lib/color/smear";
 import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./finish-gl";
@@ -1404,7 +1404,114 @@ function drawMoved(
     sum.drawImage(one.canvas, 0, 0);
   });
   sum.restore();
-  return sum;
+  // A fast move leaves its copies further apart than that: they are smeared along it until they meet.
+  const corners = (t: Transform) => cornersOf(measured.box).map(([x, y]) => tiltedPoint(placed(t), tiltAxes(onCanvas, draw.camera), tilt, eye, x, y));
+  const step = widestStep(moments.map((moment) => corners(shutter.at(moment))));
+  return step && step.gap > MOTION_GAP ? fillGaps(sum, one, step.move, step.gap, !whole) : sum;
+}
+
+// A motion blur's copies sit at most MOTION_GAP canvas pixels apart where MOTION_SAMPLES_MAX of them will do it. A
+// faster move leaves them further apart: separate copies with bare stripes between, which do not read as one smear.
+// So the added copies are then smeared again along the move from one copy to the next, in steps that each double
+// them, until they meet, in at most SPREAD_STEPS_MAX steps (64 for each copy).
+const SPREAD_STEPS_MAX = 6;
+
+// The move from one copy to the next where they sit furthest apart, in canvas pixels, and how far apart that is at
+// the corner that goes furthest. places: where each copy has the clip's corners, in the order of their moments. Null
+// for fewer than two copies. Copies on either side of a hold's jump are read at the frame (transformAt), so the jump
+// is never smeared.
+function widestStep(places: { x: number; y: number }[][]): { move: Matrix; gap: number } | null {
+  let widest = -1;
+  let gap = 0;
+  for (let i = 0; i + 1 < places.length; i++) {
+    const far = Math.max(...places[i].map((p, c) => Math.hypot(places[i + 1][c].x - p.x, places[i + 1][c].y - p.y)));
+    if (far > gap) [widest, gap] = [i, far];
+  }
+  if (widest < 0) return null;
+  const [from, to] = [places[widest], places[widest + 1]];
+  // Three corners give the whole move, its turn and growth too; a box with no width or height gives only its travel.
+  const move = affineThrough([from[0], from[1], from[3]], [to[0], to[1], to[3]]) ?? { a: 1, b: 0, c: 0, d: 1, e: to[0].x - from[0].x, f: to[0].y - from[0].y };
+  return { move, gap };
+}
+
+// The copies added up on `sum`, each smeared along `move` (one copy to the next, canvas pixels to canvas pixels) over
+// the gap about it: k steps, each adding the picture to itself moved a share of that move either way at half
+// strength, make each copy 2^k evenly weighted ones spread over one gap, the way a whip's smear is spread. Hands back
+// the layer the smear ends on. edges: the clip may reach the canvas's edge, and a moved copy then leaves a strip
+// there bare, across which the edge's own pixels are stretched, as a whip's are.
+function fillGaps(sum: Ctx2D, spare: Ctx2D, move: Matrix, gap: number, edges: boolean): Ctx2D {
+  const steps = Math.min(SPREAD_STEPS_MAX, Math.ceil(Math.log2(gap / MOTION_GAP)));
+  let from = sum;
+  let to = spare;
+  for (let j = 0; j < steps; j++) {
+    // A share of the move each way: an eighth of a gap and then a quarter make four copies at −3/8, −1/8, 1/8, 3/8.
+    spreadAlong(from, to, move, 2 ** j / 2 ** (steps + 1), edges);
+    [from, to] = [to, from];
+  }
+  return from;
+}
+
+// One step of that smear: the picture on `from` added to itself moved `share` of `move` back and on, each copy at
+// half strength, onto `to`.
+function spreadAlong(from: Ctx2D, to: Ctx2D, move: Matrix, share: number, edges: boolean): void {
+  const source = from.canvas;
+  const { width, height } = to.canvas;
+  to.save();
+  to.setTransform(1, 0, 0, 1, 0, 0);
+  to.clearRect(0, 0, width, height);
+  to.globalCompositeOperation = "lighter";
+  to.globalAlpha = 0.5;
+  for (const s of [-share, share]) {
+    const m = toward(move, s);
+    if (edges) drawClamped(to, source, m, width, height);
+    else {
+      to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+      to.drawImage(source, 0, 0);
+    }
+  }
+  to.restore();
+}
+
+// A canvas-sized picture drawn moved by m (a small move) as if it went on past the canvas: what the move leaves bare
+// at a side is filled with that side's own pixels stretched across it, under the same move. A picture moved by part
+// of a pixel is not drawn with a soft edge but takes in what lies past its edge, which is nothing, so the pixels just
+// inside a moved edge come out faint. So the picture itself is drawn only over the whole pixels it covers fully, and
+// each side's stretched pixels fill the rest up to the canvas's edge, the top and bottom across the corners: every
+// pixel is drawn once, and a flat picture stays flat to the edge.
+function drawClamped(to: Ctx2D, source: CanvasImageSource, m: Matrix, width: number, height: number): void {
+  const [tl, tr, bl, br] = [applyTo(m, 0, 0), applyTo(m, width, 0), applyTo(m, 0, height), applyTo(m, width, height)];
+  // The whole pixels the moved picture covers at every row and column.
+  const x0 = Math.max(0, Math.ceil(Math.max(tl.x, bl.x)));
+  const x1 = Math.min(width, Math.floor(Math.min(tr.x, br.x)));
+  const y0 = Math.max(0, Math.ceil(Math.max(tl.y, tr.y)));
+  const y1 = Math.min(height, Math.floor(Math.min(bl.y, br.y)));
+  if (x0 >= x1 || y0 >= y1 || m.a < 0.5 || m.d < 0.5) {
+    to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    to.drawImage(source, 0, 0);
+    return;
+  }
+  const drawn = (clip: [number, number, number, number], from: [number, number, number, number], onto: [number, number, number, number]) => {
+    to.save();
+    to.setTransform(1, 0, 0, 1, 0, 0);
+    to.beginPath();
+    to.rect(...clip);
+    to.clip();
+    to.setTransform(m.a, m.b, m.c, m.d, m.e, m.f);
+    to.drawImage(source, ...from, ...onto);
+    to.restore();
+  };
+  drawn([x0, y0, x1 - x0, y1 - y0], [0, 0, width, height], [0, 0, width, height]);
+  // How far each side's pixels are stretched, in the picture's own pixels: out past the canvas's edge, and in under
+  // the picture as far as the whole pixels it covers begin.
+  const out = (bare: number, scale: number) => Math.ceil(Math.max(0, bare) / scale) + 1;
+  const [left, right] = [out(Math.max(tl.x, bl.x), m.a), out(width - Math.min(tr.x, br.x), m.a)];
+  const [top, bottom] = [out(Math.max(tl.y, tr.y), m.d), out(height - Math.min(bl.y, br.y), m.d)];
+  const [inLeft, inRight] = [Math.ceil((x0 - Math.min(tl.x, bl.x)) / m.a) + 1, Math.ceil((Math.max(tr.x, br.x) - x1) / m.a) + 1];
+  const [inTop, inBottom] = [Math.ceil((y0 - Math.min(tl.y, tr.y)) / m.d) + 1, Math.ceil((Math.max(bl.y, br.y) - y1) / m.d) + 1];
+  if (x0 > 0) drawn([0, y0, x0, y1 - y0], [0, 0, 1, height], [-left, 0, left + inLeft, height]);
+  if (x1 < width) drawn([x1, y0, width - x1, y1 - y0], [width - 1, 0, 1, height], [width - inRight, 0, inRight + right, height]);
+  if (y0 > 0) drawn([0, 0, width, y0], [0, 0, width, 1], [-left, -top, width + left + right, top + inTop]);
+  if (y1 < height) drawn([0, y1, width, height - y1], [0, height - 1, width, 1], [-left, height - inBottom, width + left + right, inBottom + bottom]);
 }
 
 // A transition's blur in canvas pixels, or 0 when it is too little to see. A filter counts canvas pixels, so the blur,

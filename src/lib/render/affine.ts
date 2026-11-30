@@ -3,6 +3,7 @@ import type { Transform } from "@/lib/timeline/types";
 
 // A canvas transform, as a canvas names its six numbers: a point (x, y) lands at (a·x + c·y + e, b·x + d·y + f).
 export type Matrix = { a: number; b: number; c: number; d: number; e: number; f: number };
+type Point = { x: number; y: number };
 
 // first, then second: the one transform that does what the two do in that order when a canvas is given `second`
 // before `first` (as translate, then rotate, then scale place a clip).
@@ -43,4 +44,20 @@ export function placement(t: Pick<Transform, "x" | "y" | "scale" | "rotation" | 
   const sin = Math.sin(turn);
   const across = t.scale * stretchOf(t);
   return { a: cos * across, b: sin * across, c: -sin * t.scale, d: cos * t.scale, e: t.x * frame.width, f: t.y * frame.height };
+}
+
+// A share of the way from no move at all to the move m: s of 0 is no move, 1 is m, −1 is as far the other way. For a
+// small move (one step of a motion blur) this is the move done s times over, near enough, whatever m turns or scales.
+export function toward(m: Matrix, s: number): Matrix {
+  return { a: 1 + s * (m.a - 1), b: s * m.b, c: s * m.c, d: 1 + s * (m.d - 1), e: s * m.e, f: s * m.f };
+}
+
+// The one transform that takes three points to three others, or null when the first three lie on one line.
+export function affineThrough(from: readonly [Point, Point, Point], to: readonly [Point, Point, Point]): Matrix | null {
+  const [p0, p1, p2] = from;
+  const [q0, q1, q2] = to;
+  const across = invert({ a: p1.x - p0.x, b: p1.y - p0.y, c: p2.x - p0.x, d: p2.y - p0.y, e: 0, f: 0 });
+  if (!across) return null;
+  const turn = multiply({ a: q1.x - q0.x, b: q1.y - q0.y, c: q2.x - q0.x, d: q2.y - q0.y, e: 0, f: 0 }, across);
+  return { ...turn, e: q0.x - (turn.a * p0.x + turn.c * p0.y), f: q0.y - (turn.b * p0.x + turn.d * p0.y) };
 }
