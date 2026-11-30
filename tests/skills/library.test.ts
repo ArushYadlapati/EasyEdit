@@ -11,7 +11,8 @@ import { CAPTION_POSITION_Y } from "@/lib/style/caption-position";
 import { AGENT_SHEETS } from "@/lib/style/service";
 import { suggestStyle } from "@/lib/style/suggest";
 import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
-import { FormatId, OpInput } from "@/lib/timeline";
+import { EXAMPLE_ARROW_CLIP } from "@/lib/mcp/guide";
+import { DEFAULT_TRANSFORM, FormatId, OpInput, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 
 type Skill = { skill: string; topics: Record<string, string> };
@@ -113,6 +114,33 @@ function opProblems(op: unknown): string[] {
     for (const key of Object.keys(parsed.data.patch)) if (!UPDATE_CLIP_FIELDS.has(key)) problems.push(`.patch.${key}: no clip has it`);
   }
   return problems;
+}
+
+// One clip of each kind an update_clip example could mean, each on a track of its own and long enough for any
+// keyframe the topics show (a three-minute video at 30 fps is 5,400 frames).
+const LONG = 9000;
+const at0 = { start: 0, duration: LONG, transform: { ...DEFAULT_TRANSFORM } };
+const EVERY_KIND: [clipId: string, kind: TrackKind, clip: Record<string, unknown>][] = [
+  ["video", "video", { type: "video", assetId: "a", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["image", "overlay", { type: "image", assetId: "i", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["audio", "audio", { type: "audio", assetId: "s", in: 0, speed: 1, volume: 1, ...at0 }],
+  ["text", "text", { type: "text", text: "A line long enough for every span the topics show. ".repeat(4), ...at0, style: { fontFamily: "Geist", fontSize: 96, fontWeight: 700, color: "#ffffff", align: "center" } }],
+  ["shape", "shape", { ...EXAMPLE_ARROW_CLIP, ...at0, transform: { ...EXAMPLE_ARROW_CLIP.transform } }],
+  ["nest", "overlay", { type: "nest", in: 0, volume: 1, ...at0, tracks: [{ id: "n-v", kind: "video", name: "Video", muted: false, hidden: false, locked: false, clips: [{ id: "n-c", type: "image", assetId: "i", in: 0, speed: 1, volume: 1, ...at0 }] }] }],
+  ["adjustment", "overlay", { type: "adjustment", ...at0 }],
+  ["light", "overlay", { type: "light", light: "flare", seed: 1, color: "#ffe2b8", blend: "screen", ...at0 }],
+  ["camera", "overlay", { type: "camera", ...at0 }],
+];
+function everyKindDoc(): TimelineDoc {
+  return applyOps(
+    createEmptyDoc("long_16x9"),
+    prepareOps(
+      EVERY_KIND.flatMap(([id, kind, clip]) => [
+        { op: "add_track", track: { id: `track-${id}`, kind, name: id } },
+        { op: "add_clip", trackId: `track-${id}`, clip: { id, ...clip } },
+      ]) as never,
+    ),
+  ).doc;
 }
 
 // What one skill file names that the app doesn't have, and how many names it checked: tools and ops written bare,
@@ -262,6 +290,42 @@ describe("every topic file", () => {
       });
     }
     expect(checked).toBeGreaterThan(100);
+  });
+
+  it("shows update_clip patches that a clip of some kind takes as written, every nested part and range included", () => {
+    // The op's schema takes any patch, so only applying it checks a style key, a grade's wheel or a tilt's range.
+    // An example names a clip of a kind it does not say, so it is tried on a long clip of every kind.
+    const doc = everyKindDoc();
+    const someKindTakes = (op: Record<string, unknown>) =>
+      EVERY_KIND.some(([clipId]) => {
+        try {
+          applyOps(doc, prepareOps([{ ...op, clipId } as never]));
+          return true;
+        } catch {
+          return false;
+        }
+      });
+    let checked = 0;
+    const refused: string[] = [];
+    for (const [id, text] of Object.entries(disk.topics)) {
+      const inline = [...prose(text).matchAll(/`(\{"op":"update_clip"[^`\n]*)`/g)].map((m) => m[1]);
+      for (const [where, value] of [...jsonBlocks(text).map((block, i) => [`block ${i}`, JSON.parse(block)] as const), ...inline.map((code) => ["inline", JSON.parse(code)] as const)]) {
+        for (const op of (Array.isArray(value) ? value : [value]) as Record<string, unknown>[]) {
+          if (op.op !== "update_clip") continue;
+          checked++;
+          if (!someKindTakes(op)) refused.push(`${id} ${where}: ${JSON.stringify(op.patch)}`);
+        }
+      }
+    }
+    expect(refused).toEqual([]);
+    expect(checked).toBeGreaterThan(60);
+    // It would catch a key inside a part, a number out of its range, or a part on no kind that takes it.
+    const update = (patch: unknown) => ({ op: "update_clip", clipId: "x", patch });
+    expect(someKindTakes(update({ style: { glowColor: "#ffffff", glowSize: 24 } }))).toBe(true);
+    expect(someKindTakes(update({ style: { wobble: 1 } }))).toBe(false);
+    expect(someKindTakes(update({ grade: { lift: { x: 2, y: 0, level: 0 } } }))).toBe(false);
+    expect(someKindTakes(update({ tilt: { x: 90, y: 0 } }))).toBe(false);
+    expect(someKindTakes(update({ shine: { at: 0, frames: 20 }, adjust: { glow: 0.5 } }))).toBe(false);
   });
 
   it("names only tools, tool inputs, ops and op fields that exist", async () => {
