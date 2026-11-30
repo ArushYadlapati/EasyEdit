@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FILM_LOOKS } from "@/lib/color/film-looks";
 import { LIMITS } from "@/lib/limits";
 import { editMenu, helpMenu, viewMenu, type MenuEntry } from "@/lib/editor/menus";
 import { searchFeatures, searchItems, type SearchInput, type SearchItem } from "@/lib/editor/search";
@@ -215,6 +216,11 @@ describe("the newer features", () => {
   ])("“%s” finds %s first", (query, label) => {
     const found = searchFeatures(searchItems(input(selected)), query);
     expect(found[0]?.label).toBe(label);
+  });
+
+  it.each(FILM_LOOKS.map((look) => look.label))("the film look “%s” finds Color first, by its own name", (name) => {
+    expect(searchFeatures(searchItems(input(selected)), name)[0]?.label).toBe("Color");
+    expect(searchFeatures(searchItems(input(selected)), name.toLowerCase())[0]?.label).toBe("Color");
   });
 
   it("“speed” still finds Reverse clip and Freeze frame, after Speed", () => {
