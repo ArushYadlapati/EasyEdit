@@ -224,4 +224,20 @@ describe("dragging under a camera", () => {
     const tip = arrowEnds(moved, { width: W, height: H }).tip;
     close(applyTo(itemOf(after, "arr").camera!, tip.x, tip.y), pointer, 0.5);
   });
+
+  it("with Shift, an arrow's end keeps the line seen on the frame to 15° steps, the camera's roll in it", () => {
+    const doc = scene();
+    const arrow = { ...newShapeClip("arrow", { start: 0, duration: 60, x: 0.5, y: 0.3, width: 300, height: 0 }, { width: W, height: H }), id: "arr" } as ShapeClip;
+    doc.tracks[3].clips = [...doc.tracks[3].clips, arrow];
+    const frame = { width: W, height: H };
+    const m = itemOf(doc, "arr").camera!;
+    const turn = Math.atan2(m.b, m.a);
+    const after = run(doc, arrowGripOps(arrow, "tip", unCamera(m, { x: 1250, y: 230 })!, frame, true, turn));
+    const { tail, tip } = arrowEnds(findClip(after, "arr")!.clip as ShapeClip, frame);
+    const [a, b] = [applyTo(m, tail.x, tail.y), applyTo(m, tip.x, tip.y)];
+    const seen = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+    expect(Math.abs(seen / 15 - Math.round(seen / 15))).toBeLessThan(0.01);
+    // With no camera to turn it, the steps are as they always were.
+    expect(arrowGripOps(arrow, "tip", { x: 1250, y: 230 }, frame, true, 0)).toEqual(arrowGripOps(arrow, "tip", { x: 1250, y: 230 }, frame, true));
+  });
 });

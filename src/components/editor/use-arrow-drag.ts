@@ -44,7 +44,7 @@ export function createArrowDrag(store: EditorStore, surface: PreviewSurface): Ar
     if (state.snapping && end) p = snapPoint(p, frame, state.showGuides ? (doc.guides ?? []) : [], SNAP_CSS_PX / view.k);
     const own = s.camera ? unCamera(s.camera, p) : p;
     if (!own) return;
-    const ops = arrowGripOps(s.clip, s.grip, own, frame, e.shiftKey);
+    const ops = arrowGripOps(s.clip, s.grip, own, frame, e.shiftKey, s.camera ? Math.atan2(s.camera.b, s.camera.a) : 0);
     if (ops.length === 0) return;
     s.moved = true;
     state.setGesture(ops);
