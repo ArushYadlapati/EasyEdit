@@ -25,10 +25,18 @@ function times(m: Mat3, n: Mat3): Mat3 {
 
 const moved = (x: number, y: number): Mat3 => [1, 0, x, 0, 1, y, 0, 0, 1];
 
-// Where each point of the flat picture lands once it is tilted. middle: the point it turns about, the clip's own
-// middle on the canvas (where it is placed, the point it also turns and scales about). eye: how far the eye is in
-// front of the card, in canvas pixels. A card that is not turned at all gives back every point as it was.
-export function tiltMatrix(middle: { x: number; y: number }, turns: Turns, eye: number): Mat3 {
+// How the canvas has the frame: the scale and turn of its transform, without its move. A point x frame pixels across
+// and y down lands a·x + c·y across and b·x + d·y down on the canvas, as a canvas names those numbers.
+export type Axes = { a: number; b: number; c: number; d: number };
+const SAME: Axes = { a: 1, b: 0, c: 0, d: 1 };
+
+// Where each point of the flat picture lands once it is tilted, both on the canvas. middle: the point it turns about,
+// the clip's own middle on the canvas (where it is placed, the point it also turns and scales about). The card is
+// turned in the frame's own axes and seen through the canvas's (axes), so a preview drawn at half size, a layer that
+// stands smaller across than down, or a frame turned on its canvas each show the tilt the frame has. eye: how far the
+// eye is in front of the card, in the frame's own pixels (with no axes, the canvas's). A card that is not turned at
+// all gives back every point as it was.
+export function tiltMatrix(middle: { x: number; y: number }, turns: Turns, eye: number, axes: Axes = SAME): Mat3 {
   const lean = toRadians(turns.x ?? 0);
   const turn = toRadians(turns.y ?? 0);
   if (lean === 0 && turn === 0) return IDENTITY;
@@ -39,7 +47,10 @@ export function tiltMatrix(middle: { x: number; y: number }, turns: Turns, eye: 
   // It is seen where the line from the eye through it meets the picture's plane: (across, down) · eye / (eye + away).
   const [cl, sl, ct, st] = [Math.cos(lean), Math.sin(lean), Math.cos(turn), Math.sin(turn)];
   const seen: Mat3 = [ct, 0, 0, sl * st, cl, 0, (cl * st) / eye, -sl / eye, 1];
-  return times(moved(middle.x, middle.y), times(seen, moved(-middle.x, -middle.y)));
+  const onCanvas: Mat3 = [axes.a, axes.c, 0, axes.b, axes.d, 0, 0, 0, 1];
+  const onFrame = invert3(onCanvas);
+  if (!onFrame) return IDENTITY;
+  return times(moved(middle.x, middle.y), times(onCanvas, times(seen, times(onFrame, moved(-middle.x, -middle.y)))));
 }
 
 // The matrix that undoes one, or null for one that flattens the picture to a line.
@@ -63,8 +74,8 @@ export function project(m: Mat3, x: number, y: number): { x: number; y: number }
 // What the graphics card is handed: for each pixel of the tilted picture, the place on the flat one it shows, as
 // shares of the flat picture's width and height from its top left (canvas is its size, the canvas's own). A pixel
 // whose line of sight meets the card only behind the eye comes out with its w at or below 0, and shows nothing.
-export function tiltWarp(middle: { x: number; y: number }, turns: Turns, eye: number, canvas: { width: number; height: number }): Mat3 {
-  const back = invert3(tiltMatrix(middle, turns, eye)) ?? IDENTITY;
+export function tiltWarp(middle: { x: number; y: number }, turns: Turns, eye: number, canvas: { width: number; height: number }, axes: Axes = SAME): Mat3 {
+  const back = invert3(tiltMatrix(middle, turns, eye, axes)) ?? IDENTITY;
   const [a, b, c, d, e, f, g, h, i] = back;
   // Undone by its own w, so the third row keeps its sign: in front of the eye is always w above 0.
   return [a / canvas.width, b / canvas.width, c / canvas.width, d / canvas.height, e / canvas.height, f / canvas.height, g, h, i];

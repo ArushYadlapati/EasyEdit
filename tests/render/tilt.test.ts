@@ -77,6 +77,35 @@ describe("where a tilted clip's points land", () => {
     expect(at(far, 500, 200).y).toBeCloseTo(400 - 200 * Math.cos(Math.PI / 3), 1);
   });
 
+  it("is turned in the frame's own axes, however the canvas has the frame: scaled the same both ways it is only seen nearer", () => {
+    // A frame drawn at half size: the eye 1000 frame pixels away is 500 canvas pixels away.
+    const half = tiltMatrix(MIDDLE, { x: 35, y: 50 }, EYE, { a: 0.5, b: 0, c: 0, d: 0.5 });
+    const seen = tiltMatrix(MIDDLE, { x: 35, y: 50 }, EYE / 2);
+    for (const [x, y] of [[300, 200], [700, 600], [450, 380]]) close(at(half, x, y), at(seen, x, y).x, at(seen, x, y).y);
+  });
+
+  it("drawn smaller across than down, it is the tilt of the frame made smaller the same way", () => {
+    // The frame is shrunk to 0.8 across and 0.9 down about the clip's middle, as a blur's layer shrinks it.
+    const axes = { a: 0.8, b: 0, c: 0, d: 0.9 };
+    const onFrame = tiltMatrix({ x: 0, y: 0 }, { x: 30, y: -45 }, EYE);
+    const shrunk = tiltMatrix(MIDDLE, { x: 30, y: -45 }, EYE, axes);
+    for (const [u, v] of [[-200, -150], [200, -150], [200, 150], [-200, 150], [80, -40]]) {
+      // A point of the clip, (u, v) frame pixels from its middle, as the shrunk canvas has it, then tilted there.
+      const there = at(shrunk, MIDDLE.x + 0.8 * u, MIDDLE.y + 0.9 * v);
+      // The same point tilted on the frame, then shrunk.
+      const tilted = at(onFrame, u, v);
+      close(there, MIDDLE.x + 0.8 * tilted.x, MIDDLE.y + 0.9 * tilted.y);
+    }
+  });
+
+  it("a canvas turned with the frame turns the tilt with it", () => {
+    // The frame rolled a quarter turn on the canvas, its top on the canvas's right: a lean back takes the canvas's
+    // right side away, which is a turn there.
+    const rolled = tiltMatrix(MIDDLE, { x: 40 }, EYE, { a: 0, b: 1, c: -1, d: 0 });
+    const turned = tiltMatrix(MIDDLE, { y: 40 }, EYE);
+    for (const [x, y] of [[300, 200], [700, 600], [520, 330]]) close(at(rolled, x, y), at(turned, x, y).x, at(turned, x, y).y);
+  });
+
   it("a point that comes round behind the eye lands nowhere", () => {
     const m = tiltMatrix(MIDDLE, { x: 80 }, 300);
     // 400 below the middle, leaned 80 degrees towards the eye, it is 394 nearer than the middle: behind an eye 300 away.

@@ -129,7 +129,10 @@ describe("a tilted picture", () => {
       return passes[0].warp!;
     };
     const canvas = { width: 540, height: 960 };
-    expect(at(0.5)).toEqual(tiltWarp({ x: 0.3 * 540, y: 480 }, { x: 40, y: 25 }, 1.2 * 960, canvas));
+    // Turned in the frame's axes, as the half-size canvas has them, with the eye 1.2 frame heights away: which is the
+    // same as an eye 1.2 canvas heights away on that canvas.
+    expect(at(0.5)).toEqual(tiltWarp({ x: 0.3 * 540, y: 480 }, { x: 40, y: 25 }, 1.2 * 1920, canvas, { a: 0.5, b: 0, c: 0, d: 0.5 }));
+    tiltWarp({ x: 0.3 * 540, y: 480 }, { x: 40, y: 25 }, 1.2 * 960, canvas).forEach((n, i) => expect(at(0.5)[i]).toBeCloseTo(n, 12));
     // A warp is shares of the flat picture, so a point and its half-size twin land on the same share.
     const [full, half] = [at(1), at(0.5)];
     const share = (w: readonly number[], x: number, y: number) => {

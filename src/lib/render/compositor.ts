@@ -982,11 +982,11 @@ function drawMoved(
   // A tilted clip is seen tilted at each moment, about where it is then: its corners are measured as seen so.
   const tilt = tiltAt(clip, frame);
   const tilted = tilt.x !== 0 || tilt.y !== 0;
-  const eye = tilt.perspective * doc.height * Math.hypot(m.c, m.d);
+  const eye = tilt.perspective * doc.height;
   // How far the corner that goes furthest travels, in canvas pixels, by way of where the frame has it.
   let travel = 0;
   for (const [x, y] of cornersOf(measured.box)) {
-    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, tilt, eye, x, y));
+    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, onCanvas, tilt, eye, x, y));
     travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y));
   }
   if (!(travel >= 1)) return null;
@@ -1257,9 +1257,10 @@ function drawTilted(
   const px = draw.t.x * doc.width;
   const py = draw.t.y * doc.height;
   const middle = { x: m.a * px + m.c * py + m.e, y: m.b * px + m.d * py + m.f };
-  const eye = tilt.perspective * doc.height * Math.hypot(m.c, m.d);
+  // Turned in the frame's own axes, the eye that many frame heights away, and seen as the canvas has the frame.
+  const warp = tiltWarp(middle, tilt, tilt.perspective * doc.height, { width, height }, { a: m.a, b: m.b, c: m.c, d: m.d });
   const finisher = options.finish === undefined ? (sharedFinisher ??= createFinisher()) : options.finish;
-  const pass: FinishPass = { style: STYLE_OFF, grade: null, project: { width: doc.width, height: doc.height }, scale: width / doc.width, time: frame / doc.fps, warp: tiltWarp(middle, tilt, eye, { width, height }) };
+  const pass: FinishPass = { style: STYLE_OFF, grade: null, project: { width: doc.width, height: doc.height }, scale: width / doc.width, time: frame / doc.fps, warp };
   const seen = finisher?.(layer.canvas, width, height, pass) ?? layer.canvas;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(seen, 0, 0);
@@ -1267,12 +1268,13 @@ function drawTilted(
   return true;
 }
 
-// Where a point of a clip lands on the canvas once it is tilted: placed is the clip's own pixels to the canvas, flat.
-// A point behind the eye is taken where it lies flat (for measuring, not drawing).
-function tiltedPoint(placed: Matrix, tilt: { x: number; y: number; perspective: number }, eye: number, x: number, y: number): { x: number; y: number } {
+// Where a point of a clip lands on the canvas once it is tilted: placed is the clip's own pixels to the canvas, flat,
+// and frame the frame's (the canvas's transform), whose axes it is turned in. A point behind the eye is taken where
+// it lies flat (for measuring, not drawing).
+function tiltedPoint(placed: Matrix, frame: Matrix, tilt: { x: number; y: number; perspective: number }, eye: number, x: number, y: number): { x: number; y: number } {
   const flat = applyTo(placed, x, y);
   if (tilt.x === 0 && tilt.y === 0) return flat;
-  return project(tiltMatrix(applyTo(placed, 0, 0), tilt, eye), flat.x, flat.y) ?? flat;
+  return project(tiltMatrix(applyTo(placed, 0, 0), tilt, eye, frame), flat.x, flat.y) ?? flat;
 }
 
 // A light: its glows and motes are painted on a layer of their own, where they add up as light does ("lighter"), and
