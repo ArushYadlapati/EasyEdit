@@ -144,7 +144,7 @@ Light text needs a dark shadow, outline or box, and dark text needs a light one.
 
 Set these on a text clip with `update_clip`, or put them in the clip when you build it with `add_clip`. Each one is replaced whole, and null removes it.
 
-- `animationIn` presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter" and "scale_punch". `animationOut` has the same ones except "typewriter" and "scale_punch". A slide names the way the text moves and travels 8% of the frame, so "slide_up" rises into place.
+- `animationIn` presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch" and "custom" (below). `animationOut` has the same ones except "typewriter" and "scale_punch". A slide names the way the text moves and travels 8% of the frame, so "slide_up" rises into place.
 - Lengths at 30 fps: 6 to 12 frames in, 6 to 8 out. Scale these to the project's fps (at 24 fps, 5 to 10 in).
 - "typewriter" reveals the characters evenly over its frames. Give it about one frame per character, and use it only for short lines, never a long hook.
 - Pick one in animation for each job and stick with it. You might use "pop" for hook lines, "slide_up" for list items and "fade" for anything calm.
@@ -183,9 +183,31 @@ These are for a title that should look designed: a trailer's name, a product rev
 
 - **Gradient**: `gradientColor` makes the fill travel from the style's color to this one, over the letters' own height. `gradientAngle` is the way it travels, -180 to 180 degrees: 90 top to bottom (when left out), 0 left to right. Two colors close in brightness read as one rich color; gold is a pale gold to a deeper amber, top to bottom.
 - **Glow**: `glowColor` and `glowSize` together give a soft light round the letters. Always send both: the size is 0 until you set it, and a color alone draws nothing. About a quarter of the font size is a good size (40 for a 160 px title). `glowStrength` runs 0 to 3: 1 (when left out) is soft, 2 is strong, 3 is hot. A glow in the title's own color, or a warmer one, looks like light. A dark glow works like a soft shadow all round.
-- **Shine**: `shine` sends a band of light across the letters once, or again and again. `{"at":30,"frames":20}` crosses once, starting 30 frames into the clip and taking 20 frames. Add `every` (frames from one crossing's start to the next, at least frames) to repeat it, and angle, width, color and strength if the defaults don't suit. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
+- **Shine**: `shine` sends a band of light across the letters once, or again and again. `{"at":30,"frames":20}` crosses once, starting 30 frames into the clip and taking 20 frames. at counts from the clip's start and may be negative; frames runs 1 to 600. Add `every` (frames from one crossing's start to the next, at least frames) to repeat it, and angle (-80 to 80, 20 when left out), width (0.02 to 1 of the text's width, 0.25), color (white) and strength (0 to 1, 0.8) if those don't suit. null removes it. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
 - **Opening out**: keyframes on `letterSpacing` widen a title as it plays, a slow trailer move. The lines are broken once, at the widest spacing the keyframes reach, so set `wrap` false and break lines yourself.
 - To take a look off, send its color as null: `gradientColor`, `glowColor`, `outlineColor`, `shadowColor` or `backgroundColor`, and `shine` null.
+
+## Every style field
+
+A text's look is its style, and update_clip's style patch merges key by key. These are its numbers, each with its range; the colors are hex, and each look shows only once its color is set:
+
+| field | range | what it does |
+| --- | --- | --- |
+| letterSpacing | -0.2 to 2 | the room after each letter, a share of the font size; 0 is the font's own |
+| lineHeight | 0.5 to 4 | each line's height, times the font size (1.2 when left out) |
+| outlineWidth | 0 to 200 | with outlineColor: how far the outline reaches, in project pixels |
+| shadowBlur | 0 to 400 | with shadowColor: the shadow's softness, in project pixels |
+| shadowX | -1000 to 1000 | the shadow's offset to the right, in project pixels |
+| shadowY | -1000 to 1000 | the shadow's offset down, in project pixels |
+| shadowOpacity | 0 to 1 | how strong the shadow is |
+| backgroundOpacity | 0 to 1 | with backgroundColor: how solid the box is |
+| backgroundPadding | 0 to 3 | the box's room round the lines, times the font size |
+| backgroundRadius | 0 to 2 | the box's corners, times the font size |
+| gradientAngle | -180 to 180 | with gradientColor: the way the fill travels, 90 top to bottom when left out |
+| glowSize | 0 to 400 | with glowColor: how far the glow reaches, in project pixels; 0 until set |
+| glowStrength | 0 to 3 | 1 (when left out) is soft, 3 is hot |
+
+wrap, italic and underline are true or false.
 
 ## A designed title, step by step
 
@@ -221,7 +243,28 @@ Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title 
 {"op":"add_marker","marker":{"at":160,"name":"look"}}
 ```
 
+Once you have looked, take it away, with the id the Markers line shows in place of M:
+
+```json
+{"op":"remove_marker","markerId":"M"}
+```
+
 Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
+
+## Every look on one text
+
+On a project with a text x1 on track t1: a wide title kept on one line, a soft glow, letters rising out of a blur from the middle out, one shine, a whole designed title added in one op, and the first word in its own color:
+
+```json
+[
+  {"op":"update_clip","clipId":"x1","patch":{"text":"COMING SOON","style":{"letterSpacing":0.4,"wrap":false}}},
+  {"op":"update_clip","clipId":"x1","patch":{"style":{"glowColor":"#00c8ff","glowSize":24}}},
+  {"op":"update_clip","clipId":"x1","patch":{"animationIn":{"preset":"custom","frames":30,"by":"letter","stagger":0.4,"order":"center","from":{"y":0.6,"opacity":0,"blur":12}}}},
+  {"op":"update_clip","clipId":"x1","patch":{"shine":{"at":20,"frames":24}}},
+  {"op":"add_clip","trackId":"t1","clip":{"type":"text","start":120,"duration":90,"text":"THE RETURN","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Geist","fontSize":120,"fontWeight":700,"color":"#ffffff","align":"center","letterSpacing":0.15,"wrap":false,"gradientColor":"#ff8a00","glowColor":"#ff5a00","glowSize":30,"glowStrength":2,"outlineColor":"#3a1200","outlineWidth":3}}},
+  {"op":"update_clip","clipId":"x1","patch":{"spans":[{"from":0,"to":4,"color":"#ffd400"}]}}
+]
+```
 
 ## Common mistakes
 

@@ -1,12 +1,17 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { ECHO_SECONDS, ECHO_SECONDS_MAX, ECHO_SECONDS_MIN, RING_SECONDS_MAX } from "@/lib/audio/clean-dsp";
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
+import { GLOW_REACH_LEAST, GLOW_REACH_MOST } from "@/lib/color/glow";
+import { VOICE_CLEANUP } from "@/lib/editor/sound";
 import { freezeFrameOps } from "@/lib/editor/speed";
+import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
@@ -15,9 +20,71 @@ import { AGENT_SHEETS } from "@/lib/style/service";
 import { suggestStyle } from "@/lib/style/suggest";
 import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
 import { EXAMPLE_ARROW_CLIP } from "@/lib/mcp/guide";
+import {
+  COLOR_EXAMPLES,
+  EXAMPLE_ADD_IMPACT,
+  EXAMPLE_BACKWARD,
+  EXAMPLE_BLUR_A_FACE,
+  EXAMPLE_BUILD_RISE_FROM_MIDDLE,
+  EXAMPLE_CAMERA_PUSH,
+  EXAMPLE_CAMERA_TRACK,
+  EXAMPLE_CURVED_KEYFRAMES,
+  EXAMPLE_CUSTOM_IN,
+  EXAMPLE_DEPTH_PINNED,
+  EXAMPLE_ECHO,
+  EXAMPLE_FLARE,
+  EXAMPLE_FLARE_CROSSING,
+  EXAMPLE_FREEZE,
+  EXAMPLE_IMPACT,
+  EXAMPLE_LEAK,
+  EXAMPLE_LIGHTS_TRACK,
+  EXAMPLE_LOOK_MARKER_GONE,
+  EXAMPLE_MIX_DOWN,
+  EXAMPLE_MOTION_BLUR,
+  EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE,
+  EXAMPLE_RISER,
+  EXAMPLE_SHINE,
+  EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE,
+  EXAMPLE_SOUND_TRACK,
+  EXAMPLE_SPANS,
+  EXAMPLE_TILT_FLOOR,
+  EXAMPLE_TILT_SWING,
+  EXAMPLE_TITLE_DESIGNED,
+  EXAMPLE_TITLE_GLOW,
+  EXAMPLE_TITLE_SPACED,
+  EXAMPLE_WHOOSH,
+  EXAMPLE_WIPE,
+  GLOW_EXAMPLES,
+} from "@/lib/mcp/guide-examples";
 import { FROM_BEFORE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
-import { DEFAULT_TRANSFORM, FormatId, OpInput, TransitionKind, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
+import {
+  ADJUST_KEYS,
+  Adjust,
+  BlendMode,
+  DEFAULT_TRANSFORM,
+  FormatId,
+  LIGHT_COLORS,
+  LIGHT_DEFAULTS,
+  LIGHT_KINDS,
+  LIGHT_RANGE,
+  OpInput,
+  STYLE_KEYS,
+  TextStyle,
+  TransitionKind,
+  applyOps,
+  createEmptyDoc,
+  describe as describeDoc,
+  isHeld,
+  isReversed,
+  lightMotes,
+  prepareOps,
+  sourceRange,
+  type MediaClip,
+  type TimelineDoc,
+  type TrackKind,
+} from "@/lib/timeline";
+import { sampleDoc } from "../editor/fixtures";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
 
@@ -47,6 +114,20 @@ const everyFile = () => [["SKILL.md", disk.skill] as const, ...Object.entries(di
 const prose = (text: string) => text.replace(/```[\s\S]*?```/g, "");
 // The JSON in a file's ```json blocks.
 const jsonBlocks = (text: string) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => m[1]);
+// Each ```json block of a text, parsed: an op, or a list of ops.
+const blocksOf = (text: string) => jsonBlocks(text).map((block) => JSON.parse(block) as unknown);
+// A topic's section, from its heading to the next.
+function sectionOf(id: string, heading: string): string {
+  const text = disk.topics[id];
+  const from = text.indexOf(`\n## ${heading}\n`);
+  expect(from, `${id}: ## ${heading}`).toBeGreaterThan(-1);
+  const end = text.indexOf("\n## ", from + 1);
+  return text.slice(from, end < 0 ? undefined : end);
+}
+// A project after ops (or lists of them) one after another, a clip in it, and its line in the project text.
+const runOps = (doc: TimelineDoc, ops: unknown[]) => applyOps(doc, prepareOps(ops.flat() as OpInput[])).doc;
+const clipOf = (doc: TimelineDoc, id: string) => findClip(doc, id)!.clip;
+const lineOf = (doc: TimelineDoc, id: string) => describeDoc(doc, { detail: true }).split("\n").find((l) => l.startsWith(`  ${id}  `))!;
 
 // Every property name anywhere in a JSON schema, under unions and arrays too.
 function propertyNames(schema: unknown, into: Set<string>): void {
@@ -488,16 +569,66 @@ describe("what the topics say about the built-in sounds", () => {
   // The topics work at 30 fps, where a sound's length and its hit are these many whole frames.
   const frames = (seconds: number) => Math.floor(seconds * 30);
 
-  it("give every sound of the kit in sound-design's table, with its name, its length and its hit in frames at 30 fps", () => {
+  it("give every sound of the kit in sound-design's table, with its name, its length and its hit in seconds and in frames at 30 fps", () => {
+    // The guide sends agents here for the kit: this table is the one list of it they read.
     const rows = disk.topics["sound-design"]
       .split("\n")
-      .map((line) => /^\| (sfx:[a-z-]+) \| ([^|]+) \| (\d+) \| (\d+|no hit) \| [^|]+ \|$/.exec(line))
+      .map((line) => /^\| (sfx:[a-z-]+) \| ([^|]+) \| ([\d.]+) \| ([\d.]+|no hit) \| (\d+) \| (\d+|no hit) \| [^|]+ \|$/.exec(line))
       .filter((m) => m !== null);
     expect(rows.map((m) => m[1])).toEqual(BUILT_IN_SOUNDS.map((s) => s.id));
-    for (const [, id, name, length, hit] of rows) {
+    for (const [, id, name, seconds, anchor, length, hit] of rows) {
       const sound = builtInSound(id)!;
-      expect([name, Number(length), hit], id).toEqual([sound.name, frames(sound.seconds), sound.anchor === 0 ? "no hit" : String(frames(sound.anchor))]);
+      const none = sound.anchor === 0;
+      expect([name, Number(seconds), anchor, Number(length), hit], id).toEqual([sound.name, sound.seconds, none ? "no hit" : String(sound.anchor), frames(sound.seconds), none ? "no hit" : String(frames(sound.anchor))]);
     }
+  });
+
+  it("say which sounds that hit at their start still start before the cut at 30 frames a second, as their anchors put them", () => {
+    const early = BUILT_IN_SOUNDS.filter((s) => s.group !== "whoosh" && s.group !== "riser" && frames(s.anchor) > 0);
+    expect(early.length).toBeGreaterThan(0);
+    const before = (n: number) => `${n} ${n === 1 ? "frame" : "frames"} before it`;
+    expect(disk.topics["sound-design"]).toContain(`At 30 fps that is the cut itself for every sound whose hit is at its start, but ${andList(early.map((s) => `${s.id} (${before(frames(s.anchor))})`))}.`);
+  });
+
+  it("show the kit and mix lanes' own examples on one project, which the engine takes, each hit on the cut the topic says", () => {
+    const topic = disk.topics["sound-design"];
+    const [kit] = blocksOf(sectionOf("sound-design", "Every kind on one project"));
+    expect(kit).toEqual([EXAMPLE_IMPACT, EXAMPLE_SOUND_TRACK, EXAMPLE_WHOOSH, EXAMPLE_RISER, EXAMPLE_ECHO]);
+    expect(blocksOf(topic)).toContainEqual(EXAMPLE_MIX_DOWN);
+    // The sample project has an audio track a1, as the topic says.
+    const d = runOps(sampleDoc(), [kit, EXAMPLE_MIX_DOWN]);
+    const hit = lineOf(d, "hit");
+    expect(hit).toContain('asset="sfx:impact-deep"');
+    expect(hit).toContain('sound={"echo":0.4,"echoTime":0.25}');
+    expect(describeDoc(d, { detail: true })).toContain('Mix: {"volume":0.8}');
+    // Each starts floor(anchor × 30) before its cut, so its hit lands on it.
+    for (const [example, cut] of [[EXAMPLE_IMPACT, 120], [EXAMPLE_WHOOSH, 90], [EXAMPLE_RISER, 300]] as const) {
+      expect(example.clip.start, example.clip.id).toBe(cut - frames(builtInSound(example.clip.assetId)!.anchor));
+    }
+    // add_media's input, as its own test sends it (tests/mcp/built-in-sounds.test.ts).
+    expect(topic).toContain(`\`${JSON.stringify(EXAMPLE_ADD_IMPACT)}\``);
+  });
+
+  it("teach the echo, the reverb and the width with the clean-up's own ranges, and that a fade out takes the ring", () => {
+    const topic = disk.topics["sound-design"];
+    expect(topic).toContain(`echoTime (${ECHO_SECONDS_MIN} to ${ECHO_SECONDS_MAX} seconds between repeats, ${ECHO_SECONDS} when left out)`);
+    expect(topic).toContain(`for up to ${RING_SECONDS_MAX} seconds, never past the project's end, and not at all when the clip has a fadeOut`);
+    for (const phrase of ["**echo** (0 to 1)", "**reverb** (0 to 1)", "reverbSize (0 a small room to 1 a hall", "**width** runs from -1 (one channel) through 0 (as recorded) to 1 (wide)", "echoTime and reverbSize alone switch nothing on"]) {
+      expect(topic, phrase).toContain(phrase);
+    }
+  });
+
+  it("show in music-and-sound the editor's Clean up voice, a keyed volume and a track's volume, which the engine takes and get_project prints", () => {
+    const blocks = blocksOf(disk.topics["music-and-sound"]).flat() as Record<string, unknown>[];
+    const cleanUp = blocks.find((op) => op.op === "update_clip" && isDeepStrictEqual((op.patch as { sound?: unknown }).sound, VOICE_CLEANUP));
+    const ducked = blocks.find((op) => op.op === "update_clip" && ((op.patch as { keyframes?: { volume?: unknown[] } }).keyframes?.volume?.length ?? 0) > 0);
+    const trackVolume = blocks.find((op) => op.op === "update_track" && (op.patch as { volume?: number }).volume === 0.5);
+    expect([cleanUp, ducked, trackVolume].every(Boolean)).toBe(true);
+    // On the long audio clip of every kind's project, so every keyframe fits.
+    const d = runOps(everyKindDoc(), [{ ...cleanUp, clipId: "audio" }, { ...ducked, clipId: "audio" }, { ...trackVolume, trackId: "track-audio" }]);
+    const line = lineOf(d, "audio");
+    for (const part of [' sound={"lowCut":true', '"gate":0.25', '"mid":3', '"denoise":0.4', " kf.volume=111:0.8,120:0.2"]) expect(line, part).toContain(part);
+    expect(describeDoc(d, { detail: true })).toContain('Track track-audio [audio] "audio" (vol=0.5)');
   });
 
   it("separate a video's sound with its speed keys too, as the editor's Separate audio does, so a ramped clip's sound keeps up", () => {
@@ -536,6 +667,131 @@ describe("what the topics say about the built-in sounds", () => {
       }
     }
     expect(named).toBeGreaterThan(30);
+  });
+});
+
+describe("what light-and-effects says, held to the code", () => {
+  const topic = () => disk.topics["light-and-effects"];
+  // A table's rows as cells, for the rows whose first cell is one of names (bare or quoted).
+  const rowsOf = (text: string, names: readonly string[]) =>
+    text
+      .split("\n")
+      .filter((line) => line.startsWith("| "))
+      .map((line) => line.slice(2, -2).split(" | "))
+      .filter((cells) => names.includes(cells[0].replace(/"/g, "")));
+
+  it("gives every kind of light in its table, in order, with what its density draws and the colors it starts in", () => {
+    const rows = rowsOf(topic(), LIGHT_KINDS);
+    expect(rows.map((cells) => cells[0])).toEqual(LIGHT_KINDS.map((kind) => `"${kind}"`));
+    for (const [name, , density, , starts] of rows) {
+      const kind = name.replace(/"/g, "") as (typeof LIGHT_KINDS)[number];
+      const fewest = lightMotes({ light: kind, density: 0 });
+      const most = lightMotes({ light: kind, density: 1 });
+      expect(density, kind).toMatch(new RegExp(`^${fewest > 0 ? `${fewest} to` : "up to"} ${most} [a-z]+$`));
+      const colors = LIGHT_COLORS[kind];
+      expect(starts, kind).toBe(colors.color2 ? `${colors.color} and ${colors.color2}` : colors.color);
+    }
+    expect(topic()).toContain(`A light draws at most ${LIMITS.lightMotes} motes`);
+    // A light's own in and its way in are both written in= on its line: the topic says which is which.
+    expect(topic()).toContain("two in= tokens");
+  });
+
+  it("gives every field of a light its range and what it is when left out, as the code has them", () => {
+    const rows = new Map(rowsOf(topic(), ["light", "seed", "color", "color2", "size", "density", "speed", "angle", "in"]).map((cells) => [cells[0], cells]));
+    expect([...rows.keys()]).toEqual(["light", "seed", "color", "color2", "size", "density", "speed", "angle", "in"]);
+    for (const field of ["seed", "size", "density", "speed", "angle"] as const) {
+      expect(rows.get(field)![1], field).toBe(`${LIGHT_RANGE[field].min} to ${LIGHT_RANGE[field].max}`);
+    }
+    for (const field of ["size", "density", "speed", "angle", "in", "color2"] as const) expect(rows.get(field)![2], field).toBe(String(LIGHT_DEFAULTS[field]));
+    for (const field of ["light", "seed", "color"]) expect(rows.get(field)![2], field).toBe("needed");
+  });
+
+  it("gives every adjust number its range, as the clip's schema has it, in color-and-looks or here", () => {
+    const rows = [...rowsOf(disk.topics["color-and-looks"], ADJUST_KEYS), ...rowsOf(topic(), ADJUST_KEYS)];
+    for (const key of ADJUST_KEYS) {
+      const row = rows.find((cells) => cells[0] === key);
+      expect(row, key).toBeDefined();
+      const range = (Adjust.shape[key] as unknown as { unwrap(): { minValue: number; maxValue: number } }).unwrap();
+      expect(row![1], key).toBe(`${range.minValue} to ${range.maxValue}`);
+    }
+    // The guide's line on what needs the graphics card is the export's; the topic says the same of these numbers.
+    expect(STYLE_KEYS[0]).toBe("sharpen");
+    expect(topic()).toContain("Every number from sharpen down is drawn on the graphics card once it is above 0");
+    const share = (fraction: number) => `${Number((fraction * 100).toFixed(1))}%`;
+    expect(topic()).toContain(`${share(GLOW_REACH_LEAST)} of the frame's shorter side at 0, ${share(GLOW_REACH_MOST)} at 1`);
+  });
+
+  it("shows the light lane's own examples on one project, which the engine takes, and the project text shows them", () => {
+    const [ops] = blocksOf(sectionOf("light-and-effects", "A flare and a leak on one project"));
+    expect(ops).toEqual([EXAMPLE_LIGHTS_TRACK, EXAMPLE_FLARE, EXAMPLE_FLARE_CROSSING, EXAMPLE_LEAK]);
+    const d = runOps(sampleDoc(), [ops]);
+    expect(lineOf(d, "flare1")).toContain('light="flare" seed=7 color="#ffe2b8" color2="#7fb4ff"');
+    expect(lineOf(d, "leak1")).toContain('light="leak" seed=21');
+  });
+});
+
+describe("what color-and-looks says, held to the code", () => {
+  it("shows the color and track lanes' own examples on one project, which the engine takes one after another", () => {
+    const [ops] = blocksOf(sectionOf("color-and-looks", "Every color change on one project"));
+    expect(ops).toEqual([...GLOW_EXAMPLES.bloom, ...GLOW_EXAMPLES.punchIn, ...COLOR_EXAMPLES.deeperSky, EXAMPLE_BLUR_A_FACE]);
+    // The sample project with an overlay track o1 over its videos, for the adjustment layer.
+    const d = runOps(sampleDoc(), [{ op: "add_track", track: { id: "o1", kind: "overlay", name: "Overlay 1" }, index: 1 }, ops]);
+    expect(clipOf(d, "c1")).toMatchObject({ adjust: { glow: 0.6, glowSpread: 0.6, glowThreshold: 0.7 }, grade: COLOR_EXAMPLES.deeperSky[0].patch.grade });
+    expect(clipOf(d, "c2")).toMatchObject({ keyframes: GLOW_EXAMPLES.punchIn[0].patch.keyframes });
+    expect(clipOf(d, "blur1")).toMatchObject({ type: "adjustment", adjust: { blur: 24 } });
+  });
+
+  it("gives a curve's points as many as the code allows, and every blend mode", () => {
+    const topic = disk.topics["color-and-looks"];
+    expect(topic).toContain(`each a list of 2 to ${LIMITS.curvePoints} points`);
+    expect(topic).toContain(BlendMode.options.map((mode) => `"${mode}"`).join(", ").replace(/, ("[a-z-]+")$/, " or $1"));
+  });
+});
+
+describe("what on-screen-text says, held to the code", () => {
+  it("gives every number of a text's style its range, as the style's schema has it", () => {
+    const text = disk.topics["on-screen-text"];
+    const shape = TextStyle.shape as unknown as Record<string, { unwrap?: () => { minValue?: number | null; maxValue?: number | null } }>;
+    let checked = 0;
+    for (const [key, field] of Object.entries(shape)) {
+      const inner = field.unwrap?.();
+      if (key === "fontSize" || key === "fontWeight" || typeof inner?.minValue !== "number" || typeof inner.maxValue !== "number") continue;
+      checked++;
+      expect(text, key).toMatch(new RegExp(`^\\| ${key} \\| ${inner.minValue} to ${inner.maxValue} \\|`, "m"));
+    }
+    expect(checked).toBeGreaterThanOrEqual(12);
+  });
+
+  it("shows the text lane's own examples on one text, which the engine takes one after another, and the project text shows them", () => {
+    const [ops] = blocksOf(sectionOf("on-screen-text", "Every look on one text"));
+    expect(ops).toEqual([EXAMPLE_TITLE_SPACED, EXAMPLE_TITLE_GLOW, EXAMPLE_BUILD_RISE_FROM_MIDDLE, EXAMPLE_SHINE, EXAMPLE_TITLE_DESIGNED, EXAMPLE_SPANS]);
+    const d = runOps(sampleDoc(), [ops]);
+    const x1 = lineOf(d, "x1");
+    for (const part of [
+      '"COMING SOON"',
+      "letterSpacing=0.4",
+      "wrap=false",
+      'glowColor="#00c8ff"',
+      "glowSize=24",
+      'anim-in=custom 1.00s {"by":"letter","stagger":0.4,"order":"center","from":{"y":0.6,"opacity":0,"blur":12}}',
+      'shine={"at":20,"frames":24}',
+      `spans=${JSON.stringify(EXAMPLE_SPANS.patch.spans)}`,
+    ]) {
+      expect(x1, part).toContain(part);
+    }
+    expect(clipOf(d, "x1")).toMatchObject({ spans: EXAMPLE_SPANS.patch.spans });
+    const designed = d.tracks[1].clips.find((clip) => clip.type === "text" && clip.text === "THE RETURN");
+    expect(designed).toMatchObject({ style: EXAMPLE_TITLE_DESIGNED.clip.style });
+    for (const phrase of ["custom needs from, and no other preset takes it", "frames is the whole build"]) expect(disk.topics["on-screen-text"], phrase).toContain(phrase);
+  });
+
+  it("takes the marker it looked through away again with the sight lane's op, which the engine takes with the id the add made", () => {
+    const blocks = blocksOf(sectionOf("on-screen-text", "A designed title, step by step"));
+    const add = blocks.find((op) => (op as { op: string }).op === "add_marker") as OpInput;
+    expect(blocks).toContainEqual(EXAMPLE_LOOK_MARKER_GONE);
+    const marked = runOps(everyKindDoc(), [add]);
+    const id = marked.markers![0].id;
+    expect(runOps(marked, [{ ...EXAMPLE_LOOK_MARKER_GONE, markerId: id }]).markers ?? []).toEqual([]);
   });
 });
 
@@ -584,6 +840,45 @@ describe("what transitions-and-motion says about a cut and an ease", () => {
     expect([needsFinisher(tilted), needsFinisher(moved)]).toEqual([true, false]);
     expect(topic()).toContain("A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.");
     expect(topic()).not.toContain("Both are drawn on the graphics card");
+  });
+});
+
+describe("what transitions-and-motion says, held to the code", () => {
+  it("shows the motion, tilt and camera lanes' own examples on one project, which the engine takes one after another", () => {
+    const [ops] = blocksOf(sectionOf("transitions-and-motion", "Every motion on one project"));
+    expect(ops).toEqual([EXAMPLE_CUSTOM_IN, EXAMPLE_WIPE, EXAMPLE_MOTION_BLUR, EXAMPLE_TILT_FLOOR, EXAMPLE_TILT_SWING, EXAMPLE_CAMERA_TRACK, EXAMPLE_CAMERA_PUSH, EXAMPLE_DEPTH_PINNED]);
+    const d = runOps(sampleDoc(), [ops]);
+    expect(clipOf(d, "c1")).toMatchObject({ transitionIn: EXAMPLE_CUSTOM_IN.patch.transitionIn });
+    expect(clipOf(d, "c2")).toMatchObject({ transitionIn: EXAMPLE_WIPE.patch.transitionIn });
+    expect(clipOf(d, "x1")).toMatchObject({ motionBlur: 0.5, tilt: { x: 65, y: 0 }, depth: 0 });
+    // The camera's track is after the video's and the text's, so it moves both.
+    expect(d.tracks.map((t) => t.id).slice(0, 3)).toEqual(["v1", "t1", "cam"]);
+    expect(clipOf(d, "push").type).toBe("camera");
+  });
+
+  it("shows a hand-shaped curve the engine takes as written, on a video and on a text, and get_project prints it", () => {
+    const curved = blocksOf(disk.topics["transitions-and-motion"]).find((op) => isDeepStrictEqual((op as { patch?: { keyframes?: unknown } }).patch?.keyframes, EXAMPLE_CURVED_KEYFRAMES));
+    expect(curved).toBeDefined();
+    const d = runOps(everyKindDoc(), ["video", "text"].map((clipId) => ({ ...(curved as object), clipId })));
+    for (const id of ["video", "text"]) expect(clipOf(d, id), id).toMatchObject({ keyframes: EXAMPLE_CURVED_KEYFRAMES });
+    expect(lineOf(d, "video")).toContain(" kf.scale=0:1~curve(0.3 0 0.2 1.4),20:1.2");
+  });
+});
+
+describe("what speed-and-time says on one small project", () => {
+  it("shows the speed lane's own examples and the two for backward and held, each taken by the engine on the sample project, using the footage it says", () => {
+    const blocks = blocksOf(sectionOf("speed-and-time", "Four changes on one small project"));
+    expect(blocks).toEqual([EXAMPLE_SLOW_TO_HALF_KEEPING_ITS_FOOTAGE, EXAMPLE_BACKWARD, EXAMPLE_FREEZE, EXAMPLE_RAMP_DOWN_KEEPING_ITS_FOOTAGE]);
+    const [slow, backward, freeze, ramp] = blocks.map((example) => runOps(sampleDoc(), [example]));
+    expect(clipOf(slow, "c2")).toMatchObject({ speed: 0.5, frameBlend: true, duration: 60 });
+    expect(sourceRange(clipOf(slow, "c2") as MediaClip)).toEqual({ from: 0, to: 30 });
+    // Backward, in is the latest frame it uses: the same 30 frames, played the other way.
+    expect(isReversed(clipOf(backward, "c2") as MediaClip)).toBe(true);
+    expect(sourceRange(clipOf(backward, "c2") as MediaClip)).toEqual({ from: 0, to: 30 });
+    expect(isHeld(clipOf(freeze, "c1") as MediaClip)).toBe(true);
+    expect(sourceRange(clipOf(freeze, "c1") as MediaClip)).toEqual({ from: 12, to: 13 });
+    expect(clipOf(ramp, "c2")).toMatchObject({ duration: 40 });
+    expect(sourceRange(clipOf(ramp, "c2") as MediaClip)).toEqual({ from: 0, to: 30 });
   });
 });
 

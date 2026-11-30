@@ -114,6 +114,38 @@ The same sums say which frame of the file a clip frame shows: clip frame 35 show
 
 To take a ramp off, send speed's keyframes as [] and set the one speed you want, then fix the length the same way as for one speed.
 
+## Four changes on one small project
+
+Each of these goes on its own on a project with videos c1 (frames 0 to 30) and c2 (30 to 60) on track v1, both from the first frame of their file. c2 at half speed, smoothed, made twice as long to keep its footage:
+
+```json
+[
+  {"op":"update_clip","clipId":"c2","patch":{"speed":0.5,"frameBlend":true}},
+  {"op":"trim_clip","clipId":"c2","edge":"end","to":90}
+]
+```
+
+c2 played backward over the same 30 frames of its file, so in is now the latest of them:
+
+```json
+{"op":"update_clip","clipId":"c2","patch":{"speed":-1,"in":29}}
+```
+
+c1 held on its frame 12:
+
+```json
+{"op":"update_clip","clipId":"c1","patch":{"speed":0,"in":12}}
+```
+
+c2 easing down to half speed, made 40 frames long to keep its 30 frames of footage (40 × (1 + 0.5) ÷ 2 = 30):
+
+```json
+[
+  {"op":"update_clip","clipId":"c2","patch":{"keyframes":{"speed":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":40,"value":0.5}]}}},
+  {"op":"trim_clip","clipId":"c2","edge":"end","to":70}
+]
+```
+
 ## Speed and the rest of the edit
 
 - Captions follow a clip's speed and ramp. Fast speech captioned at speed 2 flashes by, so keep talking clips near 1.

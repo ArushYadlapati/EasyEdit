@@ -259,6 +259,27 @@ A face in shadow is harder. Brightness on the whole clip also brightens the brig
 
 The mask's x and y are its center and width and height its size, all shares of the frame. feather softens its edge, as a share of its shorter side. If the speaker moves around, skip the mask and ask the person to fix it in the editor.
 
+A mask goes on a video, an image, a nest or an adjustment layer: {"shape":"rect" or "ellipse","x","y","width","height","feather","invert"}. x and y run -1 to 2, width and height 0.01 to 3, as shares of the picture as it is shown (an adjustment layer's, of the frame); feather 0 to 1; invert true shows everything but the mask. null removes it. Keyframes maskX, maskY, maskWidth and maskHeight move and grow it.
+
+## Blend, green screen, corners and flips
+
+- blend is how a clip mixes with what is under it, on a video, image, text, shape, nest or light: "normal", "multiply", "screen", "overlay", "darken", "lighten", "add", "soft-light", "hard-light" or "difference". "screen" and "add" lay light over footage (a flare, a stock light leak, sparks on black); "multiply" darkens, as a shadow does.
+- chroma takes one color out of a video or image, as a green screen does: {"color":"#00ff00","tolerance":T,"softness":S}, tolerance and softness 0 to 1. Raise tolerance until the backdrop is gone, then softness until the edge stops buzzing. null removes it.
+- rounding (0 to 1) rounds a video's or image's corners. transform flipH and flipV (true or false) mirror a clip.
+
+## Every color change on one project
+
+On a project with videos c1 and c2 and an overlay track o1 over them: a bloom on c1, a zoom blur that hits on c2's first frame, a deeper sky on c1, and an adjustment layer on o1 that blurs a face as it moves:
+
+```json
+[
+  {"op":"update_clip","clipId":"c1","patch":{"adjust":{"glow":0.6,"glowSpread":0.6,"glowThreshold":0.7}}},
+  {"op":"update_clip","clipId":"c2","patch":{"keyframes":{"zoomBlur":[{"at":0,"value":0.6,"ease":"ease_out"},{"at":10,"value":0}]}}},
+  {"op":"update_clip","clipId":"c1","patch":{"grade":{"colors":{"blue":{"hue":-8,"saturation":0.25,"lightness":-0.2},"aqua":{"saturation":0.15,"lightness":-0.1}}}}},
+  {"op":"add_clip","trackId":"o1","clip":{"id":"blur1","type":"adjustment","start":0,"duration":180,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"adjust":{"blur":24},"mask":{"shape":"ellipse","x":0.43,"y":0.27,"width":0.12,"height":0.26,"feather":0.3},"keyframes":{"maskX":[{"at":0,"value":0.41},{"at":45,"value":0.43},{"at":89,"value":0.46}],"maskY":[{"at":0,"value":0.28},{"at":89,"value":0.26}]}}}
+]
+```
+
 ## Matching a space's style
 
 Before you grade, call `get_editing_guide` with the space. If the guide ends with "## This space's style", read its look field, its always and never lists, and its notes.

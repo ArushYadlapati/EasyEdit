@@ -874,7 +874,7 @@ Light text needs a dark shadow, outline or box, and dark text needs a light one.
 
 Set these on a text clip with \`update_clip\`, or put them in the clip when you build it with \`add_clip\`. Each one is replaced whole, and null removes it.
 
-- \`animationIn\` presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter" and "scale_punch". \`animationOut\` has the same ones except "typewriter" and "scale_punch". A slide names the way the text moves and travels 8% of the frame, so "slide_up" rises into place.
+- \`animationIn\` presets: "fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch" and "custom" (below). \`animationOut\` has the same ones except "typewriter" and "scale_punch". A slide names the way the text moves and travels 8% of the frame, so "slide_up" rises into place.
 - Lengths at 30 fps: 6 to 12 frames in, 6 to 8 out. Scale these to the project's fps (at 24 fps, 5 to 10 in).
 - "typewriter" reveals the characters evenly over its frames. Give it about one frame per character, and use it only for short lines, never a long hook.
 - Pick one in animation for each job and stick with it. You might use "pop" for hook lines, "slide_up" for list items and "fade" for anything calm.
@@ -913,9 +913,31 @@ These are for a title that should look designed: a trailer's name, a product rev
 
 - **Gradient**: \`gradientColor\` makes the fill travel from the style's color to this one, over the letters' own height. \`gradientAngle\` is the way it travels, -180 to 180 degrees: 90 top to bottom (when left out), 0 left to right. Two colors close in brightness read as one rich color; gold is a pale gold to a deeper amber, top to bottom.
 - **Glow**: \`glowColor\` and \`glowSize\` together give a soft light round the letters. Always send both: the size is 0 until you set it, and a color alone draws nothing. About a quarter of the font size is a good size (40 for a 160 px title). \`glowStrength\` runs 0 to 3: 1 (when left out) is soft, 2 is strong, 3 is hot. A glow in the title's own color, or a warmer one, looks like light. A dark glow works like a soft shadow all round.
-- **Shine**: \`shine\` sends a band of light across the letters once, or again and again. \`{"at":30,"frames":20}\` crosses once, starting 30 frames into the clip and taking 20 frames. Add \`every\` (frames from one crossing's start to the next, at least frames) to repeat it, and angle, width, color and strength if the defaults don't suit. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
+- **Shine**: \`shine\` sends a band of light across the letters once, or again and again. \`{"at":30,"frames":20}\` crosses once, starting 30 frames into the clip and taking 20 frames. at counts from the clip's start and may be negative; frames runs 1 to 600. Add \`every\` (frames from one crossing's start to the next, at least frames) to repeat it, and angle (-80 to 80, 20 when left out), width (0.02 to 1 of the text's width, 0.25), color (white) and strength (0 to 1, 0.8) if those don't suit. null removes it. It lights only the letters. Time it to start as the build ends, so the title lands, then shines.
 - **Opening out**: keyframes on \`letterSpacing\` widen a title as it plays, a slow trailer move. The lines are broken once, at the widest spacing the keyframes reach, so set \`wrap\` false and break lines yourself.
 - To take a look off, send its color as null: \`gradientColor\`, \`glowColor\`, \`outlineColor\`, \`shadowColor\` or \`backgroundColor\`, and \`shine\` null.
+
+## Every style field
+
+A text's look is its style, and update_clip's style patch merges key by key. These are its numbers, each with its range; the colors are hex, and each look shows only once its color is set:
+
+| field | range | what it does |
+| --- | --- | --- |
+| letterSpacing | -0.2 to 2 | the room after each letter, a share of the font size; 0 is the font's own |
+| lineHeight | 0.5 to 4 | each line's height, times the font size (1.2 when left out) |
+| outlineWidth | 0 to 200 | with outlineColor: how far the outline reaches, in project pixels |
+| shadowBlur | 0 to 400 | with shadowColor: the shadow's softness, in project pixels |
+| shadowX | -1000 to 1000 | the shadow's offset to the right, in project pixels |
+| shadowY | -1000 to 1000 | the shadow's offset down, in project pixels |
+| shadowOpacity | 0 to 1 | how strong the shadow is |
+| backgroundOpacity | 0 to 1 | with backgroundColor: how solid the box is |
+| backgroundPadding | 0 to 3 | the box's room round the lines, times the font size |
+| backgroundRadius | 0 to 2 | the box's corners, times the font size |
+| gradientAngle | -180 to 180 | with gradientColor: the way the fill travels, 90 top to bottom when left out |
+| glowSize | 0 to 400 | with glowColor: how far the glow reaches, in project pixels; 0 until set |
+| glowStrength | 0 to 3 | 1 (when left out) is soft, 3 is hot |
+
+wrap, italic and underline are true or false.
 
 ## A designed title, step by step
 
@@ -951,7 +973,28 @@ Here is a bike shop's race-day trailer in 16:9 at 30 fps (1920 wide). Its title 
 {"op":"add_marker","marker":{"at":160,"name":"look"}}
 \`\`\`
 
+Once you have looked, take it away, with the id the Markers line shows in place of M:
+
+\`\`\`json
+{"op":"remove_marker","markerId":"M"}
+\`\`\`
+
 Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
+
+## Every look on one text
+
+On a project with a text x1 on track t1: a wide title kept on one line, a soft glow, letters rising out of a blur from the middle out, one shine, a whole designed title added in one op, and the first word in its own color:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"x1","patch":{"text":"COMING SOON","style":{"letterSpacing":0.4,"wrap":false}}},
+  {"op":"update_clip","clipId":"x1","patch":{"style":{"glowColor":"#00c8ff","glowSize":24}}},
+  {"op":"update_clip","clipId":"x1","patch":{"animationIn":{"preset":"custom","frames":30,"by":"letter","stagger":0.4,"order":"center","from":{"y":0.6,"opacity":0,"blur":12}}}},
+  {"op":"update_clip","clipId":"x1","patch":{"shine":{"at":20,"frames":24}}},
+  {"op":"add_clip","trackId":"t1","clip":{"type":"text","start":120,"duration":90,"text":"THE RETURN","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"contain"},"style":{"fontFamily":"Geist","fontSize":120,"fontWeight":700,"color":"#ffffff","align":"center","letterSpacing":0.15,"wrap":false,"gradientColor":"#ff8a00","glowColor":"#ff5a00","glowSize":30,"glowStrength":2,"outlineColor":"#3a1200","outlineWidth":3}}},
+  {"op":"update_clip","clipId":"x1","patch":{"spans":[{"from":0,"to":4,"color":"#ffd400"}]}}
+]
+\`\`\`
 
 ## Common mistakes
 
@@ -1227,7 +1270,7 @@ A track has a volume too, from 0 to 4. It multiplies the volume of every clip on
 
 ## Sound effects: the kit first
 
-Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". The guide's Sound section lists every id with its length and its hit (the seconds from its start to its loudest moment).
+Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". Topic "sound-design" lists every id with its length and its hit (the seconds from its start to its loudest moment).
 
 To put a sound's hit on a cut at frame C, start it at C − floor(hit × fps). An impact's hit is at its very start, so it starts on the cut. The soccer club's goal lands at frame 240 at 30 fps:
 
@@ -1404,46 +1447,46 @@ Read this when you add whooshes, impacts, risers or other sound effects, time th
 
 ## The kit
 
-The guide's Sound section lists every sound with its length and its hit in seconds. Here they are in frames at 30 fps: a clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down.
+Every sound with its length and its hit (its anchor: the seconds from its start to the moment it lands), in seconds and in frames at 30 fps. A clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down: start = cut − floor(hit × fps), and a clip of one runs at most floor(seconds × fps) frames at speed 1.
 
-| id | name | frames at 30 fps | hit at frame | what it is for |
-| --- | --- | --- | --- | --- |
-| sfx:whoosh-short | Whoosh, short | 15 | 7 | a quick pass on a whip, a push or a fast slide |
-| sfx:whoosh-long | Whoosh, long | 36 | 22 | a slower pass, a title flying in |
-| sfx:whoosh-deep | Whoosh, deep | 27 | 15 | a heavy pass into a dark or big shot |
-| sfx:swish | Swish | 7 | 3 | a small, light move: a sticker, a list item |
-| sfx:impact-hard | Impact, hard | 36 | 0 | a title or a cut that lands, heard on any speaker |
-| sfx:impact-deep | Impact, deep | 84 | 0 | a big low hit for headphones and big speakers |
-| sfx:impact-metal | Impact, metal | 66 | 0 | a hit with a ring: tools, gates, machines |
-| sfx:boom | Boom | 90 | 0 | the biggest moment of a trailer |
-| sfx:sub-drop | Sub drop | 66 | 0 | weight under a hit, felt more than heard |
-| sfx:stinger | Stinger | 54 | 9 | a short shock with a quick lead-in |
-| sfx:riser-short | Riser, short | 45 | 43 | a quick build into a cut |
-| sfx:riser-long | Riser, long | 120 | 118 | a long build into a title or a reveal |
-| sfx:riser-tonal | Riser, tonal | 90 | 88 | a build with a pitch, under music |
-| sfx:reverse-swell | Reverse swell | 60 | 58 | a soft rush that stops on the cut |
-| sfx:braam-high | Horn, high | 75 | 0 | a bright trailer horn on a title |
-| sfx:braam-low | Horn, low | 90 | 1 | the deep trailer horn, for the end card |
-| sfx:heartbeat | Heartbeat | 57 | 0 | tension before a moment |
-| sfx:pulse | Pulse | 60 | 0 | a steady low throb under tension |
-| sfx:clock | Clock | 120 | 0 | time running out |
-| sfx:drone-dark | Drone, dark | 240 | no hit | a bed under an opening or a quiet stretch |
-| sfx:drone-tense | Drone, tense | 240 | no hit | a bed that holds tension |
-| sfx:tick | Tick | 3 | 0 | a tiny click: a counter, a checklist |
-| sfx:glitch-short | Glitch, short | 9 | 0 | a digital cut, a screen recording |
-| sfx:glitch-long | Glitch, long | 24 | 0 | a longer digital stutter |
-| sfx:shimmer | Shimmer | 75 | 0 | a light sparkle on a reveal or a logo |
+| id | name | seconds | hit at (s) | frames at 30 fps | hit at frame | what it is for |
+| --- | --- | --- | --- | --- | --- | --- |
+| sfx:whoosh-short | Whoosh, short | 0.5 | 0.26 | 15 | 7 | a quick pass on a whip, a push or a fast slide |
+| sfx:whoosh-long | Whoosh, long | 1.2 | 0.75 | 36 | 22 | a slower pass, a title flying in |
+| sfx:whoosh-deep | Whoosh, deep | 0.9 | 0.5 | 27 | 15 | a heavy pass into a dark or big shot |
+| sfx:swish | Swish | 0.25 | 0.11 | 7 | 3 | a small, light move: a sticker, a list item |
+| sfx:impact-hard | Impact, hard | 1.2 | 0.016 | 36 | 0 | a title or a cut that lands, heard on any speaker |
+| sfx:impact-deep | Impact, deep | 2.8 | 0.016 | 84 | 0 | a big low hit for headphones and big speakers |
+| sfx:impact-metal | Impact, metal | 2.2 | 0.017 | 66 | 0 | a hit with a ring: tools, gates, machines |
+| sfx:boom | Boom | 3 | 0.02 | 90 | 0 | the biggest moment of a trailer |
+| sfx:sub-drop | Sub drop | 2.2 | 0.019 | 66 | 0 | weight under a hit, felt more than heard |
+| sfx:stinger | Stinger | 1.8 | 0.31 | 54 | 9 | a short shock with a quick lead-in |
+| sfx:riser-short | Riser, short | 1.5 | 1.44 | 45 | 43 | a quick build into a cut |
+| sfx:riser-long | Riser, long | 4 | 3.94 | 120 | 118 | a long build into a title or a reveal |
+| sfx:riser-tonal | Riser, tonal | 3 | 2.94 | 90 | 88 | a build with a pitch, under music |
+| sfx:reverse-swell | Reverse swell | 2 | 1.96 | 60 | 58 | a soft rush that stops on the cut |
+| sfx:braam-high | Horn, high | 2.5 | 0.033 | 75 | 0 | a bright trailer horn on a title |
+| sfx:braam-low | Horn, low | 3 | 0.046 | 90 | 1 | the deep trailer horn, for the end card |
+| sfx:heartbeat | Heartbeat | 1.9 | 0.018 | 57 | 0 | tension before a moment |
+| sfx:pulse | Pulse | 2 | 0.018 | 60 | 0 | a steady low throb under tension |
+| sfx:clock | Clock | 4 | 0.012 | 120 | 0 | time running out |
+| sfx:drone-dark | Drone, dark | 8 | no hit | 240 | no hit | a bed under an opening or a quiet stretch |
+| sfx:drone-tense | Drone, tense | 8 | no hit | 240 | no hit | a bed that holds tension |
+| sfx:tick | Tick | 0.1 | 0.012 | 3 | 0 | a tiny click: a counter, a checklist |
+| sfx:glitch-short | Glitch, short | 0.3 | 0.017 | 9 | 0 | a digital cut, a screen recording |
+| sfx:glitch-long | Glitch, long | 0.8 | 0.02 | 24 | 0 | a longer digital stutter |
+| sfx:shimmer | Shimmer | 2.5 | 0.017 | 75 | 0 | a light sparkle on a reveal or a logo |
 
-Use one with \`add_media\` and the id as asset_id (\`{"asset_id":"sfx:swish","start_seconds":2}\`), or \`add_clip\` of type "audio" with the id as assetId. \`list_assets\` does not list them, and \`get_project\` shows asset="sfx:…". An id that isn't in the kit is refused.
+Use one with \`add_media\` and the id as asset_id (\`{"asset_id":"sfx:impact-deep","start_seconds":4}\` starts it 4 seconds in), or \`add_clip\` of type "audio" with the id as assetId. \`list_assets\` does not list them, and \`get_project\` shows asset="sfx:…". An id that isn't in the kit is refused.
 
 ## Where each kind goes
 
 The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
 
-- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. sfx:braam-low hits one frame in, so it starts one frame early.
+- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. At 30 fps that is the cut itself for every sound whose hit is at its start, but sfx:stinger (9 frames before it) and sfx:braam-low (1 frame before it).
 - **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
 - **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
-- **The stinger** has a short lead-in: it starts 9 frames before its moment.
+- **The stinger** has a short lead-in, so it starts before its moment.
 - **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
 - **Small sounds** (tick, swish, glitches, shimmer) go on small things: a list item appearing, a counter, a logo's sparkle. Keep them quieter than the voice.
 
@@ -1485,6 +1528,20 @@ What makes it work:
 - **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
 - **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
 - **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+
+## Every kind on one project
+
+On a project at 30 fps with an audio track a1: an impact whose hit lands on a cut at frame 120, a second audio track, a whoosh passing on a cut at frame 90 (90 − 7 = 83), a long riser stopping on a cut at frame 300 (300 − 118 = 182), and an echo on the impact. Send them one after another, or in one batch:
+
+\`\`\`json
+[
+  {"op":"add_clip","trackId":"a1","clip":{"id":"hit","type":"audio","assetId":"sfx:impact-deep","start":120,"duration":84,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_track","track":{"id":"a2","kind":"audio","name":"Audio 2"}},
+  {"op":"add_clip","trackId":"a2","clip":{"id":"pass","type":"audio","assetId":"sfx:whoosh-short","start":83,"duration":15,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"a2","clip":{"id":"build","type":"audio","assetId":"sfx:riser-long","start":182,"duration":120,"in":0,"speed":1,"volume":0.7,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"update_clip","clipId":"hit","patch":{"sound":{"echo":0.4,"echoTime":0.25}}}
+]
+\`\`\`
 
 ## Echo, reverb and stereo width
 
@@ -1735,6 +1792,12 @@ How keyframes behave:
 - ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
 
+A push in shaped by hand runs past its size and settles back, as a curve's y above 1 does:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c3","patch":{"keyframes":{"scale":[{"at":0,"value":1,"curve":[0.3,0,0.2,1.4]},{"at":20,"value":1.2}]}}}
+\`\`\`
+
 ## Motion blur
 
 \`motionBlur\` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
@@ -1783,6 +1846,23 @@ Then a 4-second push in that drifts a little right, and the depths: the sky far,
 - To keep a title still, give it depth 0, or put the camera's track before the text track, as here.
 - shake gives a hand-held feel: \`{"amount":0.3,"speed":1}\`, amount 0 to 1 and speed 0.25 to 4. Keep it small, and only where a hand-held camera makes sense. null holds it steady.
 - A camera takes no transitions. To start or end the move softly, ease its keyframes.
+
+## Every motion on one project
+
+On a project with videos c1 and c2 on track v1 (c2 starting where c1 ends) and a text x1 on track t1, one after another: a custom way in on c1, a wipe at the cut into c2, the text sliding in with motion blur, the text laid back like a floor, the text swinging in like a door, a camera track in front of the video and the text, a slow push in that drifts right, and the text kept still under it:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c1","patch":{"transitionIn":{"kind":"custom","frames":12,"from":{"x":0.25,"scale":1.4,"rotation":-8,"opacity":0,"blur":30}}}},
+  {"op":"update_clip","clipId":"c2","patch":{"transitionIn":{"kind":"wipe","frames":15,"direction":"right"}}},
+  {"op":"update_clip","clipId":"x1","patch":{"motionBlur":0.5,"keyframes":{"x":[{"at":0,"value":-0.3,"ease":"ease_out"},{"at":12,"value":0.5}]}}},
+  {"op":"update_clip","clipId":"x1","patch":{"tilt":{"x":65,"y":0}}},
+  {"op":"update_clip","clipId":"x1","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}},
+  {"op":"add_track","track":{"id":"cam","kind":"overlay","name":"Camera"},"index":2},
+  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":60,"value":1.3,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
+  {"op":"update_clip","clipId":"x1","patch":{"depth":0}}
+]
+\`\`\`
 
 ## Text that moves
 
@@ -1957,6 +2037,38 @@ That is 48.75 frames of footage by clip frame 90, out of 90. After frame 90 the 
 The same sums say which frame of the file a clip frame shows: clip frame 35 shows footage frame 20 + 9.375 = 29.375 after in. Use that to put the slow stretch where the moment is, for example the take-off a second into the file.
 
 To take a ramp off, send speed's keyframes as [] and set the one speed you want, then fix the length the same way as for one speed.
+
+## Four changes on one small project
+
+Each of these goes on its own on a project with videos c1 (frames 0 to 30) and c2 (30 to 60) on track v1, both from the first frame of their file. c2 at half speed, smoothed, made twice as long to keep its footage:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c2","patch":{"speed":0.5,"frameBlend":true}},
+  {"op":"trim_clip","clipId":"c2","edge":"end","to":90}
+]
+\`\`\`
+
+c2 played backward over the same 30 frames of its file, so in is now the latest of them:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c2","patch":{"speed":-1,"in":29}}
+\`\`\`
+
+c1 held on its frame 12:
+
+\`\`\`json
+{"op":"update_clip","clipId":"c1","patch":{"speed":0,"in":12}}
+\`\`\`
+
+c2 easing down to half speed, made 40 frames long to keep its 30 frames of footage (40 × (1 + 0.5) ÷ 2 = 30):
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c2","patch":{"keyframes":{"speed":[{"at":0,"value":1,"ease":"ease_in_out"},{"at":40,"value":0.5}]}}},
+  {"op":"trim_clip","clipId":"c2","edge":"end","to":70}
+]
+\`\`\`
 
 ## Speed and the rest of the edit
 
@@ -2244,6 +2356,27 @@ A face in shadow is harder. Brightness on the whole clip also brightens the brig
 
 The mask's x and y are its center and width and height its size, all shares of the frame. feather softens its edge, as a share of its shorter side. If the speaker moves around, skip the mask and ask the person to fix it in the editor.
 
+A mask goes on a video, an image, a nest or an adjustment layer: {"shape":"rect" or "ellipse","x","y","width","height","feather","invert"}. x and y run -1 to 2, width and height 0.01 to 3, as shares of the picture as it is shown (an adjustment layer's, of the frame); feather 0 to 1; invert true shows everything but the mask. null removes it. Keyframes maskX, maskY, maskWidth and maskHeight move and grow it.
+
+## Blend, green screen, corners and flips
+
+- blend is how a clip mixes with what is under it, on a video, image, text, shape, nest or light: "normal", "multiply", "screen", "overlay", "darken", "lighten", "add", "soft-light", "hard-light" or "difference". "screen" and "add" lay light over footage (a flare, a stock light leak, sparks on black); "multiply" darkens, as a shadow does.
+- chroma takes one color out of a video or image, as a green screen does: {"color":"#00ff00","tolerance":T,"softness":S}, tolerance and softness 0 to 1. Raise tolerance until the backdrop is gone, then softness until the edge stops buzzing. null removes it.
+- rounding (0 to 1) rounds a video's or image's corners. transform flipH and flipV (true or false) mirror a clip.
+
+## Every color change on one project
+
+On a project with videos c1 and c2 and an overlay track o1 over them: a bloom on c1, a zoom blur that hits on c2's first frame, a deeper sky on c1, and an adjustment layer on o1 that blurs a face as it moves:
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"c1","patch":{"adjust":{"glow":0.6,"glowSpread":0.6,"glowThreshold":0.7}}},
+  {"op":"update_clip","clipId":"c2","patch":{"keyframes":{"zoomBlur":[{"at":0,"value":0.6,"ease":"ease_out"},{"at":10,"value":0}]}}},
+  {"op":"update_clip","clipId":"c1","patch":{"grade":{"colors":{"blue":{"hue":-8,"saturation":0.25,"lightness":-0.2},"aqua":{"saturation":0.15,"lightness":-0.1}}}}},
+  {"op":"add_clip","trackId":"o1","clip":{"id":"blur1","type":"adjustment","start":0,"duration":180,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"adjust":{"blur":24},"mask":{"shape":"ellipse","x":0.43,"y":0.27,"width":0.12,"height":0.26,"feather":0.3},"keyframes":{"maskX":[{"at":0,"value":0.41},{"at":45,"value":0.43},{"at":89,"value":0.46}],"maskY":[{"at":0,"value":0.28},{"at":89,"value":0.26}]}}}
+]
+\`\`\`
+
 ## Matching a space's style
 
 Before you grade, call \`get_editing_guide\` with the space. If the guide ends with "## This space's style", read its look field, its always and never lists, and its notes.
@@ -2300,21 +2433,31 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 
 ## The eight lights
 
-| light | what it draws | good for | start with |
+| light | what it draws | density 0 to 1 | at angle 0 | starts in | good for | start with |
+| --- | --- | --- | --- | --- | --- | --- |
+| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | up to 10 rings | its streak lies flat | #ffe2b8 and #7fb4ff | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
+| "leak" | two to four large warm patches drifting in from an edge | 2 to 4 patches | it comes in over the left edge, travelling right | #ff7a2f and #ffc46b | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
+| "rays" | a fan of soft beams from its source that shimmer slowly | 3 to 15 beams | they point down | #fff0cc | sky, a window, trees | source on the bright spot |
+| "dust" | small soft motes drifting at several depths | up to 320 motes | they drift right | #fff4dc | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
+| "sparks" | quick bright streaks that fly, fall and die | up to 160 sparks | they are thrown upward, and always fall down | #ffd27a and #ff5a1f | a hit, welding, a celebration | one to two seconds on the moment |
+| "embers" | slow glows that rise, flicker and sway | up to 240 embers | they rise | #ff7a2a and #ffb347 | a fire, a dramatic title | density 0.4, opacity 0.8 |
+| "snow" | flakes falling at several depths | up to 600 flakes | they fall straight down; a positive angle blows them to the left | #ffffff | winter | density 0.5 |
+| "bokeh" | large soft discs that drift and breathe | up to 48 discs | they drift right | #ffd9a8 and #a8d0ff | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
+
+Start from the kind's own colors, the ones it starts in, unless the person wants a tint. Its fields:
+
+| field | range | when left out | what it does |
 | --- | --- | --- | --- |
-| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
-| "leak" | two to four large warm patches drifting in from an edge | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
-| "rays" | a fan of soft beams from its source that shimmer slowly | sky, a window, trees | source on the bright spot |
-| "dust" | small soft motes drifting at several depths | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
-| "sparks" | quick bright streaks that fly, fall and die | a hit, welding, a celebration | one to two seconds on the moment |
-| "embers" | slow glows that rise, flicker and sway | a fire, a dramatic title | density 0.4, opacity 0.8 |
-| "snow" | flakes falling at several depths | winter | density 0.5 |
-| "bokeh" | large soft discs that drift and breathe | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
+| light | one of the eight | needed | the kind |
+| seed | 0 to 999999 | needed | a whole number: another seed is another scatter of the same light |
+| color | a hex color | needed | its tint |
+| color2 | a hex color, or null | null | a second tint |
+| size | 0.1 to 4 | 1 | a flare's glare or a mote's size |
+| density | 0 to 1 | 0.5 | how many: motes, a flare's rings, a leak's patches, rays |
+| speed | 0 to 4 | 1 | how fast it lives; 0 holds it still |
+| angle | -180 to 180 | 0 | degrees clockwise from the kind's own way: a leak at 180 comes in over the right edge |
+| in | whole frames | 0 | how far into its own motion it starts |
 
-Its fields, each with what it does (the guide's Light section has every range and each kind's starting colors):
-
-- light, seed and color are needed. seed is a whole number from 0 to 999999: another seed is another scatter of the same light. color2 is a second tint, or null for one color. Start from the kind's own colors in the guide, unless the person wants a tint.
-- size (0.1 to 4, 1 when left out) is a flare's glare or a mote's size. density (0 to 1, 0.5) is how many: motes, a flare's rings, a leak's patches, rays. speed (0 to 4, 1) is how fast it lives, and 0 holds it still. angle (-180 to 180 degrees) turns the kind's own way: a leak at angle 0 comes in over the left edge, at 180 over the right.
 - transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
@@ -2386,7 +2529,40 @@ The soccer club's goal clip (c9) starts on the shot of the ball hitting the net:
 
 Every adjust number is a keyframe property of the same name, so a glow can swell and settle, and a blur can come and go. Use a punch like this on one or two cuts of a video. On every cut it stops meaning anything.
 
-These are drawn on the graphics card. Where there is none, the preview draws the picture plain and an export stops with a message about effects. Lights need no graphics card and look the same everywhere.
+## Every effect number
+
+These are adjust numbers on a video, an image, a nest or an adjustment layer, like the six color numbers in topic "color-and-looks". 0, or left out, is off, and each is a keyframe property of the same name.
+
+| field | range | what it does |
+| --- | --- | --- |
+| blur | 0 to 200 | softens the whole picture, in project pixels |
+| sharpen | 0 to 1 | crisps the edges |
+| grain | 0 to 1 | film grain |
+| pixelate | 0 to 200 | blocks this many project pixels wide |
+| split | 0 to 1 | red and blue pulled apart |
+| glitch | 0 to 1 | a digital glitch |
+| vhs | 0 to 1 | a worn tape |
+| glow | 0 to 1 | the bright parts laid back over the picture as light |
+| glowSpread | 0 to 1 | how far the glow reaches |
+| glowThreshold | 0 to 1 | how bright a part must be to glow |
+| dirBlur | 0 to 400 | a smear along a line, in project pixels |
+| dirBlurAngle | -180 to 180 | that line's angle in degrees |
+| zoomBlur | 0 to 1 | a smear towards the picture's middle |
+
+Every number from sharpen down is drawn on the graphics card once it is above 0 (glowSpread, glowThreshold and dirBlurAngle only shape glow and dirBlur), and so is a grade; blur is not. Where there is none, the preview draws the picture plain and an export stops with a message about effects. Lights need no graphics card and look the same everywhere.
+
+## A flare and a leak on one project
+
+On a project whose first track is a video track: a track for lights, a lens flare, the flare crossing the frame and fading in and out, and a light leak from the right edge, larger and quicker, at 80%:
+
+\`\`\`json
+[
+  {"op":"add_track","track":{"id":"lights","kind":"overlay","name":"Lights"},"index":1},
+  {"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":0,"duration":90,"blend":"screen","transform":{"x":0.28,"y":0.3,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2},{"at":90,"value":0.8,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
+  {"op":"add_clip","trackId":"lights","clip":{"id":"leak1","type":"light","light":"leak","seed":21,"color":"#ff7a2f","color2":"#ffc46b","angle":180,"size":1.2,"speed":1.5,"start":90,"duration":60,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"}}}
+]
+\`\`\`
 
 ## Checking your work
 

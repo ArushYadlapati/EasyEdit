@@ -69,7 +69,7 @@ A track has a volume too, from 0 to 4. It multiplies the volume of every clip on
 
 ## Sound effects: the kit first
 
-Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". The guide's Sound section lists every id with its length and its hit (the seconds from its start to its loudest moment).
+Most edits need a few sounds: a whoosh on a fast transition, an impact on a title, a riser into a reveal. The built-in kit has them, made by the editor itself, so they need no upload, no storage, no stock search and no credit, in any space. Each is an audio clip whose assetId is its id, like "sfx:impact-hard". Topic "sound-design" lists every id with its length and its hit (the seconds from its start to its loudest moment).
 
 To put a sound's hit on a cut at frame C, start it at C − floor(hit × fps). An impact's hit is at its very start, so it starts on the cut. The soccer club's goal lands at frame 240 at 30 fps:
 

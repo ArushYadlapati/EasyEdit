@@ -185,6 +185,12 @@ How keyframes behave:
 - ease is "linear" (the default), "ease_in", "ease_out", "ease_in_out" or "hold", and it shapes the travel to the next keyframe. curve [x1, y1, x2, y2] shapes it by hand instead.
 - A split keeps both pieces on the same curve, so a push carries on across the cut.
 
+A push in shaped by hand runs past its size and settles back, as a curve's y above 1 does:
+
+```json
+{"op":"update_clip","clipId":"c3","patch":{"keyframes":{"scale":[{"at":0,"value":1,"curve":[0.3,0,0.2,1.4]},{"at":20,"value":1.2}]}}}
+```
+
 ## Motion blur
 
 `motionBlur` (0 to 1) on a video, image, text, shape or nest smears it along its way while keyframes or a transition move, size or turn it. It is the share of a frame the shutter is open: 0.5 is what most cameras film with, and is the one to use. A clip that stands still is never blurred and costs nothing, a "hold" stays a jump, and a whip keeps its own smear.
@@ -233,6 +239,23 @@ Then a 4-second push in that drifts a little right, and the depths: the sky far,
 - To keep a title still, give it depth 0, or put the camera's track before the text track, as here.
 - shake gives a hand-held feel: `{"amount":0.3,"speed":1}`, amount 0 to 1 and speed 0.25 to 4. Keep it small, and only where a hand-held camera makes sense. null holds it steady.
 - A camera takes no transitions. To start or end the move softly, ease its keyframes.
+
+## Every motion on one project
+
+On a project with videos c1 and c2 on track v1 (c2 starting where c1 ends) and a text x1 on track t1, one after another: a custom way in on c1, a wipe at the cut into c2, the text sliding in with motion blur, the text laid back like a floor, the text swinging in like a door, a camera track in front of the video and the text, a slow push in that drifts right, and the text kept still under it:
+
+```json
+[
+  {"op":"update_clip","clipId":"c1","patch":{"transitionIn":{"kind":"custom","frames":12,"from":{"x":0.25,"scale":1.4,"rotation":-8,"opacity":0,"blur":30}}}},
+  {"op":"update_clip","clipId":"c2","patch":{"transitionIn":{"kind":"wipe","frames":15,"direction":"right"}}},
+  {"op":"update_clip","clipId":"x1","patch":{"motionBlur":0.5,"keyframes":{"x":[{"at":0,"value":-0.3,"ease":"ease_out"},{"at":12,"value":0.5}]}}},
+  {"op":"update_clip","clipId":"x1","patch":{"tilt":{"x":65,"y":0}}},
+  {"op":"update_clip","clipId":"x1","patch":{"keyframes":{"tiltY":[{"at":0,"value":-80,"ease":"ease_out"},{"at":15,"value":0}]}}},
+  {"op":"add_track","track":{"id":"cam","kind":"overlay","name":"Camera"},"index":2},
+  {"op":"add_clip","trackId":"cam","clip":{"id":"push","type":"camera","start":0,"duration":60,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"},"keyframes":{"scale":[{"at":0,"value":1},{"at":60,"value":1.3,"ease":"ease_in_out"}],"x":[{"at":0,"value":0.5},{"at":60,"value":0.56}]}}},
+  {"op":"update_clip","clipId":"x1","patch":{"depth":0}}
+]
+```
 
 ## Text that moves
 

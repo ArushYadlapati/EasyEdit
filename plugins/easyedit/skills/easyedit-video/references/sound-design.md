@@ -15,46 +15,46 @@ Read this when you add whooshes, impacts, risers or other sound effects, time th
 
 ## The kit
 
-The guide's Sound section lists every sound with its length and its hit in seconds. Here they are in frames at 30 fps: a clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down.
+Every sound with its length and its hit (its anchor: the seconds from its start to the moment it lands), in seconds and in frames at 30 fps. A clip of one may run at most its length, and its hit is that many frames after its start. At another fps, multiply the seconds by that fps and round down: start = cut − floor(hit × fps), and a clip of one runs at most floor(seconds × fps) frames at speed 1.
 
-| id | name | frames at 30 fps | hit at frame | what it is for |
-| --- | --- | --- | --- | --- |
-| sfx:whoosh-short | Whoosh, short | 15 | 7 | a quick pass on a whip, a push or a fast slide |
-| sfx:whoosh-long | Whoosh, long | 36 | 22 | a slower pass, a title flying in |
-| sfx:whoosh-deep | Whoosh, deep | 27 | 15 | a heavy pass into a dark or big shot |
-| sfx:swish | Swish | 7 | 3 | a small, light move: a sticker, a list item |
-| sfx:impact-hard | Impact, hard | 36 | 0 | a title or a cut that lands, heard on any speaker |
-| sfx:impact-deep | Impact, deep | 84 | 0 | a big low hit for headphones and big speakers |
-| sfx:impact-metal | Impact, metal | 66 | 0 | a hit with a ring: tools, gates, machines |
-| sfx:boom | Boom | 90 | 0 | the biggest moment of a trailer |
-| sfx:sub-drop | Sub drop | 66 | 0 | weight under a hit, felt more than heard |
-| sfx:stinger | Stinger | 54 | 9 | a short shock with a quick lead-in |
-| sfx:riser-short | Riser, short | 45 | 43 | a quick build into a cut |
-| sfx:riser-long | Riser, long | 120 | 118 | a long build into a title or a reveal |
-| sfx:riser-tonal | Riser, tonal | 90 | 88 | a build with a pitch, under music |
-| sfx:reverse-swell | Reverse swell | 60 | 58 | a soft rush that stops on the cut |
-| sfx:braam-high | Horn, high | 75 | 0 | a bright trailer horn on a title |
-| sfx:braam-low | Horn, low | 90 | 1 | the deep trailer horn, for the end card |
-| sfx:heartbeat | Heartbeat | 57 | 0 | tension before a moment |
-| sfx:pulse | Pulse | 60 | 0 | a steady low throb under tension |
-| sfx:clock | Clock | 120 | 0 | time running out |
-| sfx:drone-dark | Drone, dark | 240 | no hit | a bed under an opening or a quiet stretch |
-| sfx:drone-tense | Drone, tense | 240 | no hit | a bed that holds tension |
-| sfx:tick | Tick | 3 | 0 | a tiny click: a counter, a checklist |
-| sfx:glitch-short | Glitch, short | 9 | 0 | a digital cut, a screen recording |
-| sfx:glitch-long | Glitch, long | 24 | 0 | a longer digital stutter |
-| sfx:shimmer | Shimmer | 75 | 0 | a light sparkle on a reveal or a logo |
+| id | name | seconds | hit at (s) | frames at 30 fps | hit at frame | what it is for |
+| --- | --- | --- | --- | --- | --- | --- |
+| sfx:whoosh-short | Whoosh, short | 0.5 | 0.26 | 15 | 7 | a quick pass on a whip, a push or a fast slide |
+| sfx:whoosh-long | Whoosh, long | 1.2 | 0.75 | 36 | 22 | a slower pass, a title flying in |
+| sfx:whoosh-deep | Whoosh, deep | 0.9 | 0.5 | 27 | 15 | a heavy pass into a dark or big shot |
+| sfx:swish | Swish | 0.25 | 0.11 | 7 | 3 | a small, light move: a sticker, a list item |
+| sfx:impact-hard | Impact, hard | 1.2 | 0.016 | 36 | 0 | a title or a cut that lands, heard on any speaker |
+| sfx:impact-deep | Impact, deep | 2.8 | 0.016 | 84 | 0 | a big low hit for headphones and big speakers |
+| sfx:impact-metal | Impact, metal | 2.2 | 0.017 | 66 | 0 | a hit with a ring: tools, gates, machines |
+| sfx:boom | Boom | 3 | 0.02 | 90 | 0 | the biggest moment of a trailer |
+| sfx:sub-drop | Sub drop | 2.2 | 0.019 | 66 | 0 | weight under a hit, felt more than heard |
+| sfx:stinger | Stinger | 1.8 | 0.31 | 54 | 9 | a short shock with a quick lead-in |
+| sfx:riser-short | Riser, short | 1.5 | 1.44 | 45 | 43 | a quick build into a cut |
+| sfx:riser-long | Riser, long | 4 | 3.94 | 120 | 118 | a long build into a title or a reveal |
+| sfx:riser-tonal | Riser, tonal | 3 | 2.94 | 90 | 88 | a build with a pitch, under music |
+| sfx:reverse-swell | Reverse swell | 2 | 1.96 | 60 | 58 | a soft rush that stops on the cut |
+| sfx:braam-high | Horn, high | 2.5 | 0.033 | 75 | 0 | a bright trailer horn on a title |
+| sfx:braam-low | Horn, low | 3 | 0.046 | 90 | 1 | the deep trailer horn, for the end card |
+| sfx:heartbeat | Heartbeat | 1.9 | 0.018 | 57 | 0 | tension before a moment |
+| sfx:pulse | Pulse | 2 | 0.018 | 60 | 0 | a steady low throb under tension |
+| sfx:clock | Clock | 4 | 0.012 | 120 | 0 | time running out |
+| sfx:drone-dark | Drone, dark | 8 | no hit | 240 | no hit | a bed under an opening or a quiet stretch |
+| sfx:drone-tense | Drone, tense | 8 | no hit | 240 | no hit | a bed that holds tension |
+| sfx:tick | Tick | 0.1 | 0.012 | 3 | 0 | a tiny click: a counter, a checklist |
+| sfx:glitch-short | Glitch, short | 0.3 | 0.017 | 9 | 0 | a digital cut, a screen recording |
+| sfx:glitch-long | Glitch, long | 0.8 | 0.02 | 24 | 0 | a longer digital stutter |
+| sfx:shimmer | Shimmer | 2.5 | 0.017 | 75 | 0 | a light sparkle on a reveal or a logo |
 
-Use one with `add_media` and the id as asset_id (`{"asset_id":"sfx:swish","start_seconds":2}`), or `add_clip` of type "audio" with the id as assetId. `list_assets` does not list them, and `get_project` shows asset="sfx:…". An id that isn't in the kit is refused.
+Use one with `add_media` and the id as asset_id (`{"asset_id":"sfx:impact-deep","start_seconds":4}` starts it 4 seconds in), or `add_clip` of type "audio" with the id as assetId. `list_assets` does not list them, and `get_project` shows asset="sfx:…". An id that isn't in the kit is refused.
 
 ## Where each kind goes
 
 The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
 
-- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. sfx:braam-low hits one frame in, so it starts one frame early.
+- **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. At 30 fps that is the cut itself for every sound whose hit is at its start, but sfx:stinger (9 frames before it) and sfx:braam-low (1 frame before it).
 - **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
 - **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
-- **The stinger** has a short lead-in: it starts 9 frames before its moment.
+- **The stinger** has a short lead-in, so it starts before its moment.
 - **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
 - **Small sounds** (tick, swish, glitches, shimmer) go on small things: a list item appearing, a counter, a logo's sparkle. Keep them quieter than the voice.
 
@@ -96,6 +96,20 @@ What makes it work:
 - **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
 - **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
 - **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+
+## Every kind on one project
+
+On a project at 30 fps with an audio track a1: an impact whose hit lands on a cut at frame 120, a second audio track, a whoosh passing on a cut at frame 90 (90 − 7 = 83), a long riser stopping on a cut at frame 300 (300 − 118 = 182), and an echo on the impact. Send them one after another, or in one batch:
+
+```json
+[
+  {"op":"add_clip","trackId":"a1","clip":{"id":"hit","type":"audio","assetId":"sfx:impact-deep","start":120,"duration":84,"in":0,"speed":1,"volume":1,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_track","track":{"id":"a2","kind":"audio","name":"Audio 2"}},
+  {"op":"add_clip","trackId":"a2","clip":{"id":"pass","type":"audio","assetId":"sfx:whoosh-short","start":83,"duration":15,"in":0,"speed":1,"volume":0.8,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"add_clip","trackId":"a2","clip":{"id":"build","type":"audio","assetId":"sfx:riser-long","start":182,"duration":120,"in":0,"speed":1,"volume":0.7,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"update_clip","clipId":"hit","patch":{"sound":{"echo":0.4,"echoTime":0.25}}}
+]
+```
 
 ## Echo, reverb and stereo width
 

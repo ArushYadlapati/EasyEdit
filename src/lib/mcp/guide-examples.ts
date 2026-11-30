@@ -1,10 +1,11 @@
-import type { OpInput } from "@/lib/timeline";
+import type { Keyframes, OpInput } from "@/lib/timeline";
 import type { MediaItem } from "./tools/add-media";
 
 // Example ops for agents, as the notes of the work that built each feature give them, kept in one place so that what
 // agents are shown is what the tests apply. Each list is applied, as written and in its order, by the test named
 // above it, on that test's sample project (so its clip and track ids are that project's). The editing guide prints
-// some of them word for word (guide.ts).
+// at most one of them a section, word for word (guide.ts); the skill topics print the others agents are shown, where
+// tests/skills/library.test.ts holds each to its constant and applies it.
 
 // The transform a clip is added with when it is placed as the frame's middle: as DEFAULT_TRANSFORM.
 const MIDDLE = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" } as const;
@@ -169,6 +170,10 @@ export const EXAMPLE_SNOW_SPLIT = { op: "split_clip", clipId: "snow1", at: 210, 
 // The right piece becomes embers that add to the picture: the kind alone changes nothing else, so its colours go with it.
 export const EXAMPLE_SNOW_TO_EMBERS = { op: "update_clip", clipId: "snow2", patch: { light: "embers", color: "#ff7a2a", color2: "#ffb347", blend: "add" } } satisfies OpInput;
 export const LIGHT_EXAMPLES: OpInput[] = [EXAMPLE_LIGHTS_TRACK, EXAMPLE_FLARE, EXAMPLE_FLARE_CROSSING, EXAMPLE_LEAK, EXAMPLE_SNOW, EXAMPLE_SNOW_LIGHTER, EXAMPLE_SNOW_SPLIT, EXAMPLE_SNOW_TO_EMBERS];
+
+// A push in shaped by hand: it runs past its size and settles back, as a curve's y above 1 does. The
+// transitions-and-motion topic prints it; tests/skills/library.test.ts applies it to a video and a text.
+export const EXAMPLE_CURVED_KEYFRAMES: Keyframes = { scale: [{ at: 0, value: 1, curve: [0.3, 0, 0.2, 1.4] }, { at: 20, value: 1.2 }] };
 
 // Transitions' eases, curves and new kinds: tests/timeline/transition-parts.test.ts, "every example in the notes is
 // taken as written", on a project with a video c1.

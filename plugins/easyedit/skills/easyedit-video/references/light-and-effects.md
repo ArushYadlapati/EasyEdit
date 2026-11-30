@@ -15,21 +15,31 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 
 ## The eight lights
 
-| light | what it draws | good for | start with |
+| light | what it draws | density 0 to 1 | at angle 0 | starts in | good for | start with |
+| --- | --- | --- | --- | --- | --- | --- |
+| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | up to 10 rings | its streak lies flat | #ffe2b8 and #7fb4ff | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
+| "leak" | two to four large warm patches drifting in from an edge | 2 to 4 patches | it comes in over the left edge, travelling right | #ff7a2f and #ffc46b | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
+| "rays" | a fan of soft beams from its source that shimmer slowly | 3 to 15 beams | they point down | #fff0cc | sky, a window, trees | source on the bright spot |
+| "dust" | small soft motes drifting at several depths | up to 320 motes | they drift right | #fff4dc | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
+| "sparks" | quick bright streaks that fly, fall and die | up to 160 sparks | they are thrown upward, and always fall down | #ffd27a and #ff5a1f | a hit, welding, a celebration | one to two seconds on the moment |
+| "embers" | slow glows that rise, flicker and sway | up to 240 embers | they rise | #ff7a2a and #ffb347 | a fire, a dramatic title | density 0.4, opacity 0.8 |
+| "snow" | flakes falling at several depths | up to 600 flakes | they fall straight down; a positive angle blows them to the left | #ffffff | winter | density 0.5 |
+| "bokeh" | large soft discs that drift and breathe | up to 48 discs | they drift right | #ffd9a8 and #a8d0ff | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
+
+Start from the kind's own colors, the ones it starts in, unless the person wants a tint. Its fields:
+
+| field | range | when left out | what it does |
 | --- | --- | --- | --- |
-| "flare" | a bright core, a streak and soft rings on a line through the frame's middle | a sunlit shot, a title reveal | source near x 0.28, y 0.3; key x to sweep it |
-| "leak" | two to four large warm patches drifting in from an edge | a cut between warm memories, an opening | 30 to 45 frames over a cut, opacity 0.7 |
-| "rays" | a fan of soft beams from its source that shimmer slowly | sky, a window, trees | source on the bright spot |
-| "dust" | small soft motes drifting at several depths | a workshop, a kitchen, an old room | density 0.3 to 0.5, opacity 0.6 |
-| "sparks" | quick bright streaks that fly, fall and die | a hit, welding, a celebration | one to two seconds on the moment |
-| "embers" | slow glows that rise, flicker and sway | a fire, a dramatic title | density 0.4, opacity 0.8 |
-| "snow" | flakes falling at several depths | winter | density 0.5 |
-| "bokeh" | large soft discs that drift and breathe | a dreamy shot, a product, a city at night | size 1 to 1.5, opacity 0.6 |
+| light | one of the eight | needed | the kind |
+| seed | 0 to 999999 | needed | a whole number: another seed is another scatter of the same light |
+| color | a hex color | needed | its tint |
+| color2 | a hex color, or null | null | a second tint |
+| size | 0.1 to 4 | 1 | a flare's glare or a mote's size |
+| density | 0 to 1 | 0.5 | how many: motes, a flare's rings, a leak's patches, rays |
+| speed | 0 to 4 | 1 | how fast it lives; 0 holds it still |
+| angle | -180 to 180 | 0 | degrees clockwise from the kind's own way: a leak at 180 comes in over the right edge |
+| in | whole frames | 0 | how far into its own motion it starts |
 
-Its fields, each with what it does (the guide's Light section has every range and each kind's starting colors):
-
-- light, seed and color are needed. seed is a whole number from 0 to 999999: another seed is another scatter of the same light. color2 is a second tint, or null for one color. Start from the kind's own colors in the guide, unless the person wants a tint.
-- size (0.1 to 4, 1 when left out) is a flare's glare or a mote's size. density (0 to 1, 0.5) is how many: motes, a flare's rings, a leak's patches, rays. speed (0 to 4, 1) is how fast it lives, and 0 holds it still. angle (-180 to 180 degrees) turns the kind's own way: a leak at angle 0 comes in over the left edge, at 180 over the right.
 - transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
@@ -101,7 +111,40 @@ The soccer club's goal clip (c9) starts on the shot of the ball hitting the net:
 
 Every adjust number is a keyframe property of the same name, so a glow can swell and settle, and a blur can come and go. Use a punch like this on one or two cuts of a video. On every cut it stops meaning anything.
 
-These are drawn on the graphics card. Where there is none, the preview draws the picture plain and an export stops with a message about effects. Lights need no graphics card and look the same everywhere.
+## Every effect number
+
+These are adjust numbers on a video, an image, a nest or an adjustment layer, like the six color numbers in topic "color-and-looks". 0, or left out, is off, and each is a keyframe property of the same name.
+
+| field | range | what it does |
+| --- | --- | --- |
+| blur | 0 to 200 | softens the whole picture, in project pixels |
+| sharpen | 0 to 1 | crisps the edges |
+| grain | 0 to 1 | film grain |
+| pixelate | 0 to 200 | blocks this many project pixels wide |
+| split | 0 to 1 | red and blue pulled apart |
+| glitch | 0 to 1 | a digital glitch |
+| vhs | 0 to 1 | a worn tape |
+| glow | 0 to 1 | the bright parts laid back over the picture as light |
+| glowSpread | 0 to 1 | how far the glow reaches |
+| glowThreshold | 0 to 1 | how bright a part must be to glow |
+| dirBlur | 0 to 400 | a smear along a line, in project pixels |
+| dirBlurAngle | -180 to 180 | that line's angle in degrees |
+| zoomBlur | 0 to 1 | a smear towards the picture's middle |
+
+Every number from sharpen down is drawn on the graphics card once it is above 0 (glowSpread, glowThreshold and dirBlurAngle only shape glow and dirBlur), and so is a grade; blur is not. Where there is none, the preview draws the picture plain and an export stops with a message about effects. Lights need no graphics card and look the same everywhere.
+
+## A flare and a leak on one project
+
+On a project whose first track is a video track: a track for lights, a lens flare, the flare crossing the frame and fading in and out, and a light leak from the right edge, larger and quicker, at 80%:
+
+```json
+[
+  {"op":"add_track","track":{"id":"lights","kind":"overlay","name":"Lights"},"index":1},
+  {"op":"add_clip","trackId":"lights","clip":{"id":"flare1","type":"light","light":"flare","seed":7,"color":"#ffe2b8","color2":"#7fb4ff","start":0,"duration":90,"blend":"screen","transform":{"x":0.28,"y":0.3,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}},
+  {"op":"update_clip","clipId":"flare1","patch":{"keyframes":{"x":[{"at":0,"value":0.2},{"at":90,"value":0.8,"ease":"ease_in_out"}]},"transitionIn":{"kind":"fade","frames":12},"transitionOut":{"kind":"fade","frames":12}}},
+  {"op":"add_clip","trackId":"lights","clip":{"id":"leak1","type":"light","light":"leak","seed":21,"color":"#ff7a2f","color2":"#ffc46b","angle":180,"size":1.2,"speed":1.5,"start":90,"duration":60,"blend":"screen","transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":0.8,"fit":"cover"}}}
+]
+```
 
 ## Checking your work
 
