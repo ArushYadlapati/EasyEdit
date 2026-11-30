@@ -1,4 +1,5 @@
-import type { CameraClip, CameraShake, Clip, KeyframeProp, Track, Transform } from "./types";
+import { effectiveTransform } from "./keyframes";
+import type { CameraClip, CameraShake, Clip, KeyframeProp, TimelineDoc, Track, Transform } from "./types";
 
 // Cameras: clips with no picture that move every clip on the tracks under their own (types.ts CameraClip). This file
 // has what the rest needs to know about them: what a camera keys, how near each kind of clip is to it, which camera
@@ -185,26 +186,31 @@ export function cameraPeakZoom(tracks: readonly Track[], trackAt: number, clip: 
   return peak;
 }
 
-// Whether the cameras move two clips alike at every frame from `from` up to (not including) `to`: under the same
-// camera, or under none, at the same depth. A clip no camera moves (an adjustment layer, or one at depth 0) counts as
-// under none. Something read through one clip's own place and written to the other's (Follow, a mask that follows)
-// lands on the thing only where this holds.
-export function movedAlike(tracks: readonly Track[], a: Clip, b: Clip, from: number, to: number): boolean {
+// Whether the cameras move two clips alike at every frame from `from` up to (not including) `to`: whatever moves each
+// (the camera over its track at its depth, or none) draws it through the same move at each of those frames. So one
+// camera at one depth does, and so does a camera at rest, or one that moves only outside those frames, whatever is
+// over the other. A clip no camera moves (an adjustment layer, or one at depth 0) is drawn as it is. Something read
+// through one clip's own place and written to the other's (Follow, a mask that follows) lands on the thing only where
+// this holds.
+export function movedAlike(doc: Pick<TimelineDoc, "tracks" | "width" | "height" | "fps">, a: Clip, b: Clip, from: number, to: number): boolean {
+  const tracks = doc.tracks;
   const reach = (clip: Clip) => ({ at: tracks.findIndex((track) => track.clips.includes(clip)), depth: takesDepth(clip) ? depthOf(clip) : 0 });
   const [one, two] = [reach(a), reach(b)];
   if ((one.depth <= 0 && two.depth <= 0) || !hasCamera(tracks)) return true;
-  if (one.depth !== two.depth && one.depth > 0 && two.depth > 0) {
-    // Moved alike only where neither is moved at all.
-    for (let frame = from; frame < to; frame++) {
-      const on = camerasAt(tracks, frame);
-      if (cameraOver(on, one.at) || cameraOver(on, two.at)) return false;
-    }
-    return true;
-  }
   for (let frame = from; frame < to; frame++) {
     const on = camerasAt(tracks, frame);
-    const seen = (clip: { at: number; depth: number }) => (clip.depth > 0 ? cameraOver(on, clip.at) : null);
-    if (seen(one) !== seen(two)) return false;
+    if (on.length === 0) continue;
+    const move = (clip: { at: number; depth: number }) => {
+      const camera = clip.depth > 0 ? cameraOver(on, clip.at) : null;
+      return camera ? cameraMatrix(cameraView(camera, effectiveTransform(camera, frame), frame, doc), clip.depth, doc) : STILL;
+    };
+    if (!sameMove(move(one), move(two))) return false;
   }
   return true;
 }
+
+type Move = ReturnType<typeof cameraMatrix>;
+const STILL: Move = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+// Two moves that place every point of a frame the same, to far under a pixel: rounding is never a difference.
+const sameMove = (m: Move, n: Move) =>
+  Math.abs(m.a - n.a) < 1e-9 && Math.abs(m.b - n.b) < 1e-9 && Math.abs(m.c - n.c) < 1e-9 && Math.abs(m.d - n.d) < 1e-9 && Math.abs(m.e - n.e) < 1e-6 && Math.abs(m.f - n.f) < 1e-6;

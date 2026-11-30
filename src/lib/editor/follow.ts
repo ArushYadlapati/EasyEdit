@@ -69,7 +69,7 @@ export function followPlan(doc: TimelineDoc, followerId: string, playhead: numbe
   const from = Math.max(follower.start, video.start);
   const to = Math.min(follower.start + follower.duration, video.start + video.duration);
   if (to - from > FOLLOW_MAX_SECONDS * doc.fps) return { ok: false, why: "too-long" };
-  if (!movedAlike(doc.tracks, follower, video, from, to)) return { ok: false, why: "camera" };
+  if (!movedAlike(doc, follower, video, from, to)) return { ok: false, why: "camera" };
   return { ok: true, follower, video, from, to, at: playhead, u, v };
 }
 
