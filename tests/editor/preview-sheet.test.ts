@@ -184,6 +184,19 @@ describe("planPreviewSheet", () => {
     expect(planned.plan.missing).toBeUndefined();
   });
 
+  it("a clip whose slow motion is smoothed is asked for as two frames, as the dashboard picture asks for it, and its still as one", () => {
+    const planned = planPreviewSheet(oneVideo({ speed: 0.5, frameBlend: true }), lib({ a: assetView() }));
+    if (planned.kind !== "draw") throw new Error("expected a sheet");
+    expect(planned.tiles[0].sources).toEqual([{ clipId: "c1", kind: "video", fileId: "prev-a", seconds: 0.5, stillId: "post-a", blend: true }]);
+    const plain = planPreviewSheet(oneVideo({ speed: 0.5 }), lib({ a: assetView() }));
+    if (plain.kind !== "draw") throw new Error("expected a sheet");
+    expect(plain.tiles[0].sources[0]).not.toHaveProperty("blend");
+    const large = assetView({ previewStatus: "failed", previewFileId: null, sizeBytes: 300 * 1024 * 1024 });
+    const still = planPreviewSheet(oneVideo({ speed: 0.5, frameBlend: true }), lib({ a: large }));
+    if (still.kind !== "draw") throw new Error("expected a sheet");
+    expect(still.tiles[0].sources).toEqual([{ clipId: "c1", kind: "video", fileId: null, seconds: 0.5, stillId: "post-a" }]);
+  });
+
   it("a sheet with every picture in place names no stand-ins at all, so its plan is as it always was", () => {
     const planned = planPreviewSheet(oneVideo(), lib({ a: assetView() }));
     if (planned.kind !== "draw") throw new Error("expected a sheet");

@@ -28,6 +28,15 @@ describe("browserPreviewSheetDeps", () => {
     expect(decodeImage).toHaveBeenCalledWith(blob, 640);
   });
 
+  it("a clip whose slow motion is smoothed is decoded as two frames, at the same size", async () => {
+    const picture = { image: {} as ImageBitmap, width: 640, height: 360 };
+    vi.mocked(decodeVideoFrame).mockResolvedValue(picture);
+    const deps = browserPreviewSheetDeps(pretendMediaServices([]));
+    const blob = new Blob(["x"]);
+    expect(await deps.decodeVideo(blob, 0.5, "c1", true)).toBe(picture);
+    expect(decodeVideoFrame).toHaveBeenCalledWith(blob, 0.5, 640, true);
+  });
+
   it("a decode that throws answers null", async () => {
     vi.mocked(decodeImage).mockRejectedValue(new Error("not an image"));
     vi.mocked(decodeVideoFrame).mockRejectedValue(new Error("no decoder"));

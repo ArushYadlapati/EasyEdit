@@ -102,7 +102,8 @@ function frameSources(
     }
     const file = playbackFileFor(asset);
     const stillId = posterFileFor(asset);
-    if (file.fileId !== null) sources.push({ clipId: want.clipId, kind: want.type, fileId: file.fileId, seconds: want.seconds, stillId });
+    // A clip whose slow motion is smoothed is drawn from two frames of its file, as the dashboard picture draws it.
+    if (file.fileId !== null) sources.push({ clipId: want.clipId, kind: want.type, fileId: file.fileId, seconds: want.seconds, stillId, ...(want.blend && { blend: true as const }) });
     else if (file.why === "uploading" || file.why === "preparing") wait = true;
     else if (file.why === "no-preview" && stillId !== null) sources.push({ clipId: want.clipId, kind: want.type, fileId: null, seconds: want.seconds, stillId });
     else missing = true;

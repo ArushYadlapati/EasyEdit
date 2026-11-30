@@ -8,11 +8,13 @@ import { browserThumbnailDeps } from "./thumbnail-deps";
 export const PREVIEW_SHEET_SOURCE_MAX_SIDE = 640;
 
 // What drawing a contact sheet needs from this page: all that a thumbnail needs, with every picture decoded smaller.
-// A decode that throws answers null, so the still is drawn instead.
+// A decode that throws answers null, so the still is drawn instead. A clip whose slow motion is smoothed is decoded as
+// two frames, and a plain clip's decoder is called as it always was.
 export function browserPreviewSheetDeps(media: MediaServices): PreviewSheetDeps {
   return {
     ...browserThumbnailDeps(media),
-    decodeVideo: (blob, seconds) => decodeVideoFrame(blob, seconds, PREVIEW_SHEET_SOURCE_MAX_SIDE).catch(() => null),
+    decodeVideo: (blob, seconds, _clipId, blend) =>
+      (blend ? decodeVideoFrame(blob, seconds, PREVIEW_SHEET_SOURCE_MAX_SIDE, true) : decodeVideoFrame(blob, seconds, PREVIEW_SHEET_SOURCE_MAX_SIDE)).catch(() => null),
     decodeImage: (blob) => decodeImage(blob, PREVIEW_SHEET_SOURCE_MAX_SIDE).catch(() => null),
   };
 }
