@@ -1,6 +1,6 @@
-import { agentStockById } from "@/lib/stock/agent";
+import { stockById } from "@/lib/stock/agent";
 import { IMPORT_MESSAGES, importFailure, importStock, stockAddedToday, type Imported, type StockStorage } from "@/lib/stock/import";
-import type { AgentStockItem } from "@/lib/stock/types";
+import type { StockItem } from "@/lib/stock/types";
 import { NO_STOCK } from "./tools/search-stock";
 import { escapeQuoted } from "@/lib/timeline/describe";
 import type { SpaceToolContext } from "./types";
@@ -20,7 +20,7 @@ export const outOfTime = (added: number) =>
   `Stopped after ${added === 1 ? "1 stock file" : `${added} stock files`}, to answer in time. ${added === 1 ? "It is" : "They are"} in the space's media now. Send the same call again: what is in already is used, not fetched again.\nNothing was applied to the timeline.`;
 export const tooManyStock = (limit: number) => `At most ${limit} stock items per add_media call: each is fetched and stored first. Send the rest in another call.`;
 
-function noteOf(i: number, item: AgentStockItem, { asset, reused }: Imported): string {
+function noteOf(i: number, item: StockItem, { asset, reused }: Imported): string {
   const where = reused ? "was already in this space's media" : "is now in this space's media";
   const credit = item.credit ? ` Put this credit in the video's description: ${item.credit}` : "";
   return `items[${i}]: stock ${item.id} ("${escapeQuoted(item.title)}", ${item.license}) ${where} as asset ${asset.id}.${credit}`;
@@ -33,10 +33,10 @@ export async function withStockAssets<T extends StockNamed>(ctx: SpaceToolContex
   if (!ctx.stock) return { ok: false, text: NO_STOCK };
   if (stock.length > ctx.limits.connectorStockItems) return { ok: false, text: tooManyStock(ctx.limits.connectorStockItems) };
 
-  const deps = { pexelsKey: ctx.stock.pexelsKey, fetch: ctx.fetch };
-  const found = await Promise.all(stock.map(({ id }) => agentStockById(deps, id)));
+  const deps = { keys: ctx.stock.keys, fetch: ctx.fetch };
+  const found = await Promise.all(stock.map(({ id }) => stockById(deps, id)));
   for (const [k, result] of found.entries()) if (!result.ok) return { ok: false, text: `items[${stock[k].i}]: ${result.message}\nNothing was applied.` };
-  const picked = found.map((result) => (result as { ok: true; value: AgentStockItem }).value);
+  const picked = found.map((result) => (result as { ok: true; value: StockItem }).value);
 
   if ((await stockAddedToday(ctx.db, ctx.user.id)) >= ctx.limits.connectorStockPerDay) return { ok: false, text: IMPORT_MESSAGES.dayUsedUp(ctx.limits.connectorStockPerDay) };
   let drive: StockStorage | null;

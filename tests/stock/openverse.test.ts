@@ -3,8 +3,10 @@ import { BufferSource } from "mediabunny";
 import { describe, expect, it } from "vitest";
 import { probeMedia } from "@/workers/probe-media";
 import { jpegSize } from "@/lib/stock/jpeg";
-import { audioSearchUrl, isAudioFile, readAudio, readAudioSearch } from "@/lib/stock/openverse";
-import { agentItemOf, readOne, sizedPicture } from "@/lib/stock/pexels";
+import { isOpenverseFile as isAudioFile, openverseSearchUrl, readOpenverseAudio as readAudio, readOpenverseImage, readOpenverseSearch } from "@/lib/stock/openverse";
+
+const audioSearchUrl = (kind: "music" | "sound", query: string, page: number) => openverseSearchUrl(kind, query, page);
+const readAudioSearch = (body: unknown, page: number) => readOpenverseSearch("music", body, page);
 
 const ID = "eab8a6e2-0ac8-4615-9e0d-ebde30523783";
 // One result as Openverse sends it (cut down to what is read).
@@ -34,8 +36,9 @@ describe("Openverse's audio, as an agent is shown it", () => {
 
   it("reads a CC0 sound with no credit, and a CC BY one with the credit line its licence asks for", () => {
     expect(readAudio(whoosh())).toEqual({
-      id: `audio:${ID}`, kind: "audio", title: "Deep Whoosh #1", seconds: 3.2, width: null, height: null, by: "Kinoton",
+      id: `openverse:audio:${ID}`, source: "openverse", kind: "audio", title: "Deep Whoosh #1", seconds: 3.2, width: null, height: null, by: "Kinoton", byUrl: null,
       license: "CC0", credit: null, page: "https://freesound.org/people/Kinoton/sounds/351256", thumb: null,
+      preview: "https://cdn.freesound.org/previews/351/351256_2247456-hq.mp3",
       file: "https://cdn.freesound.org/previews/351/351256_2247456-hq.mp3", fileName: "deep-whoosh-1-openverse-eab8a6e20ac84615.mp3",
     });
     expect(readAudio(whoosh({ license: "by", license_version: "4.0" }))).toMatchObject({
@@ -68,17 +71,57 @@ describe("Openverse's audio, as an agent is shown it", () => {
   });
 });
 
-describe("Pexels, as an agent is shown it", () => {
-  const photo = { id: 1181244, width: 6000, height: 4000, url: "https://www.pexels.com/photo/team-at-work-1181244/", photographer: "Christina", src: { large2x: "https://images.pexels.com/photos/1181244/a.jpeg?auto=compress&h=650&w=940", medium: "https://images.pexels.com/photos/1181244/a.jpeg?h=350" } };
-
-  it("reads one photo by id, titled from its page's words, with no credit", () => {
-    const item = agentItemOf(readOne("image", photo)!);
-    expect(item).toMatchObject({ id: "image:1181244", kind: "image", title: "team at work", license: "Pexels", credit: null, fileName: "team-at-work-pexels-1181244.jpg" });
+describe("Openverse's photos", () => {
+  const PHOTO = "e6f1e363-050d-4fcd-99c8-f9e13bd7b8f0";
+  // One result as Openverse sends it (from a real answer, cut down to what is read).
+  const sunset = (over: Record<string, unknown> = {}) => ({
+    id: PHOTO,
+    title: "ocean sunset",
+    creator: "seriousbri",
+    creator_url: "https://www.flickr.com/photos/39535794@N05",
+    url: "https://live.staticflickr.com/2448/3736154699_69369c72c3_b.jpg",
+    thumbnail: `https://api.openverse.org/v1/images/${PHOTO}/thumb/`,
+    foreign_landing_url: "https://www.flickr.com/photos/39535794@N05/3736154699",
+    license: "by",
+    license_version: "2.0",
+    width: 1024,
+    height: 768,
+    mature: false,
+    ...over,
   });
 
-  it("asks Pexels' image server for a small copy, and nothing else", () => {
-    expect(sizedPicture("https://images.pexels.com/videos/3045163/free-video-3045163.jpg?fit=crop&h=630&w=1200", 320)).toBe("https://images.pexels.com/videos/3045163/free-video-3045163.jpg?auto=compress&cs=tinysrgb&w=320");
-    expect(sizedPicture("https://evil.example/a.jpg", 320)).toBeNull();
+  it("searches JPEG photos of medium or large size at the sources whose files it may fetch", () => {
+    const url = new URL(openverseSearchUrl("image", " ocean ", 2));
+    expect(url.origin + url.pathname).toBe("https://api.openverse.org/v1/images/");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      license: "cc0,by,pdm", page_size: "20", page: "2", mature: "false", q: "ocean", source: "flickr,wikimedia,stocksnap", extension: "jpg", size: "medium,large",
+    });
+  });
+
+  it("reads a CC BY photo with its credit line, Openverse's own small copy and its size", () => {
+    expect(readOpenverseImage(sunset())).toEqual({
+      id: `openverse:image:${PHOTO}`, source: "openverse", kind: "image", title: "ocean sunset", seconds: null, width: 1024, height: 768,
+      by: "seriousbri", byUrl: "https://www.flickr.com/photos/39535794@N05", license: "CC BY 2.0",
+      credit: '"ocean sunset" by seriousbri (https://www.flickr.com/photos/39535794@N05/3736154699), licensed under CC BY 2.0: https://creativecommons.org/licenses/by/2.0/',
+      page: "https://www.flickr.com/photos/39535794@N05/3736154699", thumb: `https://api.openverse.org/v1/images/${PHOTO}/thumb/`, preview: null,
+      file: "https://live.staticflickr.com/2448/3736154699_69369c72c3_b.jpg", fileName: "ocean-sunset-openverse-e6f1e363050d4fcd.jpg",
+    });
+  });
+
+  it("leaves out other licences, other file servers, files that aren't JPEGs, and mature photos", () => {
+    expect(readOpenverseImage(sunset({ license: "by-sa" }))).toBeNull();
+    expect(readOpenverseImage(sunset({ url: "https://evil.example/a.jpg" }))).toBeNull();
+    expect(readOpenverseImage(sunset({ url: "https://live.staticflickr.com/1/a.png" }))).toBeNull();
+    expect(readOpenverseImage(sunset({ mature: true }))).toBeNull();
+    expect(readOpenverseImage(sunset({ thumbnail: "https://evil.example/t.jpg" }))).toMatchObject({ thumb: "https://live.staticflickr.com/2448/3736154699_69369c72c3_b.jpg" });
+    expect(readOpenverseSearch("image", { page_count: 12, results: [sunset(), sunset({ license: "by-nc" })] }, 1)).toEqual({ items: [readOpenverseImage(sunset())], more: true });
+  });
+
+  it("may fetch its photos' files and small copies, and nothing else of Openverse's", () => {
+    expect(isAudioFile("https://upload.wikimedia.org/wikipedia/commons/a/a.jpg")).toBe(true);
+    expect(isAudioFile(`https://api.openverse.org/v1/images/${PHOTO}/thumb/`)).toBe(true);
+    expect(isAudioFile("https://api.openverse.org/v1/images/")).toBe(false);
+    expect(isAudioFile("https://api.openverse.org/admin/")).toBe(false);
   });
 });
 

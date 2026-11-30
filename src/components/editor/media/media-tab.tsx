@@ -99,7 +99,7 @@ type MediaTabProps = {
 // dropped files.
 export function MediaTab({ panel, onAdd }: MediaTabProps) {
   const { library, queue, local } = useMedia();
-  const { storageReady, storageProblem, storageSetup, stock } = useMediaSpace();
+  const { spaceId, storageReady, storageProblem, storageSetup, stock } = useMediaSpace();
   const [stockOpen, setStockOpen] = useState(false);
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
@@ -120,6 +120,8 @@ export function MediaTab({ panel, onAdd }: MediaTabProps) {
   const localReady = folderAllowed && folderState === "ready";
   const listed = storageReady || readsWhileBroken || localReady;
   const canUpload = canEdit && ((setUp && storageReady) || localReady);
+  // Stock is fetched and stored by the server, so it goes into the space's Drive only, never a folder on this computer.
+  const canAddStock = canEdit && setUp && storageReady && spaceId !== null;
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // Over this tab, or a file from the computer anywhere over the window.
@@ -228,12 +230,14 @@ export function MediaTab({ panel, onAdd }: MediaTabProps) {
             </Button>
             {canUpload && <p className="text-[13px] leading-5 text-ed-muted">You can also drag files here, onto the timeline or onto the preview.</p>}
             {stock && (
-              <Button data-edit-control disabled={!canUpload} className="w-full" onClick={() => setStockOpen(true)}>
+              <Button data-edit-control disabled={!canAddStock} className="w-full" onClick={() => setStockOpen(true)}>
                 <Images />
                 Stock library
               </Button>
             )}
-            {stock && <StockDialog open={stockOpen && canUpload} onClose={() => setStockOpen(false)} onAdd={(file) => queue.add([file])} />}
+            {stock && spaceId && (
+              <StockDialog open={stockOpen && canAddStock} spaceId={spaceId} onClose={() => setStockOpen(false)} onAdded={(asset) => library.getState().put(asset)} />
+            )}
             <RecordButtons canUpload={canUpload} />
             <input
               ref={picker}

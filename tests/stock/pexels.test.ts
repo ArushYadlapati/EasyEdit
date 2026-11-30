@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isStockFile, readSearch, searchUrl } from "@/lib/stock/pexels";
+import { isPexelsFile as isStockFile, pexelsPicture, pexelsSearchUrl as searchUrl, readPexelsOne, readPexelsSearch } from "@/lib/stock/pexels";
+
+const readSearch = (kind: "video" | "image", body: unknown, page = 1) => readPexelsSearch(kind, body, page);
 
 // Answers in the shape Pexels' API documents.
 const video = (change: Record<string, unknown> = {}) => ({
@@ -52,17 +54,22 @@ describe("a video", () => {
       more: true,
       items: [
         {
-          id: "6754822",
+          id: "pexels:video:6754822",
+          source: "pexels",
           kind: "video",
+          title: "close up shot of a printed circuit board",
           width: 1920,
           height: 1080,
           seconds: 14,
-          thumb: "https://images.pexels.com/videos/6754822/pictures/preview-0.jpg",
-          file: "https://videos.pexels.com/video-files/6754822/6754822-hd_1920_1080_25fps.mp4",
-          fileName: "close-up-shot-of-a-printed-circuit-board-pexels-6754822.mp4",
           by: "Pavel Danilyuk",
           byUrl: "https://www.pexels.com/@pavel-danilyuk",
+          license: "Pexels",
+          credit: null,
           page: "https://www.pexels.com/video/close-up-shot-of-a-printed-circuit-board-6754822/",
+          thumb: "https://images.pexels.com/videos/6754822/pictures/preview-0.jpg",
+          preview: null,
+          file: "https://videos.pexels.com/video-files/6754822/6754822-hd_1920_1080_25fps.mp4",
+          fileName: "close-up-shot-of-a-printed-circuit-board-pexels-6754822.mp4",
         },
       ],
     });
@@ -88,17 +95,22 @@ describe("a video", () => {
 describe("a photo", () => {
   it("is read with its large picture and its maker", () => {
     expect(readSearch("image", { photos: [photo()] }).items[0]).toEqual({
-      id: "414612",
+      id: "pexels:image:414612",
+      source: "pexels",
       kind: "image",
+      title: "landscape photography of mountains",
       width: 5184,
       height: 3456,
       seconds: null,
-      thumb: "https://images.pexels.com/photos/414612/pexels-photo-414612.jpeg?auto=compress&cs=tinysrgb&h=350",
-      file: "https://images.pexels.com/photos/414612/pexels-photo-414612.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-      fileName: "landscape-photography-of-mountains-pexels-414612.jpg",
       by: "James Wheeler",
       byUrl: "https://www.pexels.com/@james-wheeler",
+      license: "Pexels",
+      credit: null,
       page: "https://www.pexels.com/photo/landscape-photography-of-mountains-414612/",
+      thumb: "https://images.pexels.com/photos/414612/pexels-photo-414612.jpeg?auto=compress&cs=tinysrgb&h=350",
+      preview: null,
+      file: "https://images.pexels.com/photos/414612/pexels-photo-414612.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      fileName: "landscape-photography-of-mountains-pexels-414612.jpg",
     });
   });
   it("falls back to the original file, and to its description for a name", () => {
@@ -119,5 +131,22 @@ describe("a stock file's address", () => {
     expect(isStockFile("https://videos.pexels.com/video-files/1/1.mp4")).toBe(true);
     expect(isStockFile("https://images.pexels.com/photos/1/1.jpeg?w=940")).toBe(true);
     for (const bad of ["http://videos.pexels.com/1.mp4", "https://pexels.com.example/1.mp4", "https://user@videos.pexels.com/1.mp4", "/api/media/1", "", "blob:x"]) expect(isStockFile(bad), bad).toBe(false);
+  });
+});
+
+describe("Pexels by id, and its pictures", () => {
+  it("reads one photo by id, titled from its page's words, with no credit", () => {
+    const one = { id: 1181244, width: 6000, height: 4000, url: "https://www.pexels.com/photo/team-at-work-1181244/", photographer: "Christina", src: { large2x: "https://images.pexels.com/photos/1181244/a.jpeg?auto=compress&h=650&w=940", medium: "https://images.pexels.com/photos/1181244/a.jpeg?h=350" } };
+    expect(readPexelsOne("image", one)).toMatchObject({ id: "pexels:image:1181244", kind: "image", title: "team at work", license: "Pexels", credit: null, fileName: "team-at-work-pexels-1181244.jpg" });
+  });
+
+  it("asks Pexels' image server for a small copy, and nothing else", () => {
+    expect(pexelsPicture("https://images.pexels.com/videos/3045163/free-video-3045163.jpg?fit=crop&h=630&w=1200", 320)).toBe("https://images.pexels.com/videos/3045163/free-video-3045163.jpg?auto=compress&cs=tinysrgb&w=320");
+    expect(pexelsPicture("https://evil.example/a.jpg", 320)).toBeNull();
+  });
+
+  it("says there is more only up to the fortieth page", () => {
+    expect(readSearch("video", { videos: [], next_page: "x" }, 39).more).toBe(true);
+    expect(readSearch("video", { videos: [], next_page: "x" }, 40).more).toBe(false);
   });
 });

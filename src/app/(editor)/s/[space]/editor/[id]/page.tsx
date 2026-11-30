@@ -17,7 +17,6 @@ import { findMySpace, listMySpaces, spaceOfProject } from "@/lib/spaces/service"
 import { storageState } from "@/lib/spaces/storage";
 import { storageBlock } from "@/lib/storage/availability";
 import { connectionOwner } from "@/lib/storage/settings-view";
-import { stockConfig } from "@/lib/stock/config";
 import { editorGuide } from "@/lib/tutorial/guide";
 
 // The editor is always dark. This asks the Dark Reader browser extension to leave the page alone: on a screen that
@@ -87,7 +86,7 @@ export default async function EditorPage({ params }: PageProps<"/s/[space]/edito
           previewSheetVersion: project.previewSheetVersion,
           movedAtVersion: project.movedAtVersion,
         }}
-        space={{ id: space.id, slug: slugFor(space), storageReady, storageProblem, kind: space.kind, isAdmin, storageBlock: block, ownsConnection: owner?.userId === user.id, ownerEmail: owner?.email ?? null, stock: stockConfig() !== null, personalSoon: !personalSpacesOpen() }}
+        space={{ id: space.id, slug: slugFor(space), storageReady, storageProblem, kind: space.kind, isAdmin, storageBlock: block, ownsConnection: owner?.userId === user.id, ownerEmail: owner?.email ?? null, stock: true, personalSoon: !personalSpacesOpen() }}
         layout={layout}
         prefs={prefs}
         guide={editorGuide()}

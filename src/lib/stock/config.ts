@@ -2,9 +2,11 @@ import "server-only";
 
 type Settings = Record<string, string | undefined>;
 
-// The only place the stock library's setting is read. PEXELS_API_KEY is this server's key for Pexels' API. Without
-// it there is no stock library on this server (no button). The key is never put in a message or sent to a browser.
-export function stockConfig(env: Settings = process.env): { key: string } | null {
-  const key = env.PEXELS_API_KEY?.trim();
-  return key ? { key } : null;
+// This server's keys for the stock sources that need one. The only place they are read. PIXABAY_API_KEY and
+// PEXELS_API_KEY are this server's keys for Pixabay's and Pexels' APIs; without one, that source is simply not
+// searched. Openverse needs none. A key is never put in a message or sent to a browser.
+export type StockKeys = { pixabay: string | null; pexels: string | null };
+
+export function stockKeys(env: Settings = process.env): StockKeys {
+  return { pixabay: env.PIXABAY_API_KEY?.trim() || null, pexels: env.PEXELS_API_KEY?.trim() || null };
 }

@@ -49,7 +49,7 @@ export const NOT_SET_UP_BODY = { code: "STORAGE_NOT_SET_UP", message: "Uploads a
 export const STORAGE_DOWN_BODY = { code: "STORAGE_UNAVAILABLE", message: MEDIA_MESSAGES.storageDown } as const;
 export const BROKEN_BODY = { code: "STORAGE_BROKEN", message: MEDIA_MESSAGES.broken } as const;
 // What a collection route answers for a space that is unknown, not named, or not the caller's.
-const SPACE_NOT_FOUND_BODY = { code: "NOT_FOUND", message: "Space not found" } as const;
+export const SPACE_NOT_FOUND_BODY = { code: "NOT_FOUND", message: "Space not found" } as const;
 
 // Only the shape of each body, with unknown keys refused. The service checks the values.
 const probeBody = z.strictObject({

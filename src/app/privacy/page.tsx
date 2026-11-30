@@ -105,9 +105,9 @@ export default function PrivacyPage() {
           <LegalH2>Where your data lives</LegalH2>
           <p>
             Accounts, projects, styles and everything else listed above are kept in a Neon database. The website runs on Vercel. Your media
-            is kept in Google Drive. These companies process the data for us. Where stock footage is switched on, what you search for is sent
-            to Pexels to find it. When your AI agent looks for music or sound effects, what it searches for is sent to Openverse. Only
-            the words go, never who is asking.
+            is kept in Google Drive. These companies process the data for us. When you or your AI agent search the stock library, the words you
+            search for are sent to the stock sources to find results: Openverse, and Pixabay and Pexels where they are switched on. Only
+            the words and the page of results go, never who is asking.
           </p>
 
           <LegalH2>What runs in your browser</LegalH2>
