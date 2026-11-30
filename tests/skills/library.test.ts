@@ -14,6 +14,7 @@ import { suggestStyle } from "@/lib/style/suggest";
 import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
 import { EXAMPLE_ARROW_CLIP } from "@/lib/mcp/guide";
 import { FROM_BEFORE } from "@/lib/render/effects";
+import { needsFinisher } from "@/lib/render/grade";
 import { DEFAULT_TRANSFORM, FormatId, OpInput, TransitionKind, applyOps, createEmptyDoc, prepareOps, type TimelineDoc, type TrackKind } from "@/lib/timeline";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
@@ -537,6 +538,15 @@ describe("what transitions-and-motion says about a cut and an ease", () => {
     const { slow, inOut, other } = defaultEaseGroups();
     expect(other).toEqual([]);
     expect(topic()).toContain(`Left out, ${andList(slow)} slow into rest, ${andList(inOut)} ease in and out, and the others run evenly.`);
+  });
+
+  it("says a tilt needs the graphics card and a camera does not, as the export finds", () => {
+    const tilted = applyOps(everyKindDoc(), prepareOps([{ op: "update_clip", clipId: "text", patch: { tilt: { x: 60, y: 0 } } }])).doc;
+    const moved = applyOps(everyKindDoc(), prepareOps([{ op: "update_clip", clipId: "camera", patch: { keyframes: { scale: [{ at: 0, value: 1 }, { at: 60, value: 1.2 }] } } }])).doc;
+    expect(needsFinisher(everyKindDoc())).toBe(false);
+    expect([needsFinisher(tilted), needsFinisher(moved)]).toEqual([true, false]);
+    expect(topic()).toContain("A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.");
+    expect(topic()).not.toContain("Both are drawn on the graphics card");
   });
 });
 

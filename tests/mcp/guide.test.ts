@@ -27,6 +27,7 @@ import {
   buildEditingGuide,
 } from "@/lib/mcp/guide";
 import {
+  CAMERA_EXAMPLES,
   COLOR_EXAMPLES,
   EXAMPLE_BACKWARD,
   EXAMPLE_BLUR_A_FACE,
@@ -68,9 +69,10 @@ import { createProject } from "@/lib/projects/service";
 import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { FROM_BEFORE } from "@/lib/render/effects";
+import { needsFinisher } from "@/lib/render/grade";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines } from "@/lib/skills";
-import { BlendMode, KeyframeProp, LIGHT_KINDS, NO_CROP, OpInput, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, isHeld, isReversed, prepareOps, sourceRange, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { BlendMode, KeyframeProp, LIGHT_KINDS, NO_CROP, OpInput, STYLE_KEYS, TONE_KEYS, TransitionKind, applyOps, createEmptyDoc, describe as describeDoc, isHeld, isReversed, prepareOps, sourceRange, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
 import { makeTestDb } from "../helpers/db";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
@@ -512,6 +514,22 @@ describe("the Color and effects section", () => {
       expect(filmLookMatch(c1.grade ?? {}, c1.adjust), look.id).toBe(look.id);
     }
     expect(COLOR_REFERENCE).toContain(JSON.stringify(filmLookPatch(null)));
+  });
+
+  it("says what needs the graphics card as the export finds it: the grade, the stylized effects and a tilt, and nothing else it teaches", () => {
+    const needs = (patch: Record<string, unknown>) => needsFinisher(run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch }]));
+    for (const key of STYLE_KEYS) expect(needs({ adjust: { [key]: 0.5 } }), key).toBe(true);
+    expect(needs({ grade: COLOR_EXAMPLES.deeperSky[0].patch.grade })).toBe(true);
+    expect(needsFinisher(run(sampleDoc(), [EXAMPLE_TILT_FLOOR]))).toBe(true);
+    for (const key of TONE_KEYS) expect(needs({ adjust: { [key]: 0.2 } }), key).toBe(false);
+    for (const patch of [{ mask: EXAMPLE_BLUR_A_FACE.clip.mask }, { chroma: { color: "#00ff00", tolerance: 0.3, softness: 0.1 } }, { blend: "screen" }, { rounding: 0.2 }]) {
+      expect(needs(patch), JSON.stringify(patch)).toBe(false);
+    }
+    expect(needsFinisher(run(sampleDoc(), CAMERA_EXAMPLES))).toBe(false);
+    expect(COLOR_REFERENCE).toContain(
+      `- The grade, and ${STYLE_KEYS.slice(0, -1).join(", ")} or ${STYLE_KEYS[STYLE_KEYS.length - 1]} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend and rounding are not.`,
+    );
+    expect(COLOR_REFERENCE).not.toContain("- These are drawn on the graphics card.");
   });
 
   it("names every blend mode, and says a glow needs its threshold", () => {

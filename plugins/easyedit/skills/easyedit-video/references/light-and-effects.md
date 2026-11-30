@@ -10,7 +10,7 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 - Keep it under the picture: opacity 0.5 to 0.9, and a fade in and out of 10 to 15 frames at 30 fps.
 - Glow lays a picture's bright parts back over it as light. Send `glowThreshold` with it: about 0.7 blooms only the highlights, 0 hazes everything. Keep glow under about 0.7.
 - A zoom blur keyed from 0.6 to 0 over 10 frames punches a cut in. A directional blur smears along a line.
-- Glow and the blurs are drawn on the graphics card. Lights are not.
+- Glow, the zoom blur and the directional blur are drawn on the graphics card. Lights are not.
 - Look at the contact sheet after a change, if the editor is open. Its frames are small, so faint dust or snow may not show; go by the numbers too.
 
 ## The eight lights

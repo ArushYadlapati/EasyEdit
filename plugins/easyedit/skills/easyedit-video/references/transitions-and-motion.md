@@ -193,7 +193,7 @@ Use it on fast moves: a snap zoom, a title that flies in, a photo slid across in
 
 ## Depth: tilt and the camera
 
-These are for one or two moments in a video, like a trailer's title or an opening shot. Both are drawn on the graphics card, and an export in a browser without one stops with a message about effects.
+These are for one or two moments in a video, like a trailer's title or an opening shot. A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.
 
 **Tilt.** `tilt` turns a video, image, text, shape or nest in depth, like a card seen in perspective. It is sent whole: x leans it back (positive takes its top away, like a floor), y turns it (positive takes its right side away), each -80 to 80 degrees, and perspective is how far the eye is, 0.2 to 5 frame heights (1.2 when left out). null is flat. A title laid on a floor reads best low in the frame (y about 0.7) leaned back 55 to 70:
 

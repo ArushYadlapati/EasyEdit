@@ -27,6 +27,7 @@ import {
   NO_CROP,
   SPEED_KEY_MAX,
   SPEED_KEY_MIN,
+  STYLE_KEYS,
   TILT_PERSPECTIVE,
   TILT_RANGE,
   TransitionKind,
@@ -275,7 +276,8 @@ export const COLOR_REFERENCE = [
   '- mask {"shape":"rect"|"ellipse","x":X,"y":Y,"width":W,"height":H,"feather":F,"invert":B} (video, image, nest and adjustment layer clips) is the part that shows: x and y its middle (-1 to 2), width and height 0.01 to 3, all shares of the picture as it is shown (an adjustment layer\'s, of the frame); feather 0 to 1 softens its edge. null removes it. keyframes maskX, maskY, maskWidth and maskHeight move and grow it.',
   '- chroma {"color":"#00ff00","tolerance":T,"softness":S} (video and image) takes a color out, as a green screen does: tolerance and softness 0 to 1. null removes it. rounding (0 to 1) rounds a video\'s or image\'s corners. transform flipH and flipV (true or false) mirror a clip.',
   "- An adjustment layer is a clip with no picture (add_clip type \"adjustment\") on a video or overlay track: while it lasts, its adjust, grade and mask change everything on the tracks under it, and its transform's opacity is how much. Its keyframes take opacity, the adjust numbers and the mask.",
-  "- These are drawn on the graphics card. Without one the preview draws the picture plain and an export stops with a message about effects. Keep to one look in a video, and say what you set.",
+  // What the export counts as needing the graphics card (needsFinisher): a grade, the stylised effects and a tilt.
+  `- The grade, and ${orList(STYLE_KEYS)} above 0, are drawn on the graphics card, as a tilt is (see Motion); the other adjust numbers, a mask, chroma, blend and rounding are not. Without one the preview draws the picture plain and an export stops with a message about effects. Keep to one look in a video, and say what you set.`,
   "Examples: a bloom; a zoom blur that hits on a clip's first frame; a deeper sky; on an overlay track o1, an adjustment layer that blurs a face as it moves:",
   ...examples([...GLOW_EXAMPLES.bloom, ...GLOW_EXAMPLES.punchIn, ...COLOR_EXAMPLES.deeperSky, EXAMPLE_BLUR_A_FACE]),
   'For matching clips and choosing a look, see topic "color-and-looks".',

@@ -1743,7 +1743,7 @@ Use it on fast moves: a snap zoom, a title that flies in, a photo slid across in
 
 ## Depth: tilt and the camera
 
-These are for one or two moments in a video, like a trailer's title or an opening shot. Both are drawn on the graphics card, and an export in a browser without one stops with a message about effects.
+These are for one or two moments in a video, like a trailer's title or an opening shot. A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.
 
 **Tilt.** \`tilt\` turns a video, image, text, shape or nest in depth, like a card seen in perspective. It is sent whole: x leans it back (positive takes its top away, like a floor), y turns it (positive takes its right side away), each -80 to 80 degrees, and perspective is how far the eye is, 0.2 to 5 frame heights (1.2 when left out). null is flat. A title laid on a floor reads best low in the frame (y about 0.7) leaned back 55 to 70:
 
@@ -2251,7 +2251,7 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 - Keep it under the picture: opacity 0.5 to 0.9, and a fade in and out of 10 to 15 frames at 30 fps.
 - Glow lays a picture's bright parts back over it as light. Send \`glowThreshold\` with it: about 0.7 blooms only the highlights, 0 hazes everything. Keep glow under about 0.7.
 - A zoom blur keyed from 0.6 to 0 over 10 frames punches a cut in. A directional blur smears along a line.
-- Glow and the blurs are drawn on the graphics card. Lights are not.
+- Glow, the zoom blur and the directional blur are drawn on the graphics card. Lights are not.
 - Look at the contact sheet after a change, if the editor is open. Its frames are small, so faint dust or snow may not show; go by the numbers too.
 
 ## The eight lights
