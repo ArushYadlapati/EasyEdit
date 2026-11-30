@@ -183,8 +183,9 @@ export const Keyframe = z.strictObject({ at: z.number().int(), value: z.number()
 export type Keyframe = z.infer<typeof Keyframe>;
 
 // The room a text adds after each of its characters, as a share of its font size: what its style takes, and what a
-// keyframe of it takes.
-const LetterSpacing = z.number().min(-0.2).max(2);
+// keyframe of it takes. A hand-shaped curve between two keyframes that overshoots is drawn inside it too.
+export const LETTER_SPACING_RANGE = { min: -0.2, max: 2 } as const;
+const LetterSpacing = z.number().min(LETTER_SPACING_RANGE.min).max(LETTER_SPACING_RANGE.max);
 
 const KeyframeList = z
   .array(Keyframe)

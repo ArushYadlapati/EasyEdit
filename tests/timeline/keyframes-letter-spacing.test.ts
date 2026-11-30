@@ -57,6 +57,38 @@ describe("the room between a text's letters over time", () => {
     expect(widestSpacing(x1(keyed([])))).toBeNull();
   });
 
+  it("the widest takes in how far a hand-shaped curve overshoots between two keyframes, and is never past the range", () => {
+    // A curve that rises past its end: from 0 to 0.6, it reaches 0.6 times the curve's highest, 2.394, on the way.
+    const over = x1(keyed([{ at: 0, value: 0, curve: [0.3, 3, 0.7, 3] }, { at: 60, value: 0.6 }]));
+    expect(widestSpacing(over)).toBeCloseTo(1.436, 3);
+    let most = -Infinity;
+    for (let frame = 0; frame <= 60; frame++) most = Math.max(most, letterSpacingAt(over, frame));
+    expect(most).toBeGreaterThan(1.4);
+    expect(most).toBeLessThanOrEqual(widestSpacing(over)!);
+    // Closing up, a curve that runs past its end goes tighter, so the widest is still the larger keyframe; one that
+    // first runs back the other way opens out past where it started, to 0.5 + 0.3 × 1.394.
+    expect(widestSpacing(x1(keyed([{ at: 0, value: 0.5, curve: [0.3, 3, 0.7, 3] }, { at: 60, value: 0.2 }])))).toBe(0.5);
+    expect(widestSpacing(x1(keyed([{ at: 0, value: 0.5, curve: [0.3, -2, 0.7, -2] }, { at: 60, value: 0.2 }])))).toBeCloseTo(0.918, 3);
+    // An ease never overshoots, and a hold's curve is not travelled.
+    expect(widestSpacing(x1(keyed([{ at: 0, value: 0.1, ease: "ease_in_out" }, { at: 60, value: 0.4 }])))).toBe(0.4);
+    expect(widestSpacing(x1(keyed([{ at: 0, value: 0.1, ease: "hold", curve: [0.3, 3, 0.7, 3] }, { at: 60, value: 0.4 }])))).toBe(0.4);
+    // The editor's own handles reach 1.5: from 0.1 to 0.6 that is about 0.75 on the way.
+    const handles = x1(keyed([{ at: 0, value: 0.1, curve: [0.2, 1.5, 0.8, 1.5] }, { at: 60, value: 0.6 }]));
+    expect(widestSpacing(handles)).toBeGreaterThan(0.7);
+    for (let frame = 0; frame <= 60; frame++) expect(letterSpacingAt(handles, frame)).toBeLessThanOrEqual(widestSpacing(handles)!);
+  });
+
+  it("a curve that overshoots is drawn no wider than 2 and no tighter than −0.2, the style's own range", () => {
+    const wide = x1(keyed([{ at: 0, value: 0, curve: [0.2, 3, 0.8, 3] }, { at: 60, value: 2 }]));
+    const tight = x1(keyed([{ at: 0, value: 0, curve: [0.2, -2, 0.8, -2] }, { at: 60, value: 0.5 }]));
+    const spacings = (clip: TextClip) => Array.from({ length: 61 }, (_, frame) => letterSpacingAt(clip, frame));
+    expect(Math.max(...spacings(wide))).toBe(2);
+    expect(Math.min(...spacings(tight))).toBe(-0.2);
+    expect(widestSpacing(wide)).toBe(2);
+    expect(propValue(wide, "letterSpacing", 30)).toBe(2);
+    expect(textAt(tight, 30).style.letterSpacing).toBe(-0.2);
+  });
+
   it("stays in the style's own range, −0.2 to 2", () => {
     expect(() => keyed([{ at: 0, value: -0.2 }, { at: 10, value: 2 }])).not.toThrow();
     expect(() => keyed([{ at: 0, value: 2.1 }])).toThrow(/keyframes\.letterSpacing: letterSpacing keyframes must be between -0.2 and 2/);

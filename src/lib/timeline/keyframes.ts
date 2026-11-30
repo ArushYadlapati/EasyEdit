@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { isColorClip, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Transform } from "./types";
+import { LETTER_SPACING_RANGE, isColorClip, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -130,11 +130,38 @@ export function adjustAt(clip: Clip, frame: number): FullAdjust {
   return out;
 }
 
+// Room between letters kept in the style's own range, where a hand-shaped curve may throw it past either end.
+const keptSpacing = (value: number) => Math.min(LETTER_SPACING_RANGE.max, Math.max(LETTER_SPACING_RANGE.min, value));
+
 // The room between a text's letters at a timeline frame, as a share of its font size: its keyframed value there, else
 // its style's own. 0 for a clip that is not a text.
 export function letterSpacingAt(clip: Clip, frame: number): number {
   if (clip.type !== "text") return 0;
-  return isKeyframed(clip, "letterSpacing") ? valueAt(clip.keyframes!.letterSpacing!, frame - clip.start) : (clip.style.letterSpacing ?? 0);
+  return isKeyframed(clip, "letterSpacing") ? keptSpacing(valueAt(clip.keyframes!.letterSpacing!, frame - clip.start)) : (clip.style.letterSpacing ?? 0);
+}
+
+// The least and the most of the way a hand-shaped travel goes, 0 at its start and 1 at its end, past either where the
+// curve overshoots. The travel's distance is a cubic in the curve's own parameter, so it turns where its slope, a
+// quadratic, is 0.
+function curveReach(curve: KeyframeCurve): { least: number; most: number } {
+  const [, y1, , y2] = curve;
+  const along = (t: number) => 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3;
+  // The slope over 3 is a·(1 − t)² + 2b·t(1 − t) + c·t², or A·t² + B·t + C.
+  const a = y1;
+  const b = y2 - y1;
+  const c = 1 - y2;
+  const A = a - 2 * b + c;
+  const B = 2 * (b - a);
+  const C = a;
+  const turns: number[] = [];
+  if (Math.abs(A) < 1e-12) {
+    if (Math.abs(B) > 1e-12) turns.push(-C / B);
+  } else {
+    const d = B * B - 4 * A * C;
+    if (d >= 0) turns.push((-B - Math.sqrt(d)) / (2 * A), (-B + Math.sqrt(d)) / (2 * A));
+  }
+  const values = [0, 1, ...turns.filter((t) => t > 0 && t < 1).map(along)];
+  return { least: Math.min(...values), most: Math.max(...values) };
 }
 
 // A text as it stands at a timeline frame: with the room between its letters that its keyframes give there. Hands
@@ -144,11 +171,24 @@ export function textAt(clip: TextClip, frame: number): TextClip {
   return { ...clip, style: { ...clip.style, letterSpacing: letterSpacingAt(clip, frame) } };
 }
 
-// The widest room between letters a text's keyframes reach, or null when that room is not keyed. A text's lines are
-// broken once, as if it were this wide all along, so no line breaks differently half way through an opening title.
+// The widest room between letters a text's keyframes reach, or null when that room is not keyed: the largest a
+// keyframe holds, or a hand-shaped curve between two of them overshoots to, kept in the style's range as it is drawn.
+// A text's lines are broken once, as if it were this wide all along, so no line breaks differently half way through
+// an opening title and no frame draws a line wider than its breaks allow.
 export function widestSpacing(clip: TextClip): number | null {
   const list = clip.keyframes?.letterSpacing;
-  return list && list.length > 0 ? Math.max(...list.map((k) => k.value)) : null;
+  if (!list || list.length === 0) return null;
+  let most = -Infinity;
+  list.forEach((k, i) => {
+    most = Math.max(most, k.value);
+    const next = list[i + 1];
+    if (!next || !k.curve || k.ease === "hold") return;
+    // An ease never leaves the two values; a curve may, on either side, as the change between them is up or down.
+    const reach = curveReach(k.curve);
+    const change = next.value - k.value;
+    most = Math.max(most, k.value + change * reach.least, k.value + change * reach.most);
+  });
+  return keptSpacing(most);
 }
 
 // A property's value at a timeline frame, keyframes counted in.

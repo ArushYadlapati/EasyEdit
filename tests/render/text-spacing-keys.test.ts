@@ -69,6 +69,21 @@ describe("a text whose letter spacing is keyed", () => {
     for (const frame of [0, 15, 45]) expect(lines(draw(closing, frame))).toEqual(["aa bb cc", "dd"]);
   });
 
+  it("a hand-shaped curve that overshoots its keyframes breaks the lines at the most it reaches, never wider", () => {
+    // From none to a fifth of a font size, which fits on one line (770), by way of nearly half (1072 half way).
+    const over = title({ keyframes: { letterSpacing: [{ at: 0, value: 0, curve: [0.3, 3, 0.7, 3] }, { at: 30, value: 0.2 }] } });
+    for (const frame of [0, 15, 30, 45]) expect(lines(draw(over, frame))).toEqual(["aa bb cc", "dd"]);
+    // Broken at the most the curve reaches, about 0.479 of the font size; drawn half way at 0.475.
+    const set = only(draw(over, 15), "set letterSpacing").map((call) => parseFloat(call[1] as string));
+    expect(set).toHaveLength(3);
+    expect(set[1]).toBeCloseTo(47.88, 1);
+    expect(set[2]).toBeCloseTo(47.5, 1);
+    expect(set[2]).toBeLessThanOrEqual(set[1]);
+    // However far a curve throws it, it is drawn at no more than twice the font size.
+    const thrown = title({ keyframes: { letterSpacing: [{ at: 0, value: 0, curve: [0.2, 3, 0.8, 3] }, { at: 30, value: 2 }] } }, { wrap: false });
+    expect(only(draw(thrown, 15), "set letterSpacing")).toEqual([["set letterSpacing", "200px"]]);
+  });
+
   it("the canvas measures at the widest for the breaking, then at the room the frame has for the drawing", () => {
     expect(only(draw(keyed(), 15), "set letterSpacing").map((call) => call[1])).toEqual(["25px", "50px", "25px"]);
     // With none at this frame it is put back to none.
