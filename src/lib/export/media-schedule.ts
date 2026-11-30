@@ -1,8 +1,9 @@
 import { crossfadeFrames, crossfadeInto } from "@/lib/render/compositor";
+import { nestSpans } from "@/lib/render/nest-spans";
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
-import { expandNests } from "@/lib/timeline/nest";
+import { expandNests, nestFrame } from "@/lib/timeline/nest";
 import { blendsFrames } from "@/lib/timeline/speed";
 
 // Which moment of which file each drawn clip of an export needs at each frame, and the last frame each file is used,
@@ -27,24 +28,38 @@ export type MediaSchedule = { clips: ScheduledClip[]; lastUse: Record<string, nu
 // Every video or image clip that draws a picture from a file, in the compositor's drawing order: tracks in order, each
 // track's clips in order. A clip on a hidden track, invisible for its whole length, shown as a placeholder or with no
 // entry draws none. A clip the next one crossfades in from draws on under it for the crossfade's length, its moments
-// running on past its out point. A clip whose slow motion is smoothed has the same moments, and is marked.
+// running on past its out point. A clip whose slow motion is smoothed has the same moments, and is marked. A nest's
+// clip draws for as long as the nest draws it (nestSpans): past the nest's cut, as an outgoing clip under a blend at
+// the nest's edge or inside it, and even where the cut leaves the clip out, after the rest.
 export function mediaSchedule(doc: TimelineDoc, clips: Record<string, ClipMedia>): MediaSchedule {
   const scheduled: ScheduledClip[] = [];
   const lastUse: Record<string, number> = {};
+  // at: a project frame as a frame of the clip's own timeline.
+  const add = (clip: MediaClip, kind: ScheduledClip["kind"], fileId: string, start: number, end: number, at: (frame: number) => number) => {
+    const seconds = kind === "video" ? Array.from({ length: end - start }, (_, i) => sourceSeconds(clip, at(start + i), doc.fps)) : [];
+    scheduled.push({ clipId: clip.id, kind, fileId, start, end, seconds, ...(blendsFrames(clip) && { blend: true as const }) });
+    lastUse[fileId] = Math.max(lastUse[fileId] ?? -1, end - 1);
+  };
+  const spans = nestSpans(doc);
+  const laidOut = new Set<string>();
   for (const track of expandNests(doc).tracks) {
     if (track.hidden) continue;
     for (const clip of track.clips) {
       if (clip.type !== "video" && clip.type !== "image") continue;
+      laidOut.add(clip.id);
       if (!mayShow(clip)) continue;
       const media = clips[clip.id];
       if (!media || !("fileId" in media)) continue;
       const into = crossfadeInto(track, clip);
-      const start = clip.start;
       const end = clip.start + clip.duration + (into ? crossfadeFrames(track, into) : 0);
-      const seconds = clip.type === "video" ? Array.from({ length: end - start }, (_, i) => sourceSeconds(clip, start + i, doc.fps)) : [];
-      scheduled.push({ clipId: clip.id, kind: clip.type, fileId: media.fileId, start, end, seconds, ...(blendsFrames(clip) && { blend: true as const }) });
-      lastUse[media.fileId] = Math.max(lastUse[media.fileId] ?? -1, end - 1);
+      add(clip, clip.type, media.fileId, clip.start, Math.max(end, spans.get(clip.id)?.to ?? end), (frame) => frame);
     }
+  }
+  for (const { clip, nest, from, to } of spans.values()) {
+    if (laidOut.has(clip.id) || !mayShow(clip)) continue;
+    const media = clips[clip.id];
+    if (!media || !("fileId" in media)) continue;
+    add(clip, clip.type, media.fileId, from, to, (frame) => nestFrame(nest, frame));
   }
   return { clips: scheduled, lastUse };
 }

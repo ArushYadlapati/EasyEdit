@@ -1,6 +1,7 @@
 import { PLACEHOLDER_LABELS, copyHasFewerFrames, playbackFileFor } from "@/lib/media/playback";
 import type { LibraryState } from "@/lib/media/library-store";
 import { soundingClips } from "@/lib/render/clip-sound";
+import { nestSpans } from "@/lib/render/nest-spans";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
 import type { ClipMedia } from "./media-schedule";
@@ -27,16 +28,22 @@ export type ExportMediaPlan = {
 };
 
 // The video and image clips that draw, in drawing order: tracks in order, each track's clips in order. A clip on a
-// hidden track or invisible for its whole length draws nothing; audio is not drawn.
+// hidden track or invisible for its whole length draws nothing; audio is not drawn. Then a nest's clip that its cut
+// leaves out but that the nest still draws, as an outgoing clip under a blend at its edge (nestSpans).
 function drawnMediaClips(doc: TimelineDoc): MediaClip[] {
   const clips: MediaClip[] = [];
+  const laidOut = new Set<string>();
   for (const track of expandNests(doc).tracks) {
     if (track.hidden) continue;
     for (const clip of track.clips) {
       if (clip.type !== "video" && clip.type !== "image") continue;
+      laidOut.add(clip.id);
       if (!mayShow(clip)) continue;
       clips.push(clip);
     }
+  }
+  for (const { clip } of nestSpans(doc).values()) {
+    if (!laidOut.has(clip.id) && mayShow(clip)) clips.push(clip);
   }
   return clips;
 }

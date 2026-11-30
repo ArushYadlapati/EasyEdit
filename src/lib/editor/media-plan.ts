@@ -1,9 +1,10 @@
 import { isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
 import { carriesOn, clipFadeAt, fxOf, gainAt, panOf, playsInPreview, ringOf } from "@/lib/render/clip-sound";
 import { tailAt } from "@/lib/render/compositor";
+import { nestSpans } from "@/lib/render/nest-spans";
 import { sourceSeconds } from "@/lib/render/source-time";
 import type { MediaClip, TimelineDoc, Track } from "@/lib/timeline";
-import { expandNests } from "@/lib/timeline/nest";
+import { expandNests, nestFrame } from "@/lib/timeline/nest";
 import { blendsFrames } from "@/lib/timeline/speed";
 import { rateAt } from "@/lib/timeline/time-map";
 
@@ -31,19 +32,22 @@ const under = (clip: MediaClip, frame: number) => clip.start <= frame && frame <
 // What should be showing and sounding at this frame. A clip that cannot play at the browser's rate stands still and
 // is moved to each frame instead, silent: backward, paused, or too slow or too fast for the element. A clip whose
 // speed is keyed plays at the rate its curve has on this frame, so its rate changes from frame to frame. Under a
-// crossfade the outgoing clip plays on past its out point, silent, listed right before the clip fading in over it.
+// crossfade the outgoing clip plays on past its out point, silent, listed right before the clip fading in over it. A
+// nest's clip that the nest draws there as an outgoing clip, where its cut has the clip ended or left out (nestSpans),
+// plays on silent too, listed after the rest.
 export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boolean; rate: number }): MediaWant[] {
   const wants: MediaWant[] = [];
-  const want = (track: Track, clip: MediaClip, silent: boolean): MediaWant => {
-    const product = play.rate * rateAt(clip, frame - clip.start);
+  // at: the frame of the clip's own timeline: the project's, or for a nest's clip read whole, the nest's.
+  const want = (track: Track, clip: MediaClip, silent: boolean, at = frame): MediaWant => {
+    const product = play.rate * rateAt(clip, at - clip.start);
     const rate = play.playing && product >= MIN_ELEMENT_RATE && product <= MAX_ELEMENT_RATE ? product : 0;
     return {
       clipId: clip.id,
       assetId: clip.assetId,
       type: clip.type,
-      seconds: sourceSeconds(clip, frame, doc.fps),
+      seconds: sourceSeconds(clip, at, doc.fps),
       rate,
-      volume: rate === 0 || silent ? 0 : gainAt(track, clip, frame) * clipFadeAt(clip, frame),
+      volume: rate === 0 || silent ? 0 : gainAt(track, clip, at) * clipFadeAt(clip, at),
       ...(panOf(clip) !== 0 && { pan: panOf(clip) }),
       ...(fxOf(clip) && { fx: fxOf(clip)! }),
       ...(blendsFrames(clip) && !(play.playing && play.rate < 0) && { blend: true as const }),
@@ -57,6 +61,13 @@ export function mediaWants(doc: TimelineDoc, frame: number, play: { playing: boo
       if (tail && (tail.type === "video" || tail.type === "image")) wants.push(want(track, tail, true));
       wants.push(want(track, clip, false));
     }
+  }
+  const spans = nestSpans(doc);
+  if (spans.size === 0) return wants;
+  const listed = new Set(wants.map((w) => w.clipId));
+  for (const span of spans.values()) {
+    if (frame < span.from || frame >= span.to || listed.has(span.clip.id)) continue;
+    wants.push(want(span.track, span.clip, true, nestFrame(span.nest, frame)));
   }
   return wants;
 }
@@ -129,6 +140,10 @@ export function upcomingAssetIds(doc: TimelineDoc, frame: number): string[] {
     for (const clip of track.clips) {
       if (playsInPreview(track, clip) && clip.start <= ahead && frame < clip.start + clip.duration) ids.add(clip.assetId);
     }
+  }
+  // And a nest's picture that is drawn as an outgoing clip past the part of it the nest plays.
+  for (const span of nestSpans(doc).values()) {
+    if (span.from <= ahead && frame < span.to) ids.add(span.clip.assetId);
   }
   return [...ids];
 }
