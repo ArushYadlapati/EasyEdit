@@ -69,7 +69,8 @@ describe("a text on a layer of its own", () => {
       ["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["clearRect", 0, 0, 1080, 1920], ["setTransform", expect.anything()],
       ["translate", 540, 960], ["rotate", 0], ["scale", 1, 1],
     ]);
-    expect(layer.filter(([name]) => name === "fillText")).toEqual([["fillText", "hi", 0, 0]]);
+    // Once with the glow's wide pass, once with its core.
+    expect(layer.filter(([name]) => name === "fillText")).toEqual([["fillText", "hi", 0, 0], ["fillText", "hi", 0, 0]]);
     expect(layer.at(-1)).toEqual(["restore"]);
     // Nothing of the text is drawn on the frame but the finished layer.
     expect(frame).toEqual([["save"], ["setTransform", 1, 0, 0, 1, 0, 0], ["set globalAlpha", 1], ["drawImage", canvasOf("text"), 0, 0], ["restore"]]);
@@ -136,7 +137,8 @@ describe("a text on a layer of its own", () => {
     const direct = draw([styled({ ...GLOW, ...OUTLINE }, at(0.5))], false);
     expect(direct.asked).toEqual(["text"]);
     expect(direct.frame.slice(0, 5)).toEqual([["save"], ["set globalAlpha", 0.5], ["translate", 540, 960], ["rotate", 0], ["scale", 1, 1]]);
-    expect(names(direct.frame).filter((name) => name === "fillText" || name === "strokeText")).toEqual(["strokeText", "fillText", "strokeText", "fillText"]);
+    // The glow's wide pass and its core, then the clean outline and letters.
+    expect(names(direct.frame).filter((name) => name === "fillText" || name === "strokeText")).toEqual(["strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText"]);
     expect(names(direct.frame)).not.toContain("drawImage");
     // And exactly what a canvas that was never offered a layer draws.
     const d = docWithCaptions("short_9x16");
@@ -155,7 +157,7 @@ describe("a text on a layer of its own", () => {
     expect(names(frame).filter((name) => name === "drawImage")).toHaveLength(2);
     const layer = layers.get("text")!.calls;
     expect(names(layer).filter((name) => name === "clearRect")).toHaveLength(2);
-    expect(layer.filter(([name]) => name === "fillText").map((call) => call[1])).toEqual(["hi", "yo"]);
+    expect(layer.filter(([name]) => name === "fillText").map((call) => call[1])).toEqual(["hi", "hi", "yo", "yo"]);
   });
 
   it("inside a nest, the text's layer joins the nest's own picture, not the frame", () => {

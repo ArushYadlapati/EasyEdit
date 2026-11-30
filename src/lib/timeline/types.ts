@@ -643,9 +643,12 @@ export const TextStyle = z.object({
   // absent: the one colour.
   gradientColor: HexColor.nullable().optional(),
   gradientAngle: z.number().min(-180).max(180).optional(), // degrees, the way the colour travels: 0 left to right, 90 top to bottom
-  // A soft light around the letters, in this colour. null or absent: none. It also needs a size above 0.
+  // A light around the letters, in this colour: a hot core along their edges, nearer white, and a soft falloff that
+  // runs on from letter to letter. null or absent: none. It also needs a size above 0.
   glowColor: HexColor.nullable().optional(),
-  glowSize: z.number().min(0).max(400).optional(), // project pixels, how far it reaches out from the letters
+  // Project pixels, how far it reaches out from the letters: the falloff fades out by about one and a half times this,
+  // the core within about a third of it.
+  glowSize: z.number().min(0).max(400).optional(),
   // How strong: each whole 1 lays the glow down once more and the rest once more at that share, so 1 is soft and 3 hot.
   glowStrength: z.number().min(0).max(3).optional(),
   outlineColor: HexColor.nullable().optional(),

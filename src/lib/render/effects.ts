@@ -126,6 +126,29 @@ export function shineShade(style: { color: string; gradientColor?: string | null
   return Math.round(SHINE_SHADE * pale * shine.strength * Math.sin(Math.PI * shine.p) * 10000) / 10000;
 }
 
+// A text's glow is light, not an even halo round each letter: a wide soft falloff that runs on from letter to letter,
+// reaching GLOW_WIDE of the glow's size, and a tight hot core along the letters' edges, reaching GLOW_CORE of it, in
+// the glow's colour taken GLOW_CORE_WHITE of the way to white.
+export const GLOW_WIDE = 1.5;
+export const GLOW_CORE = 0.35;
+export const GLOW_CORE_WHITE = 0.45;
+
+// One pass of a glow: the letters' own shadow, this soft (in project pixels, as a canvas shadow's blur) and this colour.
+export type GlowPass = { blur: number; color: string };
+
+// The passes a glow is laid down in, in order: a wide one for each share its strength asks for (glowPasses), then a
+// core for each, so the cores lie on top. color: #rrggbb; size: the glow's size in project pixels.
+export function glowLayers(color: string, size: number, shares: readonly number[]): GlowPass[] {
+  const n = parseInt(color.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const hot = rgb.map((c) => Math.round(c + (255 - c) * GLOW_CORE_WHITE));
+  const rgba = ([r, g, b]: number[], alpha: number) => `rgba(${r},${g},${b},${alpha})`;
+  return [
+    ...shares.map((share) => ({ blur: size * GLOW_WIDE, color: rgba(rgb, share) })),
+    ...shares.map((share) => ({ blur: size * GLOW_CORE, color: rgba(hot, share) })),
+  ];
+}
+
 // How one piece of a text stands while it is animated, as it differs from where it rests: moved by dx and dy project
 // pixels in the text's own space (so it turns and scales with the clip), scaled and turned (in degrees) about its own
 // middle, at a share of its opacity, and blurred by so many project pixels.

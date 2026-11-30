@@ -21,7 +21,7 @@ import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./fin
 import { project, tiltMatrix, tiltWarp, type Axes } from "./tilt";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { FROM_BEFORE, SHINE_BLOOM, SHINE_DEFAULTS, clipLook, effectWindows, moveShutter, pushSeam, shineShade, tailLook, tailShutter, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
+import { FROM_BEFORE, GLOW_WIDE, SHINE_BLOOM, SHINE_DEFAULTS, clipLook, effectWindows, moveShutter, glowLayers, pushSeam, shineShade, tailLook, tailShutter, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { cutToWipe } from "./wipe";
 import { TEXT_BOX_WIDTH, alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
@@ -623,7 +623,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     const out =
       fontSize +
       (outlined ? extras.outlineWidth : 0) +
-      (glowing ? extras.glowSize : 0) +
+      (glowing ? extras.glowSize * GLOW_WIDE : 0) +
       (shadowed ? extras.shadowBlur + Math.max(Math.abs(extras.shadowX), Math.abs(extras.shadowY)) : 0) +
       (boxed ? extras.backgroundPadding * fontSize : 0);
     if (crop.left === 0) k.left -= out;
@@ -755,15 +755,17 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   const k = m ? Math.hypot(m.a, m.b) : 1;
   if (glowing) {
     // A glow is the letters' own shadow, soft and straight under them, in the glow's colour: the one way every
-    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow, once for
-    // each pass its strength asks for; a pass that is a share of one is that much fainter.
-    ctx.shadowBlur = extras.glowSize * k;
+    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow: a wide
+    // soft pass and a tight hot core (glowLayers), each once for each pass its strength asks for; a pass that is a
+    // share of one is that much fainter.
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 0;
-    glowShares.forEach((share, n) => {
-      ctx.shadowColor = withAlpha(extras.glowColor, share);
+    const passes = glowLayers(extras.glowColor, extras.glowSize, glowShares);
+    passes.forEach((pass, n) => {
+      ctx.shadowBlur = pass.blur * k;
+      ctx.shadowColor = pass.color;
       // Without an outline or a shadow, the last glow's letters are the letters.
-      const last = !outlined && !shadowed && n === glowShares.length - 1;
+      const last = !outlined && !shadowed && n === passes.length - 1;
       if (outlined) letters(true, null, 0, last);
       letters(false, null, 0, last);
     });

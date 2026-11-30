@@ -255,10 +255,10 @@ describe("drawing a shine", () => {
     const clip = shiny({ at: 0, frames: 10 }, {}, { outlineColor: "#000000", outlineWidth: 4, shadowColor: "#000000", shadowBlur: 6, glowColor: "#00ffff", glowSize: 10 });
     const drawn = body(draw([clip], 4).layer);
     const marks = only(drawn, "strokeText", "fillText", "set globalCompositeOperation").map(([name]) => name);
-    // Glow, shadow and the clean pass each draw outline then letters; the white letters' shade and the band are one
-    // more fill each and no outline.
+    // The glow's wide pass and its core, the shadow and the clean pass each draw outline then letters; the white
+    // letters' shade is one more fill and the band two (its tight bloom and its wide one), with no outline.
     expect(marks).toEqual([
-      "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText",
+      "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText", "strokeText", "fillText",
       "set globalCompositeOperation", "fillText", "set globalCompositeOperation", "fillText", "fillText",
     ]);
     // The glow and the shadow are off again by then.
