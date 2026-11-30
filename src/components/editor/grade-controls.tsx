@@ -362,8 +362,9 @@ function LutPicker({ clip, canEdit, amount }: { clip: ColorClip; canEdit: boolea
 }
 
 // The film looks: ready-made grades, each of which sets the wheels, the curves and the eight colours under it, and a
-// few of the picture's colour and effect numbers. The menu says which one the picture has: Custom is there only
-// while its grade is no look's, and None takes any grade off. The look-up table is left as it is either way.
+// few colour and effect numbers of its own; the picture's other numbers stay as they are. The menu says which one the
+// picture has: Custom is there only while its grade is no look's, and None takes any grade off. The look-up table is
+// left as it is either way.
 function FilmLook({ clip, canEdit }: { clip: ColorClip; canEdit: boolean }) {
   const store = useEditorStore();
   const current = filmLookOf(clip);

@@ -1,5 +1,5 @@
 import { CUBE_BYTES_MAX, CUBE_MESSAGE, lutName, packBytes, parseCube, shrinkCube } from "@/lib/color/cube";
-import { FILM_LOOKS, filmLookMatch, filmLookPatch } from "@/lib/color/film-looks";
+import { FILM_LOOKS, filmLookMatch, filmLookOfGrade, filmLookPatch } from "@/lib/color/film-looks";
 import { BANDS, BAND_AT, NO_WHEEL, RED_ANGLE, areBandsSet, isCurveSet, isWheelSet, type Band, type BandChange, type ColorBands, type CurvePoint, type Wheel } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { isStorableText } from "@/lib/text";
@@ -183,14 +183,16 @@ export function filmLookOf(clip: Clip): string | null {
 }
 
 // A film look put on, or with null taken off: one change that sets every wheel, every curve, the eight colours and
-// the look's few colour and effect numbers, and leaves the picture's look-up table as it is. Nothing when the
-// picture already has that look. Null for a clip with no picture to grade, and for a look there is not.
+// the look's few colour and effect numbers, and leaves the picture's look-up table and its other numbers as they are.
+// The numbers of the look the picture had until now (told by its grade) go back to 0 where the new one does not set
+// them. Nothing when the picture already has that look. Null for a clip with no picture to grade, and for a look
+// there is not.
 export function filmLookOps(clip: Clip, lookId: string | null): OpInput[] | null {
   if (!isColorClip(clip)) return null;
   const look = lookId === null ? null : FILM_LOOKS.find((l) => l.id === lookId);
   if (look === undefined) return null;
   if (filmLookOf(clip) === (look?.id ?? "none")) return [];
-  return [{ op: "update_clip", clipId: clip.id, patch: filmLookPatch(look) }];
+  return [{ op: "update_clip", clipId: clip.id, patch: filmLookPatch(look, filmLookOfGrade(clip.grade)) }];
 }
 
 // The picture's table: the project's own entry, or null when the clip names none or the project no longer has it.

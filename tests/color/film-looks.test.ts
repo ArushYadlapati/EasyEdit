@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILM_ADJUST_KEYS, FILM_GLOW_KEYS, FILM_LOOKS, filmLookMatch, filmLookPatch, type FilmLook } from "@/lib/color/film-looks";
+import { FILM_ADJUST_KEYS, FILM_GLOW_KEYS, FILM_LOOKS, filmLookMatch, filmLookOfGrade, filmLookPatch, type FilmLook } from "@/lib/color/film-looks";
 import { BANDS, areBandsSet, bandNumbers, curveTable, gradeColor, isCurveSet, isWheelSet, wheelNumbers, type Baked, type Rgb } from "@/lib/color/grade";
 
 const look = (id: string) => FILM_LOOKS.find((l) => l.id === id)!;
@@ -59,22 +59,24 @@ describe("a film look as one change", () => {
       expect(patch.grade.colors, l.id).toEqual(l.grade.colors);
     }
   });
-  it("sets each of its few colour and effect numbers, 0 for the ones a look does not use, so one look takes the last one's place", () => {
+  it("sets only its own colour and effect numbers, and names none when it has none", () => {
     expect(FILM_ADJUST_KEYS).toEqual(["brightness", "contrast", "saturation", "temperature", "hue", "vignette", "grain", "glow"]);
     expect(FILM_GLOW_KEYS).toEqual(["glowSpread", "glowThreshold"]);
-    for (const l of FILM_LOOKS) {
-      const { adjust } = filmLookPatch(l);
-      expect(Object.keys(adjust).slice(0, FILM_ADJUST_KEYS.length), l.id).toEqual([...FILM_ADJUST_KEYS]);
-      for (const key of FILM_ADJUST_KEYS) expect(adjust[key], `${l.id} ${key}`).toBe(l.adjust[key] ?? 0);
-      // The numbers that shape a glow are given only with a glow: a look with none leaves them as they are.
-      expect(Object.keys(adjust).slice(FILM_ADJUST_KEYS.length), l.id).toEqual(l.adjust.glow ? [...FILM_GLOW_KEYS] : []);
-    }
-    expect(filmLookPatch(look("golden_hour")).adjust).toMatchObject({ glow: look("golden_hour").adjust.glow, glowSpread: look("golden_hour").adjust.glowSpread, glowThreshold: look("golden_hour").adjust.glowThreshold });
+    for (const l of FILM_LOOKS) expect(filmLookPatch(l).adjust, l.id).toEqual(Object.keys(l.adjust).length > 0 ? l.adjust : undefined);
+    expect("adjust" in filmLookPatch(look("teal_orange"))).toBe(false);
+    expect(Object.keys(filmLookPatch(look("golden_hour")).adjust!)).toEqual(["saturation", "vignette", "glow", "glowSpread", "glowThreshold"]);
   });
-  it("with no look is the same parts at rest and the same numbers at 0", () => {
+  it("in place of another look takes that look's own numbers back to 0 where it does not set them itself", () => {
+    expect(filmLookPatch(look("teal_orange"), look("bleach_bypass")).adjust).toEqual({ saturation: 0, grain: 0 });
+    expect(filmLookPatch(look("bleach_bypass"), look("golden_hour")).adjust).toEqual({ saturation: -0.4, vignette: 0, grain: 0.12, glow: 0, glowSpread: 0, glowThreshold: 0 });
+    expect(filmLookPatch(look("warm_film"), look("film_print")).adjust).toEqual(look("warm_film").adjust);
+    expect(filmLookPatch(look("faded_matte"), look("day_for_night")).grade).toEqual(filmLookPatch(look("faded_matte")).grade);
+  });
+  it("with no look is the same parts at rest, and the last look's numbers at 0 when it is named", () => {
     const off = filmLookPatch(null);
     expect(off.grade).toEqual({ lift: { x: 0, y: 0, level: 0 }, gamma: { x: 0, y: 0, level: 0 }, gain: { x: 0, y: 0, level: 0 }, curve: [], curveR: [], curveG: [], curveB: [], colors: {} });
-    expect(off.adjust).toEqual({ brightness: 0, contrast: 0, saturation: 0, temperature: 0, hue: 0, vignette: 0, grain: 0, glow: 0 });
+    expect(off.adjust).toBeUndefined();
+    expect(filmLookPatch(null, look("warm_film"))).toEqual({ ...off, adjust: { grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 } });
   });
   it("is a fresh value each time: changing one patch never changes the look or the next patch", () => {
     const first = filmLookPatch(look("teal_orange"));
@@ -107,13 +109,27 @@ describe("which film look a picture has", () => {
     expect(filmLookMatch({ ...grade, gain: { x: 0, y: 0, level: 0.3 } }, adjust)).toBeNull();
     expect(filmLookMatch({ ...grade, curve: [] }, adjust)).toBeNull();
     expect(filmLookMatch({ ...grade, colors: { ...grade.colors, purple: { hue: 20 } } }, adjust)).toBeNull();
-    expect(filmLookMatch(grade, { ...adjust, grain: (adjust.grain ?? 0) + 0.1 })).toBeNull();
-    expect(filmLookMatch(grade, { ...adjust, brightness: 0.2 })).toBeNull();
+    expect(filmLookMatch(grade, { ...adjust, grain: (adjust!.grain ?? 0) + 0.1 })).toBeNull();
     expect(filmLookMatch({ gain: { x: 0.1, y: 0, level: 0 } }, {})).toBeNull();
     // A look with a glow is told by how its glow is shaped; one without is not.
     const golden = filmLookPatch(look("golden_hour"));
     expect(filmLookMatch(golden.grade, { ...golden.adjust, glowThreshold: 0 })).toBeNull();
     expect(filmLookMatch(grade, { ...adjust, glowSpread: 0.9, glowThreshold: 0.1 })).toBe("film_print");
+  });
+  it("is still the look when a number that is not the look's own is changed, which is the picture's", () => {
+    const { grade, adjust } = filmLookPatch(look("film_print"));
+    expect(filmLookMatch(grade, { ...adjust, brightness: 0.2, temperature: -0.3 })).toBe("film_print");
+    expect(filmLookMatch(filmLookPatch(look("teal_orange")).grade, { brightness: 0.3, grain: 0.2, vignette: 0.4 })).toBe("teal_orange");
+  });
+  it("by its grade alone is the look whose wheels, curves and colours it has, whatever its numbers", () => {
+    for (const l of FILM_LOOKS) {
+      const { grade } = filmLookPatch(l);
+      expect(filmLookOfGrade(grade), l.id).toBe(l);
+      expect(filmLookOfGrade({ ...grade, lut: "L1" }), l.id).toBe(l);
+    }
+    expect(filmLookOfGrade(undefined)).toBeNull();
+    expect(filmLookOfGrade(filmLookPatch(null).grade)).toBeNull();
+    expect(filmLookOfGrade({ ...filmLookPatch(look("film_print")).grade, curve: [] })).toBeNull();
   });
 });
 

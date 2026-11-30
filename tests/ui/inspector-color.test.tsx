@@ -414,13 +414,28 @@ it("says Custom while the grade is no film look's, and None takes any grade off 
   expect(shownFilmLook()).toBe(FILM_LOOKS[2].label);
   expect([...filmMenu().options].map((o) => o.text)).not.toContain("Custom");
   expect(clip().grade).toMatchObject({ lut: "gone", lutAmount: 0.5 });
-  // A wheel's brightness changed by hand: no look's again.
+  // A wheel's brightness changed by hand: no look's again, and the grade is now the picture's own.
   type("Highlights", "30");
   expect(shownFilmLook()).toBe("Custom");
   fireEvent.change(filmMenu(), { target: { value: "none" } });
   expect(shownFilmLook()).toBe("None");
   expect(clip().grade).toMatchObject({ gain: { x: 0, y: 0, level: 0 }, curve: [], colors: {}, lut: "gone", lutAmount: 0.5 });
-  expect(clip().adjust).toMatchObject({ grain: 0, glow: 0, saturation: 0 });
+  // So are the numbers beside it, which stay.
+  expect(clip().adjust).toEqual({ grain: 0.1 });
+});
+
+it("a film look sets only its own numbers, and None takes them off again, while the picture's own stay", () => {
+  const { clip, type } = show();
+  type("Brightness", "20");
+  openGrade();
+  fireEvent.change(filmMenu(), { target: { value: "warm_film" } });
+  expect(clip().adjust).toEqual({ brightness: 0.2, grain: 0.1, glow: 0.15, glowSpread: 0.5, glowThreshold: 0.7 });
+  fireEvent.change(filmMenu(), { target: { value: "teal_orange" } });
+  expect(clip().adjust).toEqual({ brightness: 0.2, grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+  fireEvent.change(filmMenu(), { target: { value: "bleach_bypass" } });
+  fireEvent.change(filmMenu(), { target: { value: "none" } });
+  expect(shownFilmLook()).toBe("None");
+  expect(clip().adjust).toEqual({ brightness: 0.2, saturation: 0, grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
 });
 
 it("Colors is a row of the eight colours and three numbers for the chosen one", () => {

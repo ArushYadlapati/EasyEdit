@@ -5,7 +5,7 @@ import { LIMITS } from "@/lib/limits";
 import { BAND_LIST, CURVE_GAP, NO_GRADE, STRAIGHT, addPoint, bandOf, bandOps, curveOf, curveOps, filmLookOf, filmLookOps, importLutOps, isGraded, lutOfClip, movePoint, pickLutOps, puckAt, puckName, readCubeFile, removeLutOps, removePoint, wheelBackground, wheelOps } from "@/lib/editor/grade";
 import { clipFieldOps, clipFieldValue, fieldContext, type ClipField } from "@/lib/editor/inspector-fields";
 import { findClip } from "@/lib/editor/store";
-import { applyOps, prepareOps, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { LOOKS, applyOps, lookOf, prepareOps, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc } from "./fixtures";
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops)).doc;
@@ -172,6 +172,32 @@ describe("a film look in the editor", () => {
     const changed = run(run(d, filmLookOps(c1(d), "film_print")!), patch({ adjust: { grain: 0.5 } }));
     expect(filmLookOf(c1(changed))).toBeNull();
   });
+  it("keeps the picture's own colour and effect numbers, and its simple look, where the film look has none of its own", () => {
+    const warm = LOOKS.find((l) => l.id === "warm")!;
+    const d = run(sampleDoc(), patch({ adjust: { ...warm.adjust, grain: 0.3 } }));
+    const own = c1(d).adjust;
+    const teal = run(d, filmLookOps(c1(d), "teal_orange")!);
+    expect(c1(teal).adjust).toEqual(own);
+    expect(filmLookOf(c1(teal))).toBe("teal_orange");
+    expect(lookOf(c1(teal).adjust)).toBe("warm");
+    // A look with numbers of its own sets those, and no other.
+    const bleach = run(d, filmLookOps(c1(d), "bleach_bypass")!);
+    expect(c1(bleach).adjust).toEqual({ ...own, saturation: -0.4, grain: 0.12 });
+    expect(filmLookOf(c1(bleach))).toBe("bleach_bypass");
+  });
+  it("put on in place of another look takes the first look's own numbers off, and keeps the picture's", () => {
+    const d = run(sampleDoc(), patch({ adjust: { brightness: 0.2, sharpen: 0.3 } }));
+    const golden = run(d, filmLookOps(c1(d), "golden_hour")!);
+    const bleach = run(golden, filmLookOps(c1(golden), "bleach_bypass")!);
+    expect(c1(bleach).adjust).toEqual({ brightness: 0.2, sharpen: 0.3, saturation: -0.4, grain: 0.12, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+    expect(filmLookOf(c1(bleach))).toBe("bleach_bypass");
+    // The same when one of the first look's numbers was changed by hand since: its grade still says which look it was.
+    const tuned = run(golden, patch({ adjust: { vignette: 0.5 } }));
+    expect(filmLookOf(c1(tuned))).toBeNull();
+    expect(c1(run(tuned, filmLookOps(c1(tuned), "teal_orange")!)).adjust).toEqual({ brightness: 0.2, sharpen: 0.3, saturation: 0, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+    // And picked again, a look changed by hand gets its own numbers back.
+    expect(c1(run(tuned, filmLookOps(c1(tuned), "golden_hour")!)).adjust).toEqual(c1(golden).adjust);
+  });
   it("None takes the look off: the wheels, curves and colours at rest and the look's numbers at 0, the table kept", () => {
     const d = run(sampleDoc(), patch({ grade: { lut: "L1", lutAmount: 0.5 }, adjust: { blur: 2 } }));
     const on = run(d, filmLookOps(c1(d), "warm_film")!);
@@ -179,13 +205,15 @@ describe("a film look in the editor", () => {
     const off = run(on, filmLookOps(c1(on), null)!);
     expect(filmLookOf(c1(off))).toBe("none");
     expect(c1(off).grade).toMatchObject({ lut: "L1", lutAmount: 0.5, colors: {}, curve: [] });
-    expect(c1(off).adjust).toMatchObject({ blur: 2, glow: 0, grain: 0 });
+    expect(c1(off).adjust).toEqual({ blur: 2, grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
     // With no look and no grade there is nothing to take off, whatever the picture's own numbers are.
     expect(filmLookOps(c1(d), null)).toEqual([]);
     expect(filmLookOps(c1(run(d, patch({ adjust: { saturation: 0.4 } }))), null)).toEqual([]);
-    // A grade made by hand is taken off by None too.
-    const hand = run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } } }));
-    expect(filmLookOf(c1(run(hand, filmLookOps(c1(hand), null)!)))).toBe("none");
+    // A grade made by hand is taken off by None too, and the numbers beside it are the picture's own and stay.
+    const hand = run(d, patch({ grade: { gain: { x: 0.1, y: 0, level: 0 } }, adjust: { grain: 0.1, vignette: 0.3 } }));
+    const plain = run(hand, filmLookOps(c1(hand), null)!);
+    expect(filmLookOf(c1(plain))).toBe("none");
+    expect(c1(plain).adjust).toEqual({ blur: 2, grain: 0.1, vignette: 0.3 });
   });
   it("is refused for a clip with no picture and for a look there is not", () => {
     const d = sampleDoc();

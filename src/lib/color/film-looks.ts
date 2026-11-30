@@ -2,16 +2,17 @@ import { BANDS, NO_WHEEL, RED_ANGLE, isCurveSet, type BandChange, type ColorBand
 
 // Film looks: ready-made grades with names a person knows from the cinema. Each is made of the same parts a person
 // could set by hand: the three wheels, the curves, the eight colours' changes, and a few of the picture's colour and
-// effect numbers. One is put on with a single change that gives every one of those parts, so it takes the place of
-// whatever grade was there. A look-up table is not a look's to give or to take: the picture keeps the one it has.
+// effect numbers. One is put on with a single change that gives every wheel, curve and colour, so it takes the place
+// of whatever grade was there, and sets its own few numbers. A look-up table is not a look's to give or to take: the
+// picture keeps the one it has, and so it keeps every number the look has no use for.
 // Like the rest of this folder it imports nothing from outside it.
 
-// The colour and effect numbers a look sets, each one every time (0 where a look has no use for it), so that one look
-// after another leaves nothing of the first behind. The first six are the ones the simple colour looks set
+// The colour and effect numbers a look may set. The first six are the ones the simple colour looks set
 // (timeline/adjust.ts LOOK_KEYS).
 export const FILM_ADJUST_KEYS = ["brightness", "contrast", "saturation", "temperature", "hue", "vignette", "grain", "glow"] as const;
-// The numbers that shape a glow. A look gives them only with a glow; a look with none leaves them as they are.
+// The numbers that shape a glow, which a look sets only with a glow.
 export const FILM_GLOW_KEYS = ["glowSpread", "glowThreshold"] as const;
+const FILM_KEYS = [...FILM_ADJUST_KEYS, ...FILM_GLOW_KEYS];
 export type FilmAdjustKey = (typeof FILM_ADJUST_KEYS)[number] | (typeof FILM_GLOW_KEYS)[number];
 
 export type FilmGrade = { lift?: Wheel; gamma?: Wheel; gain?: Wheel; curve?: CurvePoint[]; curveR?: CurvePoint[]; curveG?: CurvePoint[]; curveB?: CurvePoint[]; colors?: ColorBands };
@@ -179,7 +180,8 @@ export const FILM_LOOKS: readonly FilmLook[] = [
 ];
 
 export type FilmPatch = {
-  adjust: Partial<Record<FilmAdjustKey, number>>;
+  // Left out when there is no number to set.
+  adjust?: Partial<Record<FilmAdjustKey, number>>;
   grade: { lift: Wheel; gamma: Wheel; gain: Wheel; curve: CurvePoint[]; curveR: CurvePoint[]; curveG: CurvePoint[]; curveB: CurvePoint[]; colors: ColorBands };
 };
 
@@ -187,14 +189,18 @@ const copyBands = (colors: ColorBands | undefined): ColorBands => Object.fromEnt
 const copyCurve = (points: readonly CurvePoint[] | undefined): CurvePoint[] => (points ?? []).map((p) => ({ ...p }));
 
 // A look as the `patch` of one update_clip: every wheel, every curve and the eight colours (at rest where the look
-// leaves one alone), and its colour and effect numbers. null: the same with nothing on, which takes a look off.
-export function filmLookPatch(look: FilmLook | null): FilmPatch {
+// leaves one alone), and the look's own colour and effect numbers. Every other number is the picture's and is left
+// as it is. from: the look the picture had until now, whose own numbers go back to 0 where the new look does not set
+// them, so one look after another leaves nothing of the first. null: a look taken off, its grade at rest.
+export function filmLookPatch(look: FilmLook | null, from: FilmLook | null = null): FilmPatch {
   const adjust: Partial<Record<FilmAdjustKey, number>> = {};
-  for (const key of FILM_ADJUST_KEYS) adjust[key] = look?.adjust[key] ?? 0;
-  if (look?.adjust.glow) for (const key of FILM_GLOW_KEYS) adjust[key] = look.adjust[key] ?? 0;
+  for (const key of FILM_KEYS) {
+    const value = look?.adjust[key] ?? (from?.adjust[key] === undefined ? undefined : 0);
+    if (value !== undefined) adjust[key] = value;
+  }
   const grade = look?.grade ?? {};
   return {
-    adjust,
+    ...(Object.keys(adjust).length > 0 && { adjust }),
     grade: {
       lift: { ...(grade.lift ?? NO_WHEEL) },
       gamma: { ...(grade.gamma ?? NO_WHEEL) },
@@ -220,16 +226,23 @@ function sameCurve(a: readonly CurvePoint[] | undefined, b: readonly CurvePoint[
 }
 const sameBands = (a: ColorBands | undefined, b: ColorBands | undefined) => BANDS.every((band) => BAND_PARTS.every((part) => (a?.[band]?.[part] ?? 0) === (b?.[band]?.[part] ?? 0)));
 
-// The look a picture has: the one whose wheels, curves, colours and numbers it has, whatever table it has and
+type GradeOf = (FilmGrade & { lut?: string | null; lutAmount?: number }) | undefined;
+
+// Whether a picture's wheels, curves and colours are these, whatever its table.
+const sameGrade = (grade: GradeOf, to: FilmPatch["grade"]) =>
+  WHEEL_KEYS.every((key) => sameWheel(grade?.[key], to[key])) && CURVE_KEYS.every((key) => sameCurve(grade?.[key], to[key])) && sameBands(grade?.colors, to.colors);
+
+// The look whose wheels, curves and colours a picture has, whatever its numbers (one may have been changed by hand
+// since): the look whose numbers it may still carry. Null for a grade at rest and for a grade that is no look's.
+export function filmLookOfGrade(grade: GradeOf): FilmLook | null {
+  return FILM_LOOKS.find((look) => sameGrade(grade, filmLookPatch(look).grade)) ?? null;
+}
+
+// The look a picture has: the one whose wheels, curves, colours and own numbers it has, whatever table it has and
 // whatever its other numbers are. "none" while no wheel is moved, no curve bent and no colour changed; null when
 // those are no look's (a grade made by hand, or a look changed since).
-export function filmLookMatch(grade: (FilmGrade & { lut?: string | null; lutAmount?: number }) | undefined, adjust: Partial<Record<string, number>> | undefined): string | null {
-  const off = filmLookPatch(null).grade;
-  const same = (to: FilmPatch["grade"]) => WHEEL_KEYS.every((key) => sameWheel(grade?.[key], to[key])) && CURVE_KEYS.every((key) => sameCurve(grade?.[key], to[key])) && sameBands(grade?.colors, to.colors);
-  if (same(off)) return "none";
-  for (const look of FILM_LOOKS) {
-    const patch = filmLookPatch(look);
-    if (same(patch.grade) && Object.entries(patch.adjust).every(([key, value]) => (adjust?.[key] ?? 0) === value)) return look.id;
-  }
-  return null;
+export function filmLookMatch(grade: GradeOf, adjust: Partial<Record<string, number>> | undefined): string | null {
+  if (sameGrade(grade, filmLookPatch(null).grade)) return "none";
+  const look = filmLookOfGrade(grade);
+  return look && Object.entries(look.adjust).every(([key, value]) => (adjust?.[key] ?? 0) === value) ? look.id : null;
 }

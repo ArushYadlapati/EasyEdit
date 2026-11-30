@@ -8,8 +8,10 @@ import { sampleDoc, video } from "../editor/fixtures";
 const clipOf = (d: TimelineDoc, id: string) => findClip(d, id)!.clip as ColorClip;
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops));
 const roundTrip = (inverse: Op[]): Op[] => JSON.parse(JSON.stringify(inverse));
-// A film look as an agent or the editor sends it: one update_clip whose patch is the look's.
-const put = (clipId: string, id: string | null): OpInput[] => [{ op: "update_clip", clipId, patch: filmLookPatch(id === null ? null : FILM_LOOKS.find((l) => l.id === id)!) }];
+// A film look as an agent or the editor sends it: one update_clip whose patch is the look's. from: the look the
+// picture had until then, whose own numbers the patch takes back to 0.
+const lookNamed = (id: string | null) => (id === null ? null : FILM_LOOKS.find((l) => l.id === id)!);
+const put = (clipId: string, id: string | null, from: string | null = null): OpInput[] => [{ op: "update_clip", clipId, patch: filmLookPatch(lookNamed(id), lookNamed(from)) }];
 
 // The sample project with an image after its two videos, a nest of one video after that, and an adjustment layer on
 // an overlay track of its own: v1 [c1, c2, i1, n1] · o1 [adj] · t1 · cap · a1.
@@ -58,19 +60,21 @@ describe("a film look in the ops", () => {
     expect(after.grade?.gamma).toEqual({ x: 0, y: 0, level: 0 });
     expect(after.grade?.curveR).toEqual([]);
     expect(after.grade?.colors?.purple).toBeUndefined();
-    // Its blur and sharpening are not a look's; its brightness is one of the six a look sets.
-    expect(after.adjust).toEqual({ blur: 3, sharpen: 0.4, ...filmLookPatch(look).adjust });
-    expect(after.adjust?.brightness).toBe(0);
+    // Its blur, sharpening and brightness are its own: the look sets only its saturation.
+    expect(after.adjust).toEqual({ blur: 3, sharpen: 0.4, brightness: 0.2, saturation: -0.12 });
   });
-  it("one look after another leaves nothing of the first behind that shows", () => {
+  it("one look in place of another, sent with the first one's name, leaves nothing of the first behind", () => {
     const golden = run(sampleDoc(), put("c1", "golden_hour")).doc;
-    const then = clipOf(run(golden, put("c1", "bleach_bypass")).doc, "c1");
+    const then = clipOf(run(golden, put("c1", "bleach_bypass", "golden_hour")).doc, "c1");
     const alone = clipOf(run(sampleDoc(), put("c1", "bleach_bypass")).doc, "c1");
     expect(then.grade).toEqual(alone.grade);
-    // The glow is off; how it was shaped stays behind, which switches nothing on and is no part of the next look.
-    expect(then.adjust).toEqual({ ...alone.adjust, glowSpread: filmLookPatch(FILM_LOOKS.find((l) => l.id === "golden_hour")!).adjust.glowSpread, glowThreshold: filmLookPatch(FILM_LOOKS.find((l) => l.id === "golden_hour")!).adjust.glowThreshold });
-    expect(then.adjust?.glow).toBe(0);
+    // Golden hour's own numbers are back at 0, where bleach bypass sets none of its own.
+    expect(then.adjust).toEqual({ ...alone.adjust, vignette: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
     expect(filmLookMatch(then.grade, then.adjust)).toBe("bleach_bypass");
+    // Sent alone, a look's patch sets only its own numbers, so the first look's others stay on.
+    const kept = clipOf(run(golden, put("c1", "bleach_bypass")).doc, "c1");
+    expect(kept.adjust).toEqual({ saturation: -0.4, vignette: 0.12, grain: 0.12, glow: 0.2, glowSpread: 0.6, glowThreshold: 0.65 });
+    expect(kept.grade).toEqual(alone.grade);
   });
   it("is undone to the picture as it was through a saved undo, and redone", () => {
     const set = run(sampleDoc(), put("c1", "teal_orange"));
@@ -81,13 +85,17 @@ describe("a film look in the ops", () => {
     expect(Object.values(back.adjust ?? {}).every((value) => value === 0)).toBe(true);
     expect(clipOf(applyOps(undone.doc, roundTrip(undone.inverse)).doc, "c1")).toEqual(clipOf(set.doc, "c1"));
   });
-  it("is taken off by the same change with nothing on", () => {
+  it("is taken off by the same change with nothing on, which names the look to take its numbers off too", () => {
     const on = run(sampleDoc(), put("c1", "warm_film")).doc;
-    const off = clipOf(run(on, put("c1", null)).doc, "c1");
+    const off = clipOf(run(on, put("c1", null, "warm_film")).doc, "c1");
     expect(filmLookMatch(off.grade, off.adjust)).toBe("none");
     expect(bakeGrade(off.grade, undefined)).toBeNull();
-    expect(off.adjust?.glow).toBe(0);
-    expect(needsFinisher(run(on, put("c1", null)).doc)).toBe(false);
+    expect(off.adjust).toEqual({ grain: 0, glow: 0, glowSpread: 0, glowThreshold: 0 });
+    expect(needsFinisher(run(on, put("c1", null, "warm_film")).doc)).toBe(false);
+    // Without the look's name only the grade goes: its grain and glow stay, and still need the card.
+    const graded = run(on, put("c1", null)).doc;
+    expect(clipOf(graded, "c1").adjust).toEqual(clipOf(on, "c1").adjust);
+    expect(needsFinisher(graded)).toBe(true);
   });
   it("is listed for agents as the grade and the numbers it set, which can be sent back", () => {
     const d = run(sampleDoc(), put("c1", "film_print")).doc;
@@ -103,9 +111,15 @@ describe("a film look in the ops", () => {
     // A film look that sets none of the six leaves them at none; one that sets some is no simple look's.
     expect(lookOf(clipOf(run(sampleDoc(), put("c1", "teal_orange")).doc, "c1").adjust)).toBe("none");
     expect(lookOf(clipOf(run(sampleDoc(), put("c1", "bleach_bypass")).doc, "c1").adjust)).toBeNull();
-    // And a simple look picked afterwards changes those six, so the picture is no longer the film look's.
+    // A simple look picked afterwards changes those six: a film look that sets none of them is still that look, and
+    // one that sets some of them is no longer.
     const vivid = LOOKS.find((l) => l.id === "vivid")!;
-    const both = clipOf(run(run(sampleDoc(), put("c1", "teal_orange")).doc, [{ op: "update_clip", clipId: "c1", patch: { adjust: vivid.adjust } }]).doc, "c1");
-    expect(filmLookMatch(both.grade, both.adjust)).toBeNull();
+    const after = (id: string) => clipOf(run(run(sampleDoc(), put("c1", id)).doc, [{ op: "update_clip", clipId: "c1", patch: { adjust: vivid.adjust } }]).doc, "c1");
+    expect(filmLookMatch(after("teal_orange").grade, after("teal_orange").adjust)).toBe("teal_orange");
+    expect(filmLookMatch(after("bleach_bypass").grade, after("bleach_bypass").adjust)).toBeNull();
+    // And a simple look picked before a film look that sets none of the six is still there after it.
+    const warm = LOOKS.find((l) => l.id === "warm")!;
+    const warmFirst = run(sampleDoc(), [{ op: "update_clip", clipId: "c1", patch: { adjust: warm.adjust } }]).doc;
+    expect(lookOf(clipOf(run(warmFirst, put("c1", "teal_orange")).doc, "c1").adjust)).toBe("warm");
   });
 });
