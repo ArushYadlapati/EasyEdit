@@ -1,3 +1,4 @@
+import { filmLookOfGrade } from "@/lib/color/film-looks";
 import { AGENT_KINDS } from "@/lib/connector/agents";
 import { agentLabel, UNKNOWN_AGENT_LABEL } from "@/lib/projects/display-actor";
 import { formatLabel, type Clip, type Op, type TimelineDoc } from "@/lib/timeline";
@@ -65,36 +66,82 @@ function clipPhrase(kind: ClipKind | undefined, about: ClipAbout | undefined): s
   return about?.track ? `${nounFor(kind)} on ${about.track}` : nounFor(kind);
 }
 
-// What an update_clip patch touches, in the order it is listed.
-const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boolean][] = [
+type Patch = Record<string, unknown>;
+
+// The parts of a picture's adjust (and their keyframes) that go by one name: its colour numbers, its two blurs and
+// the Gaussian blur, its glow, and the other stylised effects.
+const COLOR_KEYS = ["brightness", "contrast", "saturation", "temperature", "hue", "vignette"];
+const BLUR_KEYS = ["blur", "dirBlur", "dirBlurAngle", "zoomBlur"];
+const GLOW_KEYS = ["glow", "glowSpread", "glowThreshold"];
+const EFFECT_KEYS = ["sharpen", "grain", "pixelate", "split", "glitch", "vhs"];
+
+const styled = (p: Patch, ...keys: string[]) => keys.some((key) => has(p.style, key));
+const keyed = (p: Patch, ...props: string[]) => props.some((prop) => has(p.keyframes, prop));
+const sounded = (p: Patch, ...keys: string[]) => keys.some((key) => has(p.sound, key));
+// A film look's patch is one change, named as one: its adjust numbers and grade are the look's, not changes of their own.
+const filmLook = (p: Patch) => typeof p.grade === "object" && p.grade !== null && filmLookOfGrade(p.grade as Parameters<typeof filmLookOfGrade>[0]) !== null;
+const adjusted = (p: Patch, keys: string[]) => !filmLook(p) && (keys.some((key) => has(p.adjust, key)) || keyed(p, ...keys));
+
+// What an update_clip patch touches, in the order it is listed. A keyframe of a property goes by that property's name:
+// keyed scale is "scale", keyed letter spacing "letter spacing".
+const ASPECTS: [name: string, touched: (patch: Patch) => boolean][] = [
   ["wording", (p) => "text" in p],
   ["kind", (p) => "light" in p], // a light made another kind of light
-  ["font", (p) => has(p.style, "fontFamily")],
-  ["size", (p) => has(p.style, "fontSize") || "size" in p], // a text's font size, or a light's own size
-  ["weight", (p) => has(p.style, "fontWeight")],
-  ["color", (p) => has(p.style, "color") || "color" in p || "color2" in p], // a text's colour, or either of a light's
-  ["alignment", (p) => has(p.style, "align")],
+  ["font", (p) => styled(p, "fontFamily")],
+  ["size", (p) => styled(p, "fontSize") || "size" in p], // a text's font size, or a light's own size
+  ["weight", (p) => styled(p, "fontWeight")],
+  // A text's colour, either of a light's, or a picture's colour numbers.
+  ["color", (p) => styled(p, "color") || "color" in p || "color2" in p || adjusted(p, COLOR_KEYS)],
+  ["gradient", (p) => styled(p, "gradientColor", "gradientAngle")],
+  ["glow", (p) => styled(p, "glowColor", "glowSize", "glowStrength") || adjusted(p, GLOW_KEYS)], // a text's, or a picture's
+  ["letter spacing", (p) => styled(p, "letterSpacing") || keyed(p, "letterSpacing")],
+  ["line height", (p) => styled(p, "lineHeight")],
+  ["line wrap", (p) => styled(p, "wrap")],
+  ["italic", (p) => styled(p, "italic")],
+  ["underline", (p) => styled(p, "underline")],
+  ["outline", (p) => styled(p, "outlineColor", "outlineWidth")],
+  ["shadow", (p) => styled(p, "shadowColor", "shadowBlur", "shadowX", "shadowY", "shadowOpacity")],
+  ["background", (p) => styled(p, "backgroundColor", "backgroundOpacity", "backgroundPadding", "backgroundRadius")],
+  ["word styles", (p) => "spans" in p],
+  ["alignment", (p) => styled(p, "align")],
   ["amount", (p) => "density" in p],
   ["direction", (p) => "angle" in p],
   ["scatter", (p) => "seed" in p],
-  ["position", (p) => has(p.transform, "x") || has(p.transform, "y")],
-  ["scale", (p) => has(p.transform, "scale")],
+  ["animation", (p) => "animationIn" in p || "animationOut" in p], // a text's way in or out, a build among them
+  ["emphasis", (p) => "emphasis" in p],
+  ["shine", (p) => "shine" in p],
+  ["position", (p) => has(p.transform, "x") || has(p.transform, "y") || keyed(p, "x", "y")],
+  ["scale", (p) => has(p.transform, "scale") || keyed(p, "scale")],
   ["stretch", (p) => has(p.transform, "stretch")],
-  ["rotation", (p) => has(p.transform, "rotation")],
-  ["opacity", (p) => has(p.transform, "opacity")],
+  ["rotation", (p) => has(p.transform, "rotation") || keyed(p, "rotation")],
+  ["opacity", (p) => has(p.transform, "opacity") || keyed(p, "opacity")],
+  ["flip", (p) => has(p.transform, "flipH") || has(p.transform, "flipV")],
   ["motion blur", (p) => "motionBlur" in p],
-  ["tilt", (p) => "tilt" in p],
+  ["tilt", (p) => "tilt" in p || keyed(p, "tiltX", "tiltY")],
   ["depth", (p) => "depth" in p], // how near a camera's move takes a clip
   ["shake", (p) => "shake" in p], // a camera's
   ["fit", (p) => has(p.transform, "fit")],
-  ["crop", (p) => has(p.transform, "crop")],
+  ["crop", (p) => has(p.transform, "crop") || keyed(p, "cropLeft", "cropTop", "cropRight", "cropBottom")],
+  ["corners", (p) => "rounding" in p],
+  ["transition", (p) => "transitionIn" in p || "transitionOut" in p],
+  ["blend", (p) => "blend" in p],
+  ["mask", (p) => "mask" in p || keyed(p, "maskX", "maskY", "maskWidth", "maskHeight")],
+  ["green screen", (p) => "chroma" in p],
+  ["blur", (p) => adjusted(p, BLUR_KEYS)],
+  ["effects", (p) => adjusted(p, EFFECT_KEYS)],
+  ["film look", filmLook],
+  ["grade", (p) => "grade" in p && !filmLook(p)], // wheels, curves, the eight colours and the LUT
   ["source", (p) => "assetId" in p],
   ["start point", (p) => "in" in p],
-  ["speed", (p) => "speed" in p],
-  ["volume", (p) => "volume" in p],
-  ["echo", (p) => has(p.sound, "echo") || has(p.sound, "echoTime")],
-  ["reverb", (p) => has(p.sound, "reverb") || has(p.sound, "reverbSize")],
-  ["stereo width", (p) => has(p.sound, "width")],
+  ["speed", (p) => "speed" in p || keyed(p, "speed")],
+  ["smooth slow motion", (p) => "frameBlend" in p],
+  ["volume", (p) => "volume" in p || keyed(p, "volume")],
+  ["fades", (p) => "fadeIn" in p || "fadeOut" in p],
+  ["pan", (p) => "pan" in p],
+  ["clean-up", (p) => sounded(p, "lowCut", "gate", "bass", "mid", "treble", "compress", "denoise")],
+  ["echo", (p) => sounded(p, "echo", "echoTime")],
+  ["reverb", (p) => sounded(p, "reverb", "reverbSize")],
+  ["stereo width", (p) => sounded(p, "width")],
 ];
 
 // A camera's transform is its move and its `in` is how far into its shake it starts, so those parts of it go by what

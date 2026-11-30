@@ -13,6 +13,7 @@ import {
   undoLinks,
   whoLabel,
 } from "@/lib/editor/activity";
+import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
 import { ACTIVITY_LIMIT } from "@/lib/editor/store";
 import { DEFAULT_TRANSFORM, type Clip, type Op } from "@/lib/timeline";
 import { makeFakeServer } from "./fake-server";
@@ -81,6 +82,76 @@ describe("summarizeOps", () => {
     [[{ op: "update_clip", clipId: "v", patch: { captions: true } }, rm("b")], "Deleted a clip and edited a clip"],
   ])("%#", (ops, summary) => {
     expect(summarizeOps(ops)).toBe(summary);
+  });
+});
+
+describe("summarizeOps names each kind of look, effect and motion a change sets", () => {
+  const kinds: Record<string, "text" | "video" | "audio" | "camera"> = { t: "text", v: "video", a: "audio", k: "camera" };
+  const changed = (clipId: string, patch: Record<string, unknown>) => summarizeOps([{ op: "update_clip", clipId, patch }], (id) => kinds[id]);
+  const keys = (prop: string) => ({ keyframes: { [prop]: [{ at: 0, value: 1 }, { at: 10, value: 2 }] } });
+
+  it.each<[string, Record<string, unknown>, string]>([
+    // A title's looks, each by its own name.
+    ["t", { style: { gradientColor: "#ff8a00", gradientAngle: 0 } }, "Changed text: gradient"],
+    ["t", { style: { glowColor: "#00c8ff", glowSize: 24 } }, "Changed text: glow"],
+    ["t", { style: { glowStrength: 2 } }, "Changed text: glow"],
+    ["t", { style: { letterSpacing: 0.4, wrap: false } }, "Changed text: letter spacing and line wrap"],
+    ["t", keys("letterSpacing"), "Changed text: letter spacing"],
+    ["t", { style: { lineHeight: 1.4, italic: true, underline: true } }, "Changed text: line height, italic and underline"],
+    ["t", { style: { outlineColor: "#000000", outlineWidth: 6 } }, "Changed text: outline"],
+    ["t", { style: { shadowColor: "#000000", shadowBlur: 14 } }, "Changed text: shadow"],
+    ["t", { style: { backgroundColor: "#000000", backgroundOpacity: 0.7 } }, "Changed text: background"],
+    ["t", { spans: [{ from: 0, to: 4, color: "#ffd400" }] }, "Changed text: word styles"],
+    ["t", { animationIn: { preset: "fade", frames: 24, by: "letter" } }, "Changed text: animation"],
+    ["t", { animationOut: null }, "Changed text: animation"],
+    ["t", { emphasis: { preset: "pulse", amount: 0.5 } }, "Changed text: emphasis"],
+    ["t", { shine: { at: 20, frames: 24 } }, "Changed text: shine"],
+    // A picture's colour, effects, grade, mask and blend.
+    ["v", { adjust: { brightness: 0.1, temperature: 0.12 } }, "Changed a video clip: color"],
+    ["v", { adjust: { glow: 0.6, glowSpread: 0.6, glowThreshold: 0.7 } }, "Changed a video clip: glow"],
+    ["v", { adjust: { dirBlur: 80, dirBlurAngle: 0 } }, "Changed a video clip: blur"],
+    ["v", keys("zoomBlur"), "Changed a video clip: blur"],
+    ["v", { adjust: { grain: 0.1, vhs: 0.5 } }, "Changed a video clip: effects"],
+    ["v", { grade: { colors: { blue: { hue: -8 } } } }, "Changed a video clip: grade"],
+    ["v", { grade: { lut: "L1", lutAmount: 0.6 } }, "Changed a video clip: grade"],
+    ["v", { blend: "screen" }, "Changed a video clip: blend"],
+    ["v", { mask: { shape: "ellipse", x: 0.5, y: 0.5, width: 0.3, height: 0.3, feather: 0.2 } }, "Changed a video clip: mask"],
+    ["v", keys("maskX"), "Changed a video clip: mask"],
+    ["v", { chroma: { color: "#00ff00", tolerance: 0.3, softness: 0.1 } }, "Changed a video clip: green screen"],
+    ["v", { rounding: 0.2, transform: { flipH: true } }, "Changed a video clip: flip and corners"],
+    // Motion: transitions, keyframes on the frame, tilt in depth.
+    ["v", { transitionIn: { kind: "wipe", frames: 15, direction: "right" } }, "Changed a video clip: transition"],
+    ["v", { transitionOut: null }, "Changed a video clip: transition"],
+    ["v", { keyframes: { ...keys("x").keyframes, ...keys("scale").keyframes } }, "Changed a video clip: position and scale"],
+    ["v", keys("rotation"), "Changed a video clip: rotation"],
+    ["v", keys("opacity"), "Changed a video clip: opacity"],
+    ["v", keys("cropLeft"), "Changed a video clip: crop"],
+    ["t", keys("tiltY"), "Changed text: tilt"],
+    ["k", keys("scale"), "Changed a camera: zoom"],
+    // Time and sound.
+    ["v", keys("speed"), "Changed a video clip: speed"],
+    ["v", { frameBlend: true }, "Changed a video clip: smooth slow motion"],
+    ["a", keys("volume"), "Changed an audio clip: volume"],
+    ["a", { fadeIn: 15, fadeOut: 60 }, "Changed an audio clip: fades"],
+    ["a", { pan: -0.5 }, "Changed an audio clip: pan"],
+    ["a", { sound: { lowCut: true, gate: 0.25, denoise: 0.4 } }, "Changed an audio clip: clean-up"],
+    ["a", { sound: { denoise: 0.4, echo: 0.3 } }, "Changed an audio clip: clean-up and echo"],
+  ])("%s %j reads %s", (clipId, patch, summary) => {
+    expect(changed(clipId, patch)).toBe(summary);
+  });
+
+  it("names a film look as one, not as the grade and numbers that make it", () => {
+    const tealOrange = FILM_LOOKS.find((look) => look.id === "teal_orange")!;
+    const warmFilm = FILM_LOOKS.find((look) => look.id === "warm_film")!;
+    for (const look of FILM_LOOKS) expect(changed("v", filmLookPatch(look)), look.id).toBe("Changed a video clip: film look");
+    // One look put on over another sends the first look's numbers at 0, and is still one film look.
+    expect(changed("v", filmLookPatch(tealOrange, warmFilm))).toBe("Changed a video clip: film look");
+    // A look taken off is a grade put back at rest, with the look's numbers at 0.
+    expect(changed("v", filmLookPatch(null, warmFilm))).toBe("Changed a video clip: glow, effects and grade");
+  });
+
+  it("still says only that a clip was edited for a patch it has no name for", () => {
+    expect(changed("v", { group: "chef-voice" })).toBe("Edited a clip");
   });
 });
 
