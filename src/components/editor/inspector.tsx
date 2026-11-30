@@ -14,7 +14,7 @@ import { TextArea } from "@/components/ui/text-area";
 import { TextInput } from "@/components/ui/text-input";
 import { Toggle } from "@/components/ui/toggle";
 import { gainLabel } from "@/lib/audio/loudness";
-import { applyLook, cleanUpSelection, duckSelection, freezeFrame, toggleMarker, removeTrack, renameTrack, resetCrop, reverseSelection, separateAudio, shuffleLight, toggleTrack, rampSelection, nestSelection, unnestSelection, cutToAngle, soundFromAngle } from "@/lib/editor/actions";
+import { applyLook, cleanUpSelection, duckSelection, freezeFrame, toggleMarker, removeTrack, renameTrack, resetCrop, reverseSelection, separateAudio, shuffleLight, toggleTrack, rampSelection, removeRamp, nestSelection, unnestSelection, cutToAngle, soundFromAngle } from "@/lib/editor/actions";
 import { anglesOf, shownAngle, soundAngle } from "@/lib/editor/multicam";
 import { formatClock, trackToggles } from "@/lib/editor/geometry";
 import { NO_GRADE, isGraded } from "@/lib/editor/grade";
@@ -58,14 +58,17 @@ import { LIMITS } from "@/lib/limits";
 import type { Cutter } from "@/lib/media/cutout/client";
 import { CUTOUT_MODEL_BYTES } from "@/lib/media/cutout/protocol";
 import { formatLength } from "@/lib/media/messages";
-import { PLACEHOLDER_LABELS } from "@/lib/media/playback";
+import { PLACEHOLDER_LABELS, copyHasFewerFrames } from "@/lib/media/playback";
+import { PREVIEW } from "@/lib/media/preview-spec";
 import { BLEND_LABEL, BLEND_MODES, LIGHT_KINDS, LOOKS, NO_STYLE, NO_TONE, SHAPE_OF, STYLIZE_KEYS, TONE_KEYS, VOLUME_MAX, type AdjustmentClip, type CaptionClip, type Clip, type ColorClip, type KeyframeProp, type LightClip, type Marker, type MediaClip, type NestClip, type OpInput, type ShapeClip, type ShapeKey, type StyleKey, type TextClip, type Track, docDuration, isColorClip, isCropped, isMediaClip, isStyled, isToned, lightName, lookOf, nestClips, nestLength, nestName } from "@/lib/timeline";
 import { CaptionClipLines } from "./captions/caption-lines";
 import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
 import type { SteadyStrength } from "@/lib/media/steady";
 import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/lib/timeline/shapes";
-import { CROP_PROPS, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, speedValueAt, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
+import { isSlowed } from "@/lib/timeline/speed";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { FontSelect } from "./font-select";
@@ -1458,28 +1461,42 @@ function MixSection({ clip }: { clip: Exclude<Clip, { type: "placeholder" | "adj
 
 // How fast a video or audio clip plays, in percent of as recorded: its length follows, so twice as fast is half as
 // long. A video can also be turned round to play backward, the frame under the playhead held as a freeze frame, and
-// its speed ramped; a clip that is turned or held plays without sound, and a held frame has no speed to set. A ramp is
-// for pictures, so an audio clip has none here.
+// its speed ramped; a clip that is turned or held plays without sound, and a held frame has no speed to set. A video
+// slower than recorded can have its slow motion smoothed.
+// A clip that plays forward can have its speed keyed (the diamond, or a ramp): the keyframes take the place of its
+// one speed, the field then shows and sets the speed under the playhead, and the clip keeps its length. Such a clip
+// only plays forward.
 function SpeedSection({ clip }: { clip: MediaClip }) {
   const store = useEditorStore();
   const canEdit = useEditor((s) => s.canEdit);
   const onPlayhead = useEditor((s) => clip.start <= s.playhead && s.playhead < clip.start + clip.duration);
   const held = clip.speed === 0;
   const backward = clip.speed < 0;
+  const ramped = isSpeedKeyed(clip);
+  const rate = useEditor((s) => (ramped ? speedValueAt(clip, clipFrame(clip, s.playhead)) : rateOf(clip)));
+  const field = <NumberField clipId={clip.id} field="speed" label="Speed" suffix="%" min={SPEED_PERCENT.min} max={SPEED_PERCENT.max} step={10} />;
   return (
     <Section title="Speed" fold="speed">
       {held ? (
         <Hint>Freeze frame: this clip holds one frame, without sound.</Hint>
       ) : (
         <div className="grid grid-cols-2 items-end gap-2">
-          <NumberField clipId={clip.id} field="speed" label="Speed" suffix="%" min={SPEED_PERCENT.min} max={SPEED_PERCENT.max} step={10} />
-          <p className={cx(TEXT, "pb-1 text-ed-muted tabular-nums")}>{rateLabel(rateOf(clip))}</p>
+          {backward ? (
+            field
+          ) : (
+            <Keyed clipId={clip.id} prop="speed">
+              {field}
+            </Keyed>
+          )}
+          <p className={cx(TEXT, "pb-1 text-ed-muted tabular-nums")}>{rateLabel(rate)}</p>
         </div>
       )}
+      {ramped && <Hint>This clip&apos;s speed changes as it plays. The field shows the speed under the playhead, and a new one is kept as a keyframe there. The Effects tab lists the keyframes, each with its speed, its time and the curve to the next.</Hint>}
+      {clip.type === "video" && isSlowed(clip) && <SmoothSlowMotion clip={clip} canEdit={canEdit} />}
       {clip.type === "video" && !held && (
         <>
           <div className="flex flex-wrap gap-2">
-            <Button data-edit-control aria-pressed={backward} disabled={!canEdit} onClick={() => reverseSelection(store)}>
+            <Button data-edit-control aria-pressed={backward} disabled={!canEdit || ramped} onClick={() => reverseSelection(store)}>
               {backward ? "Play forward" : "Reverse"}
             </Button>
             <Button data-edit-control disabled={!canEdit || !onPlayhead} onClick={() => freezeFrame(store)}>
@@ -1487,16 +1504,41 @@ function SpeedSection({ clip }: { clip: MediaClip }) {
             </Button>
           </div>
           {backward && <Hint>Plays backward, without sound.</Hint>}
+          {ramped && <Hint>A clip whose speed changes only plays forward. Remove the ramp to reverse it.</Hint>}
         </>
       )}
-      {clip.type === "video" && !held && !backward && <SpeedRamp canEdit={canEdit} />}
+      {clip.type === "video" && !held && !backward && <SpeedRamp clipId={clip.id} ramped={ramped} canEdit={canEdit} />}
     </Section>
   );
 }
 
-// A speed ramp for the selected clip: pick how its speed changes, then Apply. The clip becomes a row of short linked
-// pieces, each at its own speed, and what follows it on the track moves to fit.
-function SpeedRamp({ canEdit }: { canEdit: boolean }) {
+// Smooth slow motion, offered while a video plays forward slower than recorded. A slowed clip shows each frame of its
+// file for more than one frame of the project, which reads as stutter; on, each frame is mixed into the next, in the
+// preview and the export alike. It is frame blending and says so: no new pictures are made. Footage shot with more
+// frames a second than its preview copy keeps is exported from its original, and the section says that too.
+function SmoothSlowMotion({ clip, canEdit }: { clip: MediaClip; canEdit: boolean }) {
+  const store = useEditorStore();
+  // The frames a second the file was shot at, when the copy the editor plays has fewer.
+  const shotAt = useLibrary((s) => (copyHasFewerFrames(s.assets[clip.assetId]) ? (s.assets[clip.assetId]?.fps ?? null) : null));
+  const on = clip.frameBlend ?? false;
+  return (
+    <div className="flex flex-col gap-1">
+      <Toggle label="Smooth slow motion" data-edit-control checked={on} disabled={!canEdit} onChange={(next) => editField(store, clip.id, "frameBlend", next ? "on" : "off")} />
+      <Hint>Fades each frame into the next, so slowed footage moves evenly. It blends frames and makes no new ones, so fast movement can show a faint double image.</Hint>
+      {on && shotAt !== null && (
+        <Hint>
+          This was shot at {Math.round(shotAt)} frames a second. The export draws it from the original file to use them all, where this browser can read it. The preview plays a copy with {PREVIEW.maxFps}.
+        </Hint>
+      )}
+    </div>
+  );
+}
+
+// A speed ramp for the selected clip: pick how its speed changes, then Apply. The clip's speed is keyed along the
+// ramp, the clip is made as long as its footage lasts that way, and what follows it on the track moves to fit. A
+// clip that has a ramp (or speed keyframes made by hand) can have it taken off again, which gives it its one speed
+// and its length back.
+function SpeedRamp({ clipId, ramped, canEdit }: { clipId: string; ramped: boolean; canEdit: boolean }) {
   const store = useEditorStore();
   const [ramp, setRamp] = useState<RampId>("slow_down");
   return (
@@ -1516,6 +1558,13 @@ function SpeedRamp({ canEdit }: { canEdit: boolean }) {
         </Button>
       </div>
       <Hint>{RAMPS.find((r) => r.id === ramp)!.says}</Hint>
+      {ramped && (
+        <div className="flex flex-col items-start">
+          <Button data-edit-control disabled={!canEdit} onClick={() => removeRamp(store, clipId)}>
+            Remove ramp
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

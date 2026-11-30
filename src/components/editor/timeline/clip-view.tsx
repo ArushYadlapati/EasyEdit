@@ -11,7 +11,7 @@ import { cssFontFamily } from "@/lib/editor/fonts";
 import { ROW_HEIGHT, formatTimecode, frameToPx } from "@/lib/editor/geometry";
 import { withGroups } from "@/lib/editor/groups";
 import { SNAP_PX, clipEdges } from "@/lib/editor/snap";
-import { speedBadge } from "@/lib/editor/speed";
+import { RAMP_BADGE, speedBadge } from "@/lib/editor/speed";
 import { posterFileFor } from "@/lib/media/playback";
 import type { Clip, MediaClip, TextStyle, Track } from "@/lib/timeline";
 import { isMediaClip, lightName, nestName, shapeName } from "@/lib/timeline";
@@ -237,8 +237,8 @@ export const ClipView = memo(function ClipView({ clip, track, zoom, fps, selecte
       {showLook && clip.type === "light" && <LightSample color={clip.color} color2={clip.color2 ?? null} />}
       {clip.group && width >= MIN_LABEL_PX && <Link2 size={11} aria-hidden data-clip-linked className="relative ml-1.5 shrink-0 text-ed-text" />}
       {width >= MIN_LABEL_PX && <span className="relative min-w-0 truncate px-1.5 text-xs leading-4 text-ed-text">{clipLabel(clip, assetName, track)}</span>}
-      {marks.speed !== null && width >= MIN_VOLUME_PX && <SpeedBadge speed={marks.speed} last={marks.volume === null} />}
-      {marks.volume !== null && width >= MIN_VOLUME_PX && <VolumeBadge volume={marks.volume} first={marks.speed === null} />}
+      {(marks.speed !== null || marks.ramp !== undefined) && width >= MIN_VOLUME_PX && <SpeedBadge speed={marks.speed} last={marks.volume === null} />}
+      {marks.volume !== null && width >= MIN_VOLUME_PX && <VolumeBadge volume={marks.volume} first={marks.speed === null && marks.ramp === undefined} />}
       <ClipMarkings marks={marks} zoom={zoom} />
       {dragger && width >= MIN_TRIM_PX && (
         <>
@@ -260,11 +260,12 @@ function VolumeBadge({ volume, first }: { volume: number; first: boolean }) {
   );
 }
 
-// A clip that does not play as recorded says so at its right end, before its volume: how fast, and "Reverse" or "Hold".
-function SpeedBadge({ speed, last }: { speed: number; last: boolean }) {
+// A clip that does not play as recorded says so at its right end, before its volume: how fast, and "Reverse" or "Hold",
+// or "Ramp" when its speed changes as it plays (speed: null).
+function SpeedBadge({ speed, last }: { speed: number | null; last: boolean }) {
   return (
     <span data-clip-speed aria-hidden className={cx("pointer-events-none relative ml-auto shrink-0 text-[10px] leading-4 text-ed-text tabular-nums", last ? "mr-2" : "mr-1.5")}>
-      {speedBadge(speed)}
+      {speed === null ? RAMP_BADGE : speedBadge(speed)}
     </span>
   );
 }
@@ -396,6 +397,7 @@ function sameMarks(a: ClipViewProps, b: ClipViewProps): boolean {
     x.fadeOut === y.fadeOut &&
     x.volume === y.volume &&
     x.speed === y.speed &&
+    x.ramp === y.ramp &&
     x.keyframes.join() === y.keyframes.join()
   );
 }

@@ -1,4 +1,4 @@
-import { isMediaClip, isPlaceholder, slotOf, type Clip, type TimelineDoc } from "./types";
+import { isMediaClip, isPlaceholder, slotOf, type Clip, type Keyframes, type TimelineDoc } from "./types";
 
 export type SlotKind = "text" | "visual" | "audio";
 export type SlotSummary = { name: string; kind: SlotKind; hint?: string; filled: boolean; clipIds: string[] };
@@ -47,6 +47,13 @@ export function mixedSlots(doc: TimelineDoc): string[] {
   return [...kinds].filter(([, set]) => set.size > 1).map(([name]) => name);
 }
 
+// The keyframes a slot keeps of the clip it was made from: all but its speed's, which have no meaning on other footage.
+function slotKeyframes(keyframes: Keyframes): Keyframes {
+  const kept = structuredClone(keyframes);
+  delete kept.speed;
+  return kept;
+}
+
 // A copy of the doc where every slotted video, image and audio clip is an empty placeholder in the same place.
 // The caption style stays, so a project made from it looks the same. A clip that stays a media clip keeps its captions
 // switch and its file's words; the words of files only the slots used, or no clip, are dropped.
@@ -74,7 +81,8 @@ export function toTemplateDoc(doc: TimelineDoc): TimelineDoc {
           accepts: clip.type === "audio" ? "audio" : "visual",
           slot: structuredClone(clip.slot),
           // A visual slot keeps its keyframes and transitions, so the clip that fills it moves and fades the same way.
-          ...(clip.type !== "audio" && clip.keyframes !== undefined && { keyframes: structuredClone(clip.keyframes) }),
+          // Its speed keyframes stay behind, as its speed does: what fills the slot plays as recorded.
+          ...(clip.type !== "audio" && clip.keyframes !== undefined && { keyframes: slotKeyframes(clip.keyframes) }),
           ...(clip.type !== "audio" && clip.transitionIn !== undefined && { transitionIn: structuredClone(clip.transitionIn) }),
           ...(clip.type !== "audio" && clip.transitionOut !== undefined && { transitionOut: structuredClone(clip.transitionOut) }),
         };

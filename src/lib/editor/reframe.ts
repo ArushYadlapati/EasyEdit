@@ -2,6 +2,7 @@ import { LIMITS } from "@/lib/limits";
 import { thinTo } from "@/lib/media/motion";
 import { mediaSize } from "@/lib/render/compositor";
 import type { MediaClip, OpInput, TimelineDoc } from "@/lib/timeline";
+import { clipFrameAt, sourceFrameAt } from "@/lib/timeline/time-map";
 
 // Reframe: a video shot in one shape, shown in a project of another (a wide shot in an upright project). The clip is
 // made to fill the frame, and is moved along the side that does not fit so that what moves in it stays in view. This
@@ -31,7 +32,7 @@ export function reframePlan(doc: TimelineDoc, clipId: string, source: { width: n
   const down = filled.height / doc.height;
   if (across < FITS && down < FITS) return { ok: false, why: "fits" };
   const first = Math.max(0, Math.round(video.in));
-  const last = Math.round(video.in + video.duration * video.speed);
+  const last = Math.round(sourceFrameAt(video, video.start + video.duration));
   if (last - first + 1 > LIMITS.steadyFrames) return { ok: false, why: "too-long" };
   return across >= down ? { ok: true, clip: video, axis: "x", shown: across, first, last } : { ok: true, clip: video, axis: "y", shown: down, first, last };
 }
@@ -51,7 +52,7 @@ export function reframeOps(plan: Extract<ReframePlan, { ok: true }>, found: read
   const { clip, axis, shown } = plan;
   const byFrame = new Map<number, { at: number; x: number; y: number }>();
   for (const point of found) {
-    const at = Math.round((point.sourceFrame - clip.in) / clip.speed);
+    const at = Math.round(clipFrameAt(clip, point.sourceFrame));
     if (at < 0 || at >= clip.duration || byFrame.has(at)) continue;
     const place = reframePlace(shown, axis === "x" ? point.u : point.v);
     byFrame.set(at, { at, x: axis === "x" ? place : 0.5, y: axis === "y" ? place : 0.5 });

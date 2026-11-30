@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exportPlaceholderLabel, mediaSchedule } from "@/lib/export/media-schedule";
-import { createEmptyDoc, type MediaClip } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, createEmptyDoc, type MediaClip } from "@/lib/timeline";
 import { sampleDoc, video } from "../editor/fixtures";
 
 const SAMPLE = { c1: { fileId: "prev-a" }, c2: { fileId: "prev-a" } };
@@ -113,6 +113,35 @@ describe("the media schedule", () => {
     c1.transform.opacity = 0;
     c1.keyframes = { opacity: [{ at: 0, value: 0 }, { at: 10, value: 1 }] };
     expect(mediaSchedule(d, SAMPLE).clips.map((c) => c.clipId)).toEqual(["c1", "c2"]);
+  });
+
+  it("marks a clip whose slow motion is smoothed, so its reader hands over two frames, and no other clip", () => {
+    const d = createEmptyDoc("short_9x16");
+    d.tracks[0].clips = [
+      video("slow", 0, 4, { speed: 0.5, frameBlend: true }),
+      video("plain", 4, 4, { speed: 0.5 }), // slowed, the switch off
+      video("fast", 8, 4, { speed: 2, frameBlend: true }), // the switch on, not slowed
+      video("back", 12, 4, { in: 30, speed: -0.5, frameBlend: true }),
+    ];
+    const files = { slow: { fileId: "f" }, plain: { fileId: "f" }, fast: { fileId: "f" }, back: { fileId: "f" } };
+    const { clips } = mediaSchedule(d, files);
+    expect(clips.map((c) => [c.clipId, c.blend])).toEqual([["slow", true], ["plain", undefined], ["fast", undefined], ["back", undefined]]);
+    // The moments are the same either way, and a clip that is not smoothed has no such key at all.
+    expect(clips[0].seconds).toEqual([0, 0.5 / 30, 1 / 30, 1.5 / 30]);
+    expect(clips[1]).toEqual({ clipId: "plain", kind: "video", fileId: "f", start: 4, end: 8, seconds: [0, 0.5 / 30, 1 / 30, 1.5 / 30] });
+  });
+
+  it("smooths a slowed clip's tail under a crossfade, and a slowed clip inside a nest", () => {
+    const d = createEmptyDoc("short_9x16");
+    d.tracks[0].clips = [video("A", 0, 30, { speed: 0.5, frameBlend: true }), video("B", 30, 30, { assetId: "b", transitionIn: { kind: "crossfade", frames: 10 } })];
+    const tail = mediaSchedule(d, { A: { fileId: "f" }, B: { fileId: "g" } }).clips[0];
+    expect([tail.end, tail.blend, tail.seconds[39]]).toEqual([40, true, 39 / 60]);
+
+    const nested = createEmptyDoc("short_9x16");
+    const inner = { id: "nv", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("in", 0, 20, { speed: 0.25, frameBlend: true })] };
+    nested.tracks[0].clips = [{ id: "n", type: "nest", start: 10, duration: 20, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM }, tracks: [inner] } as never];
+    const placed = mediaSchedule(nested, { "n/in": { fileId: "f" } }).clips;
+    expect(placed.map((c) => [c.clipId, c.start, c.blend])).toEqual([["n/in", 10, true]]);
   });
 
   it("names a clip's placeholder by its label, or by its kind", () => {

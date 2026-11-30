@@ -6,6 +6,7 @@ import { drawnClips } from "@/lib/render/compositor";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import type { TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
+import { blendsFrames } from "@/lib/timeline/speed";
 
 export const THUMBNAIL_LONG_SIDE = 640;
 export const THUMBNAIL_QUALITY = 0.8;
@@ -44,7 +45,8 @@ export function planThumbnail(doc: TimelineDoc, library: Pick<LibraryState, "ass
     const file = playbackFileFor(asset);
     const stillId = posterFileFor(asset);
     if (file.fileId !== null) {
-      sources.push({ clipId: clip.id, kind: clip.type, fileId: file.fileId, seconds: seconds.get(clip.id) ?? 0, stillId });
+      // A clip whose slow motion is smoothed is drawn from two frames here too, of the file the editor plays.
+      sources.push({ clipId: clip.id, kind: clip.type, fileId: file.fileId, seconds: seconds.get(clip.id) ?? 0, stillId, ...(blendsFrames(clip) && { blend: true as const }) });
     } else if (file.why === "uploading" || file.why === "preparing") {
       wait = true;
     } else if (file.why === "no-preview" && stillId !== null) {

@@ -1,5 +1,7 @@
-import { effectiveTransform, reversedTiming, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
-import { trimBounds } from "./media-clips";
+import { effectiveTransform, fitsMedia, reversedTiming, type Keyframe, type MediaClip, type OpInput, type TimelineDoc, type Track } from "@/lib/timeline";
+import { keyframeAt, setKeyframe } from "@/lib/timeline/keyframes";
+import { footage, sourceFrameAt, speedKeys } from "@/lib/timeline/time-map";
+import { trimBounds, trimReach } from "./media-clips";
 
 // Pure builders for the commands that change how fast and which way a clip plays. Each returns ops and never touches
 // the store.
@@ -34,6 +36,9 @@ export function speedBadge(speed: number): string {
   return speed === -1 ? "Reverse" : `Reverse ${times}`;
 }
 
+// What a clip whose speed changes as it plays says on the timeline, where a clip with one speed says how fast.
+export const RAMP_BADGE = "Ramp";
+
 // The frames between a clip's start and the next clip on its track: how long it can get. Infinity with none after it.
 export function roomAfter(track: Track, clip: { id: string; start: number }): number {
   const next = Math.min(Infinity, ...track.clips.filter((c) => c.id !== clip.id && c.start > clip.start).map((c) => c.start));
@@ -59,6 +64,43 @@ export function speedOps(clip: MediaClip, rate: number, room: number, lengthFram
   // A shorter clip is trimmed first and a longer one sped first, so the clip fits its media after each step, and
   // after each step of the undo too.
   return duration < clip.duration ? [trim, setSpeed] : [setSpeed, trim];
+}
+
+// A change made by hand to a clip's speed keyframes (or to its speed, when the last keyframe goes) keeps the clip's
+// length, so a faster curve plays more of its file. Where the changed clip would play past the end of its file, it
+// is first cut back to end where the file does, so the change is always one the server takes. ops: the change, for
+// `clip` as it is now. Any other ops, a clip with no speed, or an unknown length come back as they are; [] when
+// not even one frame of the changed clip would fit.
+export function fitSpeedOps(clip: MediaClip, ops: OpInput[], lengthFrames: number | undefined): OpInput[] {
+  if (!hasSpeed(clip) || lengthFrames === undefined) return ops;
+  const change = ops.find((op) => op.op === "update_clip" && op.clipId === clip.id && speedPatch(op.patch) !== null);
+  const patch = change && change.op === "update_clip" ? speedPatch(change.patch) : null;
+  if (!patch) return ops;
+  const next: MediaClip = { ...clip, speed: patch.speed ?? clip.speed, keyframes: { ...clip.keyframes, ...(patch.keys && { speed: patch.keys }) } };
+  if (next.speed <= 0 || fitsMedia(next, lengthFrames)) return ops;
+  const longest = trimReach(next, lengthFrames)?.longest ?? 0;
+  if (longest < 1) return [];
+  return [{ op: "trim_clip", clipId: clip.id, edge: "end", to: clip.start + Math.min(clip.duration, longest) }, ...ops];
+}
+
+// The part of an update_clip patch that changes how fast its clip plays: a new speed, new speed keyframes, or both.
+function speedPatch(patch: Record<string, unknown>): { speed?: number; keys?: Keyframe[] } | null {
+  const keyframes = patch.keyframes as { speed?: Keyframe[] } | undefined;
+  const keys = keyframes && typeof keyframes === "object" && Array.isArray(keyframes.speed) ? keyframes.speed : undefined;
+  const speed = typeof patch.speed === "number" ? patch.speed : undefined;
+  return keys === undefined && speed === undefined ? null : { ...(speed !== undefined && { speed }), ...(keys && { keys }) };
+}
+
+// Sets a keyed speed at a timeline frame of the clip: a keyframe there, as the Speed field does while the clip's
+// speed is keyed. The rate is kept to two places and inside what a speed may be; the clip keeps its length (see
+// fitSpeedOps). Null for a rate that is no number or a clip whose speed is not keyed; [] when nothing changes.
+export function speedKeyOps(clip: MediaClip, frame: number, rate: number, lengthFrames?: number): OpInput[] | null {
+  const keys = speedKeys(clip);
+  if (!hasSpeed(clip) || !keys || !Number.isFinite(rate)) return null;
+  const value = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(rate * 100) / 100));
+  const at = frame - clip.start;
+  if (keyframeAt(clip, "speed", at)?.value === value) return [];
+  return fitSpeedOps(clip, [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { speed: setKeyframe(keys, at, value) } } }], lengthFrames);
 }
 
 type Found = { track: Track; clip: MediaClip };
@@ -101,7 +143,7 @@ export function freezeFrameOps(doc: TimelineDoc, clipIds: string[], playhead: nu
       assetId: clip.assetId,
       start: playhead,
       duration: Math.max(1, Math.round(FREEZE_SECONDS * doc.fps)),
-      in: Math.max(0, Math.floor(clip.in + at * clip.speed)),
+      in: Math.max(0, Math.floor(sourceFrameAt(clip, playhead))),
       speed: 0,
       volume: clip.volume,
       transform: structuredClone(effectiveTransform(clip, playhead)),
@@ -116,68 +158,107 @@ export function hasVideo(doc: TimelineDoc, clipIds: string[]): boolean {
   return videosOf(doc, clipIds).length > 0;
 }
 
-// Speed ramps: a clip that changes speed as it plays. A clip has one speed, so a ramp is the clip cut into short
-// pieces, each a little faster or slower than the one before, linked so they are moved as one. Ten pieces at thirty
-// frames a second read as one smooth change.
+// Whether any of these clips is a video on an unlocked track whose speed is keyed: one Reverse leaves as it is, since
+// a speed curve only plays forward.
+export function hasRampedVideo(doc: TimelineDoc, clipIds: string[]): boolean {
+  return videosOf(doc, clipIds).some(({ clip }) => speedKeys(clip) !== null);
+}
+
+// Speed ramps: a clip that changes speed as it plays. Its speed is keyed (keyframes.speed, which take the place of
+// the clip's own speed), so a ramp is one clip: a preset writes the keyframes, and each one's speed, time and curve
+// can then be changed by hand in the Effects tab. Ramps made before speed could be keyed are rows of short clips,
+// each at its own speed; those are ordinary clips and stay as they are.
 
 // How fast each part of the clip plays, as a multiple of its own speed, at share p (0 to 1) of the way through its
-// footage.
+// footage. points: the shares of the footage where the speed turns, which is where the keyframes go.
 export type RampId = "speed_up" | "slow_down" | "hero" | "bullet" | "flash_in" | "flash_out";
 const smooth = (p: number) => p * p * (3 - 2 * p);
 const between = (a: number, b: number, p: number) => a + (b - a) * smooth(Math.min(1, Math.max(0, p)));
-export const RAMPS: readonly { id: RampId; label: string; says: string; at(p: number): number }[] = [
-  { id: "speed_up", label: "Speed up", says: "Starts as it is and ends three times as fast.", at: (p) => between(1, 3, p) },
-  { id: "slow_down", label: "Slow down", says: "Starts as it is and ends at a third of the speed.", at: (p) => between(1, 1 / 3, p) },
-  { id: "hero", label: "Fast, slow, fast", says: "Starts fast, slows to under half speed in the middle, then speeds up again.", at: (p) => between(0.4, 2.5, Math.abs(p - 0.5) * 2) },
-  { id: "bullet", label: "Slow-motion moment", says: "Plays as it is, with a moment at a quarter of the speed in the middle.", at: (p) => between(0.25, 1, (Math.abs(p - 0.5) - 0.1) / 0.2) },
-  { id: "flash_in", label: "Fast start", says: "Starts four times as fast and settles to as it is a third of the way in.", at: (p) => between(4, 1, p / 0.35) },
-  { id: "flash_out", label: "Fast finish", says: "Plays as it is, then speeds up to four times as fast over the last third.", at: (p) => between(1, 4, (p - 0.65) / 0.35) },
+export const RAMPS: readonly { id: RampId; label: string; says: string; points: readonly number[]; at(p: number): number }[] = [
+  { id: "speed_up", label: "Speed up", says: "Starts as it is and ends three times as fast.", points: [0, 1], at: (p) => between(1, 3, p) },
+  { id: "slow_down", label: "Slow down", says: "Starts as it is and ends at a third of the speed.", points: [0, 1], at: (p) => between(1, 1 / 3, p) },
+  { id: "hero", label: "Fast, slow, fast", says: "Starts fast, slows to under half speed in the middle, then speeds up again.", points: [0, 0.5, 1], at: (p) => between(0.4, 2.5, Math.abs(p - 0.5) * 2) },
+  { id: "bullet", label: "Slow-motion moment", says: "Plays as it is, with a moment at a quarter of the speed in the middle.", points: [0, 0.2, 0.4, 0.6, 0.8, 1], at: (p) => between(0.25, 1, (Math.abs(p - 0.5) - 0.1) / 0.2) },
+  { id: "flash_in", label: "Fast start", says: "Starts four times as fast and settles to as it is a third of the way in.", points: [0, 0.35, 1], at: (p) => between(4, 1, p / 0.35) },
+  { id: "flash_out", label: "Fast finish", says: "Plays as it is, then speeds up to four times as fast over the last third.", points: [0, 0.65, 1], at: (p) => between(1, 4, (p - 0.65) / 0.35) },
 ];
 
-export const RAMP_PIECES = 10;
+// The least footage a ramp needs, in frames: a few for each change of speed.
+export const RAMP_MIN_FOOTAGE = 6;
 
-export type Ramped = { ok: true; ops: OpInput[]; clipIds: string[] } | { ok: false; why: "not-a-clip" | "too-short" | "no-room" };
+export type Ramped = { ok: true; ops: OpInput[]; clipIds: string[] } | { ok: false; why: "not-a-clip" | "too-short" };
 
-// The ops that turn one forward video or audio clip into a ramp: its footage in up to RAMP_PIECES equal parts, each
-// at its own speed. The whole gets longer or shorter with it, so every later clip on the track moves by the
-// difference and nothing is covered or left as a gap. The first piece keeps the clip's id and its way in, the last
-// its way out; the pieces share a link. ids: a new id each call. clipsCap: the most clips a track holds.
-export function rampOps(doc: TimelineDoc, clipId: string, rampId: RampId, ids: () => string, clipsCap = Infinity): Ramped {
+const twoPlaces = (speed: number) => Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(speed * 100) / 100));
+
+// The frames of footage a clip plays, rounded as the engine rounds them.
+const usedBy = (clip: MediaClip) => Math.round(footage(clip, 0, clip.duration));
+
+// The clip as long as `used` frames of its footage last along its speed curve, or at its one speed: the longest it
+// can be without playing a frame more.
+function lasting(clip: MediaClip, used: number): number {
+  return trimReach(clip, clip.in + used)?.longest ?? clip.duration;
+}
+
+// The ops that set a clip's speed keyframes (none: its one speed again), make it `duration` long and move every
+// later clip on its track by the difference, so nothing is covered and no gap is left. Longer: what follows makes
+// room first, the last clip going first. Shorter: the clip shrinks, then what follows closes up.
+function retimeOps(track: Track, clip: MediaClip, keys: Keyframe[], duration: number): OpInput[] {
+  const by = duration - clip.duration;
+  const later = track.clips.filter((c) => c.id !== clip.id && c.start >= clip.start + clip.duration).sort((a, b) => a.start - b.start);
+  const shift = (order: typeof later): OpInput[] => order.map((c) => ({ op: "move_clip", clipId: c.id, start: c.start + by }));
+  const key: OpInput = { op: "update_clip", clipId: clip.id, patch: { keyframes: { speed: keys } } };
+  const trim: OpInput = { op: "trim_clip", clipId: clip.id, edge: "end", to: clip.start + duration };
+  if (by > 0) return [...shift([...later].reverse()), key, trim];
+  return by < 0 ? [trim, key, ...shift(later)] : [key];
+}
+
+// The speed keyframes a ramp gives a clip that plays `used` frames of footage at `base` times as recorded: one at
+// each of the ramp's points, at the frame of the clip where it has played that share of its footage, easing in and
+// out to the next where the speed changes. An eased change of speed plays its footage at the mean of its two speeds,
+// so each stretch lasts its footage over that mean. Null when the footage is too short to tell the points apart.
+function rampKeys(ramp: (typeof RAMPS)[number], base: number, used: number): Keyframe[] | null {
+  const values = ramp.points.map((p) => twoPlaces(base * ramp.at(p)));
+  const keys: Keyframe[] = [];
+  let time = 0;
+  ramp.points.forEach((p, i) => {
+    if (i > 0) time += ((p - ramp.points[i - 1]) * used) / ((values[i - 1] + values[i]) / 2);
+    keys.push({ at: Math.round(time), value: values[i], ...(i + 1 < values.length && values[i + 1] !== values[i] && { ease: "ease_in_out" as const }) });
+  });
+  return keys.every((k, i) => i === 0 || k.at > keys[i - 1].at) ? keys : null;
+}
+
+// The ops that turn one forward video or audio clip into a ramp: its speed keyed along the ramp, the clip made as
+// long as its footage lasts along that curve, and every later clip on its track moved by the difference. It starts
+// on the same frame of its file and never plays past the frame it ended on; a ramp that ends fast can stop short of
+// that frame by less than its last frame's worth of footage, since the clip ends on a whole frame (at 4× up to 3 file
+// frames). A clip that already has a ramp gets the new one in its place.
+export function rampOps(doc: TimelineDoc, clipId: string, rampId: RampId): Ramped {
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clipId));
   const clip = track?.clips.find((c) => c.id === clipId);
   const ramp = RAMPS.find((r) => r.id === rampId);
   if (!track || track.locked || !clip || !ramp || !hasSpeed(clip) || clip.speed <= 0) return { ok: false, why: "not-a-clip" };
-  const used = Math.round(clip.duration * clip.speed); // frames of footage
-  const pieces = Math.min(RAMP_PIECES, Math.floor(used / 2));
-  if (pieces < 3) return { ok: false, why: "too-short" };
-  if (track.clips.length + pieces - 1 > clipsCap) return { ok: false, why: "no-room" };
+  const used = usedBy(clip);
+  const keys = used < RAMP_MIN_FOOTAGE ? null : rampKeys(ramp, clip.speed, used);
+  if (!keys) return { ok: false, why: "too-short" };
+  // As long as it takes to play all of its footage, and no longer: where a slow ending leaves several lengths that
+  // round to the same footage, the shortest of them.
+  const keyed: MediaClip = { ...clip, keyframes: { ...clip.keyframes, speed: keys } };
+  let duration = lasting(keyed, used);
+  while (duration > 2 && Math.round(footage(keyed, 0, duration - 1)) === used) duration--;
+  if (duration < 2) return { ok: false, why: "too-short" };
+  return { ok: true, ops: retimeOps(track, clip, keys, duration), clipIds: [clip.id] };
+}
 
-  const group = clip.group ?? ids();
-  const made: Record<string, unknown>[] = [];
-  let at = clip.start;
-  let from = 0; // each piece starts on the frame of footage after the one before ended on, so nothing is skipped
-  for (let i = 0; i < pieces; i++) {
-    const footage = Math.round((used * (i + 1)) / pieces) - from;
-    // Two places, as the Speed field keeps, and never past what a clip may be set to.
-    const speed = Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(clip.speed * ramp.at((i + 0.5) / pieces) * 100) / 100));
-    // As long as its footage lasts at that speed, and never a frame more than the footage has.
-    const duration = Math.max(1, Math.floor(footage / speed + 1e-9));
-    const piece: Record<string, unknown> = { ...structuredClone(clip), id: i === 0 ? clip.id : ids(), start: at, duration, in: clip.in + from, speed, group };
-    // A way in belongs to the first piece and a way out to the last; the cuts between pieces are plain.
-    if (i > 0) for (const key of ["transitionIn", "fadeIn"]) delete piece[key];
-    if (i < pieces - 1) for (const key of ["transitionOut", "fadeOut"]) delete piece[key];
-    // Keyframes count from each clip's own start: the pieces carry on where the one before left off.
-    if (clip.keyframes) piece.keyframes = Object.fromEntries(Object.entries(clip.keyframes).map(([prop, list]) => [prop, list?.map((k) => ({ ...k, at: k.at - (at - clip.start) }))]));
-    made.push(piece);
-    at += duration;
-    from += Math.round(duration * speed);
-  }
-  const by = at - (clip.start + clip.duration);
-  const later = track.clips.filter((c) => c.id !== clip.id && c.start >= clip.start + clip.duration).sort((a, b) => a.start - b.start);
-  const shift = (order: typeof later): OpInput[] => order.map((c) => ({ op: "move_clip", clipId: c.id, start: c.start + by }));
-  const add: OpInput[] = made.map((piece) => ({ op: "add_clip", trackId: track.id, clip: piece }) as OpInput);
-  const remove: OpInput = { op: "remove_clip", clipId: clip.id };
-  // Longer: what follows makes room first, the last clip going first. Shorter: the pieces go in, then what follows closes up.
-  const ops = by > 0 ? [...shift([...later].reverse()), remove, ...add] : [remove, ...add, ...(by < 0 ? shift(later) : [])];
-  return { ok: true, ops, clipIds: made.map((piece) => piece.id as string) };
+export type Unramped = { ok: true; ops: OpInput[] } | { ok: false; why: "locked" | "not-ramped" };
+
+// The ops that take a clip's ramp off: its speed keyframes go, it plays at its own speed again, and it is made as
+// long as the same footage lasts at that speed, with every later clip on its track moved by the difference. Not ok
+// for a clip with no ramp (or no clip) and for one on a locked track, with which it is.
+export function removeRampOps(doc: TimelineDoc, clipId: string): Unramped {
+  const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clipId));
+  const clip = track?.clips.find((c) => c.id === clipId);
+  if (!track || !clip || !hasSpeed(clip) || !speedKeys(clip)) return { ok: false, why: "not-ramped" };
+  if (track.locked) return { ok: false, why: "locked" };
+  const plain: MediaClip = { ...clip, keyframes: { ...clip.keyframes, speed: [] } };
+  return { ok: true, ops: retimeOps(track, clip, [], Math.max(1, lasting(plain, usedBy(clip)))) };
 }

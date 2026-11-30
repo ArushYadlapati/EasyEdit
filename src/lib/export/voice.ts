@@ -3,7 +3,7 @@ import { createChain } from "@/lib/audio/clean-dsp";
 import { applyGain, type VoicePart } from "@/lib/export/mix";
 import { AUDIO } from "@/lib/export/presets";
 import { reach, resampleInto, type SincKernel } from "@/lib/export/resample";
-import { sourceAt, type SoundSchedule, type Voice } from "@/lib/export/sound-schedule";
+import { rampFootage, sourceAt, type SoundSchedule, type Voice } from "@/lib/export/sound-schedule";
 import { createSourceRing, type SoundPacket } from "@/lib/export/source-ring";
 import { createStretcher } from "@/lib/export/wsola";
 
@@ -35,8 +35,11 @@ export function createVoicePlayer(
   let done = false;
   let stopped = false;
   // Other speeds keep their pitch: the file is resampled at speed 1 into a stage, which the stretcher reads at
-  // tempo = speed. The voice's output sample k is the stretcher's output k − voice.start.
-  const stretcher = voice.speed === 1 ? null : createStretcher(voice.speed, (ch, m) => stage.read(ch, m), voice.end - voice.start);
+  // tempo = speed. The voice's output sample k is the stretcher's output k − voice.start. A voice whose speed changes
+  // as it plays gives the stretcher its place in the stage instead: the footage under its speed keyframes so far.
+  const ramp = voice.ramp;
+  const tempo = ramp ? (output: number) => (rampFootage(schedule, ramp, output) * schedule.sampleRate) / schedule.fps : voice.speed;
+  const stretcher = tempo === 1 ? null : createStretcher(tempo, (ch, m) => stage.read(ch, m), voice.end - voice.start);
   const stage = createStage(stretcher ? stretcher.keeps() : 0);
   // A voice's blocks come in order, so the clean-up carries on from one to the next.
   let chain: ReturnType<typeof createChain> | null = null;

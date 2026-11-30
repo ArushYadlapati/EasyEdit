@@ -41,6 +41,21 @@ describe("what should be playing at a frame", () => {
     expect(wants[2]).toMatchObject({ rate: 1, volume: 1 });
     expect(mediaWants(doc, 45, { playing: true, rate: 2 })[2].rate).toBe(2); // L pressed twice
   });
+  it("marks a video whose slow motion is smoothed, so the pool reads its two frames, and no other clip", () => {
+    const smooth = withClip(withSpeed(doc, "c1", 0.5), "c1", { frameBlend: true } as Partial<Clip>);
+    const [c1, i1, m1] = mediaWants(smooth, 45, { playing: true, rate: 1 });
+    expect(c1).toEqual({ clipId: "c1", assetId: "a1", type: "video", seconds: 67.5 / 30, rate: 0.5, volume: 0.5, blend: true }); // (60 + 15 × 0.5) / 30
+    expect("blend" in i1 || "blend" in m1).toBe(false);
+    // Slowed without the switch, or the switch on at full speed: as it always was.
+    expect("blend" in mediaWants(withSpeed(doc, "c1", 0.5), 45, { playing: true, rate: 1 })[0]).toBe(false);
+    expect("blend" in mediaWants(withClip(doc, "c1", { frameBlend: true } as Partial<Clip>), 45, { playing: true, rate: 1 })[0]).toBe(false);
+    // Paused, it is marked just the same: a still frame is mixed too.
+    expect(mediaWants(smooth, 45, { playing: false, rate: 1 })[0]).toMatchObject({ rate: 0, blend: true });
+    // Played backward it is not: a reader of frames walks a file forward, and would start over on every frame.
+    expect("blend" in mediaWants(smooth, 45, { playing: true, rate: -1 })[0]).toBe(false);
+    expect(mediaWants(smooth, 45, { playing: false, rate: -1 })[0]).toMatchObject({ blend: true }); // stopped again
+    expect(mediaWants(smooth, 45, { playing: true, rate: 2 })[0]).toMatchObject({ rate: 1, blend: true });
+  });
   it("stands still and silent when playing backward", () => {
     expect(mediaWants(doc, 45, { playing: true, rate: -1 }).map((w) => [w.rate, w.volume])).toEqual([[0, 0], [0, 0], [0, 0]]);
   });

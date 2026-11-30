@@ -65,6 +65,72 @@ describe("which pictures a saved frame needs", () => {
   });
 });
 
+describe("a saved frame of smooth slow motion", () => {
+  // c1 at half speed, smoothed: frame 5 falls halfway between two frames of its file.
+  const slowed = (extra: Record<string, unknown> = {}) => {
+    const d = sampleDoc();
+    d.tracks[0].clips[0] = video("c1", 0, 30, { speed: 0.5, frameBlend: true, ...extra });
+    return d;
+  };
+  const SECOND_FRAME = { tag: "the frame after" } as unknown as CanvasImageSource;
+  const pair = async () => ({ image: VIDEO_FRAME, width: 720, height: 1280, next: { image: SECOND_FRAME, mix: 0.5 } });
+
+  it("asks for that clip's picture as two frames, and for no other clip's", () => {
+    const d = slowed();
+    const plan = planExportMedia(d, lib());
+    expect(saveFrameRequest(d, 5, TALL, plan).sources).toEqual([{ clipId: "c1", kind: "video", fileId: "prev-a", seconds: 2.5 / 30, stillId: null, blend: true }]);
+    expect(saveFrameRequest(d, 45, TALL, plan).sources).toEqual([{ clipId: "c2", kind: "video", fileId: "prev-a", seconds: 0.5, stillId: null }]);
+    const off = slowed({ frameBlend: false });
+    expect(saveFrameRequest(off, 5, TALL, planExportMedia(off, lib())).sources[0]).not.toHaveProperty("blend");
+  });
+
+  it("decodes the two frames and draws them mixed", async () => {
+    const d = slowed();
+    const { deps, calls } = setup({ decodeVideo: vi.fn(pair) });
+    const mixed = fakeCtx();
+    const canvas = { tag: "mixed" };
+    Object.assign(mixed.ctx as unknown as Record<string, unknown>, { canvas });
+    // The compositor's own canvas for the mix is an OffscreenCanvas, which this test stands in for.
+    const original = globalThis.OffscreenCanvas;
+    globalThis.OffscreenCanvas = class { getContext() { return mixed.ctx; } } as unknown as typeof OffscreenCanvas;
+    try {
+      expect(await renderFrame(d, saveFrameRequest(d, 5, TALL, planExportMedia(d, lib())), deps)).toMatchObject({ kind: "picture" });
+    } finally {
+      globalThis.OffscreenCanvas = original;
+    }
+    expect(deps.decodeVideo).toHaveBeenCalledWith(expect.any(Blob), 2.5 / 30, "c1", true);
+    expect(mixed.calls.filter(([name]) => name === "drawImage").map(([, image]) => image)).toEqual([VIDEO_FRAME, SECOND_FRAME]);
+    expect(mixed.calls).toContainEqual(["set globalAlpha", 0.5]);
+    expect(calls.filter(([name]) => name === "drawImage").map(([, image]) => image)).toEqual([canvas]);
+  });
+
+  it("from footage with more frames than its copy keeps, reads the original, and the copy when the original cannot be read or decoded", async () => {
+    const d = slowed();
+    const fast = lib([assetView({ fps: 120 })]);
+    const request = saveFrameRequest(d, 5, TALL, planExportMedia(d, fast));
+    expect(request.sources).toEqual([{ clipId: "c1", kind: "video", fileId: "orig-a", seconds: 2.5 / 30, stillId: null, blend: true, fallbackId: "prev-a" }]);
+
+    const able = setup({ decodeVideo: vi.fn(pair) });
+    expect(await renderFrame(d, request, able.deps)).toMatchObject({ kind: "picture" });
+    expect(vi.mocked(able.deps.readFile).mock.calls.map(([id]) => id)).toEqual(["orig-a"]);
+
+    const unread = setup({ readFile: vi.fn(async (fileId: string) => (fileId === "orig-a" ? null : new Blob([fileId]))), decodeVideo: vi.fn(pair) });
+    expect(await renderFrame(d, request, unread.deps)).toMatchObject({ kind: "picture" });
+    expect(vi.mocked(unread.deps.readFile).mock.calls.map(([id]) => id)).toEqual(["orig-a", "prev-a"]);
+    expect(unread.deps.decodeVideo).toHaveBeenCalledTimes(1);
+
+    let asked = 0;
+    const undecoded = setup({ decodeVideo: vi.fn(async () => ((asked += 1) === 1 ? null : pair())) });
+    expect(await renderFrame(d, request, undecoded.deps)).toMatchObject({ kind: "picture" });
+    expect(vi.mocked(undecoded.deps.readFile).mock.calls.map(([id]) => id)).toEqual(["orig-a", "prev-a"]);
+    expect(undecoded.deps.decodeVideo).toHaveBeenCalledTimes(2);
+
+    // With neither, it fails as any frame does, named by the last step that failed.
+    expect(await renderFrame(d, request, setup({ readFile: vi.fn(async () => null) }).deps)).toEqual({ kind: "failed", why: "read" });
+    expect(await renderFrame(d, request, setup({ decodeVideo: vi.fn(async () => null) }).deps)).toEqual({ kind: "failed", why: "decode" });
+  });
+});
+
 describe("drawing one frame", () => {
   it("draws the frame at the asked size and type, with each decoded picture, after its fonts load", async () => {
     const { deps, calls, encoded } = setup();

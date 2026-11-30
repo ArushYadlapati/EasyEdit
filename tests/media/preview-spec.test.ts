@@ -1,7 +1,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
-import { IMAGE_MAX_SIDE, POSTER, PREVIEW, posterSize, posterTime, previewFps, previewSize, previewVideoBitrate } from "@/lib/media/preview-spec";
+import { copyHasFewerFrames } from "@/lib/media/playback";
+import { IMAGE_MAX_SIDE, POSTER, PREVIEW, copyDropsFrames, posterSize, posterTime, previewFps, previewSize, previewVideoBitrate } from "@/lib/media/preview-spec";
+import type { AssetView } from "@/lib/media/types";
+
+// A ready video with a preview copy.
+const VIDEO: AssetView = {
+  id: "a", kind: "video", name: "intake", fileName: "intake.mp4", sizeBytes: 1000, status: "ready", removed: false, durationMs: 12_500, width: 1920, height: 1080,
+  fps: 30, hasAudio: true, originalFileId: "orig-a", previewStatus: "ready", previewFileId: "prev-a", posterFileId: "post-a", event: null,
+  uploadedBy: "u1", uploadedByName: "Ada Lovelace", createdAt: "2026-11-01T10:00:00.000Z",
+};
 
 describe("the preview copy's size", () => {
   it("an upright 4K phone clip becomes 720 by 1280", () => {
@@ -24,6 +33,23 @@ describe("the preview copy's size", () => {
     expect(previewFps(60)).toBe(30);
     expect(previewFps(240)).toBe(30);
     expect(previewFps(null)).toBe(30);
+  });
+  it("has lost frames when the source has at least one a second more than it keeps", () => {
+    expect([31, 50, 59.94, 60, 120, 240].map(copyDropsFrames)).toEqual([true, true, true, true, true, true]);
+    // A phone's 30.03 is still thirty: not worth reading the original for.
+    expect([24, 25, 29.97, 30, 30.03, 30.9].map(copyDropsFrames)).toEqual([false, false, false, false, false, false]);
+    expect([null, Number.NaN, 0, -60, Infinity].map(copyDropsFrames)).toEqual([false, false, false, false, false]);
+  });
+  it("matters only for a video the editor plays a copy of", () => {
+    const shot120 = { ...VIDEO, fps: 120 };
+    expect(copyHasFewerFrames(shot120)).toBe(true);
+    expect(copyHasFewerFrames({ ...VIDEO, fps: 30 })).toBe(false);
+    // No copy, one still being made, or one that failed: what plays, if anything, is the original itself.
+    expect(copyHasFewerFrames({ ...shot120, previewStatus: "none", previewFileId: null })).toBe(false);
+    expect(copyHasFewerFrames({ ...shot120, previewStatus: "pending", previewFileId: null })).toBe(false);
+    expect(copyHasFewerFrames({ ...shot120, previewStatus: "failed", previewFileId: null })).toBe(false);
+    expect(copyHasFewerFrames({ ...shot120, removed: true })).toBe(false);
+    expect(copyHasFewerFrames(undefined)).toBe(false);
   });
   // The one place these numbers are pinned: the worker that uses the bitrates, key frame interval, audio settings and quality has no unit test.
   it("has the settings the plan fixed", () => {

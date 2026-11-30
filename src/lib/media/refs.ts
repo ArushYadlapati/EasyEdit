@@ -19,8 +19,14 @@ export type MediaProblem = {
 
 export type AssetTrouble = "missing" | "removed" | "not_ready" | "wrong_kind";
 
-// The patch keys of an update_clip that change how much of its media a clip uses.
+// The patch keys of an update_clip that change how much of its media a clip uses. Its speed keyframes do too: they
+// take the place of its speed, so a faster curve uses more of the file in the same length.
 const LENGTH_KEYS = ["assetId", "in", "speed"];
+function changesLength(patch: Record<string, unknown>): boolean {
+  if (LENGTH_KEYS.some((key) => key in patch)) return true;
+  const keyframes = patch.keyframes;
+  return typeof keyframes === "object" && keyframes !== null && "speed" in keyframes;
+}
 
 const ASSET_IS: Record<AssetKind, string> = { video: "a video", image: "an image", audio: "audio" };
 const CLIP_OF: Record<AssetKind, string> = { video: "a video", image: "an image", audio: "an audio" };
@@ -52,7 +58,7 @@ function lengthTouches(ops: Op[]): (string | null)[] {
     let clipId: string | null = null;
     if (op.op === "add_clip") clipId = op.clip.id;
     else if (op.op === "trim_clip") clipId = op.clipId;
-    else if (op.op === "update_clip" && LENGTH_KEYS.some((key) => key in op.patch)) clipId = op.clipId;
+    else if (op.op === "update_clip" && changesLength(op.patch)) clipId = op.clipId;
     else if (op.op === "split_clip" && touched.has(op.clipId)) clipId = op.newClipId;
     if (clipId !== null) touched.add(clipId);
     return clipId;

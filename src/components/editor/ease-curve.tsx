@@ -7,6 +7,7 @@ import { findClip } from "@/lib/editor/store";
 import type { KeyframeCurve, KeyframeProp } from "@/lib/timeline";
 import { useEditorStore } from "./context";
 import { useLiveEdit } from "./use-live-edit";
+import { useSpeedFit } from "./use-speed-fit";
 
 const SIDE = 100; // the drawing's own units
 // Room above and below the box, as a share of it, for a curve that overshoots.
@@ -19,6 +20,7 @@ type EaseCurveProps = {
   curve: KeyframeCurve;
   canEdit: boolean;
   label?: string; // what the drawing is called, where a panel shows more than one
+  bounded?: boolean; // the handles stop at the box's top and bottom: the travel never overshoots
   onPreview(next: KeyframeCurve): void; // the curve as a drag has it now: shown, not yet saved
   onEnd(): void; // the drag is over: what it showed is saved as one change
   onCommit(next: KeyframeCurve): void; // a nudge with the arrow keys: saved at once
@@ -26,9 +28,11 @@ type EaseCurveProps = {
 
 // A travel shaped by hand: time runs left to right and the value bottom to top, from where the travel starts (bottom
 // left) to where it ends (top right). Its two handles are dragged, or nudged with the arrow keys; a handle pulled
-// past the top or under the bottom overshoots and comes back. It holds no value of its own: whoever shows it says what
-// a curve is saved to (a keyframe's travel to the next one, a transition's travel through its length).
-export function EaseCurve({ curve, canEdit, label = "Ease curve", onPreview, onEnd, onCommit }: EaseCurveProps) {
+// past the top or under the bottom overshoots and comes back, unless the curve is bounded. It holds no value of its
+// own: whoever shows it says what a curve is saved to (a keyframe's travel to the next one, a transition's travel
+// through its length).
+export function EaseCurve({ curve, canEdit, label = "Ease curve", bounded = false, onPreview, onEnd, onCommit }: EaseCurveProps) {
+  const over = bounded ? 0 : OVER;
   const svg = useRef<SVGSVGElement>(null);
   const dragging = useRef<0 | 1 | null>(null);
   const [x1, y1, x2, y2] = curve;
@@ -36,7 +40,7 @@ export function EaseCurve({ curve, canEdit, label = "Ease curve", onPreview, onE
   const withHandle = (which: 0 | 1, x: number, y: number): KeyframeCurve => {
     const next: KeyframeCurve = [...curve];
     next[which * 2] = clamp(x, 0, 1);
-    next[which * 2 + 1] = clamp(y, -OVER, 1 + OVER);
+    next[which * 2 + 1] = clamp(y, -over, 1 + over);
     return next;
   };
   function where(event: { clientX: number; clientY: number }) {
@@ -119,18 +123,21 @@ export function EaseCurve({ curve, canEdit, label = "Ease curve", onPreview, onE
 }
 
 // A keyframe's hand-shaped travel to the next one. A drag is shown as it goes and saved as one change when let go,
-// always against the clip as saved now.
+// always against the clip as saved now. A speed's curve stays inside the box: a speed that overshot could stop the
+// clip or turn it back. And a speed's curve that would play past the end of the file cuts the clip back to end with it.
 export function KeyframeEaseCurve({ clipId, prop, at, curve, canEdit }: { clipId: string; prop: KeyframeProp; at: number; curve: KeyframeCurve; canEdit: boolean }) {
   const store = useEditorStore();
   const live = useLiveEdit(store, "keyframe");
+  const fit = useSpeedFit();
   const opsFor = (next: KeyframeCurve) => {
     const clip = findClip(store.getState().doc, clipId)?.clip;
-    return clip ? editKeyframeOps(clip, prop, at, { curve: next }) : null;
+    return clip ? fit(clip, editKeyframeOps(clip, prop, at, { curve: next })) : null;
   };
   return (
     <EaseCurve
       curve={curve}
       canEdit={canEdit}
+      bounded={prop === "speed"}
       onPreview={(next) => live.preview(opsFor(next))}
       onEnd={live.finish}
       onCommit={(next) => {

@@ -32,6 +32,7 @@ import type { SoundIO } from "@/lib/export/sound-pool";
 import { createWorkerSession } from "@/lib/export/worker-session";
 import { drawFrame, type ResolvedSource } from "@/lib/render/compositor";
 import { decodeImage } from "@/lib/render/decode-image";
+import { pairSource, pairsAt, type TimedFrame } from "@/lib/render/frame-pairs";
 
 // The typings know only the page's fonts; a worker has its own set.
 const fontSet = (self as unknown as { fonts: FontFaceSet }).fonts;
@@ -110,14 +111,18 @@ const media: MediaIO = {
       const width = await track.getDisplayWidth();
       const height = await track.getDisplayHeight();
       // A size smaller than the file's is drawn by the sink; the file's own size needs no resizing. Either way a moment
-      // past the file's end gives its last frame (canvasesAtTimestamps), which the pool passes on.
+      // past the file's end gives its last frame (canvasesAtTimestamps, or the walk's last frame held), which the pool
+      // passes on.
       const sized = (size: { width: number; height: number }) =>
         size.width < width || size.height < height ? { width: size.width, height: size.height, fit: "fill" as const } : {};
       return {
         firstTimestamp: await track.getFirstTimestamp(),
         width,
         height,
-        pictures: (seconds, size) => pictures(new CanvasSink(track, { ...sized(size), poolSize: 2 }).canvasesAtTimestamps(seconds)),
+        pictures: (seconds, size, blend) => {
+          const sink = new CanvasSink(track, { ...sized(size), poolSize: 2 });
+          return blend ? mixedPictures(sink, seconds) : pictures(sink.canvasesAtTimestamps(seconds));
+        },
         dispose: () => input.dispose(),
       };
     } catch (error) {
@@ -169,6 +174,38 @@ async function* pictures(canvases: AsyncGenerator<WrappedCanvas | null, void, un
       if (wrapped && !given.includes(wrapped.canvas)) given.push(wrapped.canvas);
       yield wrapped ? { image: wrapped.canvas, width: wrapped.canvas.width, height: wrapped.canvas.height } : null;
     }
+  } finally {
+    for (const canvas of given) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+}
+
+// The pictures of a clip whose slow motion is smoothed. The file's frames are walked in order from the one shown at
+// the clip's first moment (the sink starts there), and each moment gets the frame shown then with, where it falls
+// between two, the one after it and the mix (frame-pairs.ts); the compositor mixes them. Only two frames are ever held,
+// which are the sink's two canvases: the next frame is drawn over the older one once no moment needs it. A slowed
+// clip decodes each frame of its file once either way, so this costs no more decoding. The same clean-up as above.
+async function* mixedPictures(sink: CanvasSink, seconds: number[]): AsyncGenerator<ResolvedSource | null, void, unknown> {
+  if (seconds.length === 0) return;
+  type Canvas = OffscreenCanvas | HTMLCanvasElement;
+  const given: Canvas[] = []; // poolSize 2: two at most
+  const walk = sink.canvases(seconds[0]);
+  const frames: AsyncIterator<TimedFrame<Canvas>> = {
+    async next() {
+      const got = await walk.next();
+      if (got.done) return { done: true, value: undefined };
+      if (!given.includes(got.value.canvas)) given.push(got.value.canvas);
+      return { done: false, value: { picture: got.value.canvas, timestamp: got.value.timestamp } };
+    },
+    async return() {
+      await walk.return();
+      return { done: true, value: undefined };
+    },
+  };
+  try {
+    for await (const pair of pairsAt(frames, seconds)) yield pair && pairSource(pair);
   } finally {
     for (const canvas of given) {
       canvas.width = 0;

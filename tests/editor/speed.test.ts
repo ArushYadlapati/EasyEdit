@@ -142,6 +142,24 @@ describe("Reverse", () => {
     store.getState().select(["x1"]);
     expect(clipMenu(store.getState()).some((e) => e.id === "reverse-clip" || e.id === "freeze-frame")).toBe(false);
   });
+
+  it("says a ramp has to come off first when the video selected has a speed that changes, from its key or the menu", () => {
+    const d = sampleDoc();
+    d.tracks[0].clips[0] = video("c1", 0, 30, { keyframes: { speed: [{ at: 0, value: 1 }, { at: 30, value: 2 }] } });
+    const store = makeStore({ doc: d });
+    const notices = noticesOf(store);
+    store.getState().select(["c1"]);
+    expect(clipMenu(store.getState()).find((e) => e.id === "reverse-clip")).toMatchObject({ label: "Reverse", disabled: true });
+    runCommand("reverse-clip", ctx(store));
+    expect(notices).toEqual([MESSAGES.rampedNoReverse]);
+    expect(MESSAGES.rampedNoReverse).toBe("A clip whose speed changes only plays forward. Remove the ramp to reverse it.");
+    expect(store.getState().doc).toEqual(d);
+    // With a clip that can turn round among them, that one turns and nothing is said.
+    store.getState().select(["c1", "c2"]);
+    runCommand("reverse-clip", ctx(store));
+    expect(notices).toHaveLength(1);
+    expect(clipOf(store.getState().doc, "c2").speed).toBe(-1);
+  });
 });
 
 describe("Freeze frame", () => {

@@ -1,5 +1,6 @@
 import { captionStyleOf, captionTrack, rewordRun, transcriptOf } from "@/lib/timeline/captions";
 import type { CaptionClip, CaptionPreset, CaptionWord, Clip, MediaClip, TimelineDoc } from "@/lib/timeline/types";
+import { sourceFrameAt, speedKeys, timelineFrameAt } from "@/lib/timeline/time-map";
 
 // A spoken word placed on the timeline. index is its place in the file's word list; start and end are timeline frames.
 export type CueWord = { index: number; text: string; start: number; end: number };
@@ -33,7 +34,8 @@ const cache = new WeakMap<readonly CaptionWord[], Map<string, Cue[]>>();
 // inverse of the picture's mapping (render/source-time.ts), so a word shows on the frame where it is heard.
 // Results are kept per words array and clip timing, because the compositor asks on every frame.
 export function clipCues(clip: MediaClip, words: readonly CaptionWord[], fps: number, preset: CaptionPreset): Cue[] {
-  const key = [clip.id, clip.assetId, clip.start, clip.duration, clip.in, clip.speed, fps, preset].join("|");
+  const ramp = speedKeys(clip);
+  const key = [clip.id, clip.assetId, clip.start, clip.duration, clip.in, clip.speed, fps, preset, ramp ? JSON.stringify(ramp) : ""].join("|");
   let perWords = cache.get(words);
   if (!perWords) cache.set(words, (perWords = new Map()));
   const kept = perWords.get(key);
@@ -47,7 +49,7 @@ function build(clip: MediaClip, words: readonly CaptionWord[], fps: number, pres
   // A clip that plays backward or holds one frame has no sound, so nothing is said in it.
   if (clip.speed <= 0) return [];
   const clipEnd = clip.start + clip.duration;
-  const outFrame = clip.in + clip.duration * clip.speed; // file frame where the clip stops
+  const outFrame = sourceFrameAt(clip, clip.start + clip.duration); // file frame where the clip stops
   const maxChars = preset === "word" ? 0 : CUE_RULES.maxChars[preset];
   const holdFrames = Math.ceil((CUE_RULES.holdMs * fps) / 1000);
 
@@ -74,8 +76,8 @@ function build(clip: MediaClip, words: readonly CaptionWord[], fps: number, pres
 
   const placed = groups.map((group) => {
     const cueWords: CueWord[] = group.map(({ index, word }) => {
-      const from = clip.start + ((word.s * fps) / 1000 - clip.in) / clip.speed;
-      const to = clip.start + ((word.e * fps) / 1000 - clip.in) / clip.speed;
+      const from = timelineFrameAt(clip, (word.s * fps) / 1000);
+      const to = timelineFrameAt(clip, (word.e * fps) / 1000);
       const start = Math.min(Math.max(Math.floor(from), clip.start), clipEnd - 1);
       const end = Math.min(Math.max(Math.ceil(to), start + 1), clipEnd);
       return { index, text: word.t, start, end };

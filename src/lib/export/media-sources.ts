@@ -1,10 +1,11 @@
-import { PLACEHOLDER_LABELS, playbackFileFor } from "@/lib/media/playback";
+import { PLACEHOLDER_LABELS, copyHasFewerFrames, playbackFileFor } from "@/lib/media/playback";
 import type { LibraryState } from "@/lib/media/library-store";
 import { soundingClips } from "@/lib/render/clip-sound";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
 import type { ClipMedia } from "./media-schedule";
 import { expandNests } from "@/lib/timeline/nest";
+import { blendsFrames } from "@/lib/timeline/speed";
 
 // Which file each clip of an export draws from and sounds from: the one the editor plays, or why it must wait, or the
 // preview's placeholder. Runs on the page, before the worker starts.
@@ -48,6 +49,13 @@ export function exportAssetIds(doc: TimelineDoc, sound = false): string[] {
   return [...new Set([...drawn, ...heard])];
 }
 
+// Smooth slow motion from footage shot at a high frame rate: the preview copy keeps at most 30 frames a second, so a
+// clip that is slowed and smoothed draws its picture from the original, whose extra frames are what make it smooth,
+// whether or not full quality was asked for.
+function smoothFromOriginal(clip: MediaClip, library: Library): boolean {
+  return blendsFrames(clip) && copyHasFewerFrames(library.assets[clip.assetId]);
+}
+
 // originals: a video's picture comes from its original file, where it has a preview copy to fall back on. Without a
 // copy the original is what plays already.
 function planClip(clip: MediaClip, library: Library, originals = false): ClipPlan {
@@ -66,13 +74,15 @@ function planClip(clip: MediaClip, library: Library, originals = false): ClipPla
 // asset is drawn as its placeholder, never refused. With sound (an export whose file can carry a sound track), the
 // same rule for every clip that sounds; Save frame and thumbnails leave it out. A file the library says has no sound
 // is not heard; one it says has sound may still be silent, and the worker finds that out. originals: full quality, where
-// each video's picture is drawn from its original file; its sound still comes from the file the editor plays.
+// each video's picture is drawn from its original file; its sound still comes from the file the editor plays. A clip
+// whose slow motion is smoothed, of footage with more frames a second than its copy keeps, is drawn from its original
+// either way (smoothFromOriginal).
 export function planExportMedia(doc: TimelineDoc, library: Library, sound = false, originals = false): ExportMediaPlan {
   const clips: Record<string, ClipPlan> = {};
   const sounds: Record<string, ClipPlan> = {};
   const fileIds = new Set<string>();
   for (const clip of drawnMediaClips(doc)) {
-    const plan = planClip(clip, library, originals);
+    const plan = planClip(clip, library, originals || smoothFromOriginal(clip, library));
     clips[clip.id] = plan;
     if (plan.kind === "use") fileIds.add(plan.fileId);
   }

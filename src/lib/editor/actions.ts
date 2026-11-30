@@ -1,6 +1,5 @@
 import { findCue, type CueKey } from "@/lib/captions/cues";
 import { captionTrack } from "@/lib/timeline/captions";
-import { LIMITS } from "@/lib/limits";
 import { nanoid } from "nanoid";
 import type { AssetView } from "@/lib/media/types";
 import {
@@ -49,7 +48,7 @@ import { placeClips } from "./placement";
 import { cleanUpOps, duckOps, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "./sound";
 import { angleSoundOps, anglesOf, cutToAngleOps } from "./multicam";
 import { nestOps, unnestOps } from "./nest";
-import { freezeFrameOps, rampOps, reverseOps, type RampId } from "./speed";
+import { freezeFrameOps, hasRampedVideo, rampOps, removeRampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS, isMaskProp } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
 import { addLightOps } from "./lights";
@@ -364,7 +363,8 @@ export function reverseSelection(store: EditorStore): void {
   const state = store.getState();
   if (!state.canEdit) return;
   const ops = reverseOps(state.doc, state.selection.clipIds);
-  if (ops.length === 0) state.notify("info", MESSAGES.nothingToReverse);
+  // A video whose speed changes as it plays is selected, but only plays forward: say what has to come off first.
+  if (ops.length === 0) state.notify("info", hasRampedVideo(state.doc, state.selection.clipIds) ? MESSAGES.rampedNoReverse : MESSAGES.nothingToReverse);
   else state.edit(ops, "reverse");
 }
 
@@ -532,16 +532,26 @@ export function unnestSelection(store: EditorStore): void {
   if (state.edit(unnesting.ops, "unnest").ok) state.select(unnesting.clipIds);
 }
 
-// Turns the one selected clip into a speed ramp, in one change, and selects its pieces. A clip that cannot be one
-// (backward, held, too short, on a full or locked track) gets a notice saying why.
+// Gives the one selected clip a speed ramp, in one change: its speed keyed along the ramp, its length following. A
+// clip that cannot have one (backward, held, too short, on a locked track) gets a notice saying why.
 export function rampSelection(store: EditorStore, rampId: RampId): void {
   const state = store.getState();
   if (!state.canEdit || state.gesture !== null) return;
   const [clipId, ...rest] = state.selection.clipIds;
   if (clipId === undefined || rest.length > 0) return void state.notify("info", MESSAGES.rampNeedsOne);
-  const ramped = rampOps(state.doc, clipId, rampId, () => nanoid(10), LIMITS.clipsPerTrack);
+  const ramped = rampOps(state.doc, clipId, rampId);
   if (!ramped.ok) return void state.notify("info", MESSAGES.rampRefused[ramped.why]);
-  if (state.edit(ramped.ops, "speed ramp").ok) state.select(ramped.clipIds);
+  state.edit(ramped.ops, "speed ramp");
+}
+
+// Takes the ramp off a clip, in one change: it plays at its own speed again, as long as the same footage lasts. A
+// clip on a locked track keeps it, with a notice saying why.
+export function removeRamp(store: EditorStore, clipId: string): void {
+  const state = store.getState();
+  if (!state.canEdit || state.gesture !== null) return;
+  const plain = removeRampOps(state.doc, clipId);
+  if (!plain.ok) return void state.notify("info", MESSAGES.rampNotRemoved[plain.why]);
+  state.edit(plain.ops, "speed ramp");
 }
 
 // Shows the whole of a cropped clip again, in one change labeled "crop". Nothing to do for an uncropped clip, or while
@@ -559,15 +569,18 @@ export function resetCrop(store: EditorStore, clipId: string): void {
 
 // The inspector's diamond: adds a keyframe of the property at the playhead (inside the clip), or removes the one there,
 // in one change. Nothing for a viewer or while a drag or a typed value is live.
-export function toggleKeyframe(store: EditorStore, clipId: string, prop: KeyframeProp): void {
+// fit: what a change to a clip's speed keyframes is passed through, so the clip still fits its file (fitSpeedOps).
+export function toggleKeyframe(store: EditorStore, clipId: string, prop: KeyframeProp, fit: (clip: Clip, ops: OpInput[]) => OpInput[] = (_clip, ops) => ops): void {
   const state = store.getState();
   const clip = findClip(state.doc, clipId)?.clip;
   if (!state.canEdit || state.gesture !== null || !clip) return;
-  // Only a clip that sounds has a volume to key, and an audio clip has nothing else. A mask is keyed only while it is on.
+  // Only a clip that sounds has a volume to key, and an audio clip has nothing else but its speed. A speed is keyed
+  // only on a clip that plays forward, and a mask only while it is on.
   const sounds = clip.type === "video" || clip.type === "audio";
-  if (prop === "volume" ? !sounds : clip.type === "audio") return;
+  if (prop === "speed" ? !(sounds && clip.speed > 0) : prop === "volume" ? !sounds : clip.type === "audio") return;
   if (isMaskProp(prop) && !(isColorClip(clip) && clip.mask)) return;
-  state.edit(toggleKeyframeOps(clip, prop, clipFrame(clip, state.playhead)), "keyframe");
+  const ops = fit(clip, toggleKeyframeOps(clip, prop, clipFrame(clip, state.playhead)));
+  if (ops.length > 0) state.edit(ops, "keyframe");
 }
 
 // Keys an image's scale for a slow push in across the clip, in one change.

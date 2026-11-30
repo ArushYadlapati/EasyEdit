@@ -10,7 +10,10 @@ import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { expandNests } from "@/lib/timeline/nest";
 
 // The preview's video, audio and pictures: the browser elements that play the clips under the playhead, and those of
-// the clips that start soon, made to do what mediaWants says, and what the compositor draws from them.
+// the clips that start soon, made to do what mediaWants says, and what the compositor draws from them. A clip whose
+// slow motion is smoothed also gets a reader of its file's frames, since an element shows only the one frame it has
+// reached: the reader's two frames are drawn when it has them, the element's picture otherwise, and the element keeps
+// playing for the clip's sound.
 
 // The part of an audio or video element the pool uses.
 export type MediaElement = {
@@ -32,6 +35,12 @@ export type MediaElement = {
   load(): void;
 };
 
+// The pool's own reader of a file's frames, for a clip whose slow motion is smoothed (frame-decode.ts makes it; the
+// rule of which frames is lib/editor/pair-reader.ts). want: the moment the preview shows now. current: the frame shown
+// at that moment with the one after it and the mix between them, once it holds them; null until then. close: it reads
+// no more.
+export type PairDecoder = { want(seconds: number): void; current(): ResolvedSource | null; close(): void };
+
 export type PoolDeps = {
   files: MediaFiles;
   asset(assetId: string): AssetView | undefined;
@@ -44,6 +53,9 @@ export type PoolDeps = {
   // Routes an element's sound into the preview's mix, where its gain can go past 1 and the meter reads it. Without
   // it an element keeps to its own volume, which stops at 1.
   line?(el: MediaElement): SoundLine;
+  // Opens a reader of two frames on a video file. onReady: the pair for the wanted moment has just been read. Without
+  // it a smoothed clip is drawn from its element like any other, one frame at a time.
+  openPairs?(blob: Blob, onReady: () => void): PairDecoder;
   now?: () => number; // default Date.now; times the wait before a failed read is tried again
 };
 
@@ -94,7 +106,9 @@ const drawable = (held: Held) => !held.failed && (held.el.readyState >= 2 || (he
 export function createMediaPool(deps: PoolDeps): MediaPool {
   const now = deps.now ?? Date.now;
   const listeners = new Set<() => void>();
-  let addresses = new Map<string, Got<string>>(); // by file id: one blob address per file, shared by its elements
+  // By file id: one blob address per file, shared by its elements, with the file itself for a reader of its frames.
+  let addresses = new Map<string, Got<{ url: string; blob: Blob }>>();
+  let pairs = new Map<string, { fileId: string; decoder: PairDecoder; usedAt: number }>(); // by clip id: its reader of two frames
   let pictures = new Map<string, Got<ResolvedSource>>(); // by file id: one decoded image per image asset, which plays its original
   let elements = new Map<string, Held>(); // by clip id, so two clips of one asset can show different moments
   let following = new Set<string>(); // the clips whose elements the last sync made follow a want; the rest are idle
@@ -109,23 +123,45 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
   const fileOf = (assetId: string) => playbackFileFor(deps.asset(assetId)).fileId;
 
   // The address of a file, read when it has not been. retry: a failed read whose wait is over is read again.
-  function address(fileId: string, retry: boolean): Got<string> {
+  function address(fileId: string, retry: boolean): Got<{ url: string; blob: Blob }> {
     const known = addresses.get(fileId);
     if (known && !(retry && retryDue(known))) return known;
-    const entry: Got<string> = { state: "loading" };
+    const entry: Got<{ url: string; blob: Blob }> = { state: "loading" };
     addresses.set(fileId, entry);
     const started = generation;
     // A read that ends after the pool was let go makes no address: nothing would revoke it.
-    const settle = (got: () => Got<string>) => {
+    const settle = (got: () => Got<{ url: string; blob: Blob }>) => {
       if (started !== generation) return;
       addresses.set(fileId, got());
       changed();
     };
     deps.files.get(fileId).then(
-      (got) => settle(() => (got.ok ? { state: "ready", value: deps.objectUrl(got.blob) } : failedNow())),
+      (got) => settle(() => (got.ok ? { state: "ready", value: { url: deps.objectUrl(got.blob), blob: got.blob } } : failedNow())),
       () => settle(failedNow),
     );
     return entry;
+  }
+
+  // A smoothed clip's reader of two frames is told the moment wanted now: its own, or a new one when it has none or
+  // the clip's file has changed.
+  function smooth(want: MediaWant, fileId: string, blob: Blob): void {
+    if (!deps.openPairs) return;
+    let pair = pairs.get(want.clipId);
+    if (pair && pair.fileId !== fileId) {
+      pair.decoder.close();
+      pair = undefined;
+    }
+    if (!pair) {
+      // A reader the pool has closed, or one that is not this clip's any more, says nothing.
+      const mine: { decoder: PairDecoder | null } = { decoder: null };
+      mine.decoder = deps.openPairs(blob, () => {
+        if (mine.decoder !== null && pairs.get(want.clipId)?.decoder === mine.decoder) changed();
+      });
+      pair = { fileId, decoder: mine.decoder, usedAt: round };
+      pairs.set(want.clipId, pair);
+    }
+    pair.usedAt = round;
+    pair.decoder.want(want.seconds);
   }
 
   // The decoded picture of an image's file, read and decoded when it has not been.
@@ -281,14 +317,21 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
         }
         const got = address(fileId, retry);
         if (got.state !== "ready") return;
-        const held = element(want, fileId, got.value, wanted);
+        const held = element(want, fileId, got.value.url, wanted);
         held.usedAt = round;
         followed.add(want.clipId);
         follow(held, want);
+        if (want.blend && want.type === "video") smooth(want, fileId, got.value.blob);
       };
       for (const want of wants) play(want, true);
       for (const want of soon) play(want, false);
       following = followed;
+      // A reader of two frames lasts only while its clip is smoothed and wanted, now or soon.
+      for (const [clipId, pair] of pairs) {
+        if (pair.usedAt === round) continue;
+        pair.decoder.close();
+        pairs.delete(clipId);
+      }
       // The rest are paused, and all but the few used last let go of their file.
       const idle = [...elements].filter(([clipId]) => !following.has(clipId)).sort(([, a], [, b]) => b.usedAt - a.usedAt);
       for (const [, held] of idle) if (!held.el.paused) held.el.pause();
@@ -315,6 +358,10 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
         const known = pictures.get(fileId);
         return known?.state === "ready" ? known.value : null;
       }
+      // Smooth slow motion: the two frames around the moment, when the clip's reader holds them.
+      const pair = pairs.get(clip.id);
+      const mixed = pair?.fileId === fileId ? pair.decoder.current() : null; // a reader still on the asset's old file shows nothing
+      if (mixed) return mixed;
       const own = elements.get(clip.id);
       const current = own?.fileId === fileId ? own : undefined; // an element still on the asset's old file shows nothing
       if (current?.failed) return null; // the placeholder says so
@@ -347,7 +394,10 @@ export function createMediaPool(deps: PoolDeps): MediaPool {
     dispose() {
       generation += 1;
       for (const held of elements.values()) release(held);
-      for (const got of addresses.values()) if (got.state === "ready") deps.revokeUrl(got.value);
+      const readers = [...pairs.values()];
+      pairs = new Map(); // first, so a reader that speaks as it closes is not heard
+      for (const { decoder } of readers) decoder.close();
+      for (const got of addresses.values()) if (got.state === "ready") deps.revokeUrl(got.value.url);
       elements = new Map();
       following = new Set();
       addresses = new Map();

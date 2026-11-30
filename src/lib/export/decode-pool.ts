@@ -6,17 +6,20 @@ import type { PictureSize, SizeRule } from "@/lib/render/decode-image";
 export { fileGone } from "./messages";
 
 // The worker's decoders, behind MediaIO: each video file is checked once before the first frame, opened as its first
-// clip starts and released after its last use; each clip walks its own moments with its own reader; each image file is
-// decoded once and shared. Each picture is decoded at the size its clips are drawn at (sizeOf, needed-size.ts). The
-// pool waits only on the IO's promises, never on a timer.
+// clip starts and released after its last use; each clip walks its own moments with its own reader (two frames at a
+// time for a clip whose slow motion is smoothed); each image file is decoded once and shared. Each picture is decoded
+// at the size its clips are drawn at (sizeOf, needed-size.ts). The pool waits only on the IO's promises, never on a
+// timer.
 
 export type VideoFile = {
   firstTimestamp: number; // seconds: the file's first video frame
   width: number; // the pictures' full upright size, with the file's rotation applied
   height: number;
   // A new decoder walking these moments in order, its pictures at this size (no larger than width × height); null: no
-  // picture there. A moment past the file's end gives its last frame.
-  pictures(seconds: number[], size: PictureSize): AsyncIterator<ResolvedSource | null>;
+  // picture there. A moment past the file's end gives its last frame. blend: for smooth slow motion, each picture
+  // comes with the frame after it and the mix between the two (ResolvedSource.next) where the moment falls between
+  // two frames; the moments must then not go backward.
+  pictures(seconds: number[], size: PictureSize, blend?: boolean): AsyncIterator<ResolvedSource | null>;
   dispose(): void;
 };
 
@@ -138,7 +141,8 @@ export function createDecodePool(schedule: MediaSchedule, files: Record<string, 
         } else if (!readers.has(clip.clipId)) {
           const video = await videoFile(clip.fileId);
           const size = sizeOf(clip.clipId, { width: video.width, height: video.height });
-          readers.set(clip.clipId, video.pictures(clip.seconds.map((s) => Math.max(video.firstTimestamp, s)), size));
+          const seconds = clip.seconds.map((s) => Math.max(video.firstTimestamp, s));
+          readers.set(clip.clipId, clip.blend ? video.pictures(seconds, size, true) : video.pictures(seconds, size));
         }
       }
 

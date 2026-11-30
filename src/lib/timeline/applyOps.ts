@@ -22,6 +22,7 @@ import { packedFrames } from "@/lib/media/steady";
 import { nestClips, nestLength, nestProblem } from "./nest";
 import { remapSpans, spansProblem } from "./spans";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
+import { footage } from "./time-map";
 import { AdjustmentClip, CaptionClip, CaptionStyle, CaptionWords, LightClip, MediaClip, NestClip, PlaceholderClip, ShapeClipFields, TextClip, Transform, TextStyle, isMediaClip, shapeRules, slotOf } from "./types";
 import type { Clip, FormatId, FrameSize, Guide, KeyframeProp, TextSpan, TimelineDoc, Track } from "./types";
 
@@ -62,6 +63,7 @@ const CLIP_FILL: Record<string, () => unknown> = {
   rounding: () => 0,
   steady: () => null,
   motionBlur: () => 0,
+  frameBlend: () => false,
   spans: () => null,
   name: () => null,
   group: () => null,
@@ -93,7 +95,8 @@ const SOUND_EFFECTS = ["captions", "fadeIn", "fadeOut", "pan", "sound"] as const
 // A video clip takes both kinds; sound takes only its own (see CLIP_EFFECTS). motionBlur goes to whatever is placed on
 // the frame and can be moved there: not sound, not an adjustment layer, and not an empty slot, which draws nothing.
 const CLIP_EFFECTS: Record<Exclude<Clip["type"], "placeholder">, readonly string[]> = {
-  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "motionBlur"], // only a video has a camera's shake to take out
+  // Only a video has a camera's shake to take out, and frames to mix when it is slowed down.
+  video: [...VISUAL_EFFECTS, ...SOUND_EFFECTS, ...PICTURE_EFFECTS, "steady", "frameBlend", "motionBlur"],
   image: [...VISUAL_EFFECTS, ...PICTURE_EFFECTS, "motionBlur"],
   audio: [...SOUND_EFFECTS, "keyframes"], // its volume's only (assertKeyframesFit)
   text: ["keyframes", "animationIn", "animationOut", "emphasis", "blend", "spans", "motionBlur"],
@@ -296,18 +299,23 @@ function assertSpansFit(clip: Clip, opIndex: number, opName: string) {
   if (problem) throw new OpError("INVALID", `${opName}: clip "${clip.id}" spans are invalid: ${problem}`, opIndex);
 }
 
-// A volume is keyed only on a clip that sounds, and a sound has no picture to key.
+// A volume is keyed only on a clip that sounds, and a sound has no picture to key. A speed is keyed only on a clip
+// that plays a file forward: the keyframes take the place of its own speed, and a curve has one way to run.
 function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
   const keys = clip.keyframes;
   if (!keys) return;
   const has = (prop: KeyframeProp) => (keys[prop]?.length ?? 0) > 0;
+  if (has("speed")) {
+    if (clip.type !== "video" && clip.type !== "audio") throw new OpError("INVALID", `${opName}: only a video or audio clip takes speed keyframes`, opIndex);
+    if (clip.speed <= 0) throw new OpError("INVALID", `${opName}: only a clip that plays forward takes speed keyframes: clip "${clip.id}" has speed ${clip.speed}`, opIndex);
+  }
   if (has("volume") && clip.type !== "video" && clip.type !== "audio") {
     throw new OpError("INVALID", `${opName}: only a video or audio clip takes volume keyframes`, opIndex);
   }
   if (clip.type === "audio" && TRANSFORM_PROPS.some(has)) {
-    throw new OpError("INVALID", `${opName}: an audio clip takes only volume keyframes`, opIndex);
+    throw new OpError("INVALID", `${opName}: an audio clip takes only volume and speed keyframes`, opIndex);
   }
-  if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || CROP_PROPS.some(has))) {
+  if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || has("speed") || CROP_PROPS.some(has))) {
     throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity, colour and mask keyframes`, opIndex);
   }
   // A mask moves where a mask can be set: on a video, an image, a nest or an adjustment layer, and the slot a picture
@@ -601,9 +609,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           if (op.in !== undefined) {
             sourceIn = op.in;
           } else if (target.type === "video" || target.type === "audio") {
-            // Counted back from where the clip ends in its source, so that end does not move.
-            const sourceEnd = target.in + Math.round(target.duration * target.speed);
-            sourceIn = sourceEnd - Math.round(duration * target.speed);
+            // Counted back from where the clip ends in its source, so that end does not move. Its keyframes stay on
+            // the footage they sit on, so a keyed speed's new first frames are those of its curve from the new start.
+            const sourceEnd = target.in + Math.round(footage(target, 0, target.duration));
+            sourceIn = sourceEnd - Math.round(footage(target, delta, target.duration));
             if (sourceIn < 0) throw outOfRange("cannot start before the start of its source");
           } else if (target.type === "nest") {
             // A nest plays its own timeline frame for frame: its start moves through it as far as the trim does.
@@ -623,7 +632,7 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
           throw outOfRange("cannot play past the end of what it holds");
         }
         // A clip that plays backward runs towards the start of its source, so a longer one can run out of it.
-        if (target.type === "video" && target.speed < 0 && (sourceIn ?? target.in) + Math.round(duration * target.speed) < -1) {
+        if (target.type === "video" && target.speed < 0 && (sourceIn ?? target.in) + Math.round(footage(target, 0, duration)) < -1) {
           throw outOfRange("cannot run back past the start of its source");
         }
         // An end-trim undo sets the end, so it needs start and duration unchanged. A
@@ -706,9 +715,10 @@ export function applyOps(input: TimelineDoc, ops: Op[]): { doc: TimelineDoc; inv
         for (const key of outKeys) if (key in l) l[key] = WAY_NONE[key];
         for (const key of ["transitionIn", "animationIn", "fadeIn"]) if (key in r) r[key] = WAY_NONE[key];
         if ((right.type === "video" && left.type === "video") || (right.type === "audio" && left.type === "audio")) {
-          // Counted back from where the clip ends in its source, so the right piece ends there too.
-          const sourceEnd = left.in + Math.round(left.duration * left.speed);
-          right.in = sourceEnd - Math.round(right.duration * left.speed);
+          // Counted back from where the clip ends in its source, so the right piece ends there too. It carries on
+          // along the same speed curve, from the cut.
+          const sourceEnd = left.in + Math.round(footage(left, 0, left.duration));
+          right.in = sourceEnd - Math.round(footage(left, op.at - left.start, left.duration));
         } else if (right.type === "image" && left.type === "image") {
           right.in = left.in + Math.floor((op.at - left.start) * left.speed);
         } else if (right.type === "nest" && left.type === "nest") {

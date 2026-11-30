@@ -48,7 +48,7 @@ describe("a volume that changes over a clip", () => {
     expect(() => run(d, [{ op: "update_clip", clipId: "c1", patch: RAMP }])).not.toThrow();
     expect(() => run(d, [{ op: "update_clip", clipId: "x1", patch: RAMP }])).toThrow(/only a video or audio clip takes volume keyframes/);
     expect(() => run(d, [{ op: "update_clip", clipId: "m1", patch: keyed([{ at: 0, value: 5 }]) }])).toThrow(/volume keyframes must be between 0 and 4/);
-    expect(() => run(d, [{ op: "update_clip", clipId: "m1", patch: { keyframes: { opacity: [{ at: 0, value: 1 }] } } }])).toThrow(/an audio clip takes only volume keyframes/);
+    expect(() => run(d, [{ op: "update_clip", clipId: "m1", patch: { keyframes: { opacity: [{ at: 0, value: 1 }] } } }])).toThrow(/an audio clip takes only volume and speed keyframes/);
   });
 
   it("moves with a start trim and a split, like the others", () => {

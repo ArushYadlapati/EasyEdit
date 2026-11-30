@@ -12,7 +12,7 @@ export function browserThumbnailDeps(media: MediaServices): ThumbnailDeps {
       const got = await media.files.get(fileId);
       return got.ok ? got.blob : null;
     },
-    decodeVideo: (blob, seconds) => decodeVideoFrame(blob, seconds, THUMBNAIL_SOURCE_MAX_SIDE).catch(() => null),
+    decodeVideo: (blob, seconds, _clipId, blend) => decodeVideoFrame(blob, seconds, THUMBNAIL_SOURCE_MAX_SIDE, blend).catch(() => null),
     decodeImage: (blob) => decodeImage(blob, THUMBNAIL_SOURCE_MAX_SIDE).catch(() => null),
     loadFonts,
     resolveFont: pageFontResolver(),

@@ -1,4 +1,5 @@
 import type { MediaClip, OpInput, TimelineDoc, Track } from "@/lib/timeline";
+import { isSpeedKeyed } from "@/lib/timeline/time-map";
 import { soundClipsOf } from "./sound";
 
 // Sync by sound: which clip stays, and the ops that put another where its sound lines up. Pure builders.
@@ -10,7 +11,7 @@ type Sounding = { track: Track; clip: MediaClip };
 // skipped: selected sounding clips left out for playing at another speed or backward. Null with fewer than two.
 export function syncPlan(doc: TimelineDoc, clipIds: string[]): { stays: Sounding; moves: Sounding[]; skipped: number } | null {
   const all = soundClipsOf(doc, clipIds);
-  const usable = all.filter(({ clip }) => clip.speed === 1);
+  const usable = all.filter(({ clip }) => clip.speed === 1 && !isSpeedKeyed(clip));
   if (usable.length < 2) return null;
   const byStart = [...usable].sort((a, b) => a.clip.start - b.clip.start);
   const stays = byStart.find(({ clip }) => clip.type === "video") ?? byStart[0];

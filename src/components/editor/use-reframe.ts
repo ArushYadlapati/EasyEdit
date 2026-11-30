@@ -7,6 +7,7 @@ import { scanShare, type ScanStep } from "@/lib/editor/scan-step";
 import { interestBetween, interestPath, type Interest } from "@/lib/media/interest";
 import { toGray, type Gray } from "@/lib/media/motion";
 import { playbackFileFor } from "@/lib/media/playback";
+import { sameSpeed } from "@/lib/timeline/time-map";
 import { useEditorStore } from "./context";
 import { scanFrames } from "./media/frame-decode";
 import { useMedia } from "./media/media-context";
@@ -61,7 +62,7 @@ export function useReframe(clipId: string): { run(): Promise<void>; cancel(): vo
       // The project may have changed while the file was read: the clip is planned again as it is now.
       const state = store.getState();
       const now = reframePlan(state.doc, clipId, sizeOf(plan.clip.assetId));
-      if (!state.canEdit || !now.ok || now.clip.assetId !== plan.clip.assetId || now.clip.in !== plan.clip.in || now.clip.speed !== plan.clip.speed) return;
+      if (!state.canEdit || !now.ok || now.clip.assetId !== plan.clip.assetId || now.clip.in !== plan.clip.in || !sameSpeed(now.clip, plan.clip)) return;
       const ops = reframeOps(now, path.map((place, i) => ({ sourceFrame: looks[i].seconds * fps, u: place.u, v: place.v })));
       if (ops.length === 0) return state.notify("error", MESSAGES.reframeUnreadable);
       const result = state.edit(ops, "reframe");

@@ -1,6 +1,7 @@
 import { sourceFrames } from "@/lib/media/rules";
 import type { AssetKind } from "@/lib/media/types";
 import { DEFAULT_TRANSFORM, type MediaClip } from "@/lib/timeline";
+import { clipFrameAt, footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 
 export const DEFAULT_IMAGE_SECONDS = 3;
 
@@ -50,6 +51,7 @@ export function trimBounds(clip: MediaClip, lengthFrames: number | undefined): {
 // room, reads these.
 export function trimReach(clip: MediaClip, lengthFrames: number | undefined): { back: number; longest: number } | undefined {
   if (clip.type === "image" || lengthFrames === undefined || clip.speed === 0) return undefined;
+  if (isSpeedKeyed(clip)) return keyedReach(clip, lengthFrames);
   const rate = Math.abs(clip.speed);
   // The frames of media a clip this long uses. Rounded as the engine rounds it, with the speed's sign, so a half frame falls the same way here and there.
   const way = clip.speed > 0 ? 1 : -1;
@@ -66,4 +68,25 @@ export function trimReach(clip: MediaClip, lengthFrames: number | undefined): { 
   while (back > 0 && used(clip.duration + back) > total) back--;
 
   return { back: Math.max(0, back), longest };
+}
+
+// The same for a clip whose speed is keyed. It plays forward, and its keyframes stay on the footage they sit on when
+// an edge moves, so a longer clip plays on along the same curve: the footage between two of its frames is the
+// footage under the curve between them, before its start and past its end too (time-map.ts).
+function keyedReach(clip: MediaClip, lengthFrames: number): { back: number; longest: number } {
+  const used = (from: number, to: number) => Math.round(footage(clip, from, to));
+  const ahead = lengthFrames - clip.in;
+  const total = clip.in + used(0, clip.duration);
+
+  // The frame on which the footage from its start comes to half a frame past what is left, then the engine's rounding.
+  let longest = Math.max(0, Math.floor(clipFrameAt(clip, clip.in + ahead + 0.5)));
+  while (longest > 0 && used(0, longest) > ahead) longest--;
+  while (used(0, longest + 1) <= ahead) longest++;
+
+  // The frame before its start from which the footage up to its end is half a frame past all a start trim may use.
+  let back = Math.max(0, Math.floor(-clipFrameAt(clip, clip.in + footage(clip, 0, clip.duration) - total - 0.5)));
+  while (back > 0 && used(-back, clip.duration) > total) back--;
+  while (used(-back - 1, clip.duration) <= total) back++;
+
+  return { back, longest };
 }

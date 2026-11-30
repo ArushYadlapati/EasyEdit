@@ -1,6 +1,9 @@
+import { PAIR_FRAMES_HELD, createPairReader } from "@/lib/editor/pair-reader";
 import { pace } from "@/lib/media/pace";
 import type { ResolvedSource } from "@/lib/render/compositor";
 import { noLargerThan, type SizeRule } from "@/lib/render/decode-image";
+import { pairSource, pairsAt, type TimedFrame } from "@/lib/render/frame-pairs";
+import type { PairDecoder } from "./media-pool";
 
 export { decodeImage } from "@/lib/render/decode-image";
 
@@ -12,7 +15,26 @@ export { decodeImage } from "@/lib/render/decode-image";
 // that one breaks the chunk they share, so everything on the page that reads a video goes through here.
 export const loadMediabunny = () => import("mediabunny");
 
-export async function decodeVideoFrame(blob: Blob, seconds: number, size: number | SizeRule): Promise<ResolvedSource | null> {
+type PageCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+// A sink's canvases, as the walk over a file's frames that frame-pairs.ts mixes from.
+function timedFrames(canvases: AsyncGenerator<{ canvas: PageCanvas; timestamp: number }, void, unknown>): AsyncIterator<TimedFrame<PageCanvas>> {
+  return {
+    async next() {
+      const got = await canvases.next();
+      return got.done ? { done: true, value: undefined } : { done: false, value: { picture: got.value.canvas, timestamp: got.value.timestamp } };
+    },
+    async return() {
+      await canvases.return();
+      return { done: true, value: undefined };
+    },
+  };
+}
+
+// blend: for a clip whose slow motion is smoothed. The picture then comes with the frame after it and how far the
+// moment is from the one to the other (ResolvedSource.next), each on a canvas of its own, for the drawing to mix;
+// alone when the moment is on a frame or nothing follows it.
+export async function decodeVideoFrame(blob: Blob, seconds: number, size: number | SizeRule, blend = false): Promise<ResolvedSource | null> {
   const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await loadMediabunny();
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
   try {
@@ -23,7 +45,18 @@ export async function decodeVideoFrame(blob: Blob, seconds: number, size: number
     const rule = typeof size === "number" ? noLargerThan(size) : size;
     const wanted = rule({ width: shownWidth, height: shownHeight });
     const sized = wanted.width < shownWidth || wanted.height < shownHeight ? { width: wanted.width, height: wanted.height, fit: "fill" as const } : {};
-    const frame = await new CanvasSink(track, sized).getCanvas(Math.max(seconds, await track.getFirstTimestamp()));
+    const at = Math.max(seconds, await track.getFirstTimestamp());
+    if (blend) {
+      // The file's frames from the one shown at the moment: two are decoded, and the walk is let go.
+      const walk = pairsAt(timedFrames(new CanvasSink(track, sized).canvases(at)), [at]);
+      try {
+        const pair = (await walk.next()).value;
+        return pair ? pairSource(pair) : null;
+      } finally {
+        await walk.return();
+      }
+    }
+    const frame = await new CanvasSink(track, sized).getCanvas(at);
     if (!frame) return null;
     return { image: frame.canvas, width: frame.canvas.width, height: frame.canvas.height };
   } finally {
@@ -65,4 +98,71 @@ export async function scanFrames(
   } finally {
     input.dispose();
   }
+}
+
+// The preview's reader of two frames, for a clip whose slow motion is smoothed (the media pool asks for one per such
+// clip under the playhead). A decoder of its own walks the file's frames, at the file's own size, which is the size the
+// video element draws at, and keeps the few around the wanted moment (pair-reader.ts). Slow motion needs fewer frames a
+// second than the file has, so it keeps up. The file is opened when a moment is first asked for and let go on close.
+// onReady: the pair for the wanted moment has just been read.
+export function openPairDecoder(blob: Blob, onReady: () => void): PairDecoder {
+  type Opened = { walk(from: number): AsyncIterator<TimedFrame<PageCanvas>>; dispose(): void } | null; // null: no video in it
+  let opening: Promise<Opened> | null = null;
+  let closed = false;
+  const opened = () =>
+    (opening ??= (async (): Promise<Opened> => {
+      const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await loadMediabunny();
+      const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+      try {
+        const track = await input.getPrimaryVideoTrack();
+        if (!track || closed) {
+          input.dispose();
+          return null;
+        }
+        // The sink reuses its canvases in turn. One more than the reader holds, so a frame being read never lands on a
+        // canvas that is still being drawn from.
+        const sink = new CanvasSink(track, { poolSize: PAIR_FRAMES_HELD + 1 });
+        return { walk: (from) => timedFrames(sink.canvases(from)), dispose: () => input.dispose() };
+      } catch (error) {
+        input.dispose();
+        throw error;
+      }
+    })());
+
+  // A walk that opens the file on its first read. A moment before the file's first frame begins at that frame.
+  const walk = (from: number): AsyncIterator<TimedFrame<PageCanvas>> => {
+    const done = { done: true as const, value: undefined };
+    let frames: AsyncIterator<TimedFrame<PageCanvas>> | null = null;
+    let over = false;
+    return {
+      async next() {
+        if (!frames && !over) {
+          const file = await opened();
+          if (file && !over) frames = file.walk(from);
+        }
+        return frames && !over ? frames.next() : done;
+      },
+      async return() {
+        over = true;
+        await frames?.return?.();
+        return done;
+      },
+    };
+  };
+
+  const reader = createPairReader(walk, onReady);
+  return {
+    want: (seconds) => reader.want(seconds),
+    current() {
+      const pair = reader.current();
+      return pair && pairSource(pair);
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      reader.close();
+      // The walk is let go first; the file after it, once it has opened.
+      void opening?.then((file) => file?.dispose()).catch(() => {});
+    },
+  };
 }

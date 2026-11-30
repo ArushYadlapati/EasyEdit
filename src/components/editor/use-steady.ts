@@ -8,6 +8,7 @@ import { LIMITS } from "@/lib/limits";
 import { shiftBetween, toGray, type Gray } from "@/lib/media/motion";
 import { playbackFileFor } from "@/lib/media/playback";
 import { STEADY_STRENGTHS, cameraPath, packMoves, steadyMoves, type Shift, type SteadyStrength } from "@/lib/media/steady";
+import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { useEditorStore } from "./context";
 import { scanFrames } from "./media/frame-decode";
 import { useMedia } from "./media/media-context";
@@ -34,7 +35,7 @@ export function useSteady(clipId: string): { run(strength: SteadyStrength): Prom
       const before = found.clip;
       const { fps } = start.doc;
       // The frames of its file it plays, whichever way it runs.
-      const ends = [before.in, before.in + before.duration * before.speed];
+      const ends = [before.in, sourceFrameAt(before, before.start + before.duration)];
       const first = Math.max(0, Math.round(Math.min(...ends)));
       const last = Math.round(Math.max(...ends));
       if (last - first + 1 > LIMITS.steadyFrames) return start.notify("error", MESSAGES.steadyTooLong);

@@ -638,11 +638,19 @@ it("a speed ramp is picked by name, says what it does, and is applied to the cli
   fireEvent.change(menu, { target: { value: "hero" } });
   expect(screen.getByText("Starts fast, slows to under half speed in the middle, then speeds up again.")).toBeTruthy();
   const before = store.getState().doc;
+  const [clipId] = store.getState().selection.clipIds;
+  const clip = () => findClip(store.getState().doc, clipId)!.clip;
+  expect(screen.queryByRole("button", { name: "Remove ramp" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Apply ramp" }));
-  expect(store.getState().selection.clipIds.length).toBeGreaterThan(2);
+  // The clip itself has the ramp: it is still the one clip selected, with its speed keyed.
+  expect(store.getState().selection.clipIds).toEqual([clipId]);
+  expect(store.getState().doc.tracks.map((t) => t.clips.length)).toEqual(before.tracks.map((t) => t.clips.length));
+  expect(clip().keyframes!.speed!.map((k) => k.value)).toEqual([2.5, 0.4, 2.5]);
   expect(store.getState().queue.at(-1)).toMatchObject({ label: "speed ramp" });
+  expect(screen.getByRole("button", { name: "Remove ramp" })).toBeTruthy();
   act(() => store.getState().undo());
-  expect(store.getState().doc).toEqual(before);
+  expect(clip()).toEqual({ ...findClip(before, clipId)!.clip, keyframes: { speed: [] } });
+  expect(screen.queryByRole("button", { name: "Remove ramp" })).toBeNull();
 });
 
 it("an audio clip has a speed but no speed ramp", () => {

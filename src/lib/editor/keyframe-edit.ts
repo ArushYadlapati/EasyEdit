@@ -1,4 +1,4 @@
-import { CROP_KEY_MAX, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Transform } from "@/lib/timeline";
+import { CROP_KEY_MAX, SPEED_KEY_MAX, SPEED_KEY_MIN, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Transform } from "@/lib/timeline";
 import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, MASK_PART, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe, type MaskProp } from "@/lib/timeline/keyframes";
 
 // Making and changing a clip's keyframes from the editor. Frames given here are timeline frames; a keyframe's `at`
@@ -28,7 +28,9 @@ export function clipFrame(clip: Clip, playhead: number): number {
 export function toggleKeyframeOps(clip: Clip, prop: KeyframeProp, frame: number): OpInput[] {
   const at = frame - clip.start;
   const list = clip.keyframes?.[prop] ?? [];
-  const value = propValue(clip, prop, frame);
+  // A clip's own speed has no bounds, but a keyed one does: a first speed keyframe is the nearest speed it may be.
+  const shown = propValue(clip, prop, frame);
+  const value = prop === "speed" ? Math.min(SPEED_KEY_MAX, Math.max(SPEED_KEY_MIN, shown)) : shown;
   if (keyState(clip, prop, frame) !== "here") {
     return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [prop]: setKeyframe(list, at, value) } } }];
   }

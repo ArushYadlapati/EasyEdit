@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
+import { SPEED_KEY_MAX, SPEED_KEY_MIN, isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -16,8 +16,8 @@ export const MASK_PROPS: readonly MaskProp[] = ["maskX", "maskY", "maskWidth", "
 export const MASK_PART: Record<MaskProp, "x" | "y" | "width" | "height"> = { maskX: "x", maskY: "y", maskWidth: "width", maskHeight: "height" };
 
 // Every property a clip can key: those, a video's or audio clip's volume, a picture's colour changes and stylised
-// effects, and its mask's middle and size.
-export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, ...CROP_PROPS];
+// effects, its mask's middle and size, and the speed of a clip that plays forward.
+export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, "speed", ...CROP_PROPS];
 
 export function isCropProp(prop: KeyframeProp): prop is CropProp {
   return (CROP_PROPS as readonly string[]).includes(prop);
@@ -157,9 +157,18 @@ export function maskAt(clip: Clip, frame: number): Mask | null {
 // What a mask part reads as on a clip with no mask: a mask over the whole picture would show all of it.
 const MASK_WHOLE: Record<MaskProp, number> = { maskX: 0.5, maskY: 0.5, maskWidth: 1, maskHeight: 1 };
 
+// How fast a clip plays at a timeline frame: its speed curve's value there, kept inside the speeds a clip may play
+// at, else its one speed. 1 for a clip with no speed. The clock itself is in time-map.ts, which reads the same value.
+export function speedValueAt(clip: Clip, frame: number): number {
+  if (clip.type !== "video" && clip.type !== "audio") return 1;
+  if (!isKeyframed(clip, "speed")) return clip.speed;
+  return Math.min(SPEED_KEY_MAX, Math.max(SPEED_KEY_MIN, valueAt(clip.keyframes!.speed!, frame - clip.start)));
+}
+
 // A property's value at a timeline frame, keyframes counted in.
 export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number {
   if (prop === "volume") return volumeAt(clip, frame);
+  if (prop === "speed") return speedValueAt(clip, frame);
   if (isAdjustProp(prop)) return adjustAt(clip, frame)[prop];
   if (isMaskProp(prop)) return maskAt(clip, frame)?.[MASK_PART[prop]] ?? MASK_WHOLE[prop];
   const t = effectiveTransform(clip, frame);
@@ -171,6 +180,7 @@ export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number
 // mask is one value too, sent whole, and with no mask there is nowhere to set it.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
+  if (prop === "speed") return { speed: value };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
   if (isMaskProp(prop)) return isColorClip(clip) && clip.mask ? { mask: { ...clip.mask, [MASK_PART[prop]]: value } } : {};
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };

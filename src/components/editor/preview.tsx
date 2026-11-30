@@ -18,7 +18,7 @@ import { platformView } from "@/lib/editor/platform-views";
 import type { TimelineDoc } from "@/lib/timeline";
 import { CanvasOverlay } from "./canvas-overlay";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
-import { decodeImage } from "./media/frame-decode";
+import { decodeImage, openPairDecoder } from "./media/frame-decode";
 import { useMedia, type MediaServices } from "./media/media-context";
 import type { SoundBus } from "@/lib/audio/sound-bus";
 import { createMediaPool, upcomingWants, type PoolDeps } from "./media/media-pool";
@@ -397,7 +397,8 @@ export function Preview() {
 }
 
 // What the pool needs from this page: the library, elements that are never added to the page, the browser's image
-// decoder, and the editor's mix for the elements' sound when there is one.
+// decoder, a reader of a video's frames for smooth slow motion, and the editor's mix for the elements' sound when
+// there is one.
 function poolDeps(media: MediaServices, bus: SoundBus | null): PoolDeps {
   return {
     ...(bus && { line: (el) => bus.line(el) }),
@@ -416,6 +417,8 @@ function poolDeps(media: MediaServices, bus: SoundBus | null): PoolDeps {
       return audio;
     },
     decodeImage,
+    // Smooth slow motion: the two frames of the file around the playhead, read beside the playing element.
+    openPairs: openPairDecoder,
     objectUrl: (blob) => URL.createObjectURL(blob),
     revokeUrl: (url) => URL.revokeObjectURL(url),
   };
