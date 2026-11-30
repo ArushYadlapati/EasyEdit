@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { summarizeOps } from "@/lib/editor/activity";
-import { clipFieldOps, clipFieldValue, FIELD_LABEL, takesTilt, type FieldContext } from "@/lib/editor/inspector-fields";
+import { clipFieldOps, clipFieldValue, FIELD_LABEL, showsTiltEye, takesTilt, type FieldContext } from "@/lib/editor/inspector-fields";
 import { sectionChanges } from "@/lib/editor/inspector-folds";
 import { toggleKeyframeOps, writeTiltOps } from "@/lib/editor/keyframe-edit";
 import { searchFeatures, searchItems, type SearchInput } from "@/lib/editor/search";
@@ -115,6 +115,15 @@ describe("the Tilt fields", () => {
       }
     }
     for (const clip of [video("c1", 0, 30), image("i1"), text("x1", 0, 30), shape, nest]) expect(takesTilt(clip), clip.type).toBe(true);
+  });
+
+  it("show Perspective once a clip is turned at some time, or while it has an eye of its own", () => {
+    expect(showsTiltEye(video("c1", 0, 30))).toBe(false);
+    expect(showsTiltEye(video("c1", 0, 30, { tilt: { x: 30, y: 0 } }))).toBe(true);
+    expect(showsTiltEye(video("c1", 0, 30, { tilt: { x: 0, y: 0, perspective: 2 } }))).toBe(true);
+    expect(showsTiltEye(swung())).toBe(true);
+    expect(showsTiltEye(text("x1", 0, 30, { keyframes: { tiltX: [{ at: 0, value: 0 }] } }))).toBe(false);
+    expect(showsTiltEye({ ...light, tilt: { x: 30, y: 0 } } as Clip)).toBe(false);
   });
 
   it("are named in the undo button, in a folded Position section and in Activity", () => {

@@ -80,6 +80,16 @@ it("both turns typed back to 0 take the tilt off", () => {
   expect(screen.queryByLabelText("Perspective")).toBeNull();
 });
 
+it("Perspective typed back to the usual eye on a flat clip stays under the hand until it is saved, then goes", () => {
+  const store = open("c1", { change: withClip("c1", { tilt: { x: 0, y: 0, perspective: 2 } }) });
+  fireEvent.change(field("Perspective"), { target: { value: "1.2" } });
+  expect(tiltOf(store, "c1")).toBeNull(); // shown as it is typed: flat, with the usual eye
+  expect(screen.queryByLabelText("Perspective")).not.toBeNull();
+  fireEvent.blur(field("Perspective"));
+  expect(store.getState().queue).toMatchObject([{ label: "tilt", ops: [{ op: "update_clip", clipId: "c1", patch: { tilt: null } }] }]);
+  expect(screen.queryByLabelText("Perspective")).toBeNull();
+});
+
 it("a turn's diamond keys it at the playhead, and a keyed turn typed there changes that key", () => {
   const store = open("x1", { change: withClip("x1", { tilt: { x: 0, y: 20 } }) });
   fireEvent.click(screen.getByRole("button", { name: "Add Turn keyframe" }));

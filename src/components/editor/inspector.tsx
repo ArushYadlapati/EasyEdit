@@ -33,6 +33,7 @@ import {
   fieldContext,
   parseNumber,
   scrubBounds,
+  showsTiltEye,
   takesMotionBlur,
   takesTilt,
   type ClipField, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
@@ -890,8 +891,13 @@ function PositionSection({
 // The clip turned in depth, as a card seen at an angle: Lean back lays its top away (a title on a floor), Turn takes
 // its right side away (a picture on a wall), each in degrees and keyed with its diamond. Perspective is how far away
 // the eye is, in frame heights: small is a strong wide-lens look, large nearly flat. It shows once the clip is turned,
-// or has an eye of its own; the hint, while it is turned.
+// or has an eye of its own; the hint, while it is turned. eye: the clip as it is shown has Perspective. The saved clip
+// is asked too, so a value typed into Perspective that would hide it keeps it under the hand until it is saved.
 function TiltGroup({ clipId, turned, eye }: { clipId: string; turned: boolean; eye: boolean }) {
+  const kept = useEditor((s) => {
+    const clip = findClip(s.doc, clipId)?.clip;
+    return clip ? showsTiltEye(clip) : false;
+  });
   const turn = { suffix: "°", min: TILT_RANGE.turn.min, max: TILT_RANGE.turn.max };
   return (
     <div className="flex flex-col gap-2" role="group" aria-label="Tilt">
@@ -903,7 +909,7 @@ function TiltGroup({ clipId, turned, eye }: { clipId: string; turned: boolean; e
         <Keyed clipId={clipId} prop="tiltY">
           <NumberField clipId={clipId} field="tiltY" label="Turn" {...turn} />
         </Keyed>
-        {eye && (
+        {(eye || kept) && (
           <NumberField clipId={clipId} field="tiltPerspective" label="Perspective" suffix="×" min={TILT_RANGE.perspective.min} max={TILT_RANGE.perspective.max} step={0.1} />
         )}
       </div>
@@ -1641,7 +1647,7 @@ function ClipSection({ id, clip, canEdit }: { id: SectionId; clip: Clip; canEdit
           lengthLabel={clip.type === "shape" && clip.shape === "arrow" ? `${shapeName(clip)} length` : undefined}
           motionBlur={takesMotionBlur(clip)}
           blurred={takesMotionBlur(clip) && (clip.motionBlur ?? 0) > 0}
-          tilt={takesTilt(clip) ? { turned: mayTilt(clip), eye: mayTilt(clip) || clip.tilt?.perspective !== undefined } : null}
+          tilt={takesTilt(clip) ? { turned: mayTilt(clip), eye: showsTiltEye(clip) } : null}
         />
       ) : null;
     case "crop":

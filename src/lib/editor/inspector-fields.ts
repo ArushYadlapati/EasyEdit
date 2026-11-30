@@ -7,7 +7,7 @@ import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { adjustAt, effectiveTransform, tiltAt, volumeAt } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, mayTilt, tiltAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, ownTilt, turnedTilt, writeAdjustOps, writeTiltOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
@@ -365,6 +365,12 @@ export function takesMotionBlur(clip: Clip): clip is Extract<Clip, { type: "vide
 // What is drawn on the frame as a picture of its own can be tilted: a video, an image, text, a shape and a nest.
 export function takesTilt(clip: Clip): clip is Extract<Clip, { type: "video" | "image" | "text" | "shape" | "nest" }> {
   return clip.type === "video" || clip.type === "image" || clip.type === "text" || clip.type === "shape" || clip.type === "nest";
+}
+
+// Whether a clip's Perspective field shows: once it is turned at some time, or while it has an eye of its own, which
+// can then be set back.
+export function showsTiltEye(clip: Clip): boolean {
+  return takesTilt(clip) && (mayTilt(clip) || clip.tilt?.perspective !== undefined);
 }
 
 // The part of the tilt each turn's field shows and sets.
