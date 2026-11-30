@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { isColorClip, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
+import { isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -10,12 +10,21 @@ export type CropProp = "cropLeft" | "cropTop" | "cropRight" | "cropBottom";
 export const CROP_PROPS: readonly CropProp[] = ["cropLeft", "cropTop", "cropRight", "cropBottom"];
 export const CROP_SIDE: Record<CropProp, keyof Crop> = { cropLeft: "left", cropTop: "top", cropRight: "right", cropBottom: "bottom" };
 
-// Every property a clip can key: those, a video's or audio clip's volume, and a picture's colour changes and
-// stylised effects.
-export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...CROP_PROPS];
+// A mask's middle and size, each with the part of the mask it sets.
+export type MaskProp = "maskX" | "maskY" | "maskWidth" | "maskHeight";
+export const MASK_PROPS: readonly MaskProp[] = ["maskX", "maskY", "maskWidth", "maskHeight"];
+export const MASK_PART: Record<MaskProp, "x" | "y" | "width" | "height"> = { maskX: "x", maskY: "y", maskWidth: "width", maskHeight: "height" };
+
+// Every property a clip can key: those, a video's or audio clip's volume, a picture's colour changes and stylised
+// effects, and its mask's middle and size.
+export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, ...CROP_PROPS];
 
 export function isCropProp(prop: KeyframeProp): prop is CropProp {
   return (CROP_PROPS as readonly string[]).includes(prop);
+}
+
+export function isMaskProp(prop: KeyframeProp): prop is MaskProp {
+  return (MASK_PROPS as readonly string[]).includes(prop);
 }
 
 export function isAdjustProp(prop: KeyframeProp): prop is AdjustKey {
@@ -130,19 +139,40 @@ export function adjustAt(clip: Clip, frame: number): FullAdjust {
   return out;
 }
 
+// A clip's mask at a timeline frame: its keyed parts at their value there, held to what a mask may be (a hand-shaped
+// curve may overshoot), and its shape, soft edge and Invert as they are. Hands back the clip's own mask when none of
+// it is keyed. Null for a clip with no mask: keyframes alone draw none.
+export function maskAt(clip: Clip, frame: number): Mask | null {
+  if (!isColorClip(clip) || !clip.mask) return null;
+  const keyed = MASK_PROPS.filter((p) => isKeyframed(clip, p));
+  if (keyed.length === 0) return clip.mask;
+  const out = { ...clip.mask };
+  for (const p of keyed) {
+    const part = Mask.shape[MASK_PART[p]];
+    out[MASK_PART[p]] = Math.min(part.maxValue ?? Infinity, Math.max(part.minValue ?? -Infinity, valueAt(clip.keyframes![p]!, frame - clip.start)));
+  }
+  return out;
+}
+
+// What a mask part reads as on a clip with no mask: a mask over the whole picture would show all of it.
+const MASK_WHOLE: Record<MaskProp, number> = { maskX: 0.5, maskY: 0.5, maskWidth: 1, maskHeight: 1 };
+
 // A property's value at a timeline frame, keyframes counted in.
 export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number {
   if (prop === "volume") return volumeAt(clip, frame);
   if (isAdjustProp(prop)) return adjustAt(clip, frame)[prop];
+  if (isMaskProp(prop)) return maskAt(clip, frame)?.[MASK_PART[prop]] ?? MASK_WHOLE[prop];
   const t = effectiveTransform(clip, frame);
   return isCropProp(prop) ? (t.crop?.[CROP_SIDE[prop]] ?? 0) : t[prop];
 }
 
-// The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, or
-// the colour changes. A crop is one value in the transform, so a side is set with the clip's other three.
+// The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, the
+// colour changes, or the mask. A crop is one value in the transform, so a side is set with the clip's other three; a
+// mask is one value too, sent whole, and with no mask there is nowhere to set it.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
+  if (isMaskProp(prop)) return isColorClip(clip) && clip.mask ? { mask: { ...clip.mask, [MASK_PART[prop]]: value } } : {};
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };
   return { transform: { [prop]: value } };
 }

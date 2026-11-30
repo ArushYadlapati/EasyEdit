@@ -2,7 +2,7 @@ import { z } from "zod";
 import { bandsSet, type ColorBands } from "@/lib/color/grade";
 import { LIMITS } from "@/lib/limits";
 import { OpError } from "./errors";
-import { CROP_PROPS, KEYFRAME_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
+import { CROP_PROPS, KEYFRAME_PROPS, MASK_PROPS, TRANSFORM_PROPS, shiftKeyframes } from "./keyframes";
 import type { Op } from "./ops";
 import {
   CUSTOM_SIZE_ONLY,
@@ -308,8 +308,13 @@ function assertKeyframesFit(clip: Clip, opIndex: number, opName: string) {
     throw new OpError("INVALID", `${opName}: an audio clip takes only volume keyframes`, opIndex);
   }
   if (clip.type === "adjustment" && (has("x") || has("y") || has("scale") || has("rotation") || has("volume") || CROP_PROPS.some(has))) {
-    throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity and colour keyframes`, opIndex);
+    throw new OpError("INVALID", `${opName}: an adjustment layer takes only opacity, colour and mask keyframes`, opIndex);
   }
+  // A mask moves where a mask can be set: on a video, an image, a nest or an adjustment layer, and the slot a picture
+  // will fill. Its keyframes may wait for a mask that is not on yet; until it is, they draw nothing.
+  const maskable = clip.type === "video" || clip.type === "image" || clip.type === "nest" || clip.type === "adjustment" || clip.type === "placeholder";
+  const masked = maskable ? undefined : MASK_PROPS.find(has);
+  if (masked) throw new OpError("INVALID", `${opName}: only a video, an image, a nest or an adjustment layer takes ${masked} keyframes`, opIndex);
   // A crop is keyed where a crop can be set: a video, an image, text, and the slot one will fill.
   if ((clip.type === "shape" || clip.type === "audio" || clip.type === "nest" || clip.type === "light") && CROP_PROPS.some(has)) {
     const kind = clip.type === "shape" ? "a shape" : clip.type === "nest" ? "a nest" : clip.type === "light" ? "a light" : "an audio clip";

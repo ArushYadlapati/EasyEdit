@@ -52,10 +52,10 @@ describe("an adjustment layer in the ops", () => {
     expect(() => run(d, patch("adj", { assetId: "a" }))).toThrow();
     expect(() => run(d, patch("adj", { transform: { opacity: 0.5 } }))).not.toThrow();
   });
-  it("keys its opacity and its colours, and nothing else", () => {
+  it("keys its opacity, its colours and its mask, and nothing else", () => {
     const d = layered();
-    expect(() => run(d, patch("adj", { keyframes: { opacity: [{ at: 0, value: 0 }, { at: 15, value: 1 }], vhs: [{ at: 0, value: 1 }] } }))).not.toThrow();
-    expect(() => run(d, patch("adj", { keyframes: { x: [{ at: 0, value: 0.5 }] } }))).toThrow(/an adjustment layer takes only opacity and colour keyframes/);
+    expect(() => run(d, patch("adj", { keyframes: { opacity: [{ at: 0, value: 0 }, { at: 15, value: 1 }], vhs: [{ at: 0, value: 1 }], maskX: [{ at: 0, value: 0.4 }] } }))).not.toThrow();
+    expect(() => run(d, patch("adj", { keyframes: { x: [{ at: 0, value: 0.5 }] } }))).toThrow(/an adjustment layer takes only opacity, colour and mask keyframes/);
     expect(() => run(d, patch("adj", { keyframes: { volume: [{ at: 0, value: 1 }] } }))).toThrow(/only a video or audio clip takes volume keyframes/);
     const keyed = run(d, patch("adj", { keyframes: { brightness: [{ at: 0, value: 0 }, { at: 10, value: 1 }] } })).doc;
     expect(adjustAt(adj(keyed), 5).brightness).toBeCloseTo(0.5);

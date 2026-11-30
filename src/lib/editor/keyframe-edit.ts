@@ -1,5 +1,5 @@
 import { CROP_KEY_MAX, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Transform } from "@/lib/timeline";
-import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, MASK_PART, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe, type MaskProp } from "@/lib/timeline/keyframes";
 
 // Making and changing a clip's keyframes from the editor. Frames given here are timeline frames; a keyframe's `at`
 // counts from the clip's start.
@@ -49,6 +49,13 @@ export function writeVolumeOps(clip: MediaClip, frame: number, volume: number): 
 export function writeAdjustOps(clip: ColorClip, frame: number, key: AdjustKey, value: number): OpInput[] {
   if (!isKeyframed(clip, key)) return [{ op: "update_clip", clipId: clip.id, patch: { adjust: { [key]: value } } }];
   return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [key]: setKeyframe(clip.keyframes![key]!, frame - clip.start, value) } } }];
+}
+
+// A part of a picture's mask set at a frame: a keyframe there when that part is keyframed, else the mask's own value,
+// with the mask sent whole as it always is. [] for a clip with no mask.
+export function writeMaskOps(clip: ColorClip, frame: number, prop: MaskProp, value: number): OpInput[] {
+  if (isKeyframed(clip, prop)) return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [prop]: setKeyframe(clip.keyframes![prop]!, frame - clip.start, value) } } }];
+  return clip.mask ? [{ op: "update_clip", clipId: clip.id, patch: { mask: { ...clip.mask, [MASK_PART[prop]]: value } } }] : [];
 }
 
 // A change to the clip's transform made at a frame: each keyframed property gets a keyframe there, and everything

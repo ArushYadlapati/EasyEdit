@@ -1,3 +1,4 @@
+import { pace } from "@/lib/media/pace";
 import type { ResolvedSource } from "@/lib/render/compositor";
 import { noLargerThan, type SizeRule } from "@/lib/render/decode-image";
 
@@ -32,7 +33,9 @@ export async function decodeVideoFrame(blob: Blob, seconds: number, size: number
 
 // Every frame of a video between two moments of its file, in order, small: its pixels at about `side` pixels on the
 // longer side, with the moment it is shown at. For looking a video over (finding its cuts), not for showing it. each
-// may return false to stop early. False when the file has no video track.
+// may return false to stop early. False when the file has no video track. Now and then between frames the page is
+// given a turn, so that what `each` does to a frame (follow something in it, measure how it moved) never holds the
+// page up for long: progress is drawn, and a press on Cancel is heard.
 export async function scanFrames(
   blob: Blob,
   from: number,
@@ -51,10 +54,12 @@ export async function scanFrames(
     const width = Math.max(2, Math.round(shownWidth * k));
     const height = Math.max(2, Math.round(shownHeight * k));
     const sink = new CanvasSink(track, { width, height, fit: "fill", poolSize: 2 });
+    const breathe = pace();
     for await (const frame of sink.canvases(Math.max(from, await track.getFirstTimestamp()), to)) {
       const ctx = (frame.canvas as OffscreenCanvas).getContext("2d", { willReadFrequently: true }) as OffscreenCanvasRenderingContext2D | null;
       if (!ctx) return false;
       if (each(frame.timestamp, ctx.getImageData(0, 0, width, height).data, width, height) === false) break;
+      await breathe();
     }
     return true;
   } finally {

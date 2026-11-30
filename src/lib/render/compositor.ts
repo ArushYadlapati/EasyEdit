@@ -7,7 +7,7 @@ import type { AdjustmentClip, Clip, Crop, Grade, LightClip, Mask, MediaClip, Nes
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { shapeBox } from "@/lib/timeline/shapes";
 import { moveAt } from "@/lib/media/steady";
-import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, maskAt } from "@/lib/timeline/keyframes";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
@@ -687,8 +687,9 @@ function drawAdjustment(ctx: Ctx2D, doc: TimelineDoc, clip: AdjustmentClip, fram
   };
   ctx.save();
   ctx.globalAlpha = amount;
-  // With a mask, only that part of the frame takes the change.
-  if (!clip.mask || !drawMasked(ctx, clip.mask, whole, finished, options)) finished(ctx);
+  // With a mask, only that part of the frame takes the change: the mask as it is at this frame, when it moves.
+  const mask = maskAt(clip, frame);
+  if (!mask || !drawMasked(ctx, mask, whole, finished, options)) finished(ctx);
   ctx.restore();
 }
 
@@ -802,7 +803,9 @@ function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "vide
     const finished = (target: Ctx2D) => {
       if (!pass || !drawFinished(target, pass, tone, options)) tone(target);
     };
-    if (!clip.mask || !drawMasked(ctx, clip.mask, k, finished, options)) finished(ctx);
+    // The mask as it is at this frame, when it moves.
+    const mask = maskAt(clip, frame);
+    if (!mask || !drawMasked(ctx, mask, k, finished, options)) finished(ctx);
     return;
   }
   ctx.fillStyle = PLACEHOLDER_FILL[clip.type];

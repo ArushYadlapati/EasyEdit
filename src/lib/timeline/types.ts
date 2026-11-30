@@ -204,9 +204,13 @@ export type Ease = z.infer<typeof Ease>;
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
 const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"] as const;
+// A mask's middle and its size can be keyed, so a mask can move and grow over the picture: each in the mask's own
+// shares and range (Mask above). The rest of the mask (its shape, soft edge and Invert) stays the mask's own.
+const MASK_PROPS = ["maskX", "maskY", "maskWidth", "maskHeight"] as const;
+const MASK_PART = { maskX: "x", maskY: "y", maskWidth: "width", maskHeight: "height" } as const;
 // The four sides of a clip's crop can be keyed too, each a share of the picture cut from that side.
 const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
-export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...CROP_PROPS]);
+export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...MASK_PROPS, ...CROP_PROPS]);
 export type KeyframeProp = z.infer<typeof KeyframeProp>;
 
 // `at` counts frames from the clip's start. It may be negative or past the end: a keyframe outside the clip only
@@ -254,6 +258,10 @@ export const Keyframes = z
     dirBlur: KeyframeList.optional(),
     dirBlurAngle: KeyframeList.optional(),
     zoomBlur: KeyframeList.optional(),
+    maskX: KeyframeList.optional(),
+    maskY: KeyframeList.optional(),
+    maskWidth: KeyframeList.optional(),
+    maskHeight: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),
@@ -280,6 +288,13 @@ export const Keyframes = z
     for (const key of ADJUST_PROPS) {
       if (k[key]?.some((f) => !Adjust.shape[key].safeParse(f.value).success)) {
         ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be in ${key}'s own range` });
+      }
+    }
+    // And a mask's, what that part of the mask takes.
+    for (const key of MASK_PROPS) {
+      const part = Mask.shape[MASK_PART[key]];
+      if (k[key]?.some((f) => !part.safeParse(f.value).success)) {
+        ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be between ${part.minValue} and ${part.maxValue}` });
       }
     }
   });

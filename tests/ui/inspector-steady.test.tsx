@@ -7,7 +7,7 @@ import { MESSAGES } from "@/lib/editor/messages";
 import { moveAt } from "@/lib/media/steady";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, video } from "../editor/fixtures";
-import { cleanup, fireEvent, render, screen, waitFor } from "../helpers/dom";
+import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
 import { docWithCaptions } from "../helpers/docs";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
@@ -17,6 +17,10 @@ const stabilizeButton = () => screen.getAllByRole("button", { name: "Stabilize" 
 
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
+
+// The pretend video is painted and looked at frame by frame: on a busy machine that takes longer than the second a
+// wait allows by itself.
+const waitFor = (check: () => void) => waitBriefly(check, { timeout: 15_000 });
 
 // The video the scanner "reads", 160 × 90 at 30 frames a second: a textured wall seen by a camera that is `camera`
 // pixels off at each second of the file.
@@ -36,15 +40,27 @@ function frame(off: { x: number; y: number }): Uint8ClampedArray {
 }
 vi.mock("@/components/editor/media/frame-decode", async (original) => ({
   ...(await original<typeof import("@/components/editor/media/frame-decode")>()),
-  scanFrames: async (_blob: Blob, from: number, to: number, side: number, each: (seconds: number, rgba: Uint8ClampedArray, width: number, height: number) => void) => {
+  scanFrames: async (_blob: Blob, from: number, to: number, side: number, each: (seconds: number, rgba: Uint8ClampedArray, width: number, height: number) => boolean | void) => {
     scanned.push({ from, to, side });
-    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) each(f / 30, frame(camera(f / 30)), W, H);
+    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) {
+      if (held?.frame === f) await held.wait;
+      if (each(f / 30, frame(camera(f / 30)), W, H) === false) break;
+    }
     return true;
   },
 }));
+// The reading waits at a frame of the file until what this hands back is called.
+let held: { frame: number; wait: Promise<void> } | null = null;
+function holdAt(frame: number): () => Promise<void> {
+  let go!: () => void;
+  held = { frame, wait: new Promise<void>((resolve) => (go = resolve)) };
+  return () => act(async () => go());
+}
+const flush = () => act(async () => {});
 
 afterEach(() => {
   scanned.length = 0;
+  held = null;
   cleanup();
 });
 
@@ -80,8 +96,11 @@ it("Stabilize keeps on the clip the moves that undo the camera's shake, and says
   const { store, notices, clip } = show();
   expect(screen.getByText(/Takes a hand-held camera's shake out/)).toBeTruthy();
   fireEvent.click(stabilizeButton());
-  expect(screen.getByRole("button", { name: "Looking at the motion…" })).toBeTruthy();
+  // While it runs it says how far it is, and its button waits.
+  expect(screen.getByRole("status").textContent).toBe("Reading the video…");
+  expect((stabilizeButton() as HTMLButtonElement).disabled).toBe(true);
   await waitFor(() => expect(notices).toHaveLength(1));
+  expect(screen.queryByRole("status")).toBeNull();
   expect(scanned).toEqual([{ from: 1, to: 4 + 1 / 30, side: 192 }]); // the part of the file the clip plays
   const steady = clip().steady!;
   expect(notices[0]).toBe(MESSAGES.steadied(steady.zoom));
@@ -101,6 +120,24 @@ it("Stabilize keeps on the clip the moves that undo the camera's shake, and says
   fireEvent.click(screen.getByRole("button", { name: "Remove stabilizing" }));
   expect(clip().steady).toBeNull();
   expect(store.getState().queue.at(-1)).toMatchObject({ label: "remove stabilizing" });
+});
+
+it("says how far it has come, and Cancel stops it and changes nothing", async () => {
+  camera = shake;
+  const { store, notices, clip } = show();
+  const carryOn = holdAt(76); // half way through the three seconds the clip plays, from one second in
+  fireEvent.click(stabilizeButton());
+  await flush();
+  expect(screen.getByRole("status").textContent).toMatch(/^Looking at the motion: 4\d%$/);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await carryOn();
+  await flush();
+  expect([clip().steady, store.getState().queue, notices]).toEqual([undefined, [], []]);
+  expect([screen.queryByRole("status"), (stabilizeButton() as HTMLButtonElement).disabled]).toEqual([null, false]);
+  // It can be started again, and then runs to its end.
+  fireEvent.click(stabilizeButton());
+  await waitFor(() => expect(notices).toHaveLength(1));
+  expect(clip().steady!.zoom).toBeGreaterThan(1.02);
 });
 
 it("stronger evens the path out over longer, so it moves the picture further", async () => {

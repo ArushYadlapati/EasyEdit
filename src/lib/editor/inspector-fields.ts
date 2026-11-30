@@ -7,10 +7,10 @@ import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes";
+import { MASK_PROPS, adjustAt, effectiveTransform, isKeyframed, maskAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
-import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
+import { clipFrame, writeAdjustOps, writeMaskOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { lightKindOps } from "./lights";
 import { trimBounds } from "./media-clips";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
@@ -532,8 +532,11 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
     case "maskY":
     case "maskWidth":
     case "maskHeight":
-    case "maskFeather":
-      return isColorClip(clip) && clip.mask ? oneDecimal(clip.mask[MASK_PART[field]] * 100) : "";
+    case "maskFeather": {
+      // A keyframed part shows what it is at the playhead.
+      const mask = ctx.playhead === undefined ? (isColorClip(saved) ? saved.mask : null) : maskAt(saved, clipFrame(saved, ctx.playhead));
+      return isColorClip(saved) && mask ? oneDecimal(mask[MASK_PART[field]] * 100) : "";
+    }
     case "lookStrength": {
       const look = isColorClip(clip) ? lookMatch(clip.adjust) : null;
       return look && look.id !== "none" ? oneDecimal(look.strength * 100) : "";
@@ -1029,7 +1032,11 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
     case "mask": {
       if ((raw !== "on" && raw !== "off") || !isColorClip(clip)) return null;
       if ((raw === "on") === !!clip.mask) return [];
-      return update({ mask: raw === "on" ? { ...MASK_START } : null });
+      if (raw === "on") return update({ mask: { ...MASK_START } });
+      // Its keyframes go with it, in the same change: a mask turned on again starts from the middle, not from where
+      // an old one moved.
+      const keyed = MASK_PROPS.filter((prop) => isKeyframed(clip, prop));
+      return update(keyed.length === 0 ? { mask: null } : { mask: null, keyframes: Object.fromEntries(keyed.map((prop) => [prop, []])) });
     }
     case "maskShape": {
       if (!isColorClip(clip) || !clip.mask || (raw !== "rect" && raw !== "ellipse")) return null;
@@ -1046,11 +1053,16 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
     case "maskHeight":
     case "maskFeather": {
       const n = parseNumber(raw);
-      if (n === null || !isColorClip(clip) || !clip.mask) return null;
+      if (n === null || !isColorClip(saved) || !saved.mask) return null;
       const part = MASK_PART[field];
       const range = MASK_RANGE[field];
       const value = round(clamp(n, range.min, range.max) / 100, 4);
-      return value === clip.mask[part] ? [] : update({ mask: { ...clip.mask, [part]: value } });
+      // A keyframed part is keyed at the playhead, as a keyframed position is.
+      if (field !== "maskFeather" && playhead !== undefined && isKeyframed(saved, field)) {
+        const frame = clipFrame(saved, playhead);
+        return value === maskAt(saved, frame)![part] ? [] : writeMaskOps(saved, frame, field, value);
+      }
+      return value === saved.mask[part] ? [] : update({ mask: { ...saved.mask, [part]: value } });
     }
     case "lookStrength": {
       // The look's colours at this share of their own. It stops at 1%: at 0 nothing of the look is left to have a

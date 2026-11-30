@@ -1,29 +1,56 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { EditorProvider } from "@/components/editor/context";
 import { Inspector } from "@/components/editor/inspector";
 import { MediaProvider } from "@/components/editor/media/media-context";
 import { MESSAGES } from "@/lib/editor/messages";
 import type { MediaClip, TimelineDoc } from "@/lib/timeline";
 import { makeStore, noticesOf, sampleDoc } from "../editor/fixtures";
-import { act, cleanup, fireEvent, render, screen } from "../helpers/dom";
+import { FRAME, wall } from "../editor/follow-scene";
+import { act, cleanup, fireEvent, render, screen, waitFor as waitBriefly } from "../helpers/dom";
 import { assetView, pretendMediaServices } from "../helpers/media-services";
 import { openEverySection } from "../helpers/folds";
 
 // These tests are about what the sections hold, so every section starts open.
 beforeEach(openEverySection);
 
-afterEach(cleanup);
+// The pretend video is painted and looked at frame by frame: on a busy machine that takes longer than the second a
+// wait allows by itself.
+const waitFor = (check: () => void) => waitBriefly(check, { timeout: 15_000 });
+
+// The video the scanner "reads", thirty frames a second: a patterned square crossing a textured wall. held: the
+// reading waits there, at a frame of the file, until let go.
+let held: { frame: number; wait: Promise<void> } | null = null;
+vi.mock("@/components/editor/media/frame-decode", async (original) => ({
+  ...(await original<typeof import("@/components/editor/media/frame-decode")>()),
+  scanFrames: async (_blob: Blob, from: number, to: number, _side: number, each: (seconds: number, rgba: Uint8ClampedArray, width: number, height: number) => boolean | void) => {
+    for (let f = Math.round(from * 30); f < Math.round(to * 30); f++) {
+      if (held?.frame === f) await held.wait;
+      if (each(f / 30, wall({ x: 30 + f * 3, y: 45 }), FRAME.width, FRAME.height) === false) break;
+    }
+    return true;
+  },
+}));
+function holdAt(frame: number): () => Promise<void> {
+  let go!: () => void;
+  held = { frame, wait: new Promise<void>((resolve) => (go = resolve)) };
+  return () => act(async () => go());
+}
+
+afterEach(() => {
+  held = null;
+  cleanup();
+});
 const flush = () => act(async () => {});
 
 // The sample project is upright (1080 x 1920); its video clip c1 shows the asset "a".
-function show(options: { asset?: Parameters<typeof assetView>[0]; change?: (d: TimelineDoc) => void; canEdit?: boolean } = {}) {
+function show(options: { asset?: Parameters<typeof assetView>[0]; change?: (d: TimelineDoc) => void; canEdit?: boolean; readable?: boolean } = {}) {
   const doc = sampleDoc();
   options.change?.(doc);
   const store = makeStore({ doc, canEdit: options.canEdit ?? true });
   store.getState().select(["c1"]);
   const services = pretendMediaServices([assetView(options.asset)]);
-  services.files = { get: async () => ({ ok: false as const, problem: "missing" as never }), put: async () => {} };
+  services.files = { get: async () => (options.readable ? { ok: true as const, blob: new Blob(["x"]) } : { ok: false as const, problem: "missing" as never }), put: async () => {} };
   render(
     <EditorProvider store={store}>
       <MediaProvider services={services}>
@@ -70,6 +97,31 @@ it("says so when the file can't be read", async () => {
   expect(notices).toEqual([MESSAGES.reframeUnreadable]);
   expect(store.getState().queue).toEqual([]);
   expect(button()!.disabled).toBe(false);
+});
+
+it("says how far it has come, and reframes the clip to follow what moves", async () => {
+  const { store, notices } = show({ readable: true });
+  const carryOn = holdAt(16); // the clip plays the first second of its file
+  fireEvent.click(button()!);
+  await flush();
+  expect(screen.getByRole("status").textContent).toMatch(/^Looking at the movement: [45]\d%$/);
+  expect(button()!.disabled).toBe(true);
+  await carryOn();
+  await waitFor(() => expect(notices).toEqual([MESSAGES.reframed]));
+  expect(store.getState().queue.map((edit) => edit.label)).toEqual(["reframe"]);
+  expect([screen.queryByRole("status"), button()!.disabled]).toEqual([null, false]);
+});
+
+it("Cancel stops it and changes nothing", async () => {
+  const { store, notices } = show({ readable: true });
+  const carryOn = holdAt(16);
+  fireEvent.click(button()!);
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await carryOn();
+  await flush();
+  expect([store.getState().queue, notices]).toEqual([[], []]);
+  expect([screen.queryByRole("status"), button()!.disabled]).toEqual([null, false]);
 });
 
 it("is off for someone who can't edit", () => {

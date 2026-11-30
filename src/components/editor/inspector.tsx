@@ -42,6 +42,9 @@ import { mediaLengthFrames } from "@/lib/editor/media-clips";
 import { clipFrame } from "@/lib/editor/keyframe-edit";
 import { markerAt, sortedMarkers } from "@/lib/editor/markers";
 import type { CutoutStep } from "@/lib/editor/cutout";
+import { STICK_DEPTH_MAX, STICK_DEPTH_MIN } from "@/lib/editor/follow";
+import { followsMask } from "@/lib/editor/mask-follow";
+import { scanStatus, type ScanStep } from "@/lib/editor/scan-step";
 import { reframePlan } from "@/lib/editor/reframe";
 import { explainOpError } from "@/lib/editor/messages";
 import { TRACK_KIND_LABEL } from "@/lib/editor/placement";
@@ -62,7 +65,7 @@ import { CaptionStyleControls } from "./captions/caption-style-controls";
 import { colorStretchOps, plainStretchOps, stretchLook, toggleStretchOps } from "@/lib/editor/text-spans";
 import type { SteadyStrength } from "@/lib/media/steady";
 import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/lib/timeline/shapes";
-import { CROP_PROPS, volumeAt } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
 import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { FontSelect } from "./font-select";
@@ -77,7 +80,7 @@ import { Scopes } from "./scopes";
 import { Timecode } from "./timecode";
 import { fieldOps, useFieldGesture, useTextField, type FieldView } from "./use-field-gesture";
 import { useLevelVolume } from "./use-level-volume";
-import { useFollow } from "./use-follow";
+import { useFollow, useMaskFollow } from "./use-follow";
 import { useSceneSplit } from "./use-scene-split";
 import { useCutout } from "./use-cutout";
 import { useReframe } from "./use-reframe";
@@ -916,10 +919,25 @@ function TimingSection({ clipId, slips }: { clipId: string; slips: boolean }) {
   );
 }
 
+// How far a long look at a video has come, with a way to stop it. looking: the job's own word for what it does.
+// Cancel sits under the words, so they keep to one line at the panel's narrowest.
+function ScanProgress({ step, looking, onCancel }: { step: ScanStep; looking: string; onCancel(): void }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p role="status" className={cx(TEXT, "text-ed-muted")}>
+        {scanStatus(step, looking)}
+      </p>
+      <Button size="sm" onClick={onCancel}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
 // Stabilize: the camera's shake taken out of a video clip. How strongly, the button, and taking it off again.
 function StabilizeSection({ clip }: { clip: MediaClip }) {
   const canEdit = useEditor((s) => s.canEdit);
-  const { run, off, busy } = useSteady();
+  const { run, off, cancel, step, busy } = useSteady(clip.id);
   const [strength, setStrength] = useState<SteadyStrength>("normal");
   return (
     <Section title="Stabilize" fold="stabilize">
@@ -936,12 +954,13 @@ function StabilizeSection({ clip }: { clip: MediaClip }) {
             <option value="strong">Strong: as if on a tripod</option>
           </Select>
         </Field>
-        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void run(clip.id, strength)}>
-          {busy ? "Looking at the motion…" : clip.steady ? "Stabilize again" : "Stabilize"}
+        <Button data-edit-control disabled={!canEdit || busy} onClick={() => void run(strength)}>
+          {clip.steady ? "Stabilize again" : "Stabilize"}
         </Button>
       </div>
+      {step && <ScanProgress step={step} looking="Looking at the motion" onCancel={cancel} />}
       {clip.steady && (
-        <Button data-edit-control variant="ghost" className="self-start" disabled={!canEdit || busy} onClick={() => off(clip.id)}>
+        <Button data-edit-control variant="ghost" className="self-start" disabled={!canEdit || busy} onClick={off}>
           Remove stabilizing
         </Button>
       )}
@@ -956,15 +975,16 @@ function ReframeSection({ clipId, assetId }: { clipId: string; assetId: string }
   const doc = useEditor(viewDoc);
   const width = useLibrary((s) => s.assets[assetId]?.width ?? null);
   const height = useLibrary((s) => s.assets[assetId]?.height ?? null);
-  const { run, busy } = useReframe();
+  const { run, cancel, step, busy } = useReframe(clipId);
   const plan = reframePlan(doc, clipId, width && height ? { width, height } : null);
   if (!plan.ok && (plan.why === "fits" || plan.why === "no-size" || plan.why === "not-a-video")) return null;
   return (
     <Section title="Reframe" fold="reframe">
       <Hint>{`This video is ${width && height && width >= height ? "wider" : "taller"} than the frame. Reframing fills the frame with it and moves it to keep what moves in view. It follows movement, not faces.`}</Hint>
-      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run(clipId)}>
-        {busy ? "Looking at the movement…" : "Reframe to follow the action"}
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run()}>
+        Reframe to follow the action
       </Button>
+      {step && <ScanProgress step={step} looking="Looking at the movement" onCancel={cancel} />}
     </Section>
   );
 }
@@ -1001,13 +1021,38 @@ export function CutoutSection({ clipId, cutter }: { clipId: string; cutter?: Cut
 // Follow: a text, a shape or an image kept on something in the video under it.
 function FollowSection({ clipId }: { clipId: string }) {
   const canEdit = useEditor((s) => s.canEdit);
-  const { run, busy } = useFollow();
+  const { follow, stick, cancel, doing, busy } = useFollow(clipId);
+  const [turn, setTurn] = useState(false);
+  const [depth, setDepth] = useState(1);
   return (
     <Section title="Follow" fold="follow">
       <Hint>Put this where something is in the video under it at the playhead, then press Follow: it gets position keyframes that keep it on that thing.</Hint>
-      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void run(clipId)}>
-        {busy ? "Following…" : "Follow what is under it"}
+      <Toggle label="Also follow size and turn" data-edit-control checked={turn} disabled={!canEdit || busy} onChange={setTurn} />
+      {turn && <Hint>Its two ends are followed as well, so it grows and turns with the thing. Make it about as long as the thing first, with both ends on it.</Hint>}
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow(turn)}>
+        Follow what is under it
       </Button>
+      <Hint>Or let it move as the camera moves, so it looks like part of the scene. There is no point to pick. Depth 100% is fixed to the background; less lags behind it like something far off, more runs ahead of it like something near.</Hint>
+      {/* The button's words do not fit beside a field at the panel's narrowest, so it sits under it. */}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Depth">
+          <NumberInput
+            ariaLabel="Depth"
+            data-edit-control
+            disabled={!canEdit || busy}
+            value={Math.round(depth * 100)}
+            suffix="%"
+            min={STICK_DEPTH_MIN * 100}
+            max={STICK_DEPTH_MAX * 100}
+            step={10}
+            onCommit={(percent) => setDepth(percent / 100)}
+          />
+        </Field>
+      </div>
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void stick(depth)}>
+        Stick to the background
+      </Button>
+      {doing && <ScanProgress step={doing.step} looking={doing.kind === "follow" ? "Following" : "Looking at the motion"} onCancel={cancel} />}
     </Section>
   );
 }
@@ -1276,6 +1321,12 @@ function MaskSection({ clip }: { clip: ColorClip }) {
   const number = (field: keyof typeof MASK_RANGE, label: string) => (
     <NumberField clipId={clip.id} field={field} label={label} suffix="%" min={MASK_RANGE[field].min} max={MASK_RANGE[field].max} />
   );
+  // Its middle and size can be keyed, so it moves and grows as the clip plays; the soft edge is one value.
+  const keyed = (field: MaskProp, label: string) => (
+    <Keyed clipId={clip.id} prop={field}>
+      {number(field, label)}
+    </Keyed>
+  );
   return (
     <Section title="Mask" fold="mask">
       <Toggle label={clip.type === "adjustment" ? "Change only part of the frame" : "Show only part of the picture"} data-edit-control checked={!!clip.mask} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "mask", on ? "on" : "off")} />
@@ -1293,16 +1344,33 @@ function MaskSection({ clip }: { clip: ColorClip }) {
             onChange={(shape) => editField(store, clip.id, "maskShape", shape)}
           />
           <div className="grid grid-cols-2 gap-2">
-            {number("maskX", "Mask X")}
-            {number("maskY", "Mask Y")}
-            {number("maskWidth", "Mask width")}
-            {number("maskHeight", "Mask height")}
+            {keyed("maskX", "Mask X")}
+            {keyed("maskY", "Mask Y")}
+            {keyed("maskWidth", "Mask width")}
+            {keyed("maskHeight", "Mask height")}
             {number("maskFeather", "Soft edge")}
           </div>
           <Toggle label="Invert" data-edit-control checked={clip.mask.invert ?? false} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "maskInvert", on ? "on" : "off")} />
+          {followsMask(clip) && <MaskFollow clipId={clip.id} over={clip.type === "adjustment"} />}
         </>
       )}
     </Section>
+  );
+}
+
+// Follow, for a video's mask or an adjustment layer's: the mask's middle is kept on what is under it in the video,
+// with keyframes for where its middle is. over: the mask is an adjustment layer's, over the video under it.
+function MaskFollow({ clipId, over }: { clipId: string; over: boolean }) {
+  const canEdit = useEditor((s) => s.canEdit);
+  const { follow, cancel, step, busy } = useMaskFollow(clipId);
+  return (
+    <>
+      <Hint>{`Put the mask's middle on something ${over ? "in the video under it " : ""}at the playhead, then press Follow: the mask gets keyframes that keep it on that thing.`}</Hint>
+      <Button data-edit-control className="self-start" disabled={!canEdit || busy} onClick={() => void follow()}>
+        Follow what is under it
+      </Button>
+      {step && <ScanProgress step={step} looking="Following" onCancel={cancel} />}
+    </>
   );
 }
 

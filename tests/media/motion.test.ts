@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alike, find, follow, shiftBetween, thinPath, thinTo, toGray, type Gray } from "@/lib/media/motion";
+import { WALK_FAR, alike, cameraWalk, find, follow, grip, shiftBetween, thinPath, thinTo, toGray, tracker, type Gray } from "@/lib/media/motion";
 
 const [W, H] = [160, 90];
 // A textured background (the same on every run), shifted by (sx, sy), with a bright patterned square at (bx, by).
@@ -37,6 +37,36 @@ describe("how alike two squares are", () => {
     const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
     expect(alike(flat, 60, 40, flat, 60, 40, 10)).toBeNull();
     expect(alike(scene(0, 0), -8, -8, scene(0, 0), -8, -8, 10)).toBeNull();
+  });
+});
+
+describe("how much a place has to hold on to", () => {
+  // A flat grey frame with something painted on it.
+  const painted = (paint: (x: number, y: number) => number | null): Gray => {
+    const data = new Uint8Array(W * H).fill(128);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = paint(x, y) ?? 128;
+    return { data, width: W, height: H };
+  };
+  const checker = painted((x, y) => (Math.abs(x - 80) <= 8 && Math.abs(y - 45) <= 8 ? ((Math.floor(x / 3) + Math.floor(y / 3)) % 2 === 0 ? 230 : 40) : null));
+  it("is nothing on a flat patch, and next to nothing along a single edge, however sharp", () => {
+    expect(grip(painted(() => null), 80, 45, 10)).toBe(0);
+    const edge = painted((x) => (x < 80 ? 30 : 230)); // a square can slide up and down it unnoticed
+    expect(grip(edge, 80, 45, 10)).toBeLessThan(0.01);
+    const shading = painted((x, y) => 60 + x * 0.5 + y * 0.3);
+    expect(grip(shading, 80, 45, 10)).toBeLessThan(0.2);
+  });
+  it("is high on a pattern or a corner, where the picture changes both across and down", () => {
+    expect(grip(checker, 80, 45, 10)).toBeGreaterThan(500);
+    const corner = painted((x, y) => (x >= 80 && y >= 45 ? 230 : 30));
+    expect(grip(corner, 80, 45, 10)).toBeGreaterThan(50);
+  });
+  it("is more where the pattern is in the middle of the square than where it is at its side", () => {
+    expect(grip(checker, 80, 45, 10)).toBeGreaterThan(grip(checker, 74, 45, 10));
+    expect(grip(checker, 74, 45, 10)).toBeGreaterThan(grip(checker, 66, 45, 10));
+  });
+  it("is nothing for a square mostly off the frame", () => {
+    expect(grip(scene(0, 0), -8, -8, 10)).toBe(0);
+    expect(grip(scene(0, 0), 60, 40, 10)).toBeGreaterThan(1);
   });
 });
 
@@ -83,6 +113,33 @@ describe("following something through frames", () => {
   });
 });
 
+describe("following something as the frames come", () => {
+  const place = (i: number) => ({ x: 30 + i * 2.5, y: 45 + 18 * Math.sin(i / 8) });
+  const frames = Array.from({ length: 41 }, (_, i) => scene(0, 0, place(i).x, place(i).y));
+  it("finds, a frame at a time, the places it finds given them all at once", () => {
+    const all = follow(frames, 0, place(0).x, place(0).y, 1);
+    const one = tracker(frames[0], place(0).x, place(0).y);
+    expect(frames.slice(1).map((frame) => one.next(frame))).toEqual(all.slice(1));
+    // Backward is the same frames handed over the other way round.
+    const back = tracker(frames[20], Math.round(place(20).x), Math.round(place(20).y));
+    const places = frames.slice(0, 20).reverse().map((frame) => back.next(frame));
+    expect(places).toEqual(follow(frames, 20, Math.round(place(20).x), Math.round(place(20).y), -1).slice(1));
+  });
+  it("once it has lost the thing, it stays lost, though the thing comes back", () => {
+    const one = tracker(frames[0], place(0).x, place(0).y);
+    for (const frame of frames.slice(1, 10)) expect(one.next(frame)).not.toBeNull();
+    const empty = Array.from({ length: 4 }, () => one.next(scene(0, 0)));
+    expect(empty.at(-1)).toBeNull();
+    expect(one.next(frames[10])).toBeNull();
+  });
+  it("looks as far each way as it is told: a jump past the usual reach is found only with a longer one", () => {
+    const jump = [scene(0, 0, 40, 45), scene(0, 0, 62, 45)]; // 22 pixels in one frame
+    expect(tracker(jump[0], 40, 45).next(jump[1])).toBeNull();
+    const far = tracker(jump[0], 40, 45, 28).next(jump[1])!;
+    expect(Math.abs(far.x - 62)).toBeLessThan(1.5);
+  });
+});
+
 describe("how the whole picture moved", () => {
   it("is the background's shift, not that of one thing crossing it", () => {
     const shift = shiftBetween(scene(0, 0, 40, 40), scene(3, -2, 70, 50))!;
@@ -94,6 +151,56 @@ describe("how the whole picture moved", () => {
   it("is unknown for a flat picture", () => {
     const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
     expect(shiftBetween(flat, flat)).toBeNull();
+  });
+});
+
+describe("the camera's path as the frames come", () => {
+  it("starts at nothing and is where the picture has got to, frame after frame", () => {
+    const walk = cameraWalk();
+    expect(walk.next(scene(0, 0))).toEqual({ dx: 0, dy: 0, sure: true });
+    for (let i = 1; i <= 30; i++) {
+      const at = walk.next(scene(i * 2, i));
+      expect(Math.abs(at.dx - i * 2) < 0.5 && Math.abs(at.dy - i) < 0.5 && at.sure, `frame ${i}`).toBe(true);
+    }
+  });
+  it("does not add up each frame's small error: a slow drift is still read right after ninety frames", () => {
+    // A quarter of a pixel a frame each way. Read frame to frame and added up, that goes far astray.
+    const frames = Array.from({ length: 91 }, (_, i) => scene(i * 0.25, i * 0.25));
+    let summed = { dx: 0, dy: 0 };
+    for (let i = 1; i < frames.length; i++) {
+      const step = shiftBetween(frames[i - 1], frames[i])!;
+      summed = { dx: summed.dx + step.dx, dy: summed.dy + step.dy };
+    }
+    expect(Math.hypot(summed.dx - 22.5, summed.dy - 22.5)).toBeGreaterThan(8);
+    const walk = cameraWalk();
+    const walked = frames.map((frame) => walk.next(frame));
+    expect(Math.max(...walked.map((at, i) => Math.hypot(at.dx - i * 0.25, at.dy - i * 0.25)))).toBeLessThan(2);
+  });
+  it("is not moved by one thing crossing the picture", () => {
+    const walk = cameraWalk();
+    const walked = Array.from({ length: 20 }, (_, i) => walk.next(scene(i, 0, 20 + i * 6, 45)));
+    expect(Math.abs(walked.at(-1)!.dx - 19)).toBeLessThan(0.5);
+    expect(Math.abs(walked.at(-1)!.dy)).toBeLessThan(0.5);
+  });
+  it("takes a new frame to measure against once the picture has moved far from the kept one, and carries on from there", () => {
+    // Twelve pixels a frame is past a tenth of the frame's height at once: every frame is measured against the last.
+    expect(WALK_FAR * H).toBeLessThan(12);
+    const walk = cameraWalk();
+    const walked = Array.from({ length: 6 }, (_, i) => walk.next(scene(i * 9, i * 8)));
+    expect(walked.map((at) => [Math.round(at.dx), Math.round(at.dy)])).toEqual([[0, 0], [9, 8], [18, 16], [27, 24], [36, 32], [45, 40]]);
+  });
+  it("holds where it was, and says it is not sure, when a frame has nothing in it to go by", () => {
+    const flat: Gray = { data: new Uint8Array(W * H).fill(128), width: W, height: H };
+    const walk = cameraWalk();
+    walk.next(scene(0, 0));
+    const before = walk.next(scene(3, 1));
+    const lost = walk.next(flat);
+    expect([Math.round(lost.dx), Math.round(lost.dy), lost.sure]).toEqual([Math.round(before.dx), Math.round(before.dy), false]);
+    // And picks up again from there.
+    walk.next(flat);
+    expect(walk.next(scene(0, 0)).sure).toBe(false);
+    const again = walk.next(scene(2, 0));
+    expect([again.sure, Math.round(again.dx - lost.dx)]).toEqual([true, 2]);
   });
 });
 

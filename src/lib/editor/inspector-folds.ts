@@ -1,6 +1,6 @@
 import { fxOf } from "@/lib/render/clip-sound";
 import { isGraded } from "@/lib/editor/grade";
-import { CROP_PROPS } from "@/lib/timeline/keyframes";
+import { CROP_PROPS, MASK_PROPS } from "@/lib/timeline/keyframes";
 import { LIGHT_DEFAULTS, STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
 import { hasOwnColors } from "./lights";
 
@@ -180,6 +180,7 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       break;
     case "mask":
       add("mask" in clip && !!clip.mask, "Mask");
+      add("mask" in clip && !!clip.mask && keyed(clip, MASK_PROPS), "Keyframes");
       break;
     case "blend":
       // A new light is a screen; every other clip starts as normal.
