@@ -5,7 +5,7 @@ import { findClip } from "@/lib/editor/store";
 import { applyGain } from "@/lib/export/mix";
 import { mixVolumeOps } from "@/lib/editor/sound";
 import { soundSchedule } from "@/lib/export/sound-schedule";
-import { clipSound, fxOf, gainAt, panGains, panOf, ringOf, soundGain, trackGain } from "@/lib/render/clip-sound";
+import { clipFadeAt, clipSound, fxOf, gainAt, panGains, panOf, ringOf, soundGain, trackGain } from "@/lib/render/clip-sound";
 import { applyOps, prepareOps, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, text, video } from "./fixtures";
 
@@ -182,6 +182,39 @@ describe("a clip's echo and reverb ringing on, in the preview as in the export",
       applyGain(later, held.gain, held.end - held.start + after, held.end - held.start, undefined, held.envelope, 0, held.ring);
       expect(later.left[0]).toBeCloseTo(0.25, 6);
     }
+  });
+
+  it("follows the export's run where the next clip carries the sound on: a fade out on the run's last piece takes the ring down with it", () => {
+    // m1 split at 150: the right piece m2 carries the same file on to 195, here fading out over its last 30 frames.
+    // m1's echo rings from 150 to 210.
+    const split = (extra: Record<string, unknown> = {}) => {
+      const d = echoing();
+      const sound = { echo: 0.5, echoTime: 0.25 };
+      d.tracks[3].clips = [video("m1", 0, 150, { type: "audio", assetId: "song", sound }), video("m2", 150, 45, { type: "audio", assetId: "song", in: 150, sound, ...extra })];
+      return d;
+    };
+    const faded = split({ fadeOut: 30 });
+    // The export makes the two one voice, faded at its end and ringing for none.
+    const [voice] = soundSchedule(faded, { m1: "song", m2: "song" }, 30, 48_000).voices;
+    expect(voice.clipIds).toEqual(["m1", "m2"]);
+    expect("ring" in voice).toBe(false);
+    // The left piece's echo is heard on under the right piece, by the same fade, and stops where the run does.
+    expect(ringingAt(faded, 160, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(faded)) }]);
+    const fading = ringingAt(faded, 185, playing);
+    expect(fading.map((r) => r.clipId)).toEqual(["m1"]);
+    expect(fading[0].volume).toBeCloseTo(clipFadeAt(findClip(faded, "m2")!.clip as MediaClip, 185), 12);
+    expect(fading[0].volume).toBeLessThan(0.3);
+    expect(ringingAt(faded, 195, playing)).toEqual([]);
+    expect(ringingAt(faded, 200, playing)).toEqual([]);
+    // Without the fade the run rings on after its end, the left piece's echo with it, as the export's one voice does.
+    const plain = split();
+    expect(soundSchedule(plain, { m1: "song", m2: "song" }, 30, 48_000).voices[0].ring).toBe(2 * 48_000);
+    expect(ringingAt(plain, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(plain)) }]);
+    expect(ringingAt(plain, 200, playing).map((r) => r.clipId)).toEqual(["m1", "m2"]);
+    // A next clip of another file is a sound of its own: the left piece rings over it whatever it does.
+    const other = split({ fadeOut: 30, assetId: "other" });
+    expect(ringingAt(other, 185, playing)).toEqual([{ clipId: "m1", volume: 1, fx: fxOf(m1(other)) }]);
+    expect(ringingAt(other, 200, playing).map((r) => r.clipId)).toEqual(["m1"]);
   });
 
   it("is none for a clip that fades out, a clip without an echo or reverb, a muted track or one turned down to nothing", () => {
