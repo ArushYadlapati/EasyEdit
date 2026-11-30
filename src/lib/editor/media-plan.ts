@@ -1,4 +1,4 @@
-import { isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
+import { RING_SECONDS_MAX, isPlainFx, type FxSettings } from "@/lib/audio/clean-dsp";
 import { carriesOn, clipFadeAt, fxOf, gainAt, panOf, playsInPreview, ringOf } from "@/lib/render/clip-sound";
 import { tailAt } from "@/lib/render/compositor";
 import { nestSpans } from "@/lib/render/nest-spans";
@@ -112,8 +112,10 @@ export function ringingAt(doc: TimelineDoc, frame: number, play: { playing: bool
     for (const clip of track.clips) {
       if (!playsInPreview(track, clip)) continue;
       const end = clip.start + clip.duration;
+      // The time first: a clip that has not ended, or ended longer ago than any ring lasts, is passed over unread.
+      if (frame < end || frame >= end + RING_SECONDS_MAX * doc.fps * play.rate) continue;
       const seconds = ringOf(clip);
-      if (frame < end || seconds === 0 || frame >= end + seconds * doc.fps * play.rate) continue;
+      if (seconds === 0 || frame >= end + seconds * doc.fps * play.rate) continue;
       const product = play.rate * rateAt(clip, clip.duration - 1);
       if (product < MIN_ELEMENT_RATE || product > MAX_ELEMENT_RATE) continue;
       let fade = 1;

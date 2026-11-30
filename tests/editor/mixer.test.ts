@@ -240,6 +240,22 @@ describe("a clip's echo and reverb ringing on, in the preview as in the export",
     expect(ringingAt(echoing({ speed: 16, duration: 300 }), 300, { playing: true, rate: 2 })).toEqual([]);
   });
 
+  it("reads no sound settings of a clip that has not ended, or ended longer ago than any ring lasts, on the frames it plays", () => {
+    // At 500: c1 and c2 ended 440 and more frames ago, past the longest ring (RING_SECONDS_MAX, 90 frames here), and c3
+    // plays on under the playhead. None of them can ring there, so a long project's clean-up costs nothing a frame.
+    const d = echoing();
+    d.tracks[0].clips.push(video("c3", 450, 150));
+    let reads = 0;
+    for (const clip of d.tracks[0].clips) {
+      Object.defineProperty(clip, "sound", { enumerable: true, get: () => (reads++, { lowCut: true, gate: 0.3, compress: 0.5, echo: 0.5 }) });
+    }
+    expect(ringingAt(d, 500, playing)).toEqual([]);
+    expect(reads).toBe(0);
+    // Ones that ended within the longest ring are still asked, and ring for as long as their own echo does.
+    expect(ringingAt(d, 61, playing).map((r) => r.clipId)).toEqual(["c1", "c2"]);
+    expect(reads).toBeGreaterThan(0);
+  });
+
   it("goes by the speed a keyed clip ends at, not the speed it waits with, as its element played it", () => {
     // Keyed from as recorded up to eight times by its end: at one and a half times the playhead's speed its element ran
     // at twelve times by the end and was heard; at four times it ran past what an element can play and was not.
