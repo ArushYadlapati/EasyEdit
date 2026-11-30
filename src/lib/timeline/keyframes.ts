@@ -287,12 +287,12 @@ export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number
 // set with the clip's other three; a mask is one value too, sent whole, and with no mask there is nowhere to set it. A
 // tilt is one value too, so a turn is set with its other turn and its eye. A tilt left flat with no eye of its own is
 // none (null), as on a clip never tilted; and a visual slot, which takes the turn's keys but no tilt, has nowhere to
-// set a turn, so nothing is set.
+// set a turn, so nothing is set. The same for a slot's colour keys: it has no colours of its own to set.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
   if (prop === "speed") return { speed: value };
   if (prop === "letterSpacing") return { style: { letterSpacing: value } };
-  if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
+  if (isAdjustProp(prop)) return isColorClip(clip) ? { adjust: { [prop]: value } } : {};
   if (isMaskProp(prop)) return isColorClip(clip) && clip.mask ? { mask: { ...clip.mask, [MASK_PART[prop]]: value } } : {};
   if (isTiltProp(prop)) {
     if (!tiltable(clip)) return {};
