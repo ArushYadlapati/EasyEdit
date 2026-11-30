@@ -1,5 +1,5 @@
-import { CROP_KEY_MAX, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Transform } from "@/lib/timeline";
-import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe } from "@/lib/timeline/keyframes";
+import { CROP_KEY_MAX, TILT_PERSPECTIVE, type AdjustKey, type Clip, type ColorClip, type Crop, type KeyframeProp, type MediaClip, type OpInput, type Tilt, type Transform } from "@/lib/timeline";
+import { CROP_PROPS, CROP_SIDE, KEYFRAME_PROPS, TRANSFORM_PROPS, basePatch, effectiveTransform, isKeyframed, keyframeAt, propValue, removeKeyframe, setKeyframe, type TiltProp } from "@/lib/timeline/keyframes";
 
 // Making and changing a clip's keyframes from the editor. Frames given here are timeline frames; a keyframe's `at`
 // counts from the clip's start.
@@ -49,6 +49,28 @@ export function writeVolumeOps(clip: MediaClip, frame: number, volume: number): 
 export function writeAdjustOps(clip: ColorClip, frame: number, key: AdjustKey, value: number): OpInput[] {
   if (!isKeyframed(clip, key)) return [{ op: "update_clip", clipId: clip.id, patch: { adjust: { [key]: value } } }];
   return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [key]: setKeyframe(clip.keyframes![key]!, frame - clip.start, value) } } }];
+}
+
+// A clip's own tilt as the editor sends it: none when both turns are 0 and the eye is the usual one, since that is
+// flat, as no tilt is; the usual eye is left out, as a tilt that never set one has it.
+export function ownTilt(x: number, y: number, perspective?: number): Tilt | null {
+  const eye = perspective === undefined || perspective === TILT_PERSPECTIVE ? null : perspective;
+  if (x === 0 && y === 0 && eye === null) return null;
+  return eye === null ? { x, y } : { x, y, perspective: eye };
+}
+
+// The clip's own tilt with one of its turns set, and its other turn and its eye as they are: a tilt is one value, so
+// it is sent whole.
+export function turnedTilt(clip: Clip, prop: TiltProp, value: number): Tilt | null {
+  const { tilt } = basePatch(clip, prop, value) as { tilt: Tilt };
+  return ownTilt(tilt.x, tilt.y, tilt.perspective);
+}
+
+// One of a clip's turns in depth set at a frame: a keyframe there when that turn is keyframed, else on the clip's own
+// tilt.
+export function writeTiltOps(clip: Clip, frame: number, prop: TiltProp, value: number): OpInput[] {
+  if (!isKeyframed(clip, prop)) return [{ op: "update_clip", clipId: clip.id, patch: { tilt: turnedTilt(clip, prop, value) } }];
+  return [{ op: "update_clip", clipId: clip.id, patch: { keyframes: { [prop]: setKeyframe(clip.keyframes![prop]!, frame - clip.start, value) } } }];
 }
 
 // A change to the clip's transform made at a frame: each keyframed property gets a keyframe there, and everything

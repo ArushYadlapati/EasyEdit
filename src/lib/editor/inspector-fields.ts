@@ -1,16 +1,16 @@
 import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
-import { ArrowHead, ArrowHeads, BlendMode, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
+import { ArrowHead, ArrowHeads, BlendMode, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, TILT_PERSPECTIVE, TILT_RANGE, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
 import { ARROW_DEFAULTS, CURVED_BEND, arrowThrough, takesRadius } from "@/lib/timeline/shapes";
 import { BACKGROUND_START, hasBackground, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
 import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { adjustAt, effectiveTransform, volumeAt } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, tiltAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
-import { clipFrame, writeAdjustOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
+import { clipFrame, ownTilt, turnedTilt, writeAdjustOps, writeTiltOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { lightKindOps } from "./lights";
 import { trimBounds } from "./media-clips";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedOps } from "./speed";
@@ -123,6 +123,11 @@ export type ClipField =
   | "rounding"
   // How long its shutter is open while it moves, in percent of a frame: 0 is no motion blur.
   | "motionBlur"
+  // Its tilt: how far it leans back about its level middle line and turns about its upright one, in degrees, and how
+  // far away the eye is, in frame heights.
+  | "tiltX"
+  | "tiltY"
+  | "tiltPerspective"
   | "chroma"
   | "chromaColor"
   | "chromaTolerance"
@@ -243,6 +248,9 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   blend: "blend change",
   rounding: "style change",
   motionBlur: "motion blur",
+  tiltX: "tilt",
+  tiltY: "tilt",
+  tiltPerspective: "tilt",
   chroma: "green screen",
   chromaColor: "green screen",
   chromaTolerance: "green screen",
@@ -353,6 +361,14 @@ export const MASK_RANGE: Record<keyof typeof MASK_PART, { min: number; max: numb
 export function takesMotionBlur(clip: Clip): clip is Extract<Clip, { type: "video" | "image" | "text" | "shape" | "nest" }> {
   return clip.type === "video" || clip.type === "image" || clip.type === "text" || clip.type === "shape" || clip.type === "nest";
 }
+
+// What is drawn on the frame as a picture of its own can be tilted: a video, an image, text, a shape and a nest.
+export function takesTilt(clip: Clip): clip is Extract<Clip, { type: "video" | "image" | "text" | "shape" | "nest" }> {
+  return clip.type === "video" || clip.type === "image" || clip.type === "text" || clip.type === "shape" || clip.type === "nest";
+}
+
+// The part of the tilt each turn's field shows and sets.
+const TILT_AXIS = { tiltX: "x", tiltY: "y" } as const;
 
 function isPicture(clip: Clip): clip is MediaClip & { type: "video" | "image" } {
   return clip.type === "video" || clip.type === "image";
@@ -547,6 +563,13 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return isPicture(clip) ? oneDecimal((clip.rounding ?? 0) * 100) : "";
     case "motionBlur":
       return takesMotionBlur(clip) ? oneDecimal((clip.motionBlur ?? 0) * 100) : "";
+    case "tiltX":
+    case "tiltY":
+      // A keyed turn shows what it is at the playhead.
+      if (!takesTilt(saved)) return "";
+      return oneDecimal(ctx.playhead === undefined ? (saved.tilt?.[TILT_AXIS[field]] ?? 0) : tiltAt(saved, clipFrame(saved, ctx.playhead))[TILT_AXIS[field]]);
+    case "tiltPerspective":
+      return takesTilt(saved) ? String(Number((saved.tilt?.perspective ?? TILT_PERSPECTIVE).toFixed(2))) : "";
     case "chroma":
       return isPicture(clip) ? (clip.chroma ? "on" : "off") : "";
     case "chromaColor":
@@ -1078,6 +1101,27 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       if (n === null || !takesMotionBlur(clip)) return null;
       const motionBlur = round(clamp(n, 0, 100) / 100, 3);
       return motionBlur === (clip.motionBlur ?? 0) ? [] : update({ motionBlur });
+    }
+    case "tiltX":
+    case "tiltY": {
+      // Tenths of a degree, as the field shows them, inside the turn's range. A keyed turn is keyed at the playhead, as
+      // a keyed position is.
+      const n = parseNumber(raw);
+      if (n === null || !takesTilt(saved)) return null;
+      const value = round(clamp(n, TILT_RANGE.turn.min, TILT_RANGE.turn.max), 1);
+      const frame = playhead === undefined ? null : clipFrame(saved, playhead);
+      const now = frame === null ? (saved.tilt?.[TILT_AXIS[field]] ?? 0) : tiltAt(saved, frame)[TILT_AXIS[field]];
+      if (value === now) return [];
+      return frame === null ? update({ tilt: turnedTilt(saved, field, value) }) : writeTiltOps(saved, frame, field, value);
+    }
+    case "tiltPerspective": {
+      // Hundredths of a frame height, with the turns as they are. A tilt is one value: it is sent whole.
+      const n = parseNumber(raw);
+      if (n === null || !takesTilt(saved)) return null;
+      const perspective = round(clamp(n, TILT_RANGE.perspective.min, TILT_RANGE.perspective.max), 2);
+      const own = saved.tilt ?? null;
+      if (perspective === (own?.perspective ?? TILT_PERSPECTIVE)) return [];
+      return update({ tilt: ownTilt(own?.x ?? 0, own?.y ?? 0, perspective) });
     }
     case "chroma": {
       if ((raw !== "on" && raw !== "off") || !isPicture(clip)) return null;
