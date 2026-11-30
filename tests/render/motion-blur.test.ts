@@ -348,6 +348,14 @@ describe("motion blur on text and shapes", () => {
     expect(new Set(shown)).toEqual(new Set(["He"]));
   });
 
+  it("a text's way in or out that holds jumps on its last frame, as a transition's does, and is not blurred there", () => {
+    const held = text("t", 0, 30, { text: "Hello", animationIn: { preset: "slide_left", frames: 10, ease: "hold" }, animationOut: { preset: "slide_up", frames: 10, ease: "hold" }, motionBlur: 1 } as never);
+    for (const frame of [8, 9, 10, 28, 29]) expect(drawn(project([], [held]), frame).asked, `frame ${frame}`).toEqual([]);
+    // Without the hold the same way in is a move, and is blurred.
+    const eased = text("t", 0, 30, { text: "Hello", animationIn: { preset: "slide_left", frames: 10, ease: "ease_out" }, motionBlur: 1 } as never);
+    expect(drawn(project([], [eased]), 1).asked).toEqual(["motion", "motion-spread"]);
+  });
+
   it("a shape is drawn afresh at each place, as text is", () => {
     const d = docWithCaptions("short_9x16");
     d.tracks.push({ id: "sh", kind: "shape", name: "Shapes", muted: false, hidden: false, locked: false, clips: [] });

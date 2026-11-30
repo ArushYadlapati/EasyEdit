@@ -158,9 +158,9 @@ function progress(frame: number, from: number, frames: number): number {
 // once, so whatever jumps between the two is read at the frame instead. Whether a jump at `jump` lies between them.
 const jumpsBetween = (jump: number, frame: number, moment: number) => (moment < frame ? moment < jump && jump <= frame : frame < jump && jump <= moment);
 
-// The moment a way in or out is read at, for a sample at `moment` of the frame `frame`: a transition that holds jumps
-// on its last frame, where its progress reaches the end. One shaped by a curve does not hold.
-function heldAt(t: Transitioned["transitionIn"], from: number, frames: number, frame: number, moment: number): number {
+// The moment a way in or out is read at, for a sample at `moment` of the frame `frame`: a transition or a text's
+// animation that holds jumps on its last frame, where its progress reaches the end. One shaped by a curve does not hold.
+function heldAt(t: { ease?: Ease; curve?: unknown } | null | undefined, from: number, frames: number, frame: number, moment: number): number {
   return t && t.ease === "hold" && !t.curve && frames > 0 && jumpsBetween(from + frames - 1, frame, moment) ? frame : moment;
 }
 
@@ -579,9 +579,9 @@ export function clipLook(clip: Clip, frame: number, doc: Doc, moment: number = f
   const effect = (isIn: boolean, p: number, frames: number) =>
     clip.type === "text" ? textEffect(clip, isIn, p) : mediaEffect(clip, isIn, p, frames, doc);
   const outStart = clip.start + clip.duration - outFrames;
-  // Text has its own animations, which never hold.
-  const inAt = clip.type === "text" ? moment : heldAt(clip.transitionIn, clip.start, inFrames, frame, moment);
-  const outAt = clip.type === "text" ? moment : heldAt(clip.transitionOut, outStart, outFrames, frame, moment);
+  // Text has its own animations, which hold as a transition does when their ease is a hold.
+  const inAt = heldAt(clip.type === "text" ? clip.animationIn : clip.transitionIn, clip.start, inFrames, frame, moment);
+  const outAt = heldAt(clip.type === "text" ? clip.animationOut : clip.transitionOut, outStart, outFrames, frame, moment);
   if (inFrames > 0 && inAt - clip.start < inFrames) passes.push(effect(true, progress(inAt, clip.start, inFrames), inFrames));
   // An effect's first frame is one frame's share of the way in, so between frames it has begun a frame before that.
   if (outFrames > 0 && outAt > outStart - 1) passes.push(effect(false, progress(outAt, outStart, outFrames), outFrames));
