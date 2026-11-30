@@ -188,8 +188,12 @@ describe("a light in the ops", () => {
     expect(find(undone, "l1")).toMatchObject({ blend: "normal", group: null, transitionIn: null, transitionOut: null, keyframes: { x: [], scale: [], rotation: [], opacity: [] } });
   });
 
-  it("takes no crossfade and no push, since it has nothing to blend from, and no crop, colour, mask or volume keyframes", () => {
+  it("takes no crossfade and no push, since it has nothing to blend from, and no crop, colour, mask, speed or volume keyframes", () => {
     const d = lit();
+    // A light's speed is how fast it lives, its own field; it plays no file, so it has no clock for a speed curve.
+    refused(() => run(d, patch("l1", { keyframes: { speed: [{ at: 0, value: 1 }, { at: 30, value: 2 }] } })), /only a video or audio clip takes speed keyframes/);
+    refused(() => run(lit({ speed: 2 }), patch("l1", { keyframes: { speed: [{ at: 0, value: 2 }] } })), /only a video or audio clip takes speed keyframes/);
+    expect(find(run(d, patch("l1", { speed: 2 })).doc, "l1").speed).toBe(2);
     refused(() => run(d, patch("l1", { transitionIn: { kind: "crossfade", frames: 10 } })), /a light takes no crossfade: it has no clip before it to blend from/);
     refused(() => run(d, patch("l1", { transitionIn: { kind: "push", frames: 10 } })), /a light takes no push: it has no clip before it to blend from/);
     refused(() => run(d, patch("l1", { transitionOut: { kind: "crossfade", frames: 10 } })), /crossfade is only an in-transition/);
