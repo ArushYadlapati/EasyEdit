@@ -1,4 +1,4 @@
-import { filmLookOfGrade } from "@/lib/color/film-looks";
+import { FILM_ADJUST_KEYS, FILM_GLOW_KEYS, filmLookOfGrade, type FilmLook } from "@/lib/color/film-looks";
 import { AGENT_KINDS } from "@/lib/connector/agents";
 import { agentLabel, UNKNOWN_AGENT_LABEL } from "@/lib/projects/display-actor";
 import { formatLabel, type Clip, type Op, type TimelineDoc } from "@/lib/timeline";
@@ -78,9 +78,20 @@ const EFFECT_KEYS = ["sharpen", "grain", "pixelate", "split", "glitch", "vhs"];
 const styled = (p: Patch, ...keys: string[]) => keys.some((key) => has(p.style, key));
 const keyed = (p: Patch, ...props: string[]) => props.some((prop) => has(p.keyframes, prop));
 const sounded = (p: Patch, ...keys: string[]) => keys.some((key) => has(p.sound, key));
-// A film look's patch is one change, named as one: its adjust numbers and grade are the look's, not changes of their own.
-const filmLook = (p: Patch) => typeof p.grade === "object" && p.grade !== null && filmLookOfGrade(p.grade as Parameters<typeof filmLookOfGrade>[0]) !== null;
-const adjusted = (p: Patch, keys: string[]) => !filmLook(p) && (keys.some((key) => has(p.adjust, key)) || keyed(p, ...keys));
+// A film look's patch is one change, named as one: the wheels, curves and colours and the adjust numbers it sends as
+// the look are the look's, not changes of their own. Anything else in the same patch (another adjust number, one of the
+// look's own at another value, a keyframe, a LUT) is still named.
+const lookOf = (p: Patch) => (typeof p.grade === "object" && p.grade !== null ? filmLookOfGrade(p.grade as Parameters<typeof filmLookOfGrade>[0]) : null);
+const filmLook = (p: Patch) => lookOf(p) !== null;
+const LOOK_KEYS: readonly string[] = [...FILM_ADJUST_KEYS, ...FILM_GLOW_KEYS];
+// An adjust number a look's patch sends as part of the look: the look's own number, or 0 for one of the look before it
+// that the patch takes back (as filmLookPatch does with `from`).
+const sentByLook = (look: FilmLook, key: string, value: unknown) => LOOK_KEYS.includes(key) && value === (look.adjust[key as keyof FilmLook["adjust"]] ?? 0);
+const adjusted = (p: Patch, keys: string[]) => {
+  const look = lookOf(p);
+  const adjust = typeof p.adjust === "object" && p.adjust !== null ? (p.adjust as Record<string, unknown>) : {};
+  return keys.some((key) => key in adjust && !(look && sentByLook(look, key, adjust[key]))) || keyed(p, ...keys);
+};
 
 // What an update_clip patch touches, in the order it is listed. A keyframe of a property goes by that property's name:
 // keyed scale is "scale", keyed letter spacing "letter spacing".
@@ -130,7 +141,8 @@ const ASPECTS: [name: string, touched: (patch: Patch) => boolean][] = [
   ["blur", (p) => adjusted(p, BLUR_KEYS)],
   ["effects", (p) => adjusted(p, EFFECT_KEYS)],
   ["film look", filmLook],
-  ["grade", (p) => "grade" in p && !filmLook(p)], // wheels, curves, the eight colours and the LUT
+  // Wheels, curves, the eight colours and the LUT; beside a film look (which keeps the LUT), only a LUT sent with it.
+  ["grade", (p) => "grade" in p && (!filmLook(p) || has(p.grade, "lut") || has(p.grade, "lutAmount"))],
   ["source", (p) => "assetId" in p],
   ["start point", (p) => "in" in p],
   ["speed", (p) => "speed" in p || keyed(p, "speed")],

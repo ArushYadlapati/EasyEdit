@@ -150,6 +150,19 @@ describe("summarizeOps names each kind of look, effect and motion a change sets"
     expect(changed("v", filmLookPatch(null, warmFilm))).toBe("Changed a video clip: glow, effects and grade");
   });
 
+  it("names what a film look's patch changes besides the look, so nothing sent with it goes unsaid", () => {
+    const tealOrange = FILM_LOOKS.find((look) => look.id === "teal_orange")!;
+    const warmFilm = FILM_LOOKS.find((look) => look.id === "warm_film")!;
+    const warm = filmLookPatch(warmFilm);
+    expect(changed("v", { ...warm, adjust: { ...warm.adjust, blur: 12 } })).toBe("Changed a video clip: blur and film look");
+    expect(changed("v", { ...warm, adjust: { ...warm.adjust, sharpen: 0.5 } })).toBe("Changed a video clip: effects and film look");
+    // One of the look's own numbers sent at another value is a change of its own too.
+    expect(changed("v", { ...warm, adjust: { ...warm.adjust, grain: 0.4 } })).toBe("Changed a video clip: effects and film look");
+    const teal = filmLookPatch(tealOrange);
+    expect(changed("v", { ...teal, keyframes: { brightness: [{ at: 0, value: 0 }, { at: 10, value: 0.2 }] } })).toBe("Changed a video clip: color and film look");
+    expect(changed("v", { ...teal, grade: { ...teal.grade, lut: "L1", lutAmount: 0.6 } })).toBe("Changed a video clip: film look and grade");
+  });
+
   it("still says only that a clip was edited for a patch it has no name for", () => {
     expect(changed("v", { group: "chef-voice" })).toBe("Edited a clip");
   });
