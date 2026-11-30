@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { addCameraOps } from "@/lib/editor/camera";
 import { followPlan } from "@/lib/editor/follow";
+import { stickClip, type FollowDeps } from "@/lib/editor/follow-job";
+import { maskFollowPlan } from "@/lib/editor/mask-follow";
 import { MESSAGES } from "@/lib/editor/messages";
 import { DEFAULT_TRANSFORM, applyOps, movedAlike, prepareOps, type CameraClip, type Clip, type TimelineDoc, type Track } from "@/lib/timeline";
-import { text, video } from "./fixtures";
+import { makeStore, noticesOf, text, video } from "./fixtures";
+import { assetView } from "../helpers/media-services";
 import { docWithCaptions } from "../helpers/docs";
 
 // Follow reads the video's picture through the video's own place and the follower's through its own. A camera moves
@@ -91,5 +94,65 @@ describe("whether a camera moves two clips alike", () => {
     const layered = doc({ at: 1, track: overlay("cam", [camera("k1", 0, 300)]) }, (d) => d.tracks.splice(3, 0, overlay("j", [{ id: "j1", type: "adjustment", start: 0, duration: 300, transform: { ...DEFAULT_TRANSFORM } }])));
     expect(movedAlike(layered, clipOf(layered, "c1"), clipOf(layered, "j1"), 0, 300)).toBe(false);
     expect(movedAlike(layered, clipOf(layered, "c1"), clipOf(layered, "j1"), 0, 0)).toBe(true);
+  });
+});
+
+// A mask that follows reads the video's picture through the video's own place and writes the mask's middle in the
+// masked clip's own shares. A video's own mask moves with its picture, camera and all; an adjustment layer's mask is
+// never moved by a camera, so over a video a camera moves it lands on the thing only where the camera holds still.
+describe("a mask that follows, under a camera", () => {
+  const MASK = { shape: "ellipse", x: 0.5, y: 0.5, width: 0.2, height: 0.3, feather: 0.1 } as const;
+  const layer = (extra: Partial<Clip> = {}) => ({ id: "adj", type: "adjustment", start: 30, duration: 60, transform: { ...DEFAULT_TRANSFORM }, adjust: { blur: 10 }, mask: { ...MASK }, ...extra }) as Clip;
+  // v1 [c1 0–300], j [adj 30–90 with a mask], then t1, cap, a1; with a camera track put in at `at` of those, if one
+  // is given (1: between the video and the layer; 3: in front of both).
+  const masked = (cameraTrack?: { at: number; track: Track }, change: (d: TimelineDoc) => void = () => {}) =>
+    doc(undefined, (d) => {
+      d.tracks.splice(1, 0, overlay("j", [layer()]));
+      if (cameraTrack) d.tracks.splice(cameraTrack.at, 0, cameraTrack.track);
+      change(d);
+    });
+  const why = (d: TimelineDoc, clipId: string) => {
+    const plan = maskFollowPlan(d, clipId, 45, sizeOf);
+    return plan.ok ? "ok" : plan.why;
+  };
+
+  it("is refused, plainly, for an adjustment layer's mask over a video a camera moves while the mask is on", () => {
+    // The camera is between the video and the layer: it moves the video and never the layer.
+    expect(why(masked({ at: 1, track: overlay("cam", [camera("k1", 0, 300)]) }), "adj")).toBe("camera");
+    // Only for some of the stretch is enough.
+    expect(why(masked({ at: 1, track: overlay("cam", [camera("k1", 80, 20)]) }), "adj")).toBe("camera");
+    // In front of both: the layer is still not moved, the video is.
+    expect(why(masked({ at: 3, track: overlay("cam", [camera("k1", 0, 300)]) }), "adj")).toBe("camera");
+    expect(MESSAGES.maskFollowRefused.camera).toBe("A camera moves the video under this mask, and a mask on an adjustment layer stays where it is, so it can't follow anything in it yet. Put the mask on the video itself.");
+  });
+
+  it("follows where the camera moves the layer's video nowhere while the mask is on, and for a video's own mask", () => {
+    // At rest, as one just added is; one whose move is all outside the stretch; one hidden; the video pinned at 0.
+    const resting = camera("k1", 0, 300, { transform: { ...DEFAULT_TRANSFORM } });
+    expect(why(masked({ at: 1, track: overlay("cam", [resting]) }), "adj")).toBe("ok");
+    expect(why(masked({ at: 1, track: overlay("cam", [camera("k1", 100, 40)]) }), "adj")).toBe("ok");
+    expect(why(masked({ at: 1, track: overlay("cam", [camera("k1", 0, 300)], { hidden: true }) }), "adj")).toBe("ok");
+    const pinned = masked({ at: 1, track: overlay("cam", [camera("k1", 0, 300)]) }, (d) => void ((d.tracks[0].clips[0] as { depth?: number }).depth = 0));
+    expect(why(pinned, "adj")).toBe("ok");
+    // A video's own mask is drawn in its picture, so it moves with it under any camera.
+    const own = doc({ at: 1, track: overlay("cam", [camera("k1", 0, 300, { shake: { amount: 0.5 } })]) }, (d) => Object.assign(d.tracks[0].clips[0], { mask: { ...MASK } }));
+    expect(why(own, "c1")).toBe("ok");
+  });
+
+  it("Stick to the background plans as Follow does, so it says Follow's camera message", async () => {
+    const store = makeStore({ doc: doc({ at: 1, track: overlay("cam", [camera("k1", 0, 300)]) }) });
+    store.getState().seek(90);
+    const notices = noticesOf(store);
+    const read: string[] = [];
+    const deps: FollowDeps = {
+      store,
+      asset: () => assetView({ width: 1920, height: 1080 }),
+      readFile: async (id) => (read.push(id), new Blob(["x"])),
+      scan: async () => true,
+      sizer: { source: () => HD, measure: (_clip, s) => s.length * 30 },
+    };
+    await stickClip(deps, "x1", { depth: 1, signal: new AbortController().signal });
+    expect(notices).toEqual([MESSAGES.followRefused.camera]);
+    expect(read).toEqual([]);
   });
 });

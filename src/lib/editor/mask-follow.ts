@@ -1,4 +1,4 @@
-import { Mask, effectiveTransform, maskAt, type AdjustmentClip, type Clip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { Mask, effectiveTransform, maskAt, movedAlike, type AdjustmentClip, type Clip, type MediaClip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { NO_CROP } from "@/lib/timeline/presets";
 import { FOLLOW_MAX_SECONDS, filePlace, followOps, frameToPicture, pictureToFrame, shownPlace } from "./follow";
 
@@ -8,7 +8,7 @@ import { FOLLOW_MAX_SECONDS, filePlace, followOps, frameToPicture, pictureToFram
 // into where the mask's middle goes, and makes the edit. Pure; follow-job.ts reads the video.
 
 type Video = MediaClip & { type: "video" };
-export type MaskFollowRefusal = "not-maskable" | "no-mask" | "not-here" | "locked" | "backward" | "no-video" | "turned" | "too-long" | "off-picture";
+export type MaskFollowRefusal = "not-maskable" | "no-mask" | "not-here" | "locked" | "backward" | "no-video" | "turned" | "too-long" | "off-picture" | "camera";
 // masked: the clip whose mask follows. own: the mask is the video's own; else it is an adjustment layer's, over the
 // video. file: the place of the video's file under the mask's middle at the playhead, 0 to 1 each way. from, to: the
 // frames of the project followed through, the end not included.
@@ -29,7 +29,9 @@ const inside = (p: { u: number; v: number }) => p.u >= 0 && p.u <= 1 && p.v >= 0
 // its picture that shows, so its middle is a place of its file whatever the clip's place, turn or flip. An adjustment
 // layer's mask is placed in shares of the frame: the video is the nearest one under its track that plays forward at
 // the playhead with the mask's middle inside its picture, and, as for Follow, one that is turned, flipped or moving
-// by keyframes is not followed on. sourceOf: the picture size of a video's file.
+// by keyframes is not followed on, nor one a camera moves while the mask is on (camera.ts movedAlike): a camera never
+// moves an adjustment layer, so its mask would not stay on what moves under it. A video's own mask moves with its
+// picture, camera and all. sourceOf: the picture size of a video's file.
 export function maskFollowPlan(doc: TimelineDoc, clipId: string, playhead: number, sourceOf: (clip: Video) => { width: number; height: number } | null): MaskFollowPlan {
   const home = doc.tracks.findIndex((track) => track.clips.some((clip) => clip.id === clipId));
   const masked = home < 0 ? undefined : doc.tracks[home].clips.find((clip) => clip.id === clipId);
@@ -42,6 +44,7 @@ export function maskFollowPlan(doc: TimelineDoc, clipId: string, playhead: numbe
     const from = Math.max(masked.start, video.start);
     const to = Math.min(masked.start + masked.duration, video.start + video.duration);
     if (to - from > FOLLOW_MAX_SECONDS * doc.fps) return { ok: false, why: "too-long" };
+    if (!own && !movedAlike(doc, masked, video, from, to)) return { ok: false, why: "camera" };
     return { ok: true, masked, video, own, from, to, at: playhead, file };
   };
   if (masked.type === "video") {

@@ -87,6 +87,7 @@ export const MESSAGES = {
     turned: "The video under it is rotated, flipped or moved by keyframes, so nothing in it can be followed yet.",
     "too-long": "That is more than 30 seconds to follow. Trim the clip to the part where its mask should follow.",
     "off-picture": "The mask's middle is off the picture. Put it on what it should follow.",
+    camera: "A camera moves the video under this mask, and a mask on an adjustment layer stays where it is, so it can't follow anything in it yet. Put the mask on the video itself.",
   },
   maskFollowLost: "Couldn't follow anything there. Put the mask's middle on something with clear edges or a pattern, and try again.",
   maskFollowed: "The mask now follows what was under its middle. Its keyframes are in the Effects tab.",
