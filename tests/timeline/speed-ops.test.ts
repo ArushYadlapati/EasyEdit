@@ -3,7 +3,7 @@ import { findClip } from "@/lib/editor/store";
 import { assetIdsToCheck, findMediaProblem } from "@/lib/media/refs";
 import type { AssetFact } from "@/lib/media/service";
 import { sourceSeconds } from "@/lib/render/source-time";
-import { DEFAULT_TRANSFORM, applyOps, describe as describeDoc, prepareOps, sourceRange, toTemplateDoc, type Keyframe, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
+import { ADJUST_KEYS, DEFAULT_TRANSFORM, applyOps, describe as describeDoc, prepareOps, sourceRange, toTemplateDoc, type Keyframe, type MediaClip, type Op, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { KEYFRAME_PROPS, basePatch, propValue, speedValueAt } from "@/lib/timeline/keyframes";
 import { placedTracks } from "@/lib/timeline/nest";
 import { speedAt } from "@/lib/timeline/time-map";
@@ -49,7 +49,9 @@ const ADD_RAMPED: OpInput = {
 
 describe("a clip's speed keyframes in the ops", () => {
   it("are a keyframe property after the colours and before the crop sides", () => {
-    expect(KEYFRAME_PROPS.indexOf("speed")).toBe(KEYFRAME_PROPS.indexOf("vhs") + 1);
+    // After every colour key and the mask's four, which came in before it.
+    expect(KEYFRAME_PROPS.indexOf("speed")).toBeGreaterThan(Math.max(...ADJUST_KEYS.map((key) => KEYFRAME_PROPS.indexOf(key))));
+    expect(KEYFRAME_PROPS.indexOf("speed")).toBe(KEYFRAME_PROPS.indexOf("maskHeight") + 1);
     expect(KEYFRAME_PROPS.indexOf("speed")).toBe(KEYFRAME_PROPS.indexOf("cropLeft") - 1);
   });
   it("are set, undone back to none through JSON, and set again by the redo", () => {
