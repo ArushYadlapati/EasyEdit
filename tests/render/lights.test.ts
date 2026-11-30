@@ -471,6 +471,26 @@ describe("a light on the frame", () => {
     expect(named(onFrame, "drawImage")).toHaveLength(1);
   });
 
+  it("wipes and blurs in like any clip: its light joins the wipe's or the blur's layer plain, and the frame gets it once, with the light's opacity and blend", () => {
+    const opaque = { blend: "screen", transform: { ...DEFAULT_TRANSFORM, opacity: 0.8 } };
+    for (const transitionIn of [{ kind: "wipe", frames: 10, direction: "right" }, { kind: "iris", frames: 10 }, { kind: "blur", frames: 10 }]) {
+      const use: LayerUse = transitionIn.kind === "blur" ? "blur" : "wipe";
+      const { layers, asked, onFrame } = frameOf(project([flare({ ...opaque, transitionIn })]), 4);
+      expect(asked, transitionIn.kind).toEqual([use, "light"]);
+      const under = layers.get(use)!.calls;
+      // Painted whole on the light's layer, which is laid on the transition's layer at full strength.
+      expect(named(under, "drawImage")[0], transitionIn.kind).toEqual(["drawImage", layers.get("light")!.canvas, 0, 0]);
+      expect(named(under, "set globalAlpha").filter((call) => call[1] !== 1), transitionIn.kind).toEqual([]);
+      // The frame draws the transition's layer alone, at the light's own opacity (half way through a blur's fade, half of
+      // it, as a fade's frame 4 of 10 is) and blend.
+      expect(named(onFrame, "drawImage"), transitionIn.kind).toEqual([["drawImage", layers.get(use)!.canvas, 0, 0]]);
+      expect(named(onFrame, "set globalCompositeOperation"), transitionIn.kind).toEqual([["set globalCompositeOperation", "screen"]]);
+      const alpha = named(onFrame, "set globalAlpha").map((call) => call[1] as number);
+      expect(alpha, transitionIn.kind).toHaveLength(1);
+      expect(alpha[0], transitionIn.kind).toBeCloseTo(transitionIn.kind === "blur" ? 0.8 * 0.5 : 0.8, 6);
+    }
+  });
+
   it("asks for no layer, and costs nothing, in a project that has no light", () => {
     expect(frameOf(project([], [video("c1", 0, 30)]), 10).asked).toEqual([]);
     // Nor at a frame its light is not on.
