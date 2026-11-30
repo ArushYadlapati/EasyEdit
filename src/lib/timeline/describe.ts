@@ -121,7 +121,7 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   if (isColorClip(clip)) out += gradeToken(clip.grade);
   if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.blend && clip.blend !== "normal") out += ` blend=${clip.blend}`;
   // The share of a frame its shutter is open, as update_clip takes it; nothing for a clip with none.
-  if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
+  if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && clip.type !== "light" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
   if ((clip.type === "video" || clip.type === "image") && (clip.rounding ?? 0) > 0) out += ` rounding=${clip.rounding}`;
   if ((clip.type === "video" || clip.type === "image") && clip.chroma) out += ` chroma=${JSON.stringify(clip.chroma)}`;
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;
