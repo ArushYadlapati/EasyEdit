@@ -1,16 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderFrame, saveFrameRequest, type FrameCanvas, type FrameDeps } from "@/lib/editor/frame-render";
 import { planPreviewSheet } from "@/lib/editor/preview-sheet";
 import { planThumbnail } from "@/lib/editor/thumbnail";
 import { PROBE_BASE } from "@/lib/export/fonts";
 import { planExportMedia } from "@/lib/export/media-sources";
 import type { AssetView } from "@/lib/media/types";
-import { PLACEHOLDER_FILL } from "@/lib/render/compositor";
+import { PLACEHOLDER_FILL, drawFrame, releaseKeptCanvases, type Ctx2D, type ResolvedSource } from "@/lib/render/compositor";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
-import { DEFAULT_TRANSFORM, type Clip, type MediaClip } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { docWithCaptions } from "../helpers/docs";
 import { assetView } from "../helpers/media-services";
 import { fakeCtx } from "../render/fake-ctx";
-import { sampleDoc, video } from "./fixtures";
+import { sampleDoc, text, video } from "./fixtures";
 
 const lib = (assets: AssetView[] = [assetView()]) => ({ assets: Object.fromEntries(assets.map((a) => [a.id, a])), loaded: true });
 const VIDEO_FRAME = { tag: "video frame" } as unknown as CanvasImageSource;
@@ -230,5 +231,91 @@ describe("drawing one frame", () => {
       process.off("unhandledRejection", listen);
     }
     expect(unhandled).toEqual([]);
+  });
+});
+
+describe("the canvases a picture drawn apart from the preview works on", () => {
+  // Every OffscreenCanvas made, by its size. None has a graphics card, so nothing goes to a finisher.
+  let made: string[] = [];
+  class CountedCanvas {
+    constructor(
+      public width: number,
+      public height: number,
+    ) {
+      made.push(`${width}x${height}`);
+    }
+    getContext(kind: string) {
+      if (kind !== "2d") return null;
+      const { ctx } = fakeCtx();
+      (ctx as unknown as { canvas: unknown }).canvas = this;
+      return ctx;
+    }
+  }
+  const frameOf = (width: number, height: number) => {
+    const { ctx } = fakeCtx();
+    (ctx as unknown as { canvas: unknown }).canvas = { width, height };
+    return ctx;
+  };
+  const begin = () => {
+    vi.stubGlobal("OffscreenCanvas", CountedCanvas);
+    releaseKeptCanvases();
+    made = [];
+  };
+  afterEach(() => {
+    releaseKeptCanvases();
+    vi.unstubAllGlobals();
+  });
+  // A saved frame at twice the preview's size, drawn as Save frame draws it.
+  const save = (doc: TimelineDoc, sources: ResolvedSource[] = []) => {
+    const { deps } = setup({
+      makeCanvas: vi.fn(() => ({ getContext: () => frameOf(1080, 1920), toBlob: (done: (blob: Blob | null) => void) => done(PNG) }) as FrameCanvas),
+      decodeVideo: vi.fn(async () => sources.shift()!),
+    });
+    const wanted = sources.map((_, i) => ({ clipId: `v${i}`, kind: "video" as const, fileId: "f", seconds: 0, stillId: null, blend: true as const }));
+    return renderFrame(doc, { frame: 5, size: { width: 1080, height: 1920 }, sources: wanted, type: "image/png" }, deps);
+  };
+
+  it("a saved frame draws on layers of its own and keeps none: the preview's stay at the preview's size", async () => {
+    begin();
+    const d = docWithCaptions("short_9x16");
+    // A glowing title, painted on a layer of its own before it joins the frame.
+    d.tracks[1].clips = [text("t", 0, 30, { style: { fontFamily: "Geist", fontSize: 64, fontWeight: 700, color: "#ffffff", align: "center", glowColor: "#ff00ff", glowSize: 40 } })];
+    const preview = () => drawFrame(frameOf(540, 960) as Ctx2D, d, 5);
+    preview();
+    expect(made).toEqual(["540x960"]);
+    expect((await save(d)).kind).toBe("picture");
+    expect(made).toEqual(["540x960", "1080x1920"]);
+    // The preview's next frame finds its own layer as it left it, and the saved frame's is gone with it.
+    preview();
+    expect(made).toEqual(["540x960", "1080x1920"]);
+    await save(d);
+    expect(made).toEqual(["540x960", "1080x1920", "1080x1920"]);
+  });
+
+  it("a saved frame of smooth slow motion mixes its two frames on a canvas of its own, and the preview's mixed pictures keep theirs", async () => {
+    begin();
+    const d = docWithCaptions("short_9x16");
+    const picture = (width: number, height: number): ResolvedSource => ({ image: VIDEO_FRAME, width, height, next: { image: VIDEO_FRAME, mix: 0.5 } });
+    d.tracks[0].clips = [video("v0", 0, 30, { speed: 0.5 })];
+    // The preview mixes pictures of three sizes in turn, as many as it keeps.
+    for (const [width, height] of [[1280, 720], [640, 360], [960, 540]]) drawFrame(frameOf(540, 960) as Ctx2D, d, 5, { resolveSource: () => picture(width, height), finish: null });
+    expect(made).toEqual(["1280x720", "640x360", "960x540"]);
+    await save(d, [picture(3840, 2160)]);
+    expect(made.slice(3)).toEqual(["3840x2160"]);
+    // The first of the three is still kept: the saved frame's own did not push it out.
+    drawFrame(frameOf(540, 960) as Ctx2D, d, 5, { resolveSource: () => picture(1280, 720), finish: null });
+    expect(made).toHaveLength(4);
+  });
+
+  it("closing the editor lets go of what the preview's frames kept: the next frame makes its own again", () => {
+    begin();
+    const d = docWithCaptions("short_9x16");
+    d.tracks[1].clips = [text("t", 0, 30, { style: { fontFamily: "Geist", fontSize: 64, fontWeight: 700, color: "#ffffff", align: "center", glowColor: "#ff00ff", glowSize: 40 } })];
+    drawFrame(frameOf(540, 960) as Ctx2D, d, 5);
+    drawFrame(frameOf(540, 960) as Ctx2D, d, 5);
+    expect(made).toEqual(["540x960"]);
+    releaseKeptCanvases();
+    drawFrame(frameOf(540, 960) as Ctx2D, d, 5);
+    expect(made).toEqual(["540x960", "540x960"]);
   });
 });

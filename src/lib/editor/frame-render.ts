@@ -4,7 +4,7 @@ import { jobClips, type ExportMediaPlan } from "@/lib/export/media-sources";
 import { fileGone } from "@/lib/export/messages";
 import type { ExportSize } from "@/lib/export/presets";
 import { mediaWants, type MediaWant } from "@/lib/editor/media-plan";
-import { drawFrame, type Ctx2D, type ResolvedSource } from "@/lib/render/compositor";
+import { drawFrame, ownCanvases, type Ctx2D, type ResolvedSource } from "@/lib/render/compositor";
 import type { Clip, MediaClip, TimelineDoc } from "@/lib/timeline";
 import { mayShow } from "@/lib/timeline/keyframes";
 import { expandNests } from "@/lib/timeline/nest";
@@ -155,9 +155,12 @@ export async function renderFrame(
     }
     await fontsLoaded;
     if (!isCurrent()) return { kind: "stopped" };
-    // Each axis on its own, as the export worker scales, so a saved frame and the video agree to the pixel.
+    // Each axis on its own, as the export worker scales, so a saved frame and the video agree to the pixel. Its
+    // layers are its own, let go of when it is drawn: one at the export's size is never kept, and the preview's own
+    // stay as they are.
     ctx.setTransform(width / doc.width, 0, 0, height / doc.height, 0, 0);
     drawFrame(ctx, doc, request.frame, {
+      ...ownCanvases(),
       resolveFont: deps.resolveFont,
       placeholderLabel: request.placeholderLabel,
       resolveSource: (clip) => decoded.get(clip.id) ?? null,

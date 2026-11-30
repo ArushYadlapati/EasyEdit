@@ -15,7 +15,7 @@ import { createPresenceStore, type PeerWire, type PresenceStore } from "@/lib/ed
 import { DEFAULT_PREFS, createSettingsStore, type BoardZoom } from "@/lib/editor/settings";
 import { findClip, viewDoc, type EditorState, type EditorStore } from "@/lib/editor/store";
 import type { EditorInit } from "@/lib/editor/types";
-import { drawFrame } from "@/lib/render/compositor";
+import { drawFrame, releaseKeptCanvases } from "@/lib/render/compositor";
 import type { Clip, TimelineDoc, Transform } from "@/lib/timeline";
 import { entry, makeStore, noticesOf, sampleDoc, text } from "../editor/fixtures";
 import { fakeCtx } from "../render/fake-ctx";
@@ -24,7 +24,7 @@ import { rect } from "../helpers/layout";
 
 vi.mock("@/lib/render/compositor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/render/compositor")>();
-  return { ...actual, drawFrame: vi.fn() };
+  return { ...actual, drawFrame: vi.fn(), releaseKeptCanvases: vi.fn() };
 });
 
 // A pool that plays nothing and knows no picture, so every video is the frame-sized placeholder.
@@ -107,6 +107,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.mocked(drawFrame).mockClear();
+  vi.mocked(releaseKeptCanvases).mockClear();
 });
 
 function withTransform(doc: TimelineDoc, clipId: string, transform: Partial<Transform>): TimelineDoc {
@@ -2080,5 +2081,16 @@ describe("handles by touch", () => {
     expect(st().selection.clipIds).toEqual(["c1"]);
     touchAt(486, 549);
     expect(st().selection.clipIds).toEqual(["x1"]);
+  });
+});
+
+describe("closing the editor", () => {
+  it("lets go of the canvases the preview's frames keep, once it is gone and not before", () => {
+    show();
+    frame();
+    expect(drawFrame).toHaveBeenCalled();
+    expect(releaseKeptCanvases).not.toHaveBeenCalled();
+    cleanup();
+    expect(releaseKeptCanvases).toHaveBeenCalledTimes(1);
   });
 });

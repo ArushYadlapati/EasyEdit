@@ -781,19 +781,26 @@ function textOnLayer(clip: TextClip, alpha: number, composite: GlobalCompositeOp
   return (hasOutline(extras) || hasShadow(extras)) && (alpha < 1 || composite !== null);
 }
 
-// Canvases the size of the frame being drawn, kept between frames, one for each use, for a picture that has to be
-// finished on its own before it joins the frame. OffscreenCanvases, which a page and a worker both have; null where
-// there are none.
-const sharedLayers = new Map<LayerUse, { width: number; height: number; ctx: Ctx2D }>();
+// A canvas kept to be drawn on again, and the size it was made at.
+type Kept = { width: number; height: number; ctx: Ctx2D };
 
-function defaultLayer(width: number, height: number, use: LayerUse): Ctx2D | null {
-  const kept = sharedLayers.get(use);
-  if (kept && kept.width === width && kept.height === height) return kept.ctx;
-  const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
-  if (ctx) sharedLayers.set(use, { width, height, ctx });
-  else sharedLayers.delete(use);
-  return ctx;
+// Canvases the size of the frame being drawn, one for each use, for a picture that has to be finished on its own
+// before it joins the frame, kept in `kept` between the times they are asked for: a new one only for a new size.
+// OffscreenCanvases, which a page and a worker both have; null where there are none.
+function layersIn(kept: Map<LayerUse, Kept>): (width: number, height: number, use: LayerUse) => Ctx2D | null {
+  return (width, height, use) => {
+    const had = kept.get(use);
+    if (had && had.width === width && had.height === height) return had.ctx;
+    const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
+    if (ctx) kept.set(use, { width, height, ctx });
+    else kept.delete(use);
+    return ctx;
+  };
 }
+
+// The ones every frame shares unless a caller brings its own (the preview's), kept between frames.
+const sharedLayers = new Map<LayerUse, Kept>();
+const defaultLayer = layersIn(sharedLayers);
 
 // The layer kept for one use, the size of the frame's canvas. Null where none can be made: what wanted it is then
 // drawn straight onto the frame.
@@ -1024,16 +1031,19 @@ function drawAdjustment(ctx: Ctx2D, doc: TimelineDoc, clip: AdjustmentClip, fram
 }
 
 // A second kept canvas, the size of the picture being keyed, apart from the frame's layer: a keyed picture is what
-// that layer is then painted from.
-let sharedKeyLayer: { width: number; height: number; ctx: Ctx2D } | null = null;
-
-function defaultKeyLayer(width: number, height: number): Ctx2D | null {
-  if (sharedKeyLayer && sharedKeyLayer.width === width && sharedKeyLayer.height === height) return sharedKeyLayer.ctx;
-  // Read back every frame, so it is kept where reading is cheap.
-  const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
-  sharedKeyLayer = ctx ? { width, height, ctx } : null;
-  return ctx;
+// that layer is then painted from. One at a time, in `kept`.
+function keyLayerIn(kept: { layer: Kept | null }): (width: number, height: number) => Ctx2D | null {
+  return (width, height) => {
+    if (kept.layer && kept.layer.width === width && kept.layer.height === height) return kept.layer.ctx;
+    // Read back every frame, so it is kept where reading is cheap.
+    const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
+    kept.layer = ctx ? { width, height, ctx } : null;
+    return ctx;
+  };
 }
+
+const sharedKeyLayer: { layer: Kept | null } = { layer: null };
+const defaultKeyLayer = keyLayerIn(sharedKeyLayer);
 
 // The picture with its key colour taken out: drawn at its own size on a canvas of its own, its pixels read, keyed and
 // put back. Everything after (the crop, the flip, the colours) then draws from that canvas. The picture itself where
@@ -1053,18 +1063,40 @@ function keyed(source: ResolvedSource, key: ChromaKey, options: DrawOptions): Re
 
 // More kept canvases, each the size of a picture being mixed from two frames: what it is then keyed or painted from.
 // One for each size lately mixed, a few at most, so two smoothed clips of different sizes on the frame at once (one
-// crossfading into the other, say) do not each make a new canvas every frame.
+// crossfading into the other, say) do not each make a new canvas every frame. Kept in `kept`, the oldest first.
 const BLEND_LAYERS_KEPT = 3;
-const sharedBlendLayers: { width: number; height: number; ctx: Ctx2D }[] = [];
 
-function defaultBlendLayer(width: number, height: number): Ctx2D | null {
-  const kept = sharedBlendLayers.find((layer) => layer.width === width && layer.height === height);
-  if (kept) return kept.ctx;
-  const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
-  if (!ctx) return null;
-  sharedBlendLayers.push({ width, height, ctx });
-  if (sharedBlendLayers.length > BLEND_LAYERS_KEPT) sharedBlendLayers.shift(); // the one made longest ago
-  return ctx;
+function blendLayersIn(kept: Kept[]): (width: number, height: number) => Ctx2D | null {
+  return (width, height) => {
+    const had = kept.find((layer) => layer.width === width && layer.height === height);
+    if (had) return had.ctx;
+    const ctx = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(width, height).getContext("2d");
+    if (!ctx) return null;
+    kept.push({ width, height, ctx });
+    if (kept.length > BLEND_LAYERS_KEPT) kept.shift(); // the one made longest ago
+    return ctx;
+  };
+}
+
+const sharedBlendLayers: Kept[] = [];
+const defaultBlendLayer = blendLayersIn(sharedBlendLayers);
+
+// Canvases for one picture drawn apart from the preview (a saved frame, the dashboard picture, a tile of the contact
+// sheet): its layers and the canvases its keyed and mixed pictures are made on, made as the shared ones are but its
+// own, and let go of with it. So a picture at the export's size never grows the preview's kept canvases to its size
+// and leaves them so, nor has the preview make its own again after each such picture.
+export function ownCanvases(): Required<Pick<DrawOptions, "makeLayer" | "makeKeyLayer" | "makeBlendLayer">> {
+  return { makeLayer: layersIn(new Map()), makeKeyLayer: keyLayerIn({ layer: null }), makeBlendLayer: blendLayersIn([]) };
+}
+
+// Lets go of every canvas the frames share and keep between them, and of the shared finisher, whose graphics card
+// context then goes when the page next collects garbage: for the editor closing, so none of it outlives the preview.
+// What is drawn after makes its own again the first time it needs one.
+export function releaseKeptCanvases(): void {
+  sharedLayers.clear();
+  sharedKeyLayer.layer = null;
+  sharedBlendLayers.length = 0;
+  sharedFinisher = undefined;
 }
 
 // Smooth slow motion: a picture handed over with the frame that follows it becomes the two mixed, the first drawn

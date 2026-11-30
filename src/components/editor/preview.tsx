@@ -12,7 +12,7 @@ import { BOARD_ZOOM_MAX, BOARD_ZOOM_MIN, clampPercent, type BoardZoom } from "@/
 import { viewDoc } from "@/lib/editor/store";
 import { cueKeyText } from "@/lib/captions/cues";
 import { probeRequests } from "@/lib/export/fonts";
-import { drawFrame } from "@/lib/render/compositor";
+import { drawFrame, releaseKeptCanvases } from "@/lib/render/compositor";
 import { SAFE_AREA_LABEL, safeAreaMargins } from "@/lib/render/safe-zones";
 import { platformView } from "@/lib/editor/platform-views";
 import { mixVolume, type TimelineDoc } from "@/lib/timeline";
@@ -205,6 +205,8 @@ export function Preview() {
   }, [playing, rate]);
 
   useEffect(() => () => pool.dispose(), [pool]);
+  // The layers and the graphics card's canvas the frames keep between them are let go of when the editor closes.
+  useEffect(() => () => releaseKeptCanvases(), []);
 
   // Draws now, then again whenever the shown document, the playhead, the text typed in place, the loaded fonts, the
   // library or the media change, at most once per animation frame. A new backing size clears the canvas, so it starts
