@@ -176,10 +176,10 @@ const TRACKS: { kind: TrackKind; label: string }[] = [
 ];
 
 // The words people use for each kind of light. None is a word for another part of the editor (glow, blur, shine,
-// effect), so a search for one of those still finds that part first.
+// effect, warm), so a search for one of those, or for a film look's name, still finds that part first.
 const LIGHT_WORDS: Record<LightKind, string[]> = {
   flare: ["sun", "glare", "anamorphic", "streak"],
-  leak: ["film burn", "warm", "vintage", "wash"],
+  leak: ["film burn", "vintage", "wash"],
   rays: ["beams", "sunbeams", "god rays", "shafts", "sun", "volumetric"],
   dust: ["particles", "motes", "specks", "floating"],
   sparks: ["particles", "fire", "welding", "fireworks"],

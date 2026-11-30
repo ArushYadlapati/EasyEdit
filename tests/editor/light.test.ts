@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { FILM_LOOKS } from "@/lib/color/film-looks";
 import { addLight, armCrop, shuffleLight, toggleKeyframe } from "@/lib/editor/actions";
 import { summarizeOps } from "@/lib/editor/activity";
 import { beginCanvasDrag, resolveCanvasDrag, type CanvasDragInput, type Grip } from "@/lib/editor/canvas-drag";
@@ -338,8 +339,9 @@ describe("adding a light", () => {
     });
 
     it("a light is never ahead of another part of the editor for that part's own words", () => {
-      // Glow, blur, shine and effect belong to Stylize, text and the Effects tab: no light answers to them.
-      for (const query of ["glow", "blur", "shine", "effect", "effects"]) expect(labels(query, { hasSelection: true }).filter((label) => label.startsWith("Add ") && /flare|leak|rays|dust|sparks|embers|snow|bokeh/.test(label)), query).toEqual([]);
+      // Glow, blur, shine and effect belong to Stylize, text and the Effects tab, and warm and a film look's name to
+      // Color: no light answers to them.
+      for (const query of ["glow", "blur", "shine", "effect", "effects", "warm", ...FILM_LOOKS.map((look) => look.label)]) expect(labels(query, { hasSelection: true }).filter((label) => label.startsWith("Add ") && /flare|leak|rays|dust|sparks|embers|snow|bokeh/.test(label)), query).toEqual([]);
       expect(labels("overlay")[0]).toBe("Add overlay track");
     });
 
