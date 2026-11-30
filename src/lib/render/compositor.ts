@@ -1258,8 +1258,10 @@ function spreadStep(from: Ctx2D, to: Ctx2D, half: number, horizontal: boolean, w
 }
 
 // A clip's motion blur at a frame: the moments its shutter opens and closes, either side of the frame, and where the
-// clip is placed at any moment between them.
-type Shutter = { from: number; to: number; at: (moment: number) => Transform };
+// clip is placed at any moment between them. build: for a text, its custom way in or out of the whole text at a moment
+// (a Build by "clip"), absent where there is none then: that moves, turns and sizes the letters inside the clip's own
+// place, so it is blurred as a move of the place is.
+type Shutter = { from: number; to: number; at: (moment: number) => Transform; build?: (moment: number) => Build | undefined };
 
 // A clip with motion blur is drawn as many times as it takes for its copies to sit at most MOTION_GAP canvas pixels
 // apart at the part of it that travels furthest, from 2 to MOTION_SAMPLES_MAX of them. Where each copy has to be
@@ -1270,6 +1272,24 @@ const MOTION_SAMPLES_MAX = 16;
 const MOTION_PAINTS_MAX = 8;
 
 const samePlace = (a: Transform, b: Transform) => a.x === b.x && a.y === b.y && a.scale === b.scale && a.rotation === b.rotation && stretchOf(a) === stretchOf(b);
+
+// Where a whole text's custom way in or out has its letters (unitState), null at rest; and whether two of those are
+// the same place.
+const wholeState = (build: Build | undefined): UnitState | null => (build?.by === "clip" ? unitState(build, 0, 1) : null);
+const samePiece = (a: UnitState | null, b: UnitState | null) =>
+  a === b || (a !== null && b !== null && a.dx === b.dx && a.dy === b.dy && a.scale === b.scale && a.rotation === b.rotation);
+
+// A point of a clip's own box moved by such a state, as placeUnit moves it, about the box's middle (the letters' own
+// middle, near enough for measuring how far they go).
+function pieceMoved(state: UnitState | null, box: LocalRect, x: number, y: number): [number, number] {
+  if (!state) return [x, y];
+  const cx = (box.left + box.right) / 2;
+  const cy = (box.top + box.bottom) / 2;
+  const turn = (state.rotation * Math.PI) / 180;
+  const px = (x - cx) * state.scale;
+  const py = (y - cy) * state.scale;
+  return [cx + state.dx + px * Math.cos(turn) - py * Math.sin(turn), cy + state.dy + px * Math.sin(turn) + py * Math.cos(turn)];
+}
 
 // The box a clip's travel is measured by, in its own pixels about its middle, and whether a picture of the clip can
 // stand in for it. A video, an image and a nest are one picture, costly to paint and no larger than this box (but for
@@ -1333,8 +1353,12 @@ function drawMoved(
   if (smearing) return null;
   const first = shutter.at(shutter.from);
   const last = shutter.at(shutter.to);
+  // A whole text's custom way in or out, read at each moment as the place is. A text whose pieces move on their own
+  // keeps the frame's build for every copy: those moves are not blurred.
+  const built = shutter.build && !(draw.text.build && draw.text.build.by !== "clip") ? shutter.build : undefined;
+  const pieces = built ? [wholeState(built(shutter.from)), wholeState(draw.text.build), wholeState(built(shutter.to))] : [null, null, null];
   // Still for as long as the shutter is open: the common case, and it costs no more than this.
-  if (samePlace(first, draw.t) && samePlace(draw.t, last)) return null;
+  if (samePlace(first, draw.t) && samePlace(draw.t, last) && samePiece(pieces[0], pieces[1]) && samePiece(pieces[1], pieces[2])) return null;
   const measured = motionBox(doc, clip, frame, draw.t, options);
   if (!measured) return null;
   const m = ctx.getTransform();
@@ -1348,7 +1372,7 @@ function drawMoved(
   // How far the corner that goes furthest travels, in canvas pixels, by way of where the frame has it.
   let travel = 0;
   for (const [x, y] of cornersOf(measured.box)) {
-    const [a, b, c] = [opening, now, closing].map((on) => tiltedPoint(on, tiltAxes(onCanvas, draw.camera), tilt, eye, x, y));
+    const [a, b, c] = [opening, now, closing].map((on, i) => tiltedPoint(on, tiltAxes(onCanvas, draw.camera), tilt, eye, ...pieceMoved(pieces[i], measured.box, x, y)));
     travel = Math.max(travel, Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y));
   }
   if (!(travel >= 1)) return null;
@@ -1372,17 +1396,27 @@ function drawMoved(
   // What a nest holds is drawn once, before its layers are in use, so a clip moving inside it keeps its own blur; the
   // nest's picture is then all that is placed at each moment.
   const nest = clip.type === "nest" ? nestPicture(ctx, doc, clip, frame, options, m) : undefined;
-  const at = (t: Transform) => (layer: Ctx2D) => whileSmearing(() => placeClip(layer, doc, clip, frame, { t, text: draw.text, alpha: 1, nest, camera: draw.camera }, options, resolveFont));
+  // A copy's text look: the frame's, with the whole text's way in as it stands at the copy's moment.
+  const textAt = (moment: number): TextLook => {
+    if (!built) return draw.text;
+    const look: TextLook = { ...draw.text };
+    const build = built(moment);
+    if (build) look.build = build;
+    else delete look.build;
+    return look;
+  };
+  const at = (t: Transform, text: TextLook) => (layer: Ctx2D) =>
+    whileSmearing(() => placeClip(layer, doc, clip, frame, { t, text, alpha: 1, nest, camera: draw.camera }, options, resolveFont));
   // The middle of each of `count` equal shares of the time the shutter is open.
   const moments = Array.from({ length: count }, (_, i) => shutter.from + ((shutter.to - shutter.from) * (i + 0.5)) / count);
-  if (whole) paintOn(ctx, one, at(draw.t));
+  if (whole) paintOn(ctx, one, at(draw.t, draw.text));
   sum.save();
   sum.setTransform(1, 0, 0, 1, 0, 0);
   sum.clearRect(0, 0, width, height);
   sum.fillStyle = "#000000";
   moments.forEach((moment, i) => {
     const t = shutter.at(moment);
-    if (!whole) paintOn(ctx, one, at(t));
+    if (!whole) paintOn(ctx, one, at(t, textAt(moment)));
     // The copies are kept as a running average: this one is let in by its share of those so far (a half for the
     // second, a third for the third), after what is there has given that share up. Each ends up the same share of
     // the whole. Adding every copy at its final, faint share would not do: a canvas keeps whole numbers, so sixteen
@@ -1838,9 +1872,10 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
   };
   // With motion blur, a clip's shutter is open for that share of a frame, half of it before the frame and half after.
   // at: where the clip is placed at a moment in that time.
-  const shutterOf = (clip: Clip, at: (moment: number) => Transform): Shutter | null => {
+  const shutterOf = (clip: Clip, at: (moment: number) => Transform, build?: (moment: number) => Build | undefined): Shutter | null => {
     const open = shutterOpen(clip);
-    return open > 0 ? { from: frame - open / 2, to: frame + open / 2, at } : null;
+    if (!(open > 0)) return null;
+    return build ? { from: frame - open / 2, to: frame + open / 2, at, build } : { from: frame - open / 2, to: frame + open / 2, at };
   };
   // The cameras on at this frame: none in a project that has no camera, which pays nothing more for them.
   const cameras = camerasAt(doc.tracks, frame);
@@ -1891,7 +1926,15 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const camera = lens ? moveOf(lens) : undefined;
     // A whip is smeared along its move as the camera draws it: longer for a zoom in, turned with its roll.
     const smear = look.smear && camera ? smearThrough(look.smear, camera) : look.smear;
-    const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment));
+    // A text's custom way in may move the whole of its letters inside its place: that is read at each moment too.
+    const build =
+      shown.type === "text"
+        ? (moment: number) => {
+            const at = clipLook(shown, frame, doc, moment).build;
+            return at?.by === "clip" ? at : undefined;
+          }
+        : undefined;
+    const shutter = look.smear ? null : shutterOf(clip, (moment) => seen(clipLook(shown, frame, doc, moment).transform, moment), build);
     drawClip(ctx, doc, clip, frame, { t, alpha: t.opacity * look.alpha, text: look, smear, blur: look.blur, wipe: look.wipe, shutter, camera }, options, resolveFont);
     if (look.dip && look.dip.alpha > 0) {
       ctx.save();

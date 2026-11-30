@@ -348,6 +348,33 @@ describe("motion blur on text and shapes", () => {
     expect(new Set(shown)).toEqual(new Set(["He"]));
   });
 
+  it("a custom way in of the whole text, which moves, turns and sizes the letters inside their own place, is blurred like a slide", () => {
+    const flown = (extra: Record<string, unknown> = {}) =>
+      text("t", 0, 30, { text: "Hello", animationIn: { preset: "custom", frames: 10, from: { x: 4, rotation: 90, scale: 3 } }, motionBlur: 1, ...extra } as never);
+    const { asked, paints, copies, motion } = drawn(project([], [flown()]), 3);
+    expect(asked).toEqual(["motion", "motion-spread"]);
+    expect(paints).toBeGreaterThan(2);
+    expect(copies).toHaveLength(paints);
+    // Each copy is turned by the way in as it stands at its own moment, a little less turned each time.
+    const turns = only(motion, "rotate")
+      .map(([, r]) => r as number)
+      .filter((r) => r !== 0);
+    expect(turns).toHaveLength(paints);
+    for (let j = 1; j < turns.length; j++) expect(turns[j]).toBeLessThan(turns[j - 1]);
+    // The frame's own turn is in the middle of them.
+    const sharp = fakeCtx();
+    drawFrame(sharp.ctx, project([], [flown({ motionBlur: 0 })]), 3);
+    const own = only(sharp.calls, "rotate")
+      .map(([, r]) => r as number)
+      .find((r) => r !== 0)!;
+    expect(turns[0]).toBeGreaterThan(own);
+    expect(turns.at(-1)!).toBeLessThan(own);
+    // Only the move: still blurred.
+    expect(drawn(project([], [flown({ animationIn: { preset: "custom", frames: 10, from: { x: 4 } } })]), 3).asked).toEqual(["motion", "motion-spread"]);
+    // Once the way in is over, the title stands still and costs nothing.
+    expect(drawn(project([], [flown()]), 15).asked).toEqual([]);
+  });
+
   it("a text's way in or out that holds jumps on its last frame, as a transition's does, and is not blurred there", () => {
     const held = text("t", 0, 30, { text: "Hello", animationIn: { preset: "slide_left", frames: 10, ease: "hold" }, animationOut: { preset: "slide_up", frames: 10, ease: "hold" }, motionBlur: 1 } as never);
     for (const frame of [8, 9, 10, 28, 29]) expect(drawn(project([], [held]), frame).asked, `frame ${frame}`).toEqual([]);
