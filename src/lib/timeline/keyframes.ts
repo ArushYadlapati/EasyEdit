@@ -184,11 +184,17 @@ export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number
 
 // The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, the
 // colour changes, or the tilt. A crop is one value in the transform, so a side is set with the clip's other three; a
-// tilt is one value too, so a turn is set with its other turn and its eye.
+// tilt is one value too, so a turn is set with its other turn and its eye. A tilt left flat with no eye of its own is
+// none (null), as on a clip never tilted; and a visual slot, which takes the turn's keys but no tilt, has nowhere to
+// set a turn, so nothing is set.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
-  if (isTiltProp(prop)) return { tilt: { ...(tiltOf(clip) ?? { x: 0, y: 0 }), [TILT_AXIS[prop]]: value } };
+  if (isTiltProp(prop)) {
+    if (!tiltable(clip)) return {};
+    const tilt = { ...(tiltOf(clip) ?? { x: 0, y: 0 }), [TILT_AXIS[prop]]: value };
+    return { tilt: tilt.x === 0 && tilt.y === 0 && tilt.perspective === undefined ? null : tilt };
+  }
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };
   return { transform: { [prop]: value } };
 }

@@ -62,8 +62,8 @@ export function ownTilt(x: number, y: number, perspective?: number): Tilt | null
 // The clip's own tilt with one of its turns set, and its other turn and its eye as they are: a tilt is one value, so
 // it is sent whole.
 export function turnedTilt(clip: Clip, prop: TiltProp, value: number): Tilt | null {
-  const { tilt } = basePatch(clip, prop, value) as { tilt: Tilt };
-  return ownTilt(tilt.x, tilt.y, tilt.perspective);
+  const { tilt } = basePatch(clip, prop, value) as { tilt?: Tilt | null };
+  return tilt ? ownTilt(tilt.x, tilt.y, tilt.perspective) : null;
 }
 
 // One of a clip's turns in depth set at a frame: a keyframe there when that turn is keyframed, else on the clip's own

@@ -235,6 +235,12 @@ group("a tilt that changes over a clip", () => {
     expect(basePatch(find(doc0(), "x1"), "tiltY", -30)).toEqual({ tilt: { x: 0, y: -30 } });
     // What basePatch writes is taken by update_clip.
     expect(find(run(doc0(), [patch("x1", basePatch(find(doc0(), "x1"), "tiltY", -30))]).doc, "x1").tilt).toEqual({ x: 0, y: -30 });
+    // Flat with no eye of its own is no tilt, as an untilted clip has; an eye of its own is kept.
+    expect(basePatch(find(doc0(), "c1"), "tiltX", 0)).toEqual({ tilt: null });
+    expect(basePatch(find(run(doc0(), [patch("c1", { tilt: { x: 30, y: 0 } })]).doc, "c1"), "tiltX", 0)).toEqual({ tilt: null });
+    expect(basePatch(find(run(doc0(), [patch("c1", { tilt: { x: 30, y: 0, perspective: 2 } })]).doc, "c1"), "tiltX", 0)).toEqual({ tilt: { x: 0, y: 0, perspective: 2 } });
+    // A visual slot takes the keys but no tilt: there is nowhere to set a turn, so nothing is set.
+    expect(basePatch(find(doc0(), "p1"), "tiltY", -30)).toEqual({});
   });
 
   it("get_project lists the keys as update_clip takes them", () => {

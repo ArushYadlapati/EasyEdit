@@ -3,8 +3,9 @@ import { summarizeOps } from "@/lib/editor/activity";
 import { clipFieldOps, clipFieldValue, FIELD_LABEL, showsTiltEye, takesTilt, type FieldContext } from "@/lib/editor/inspector-fields";
 import { sectionChanges } from "@/lib/editor/inspector-folds";
 import { toggleKeyframeOps, writeTiltOps } from "@/lib/editor/keyframe-edit";
+import { clearKeyframesOps, deleteKeyframeOps } from "@/lib/editor/keyframe-list";
 import { searchFeatures, searchItems, type SearchInput } from "@/lib/editor/search";
-import { applyOps, prepareOps, DEFAULT_TRANSFORM, type Clip, type Op, type OpInput } from "@/lib/timeline";
+import { applyOps, prepareOps, DEFAULT_TRANSFORM, describe as listing, type Clip, type Op, type OpInput } from "@/lib/timeline";
 import { sampleDoc, text, video } from "./fixtures";
 
 const ctx: FieldContext = { fps: 30, frame: { width: 1080, height: 1920 }, units: "px", box: null, lockAspect: true };
@@ -88,6 +89,45 @@ describe("the Tilt fields", () => {
     expect(toggleKeyframeOps(flat, "tiltX", 12)).toEqual(patch("x1", { keyframes: { tiltX: [{ at: 12, value: 30 }] } }));
     const keyed = text("x1", 0, 60, { keyframes: { tiltX: [{ at: 12, value: 45 }] } });
     expect(toggleKeyframeOps(keyed, "tiltX", 12)).toEqual(patch("x1", { keyframes: { tiltX: [] }, tilt: { x: 45, y: 0 } }));
+  });
+
+  it("a turn's diamond clicked on and then off leaves a clip that had no tilt with none, so what an agent reads it can expect", () => {
+    const doc = sampleDoc();
+    const c1 = () => doc.tracks[0].clips[0];
+    const on = applyOps(doc, prepareOps(toggleKeyframeOps(c1(), "tiltX", 5) as OpInput[])).doc;
+    const offOps = toggleKeyframeOps(on.tracks[0].clips[0], "tiltX", 5);
+    expect(offOps).toEqual(patch("c1", { keyframes: { tiltX: [] }, tilt: null }));
+    const off = applyOps(on, prepareOps(offOps as OpInput[])).doc;
+    expect(off.tracks[0].clips[0]).toMatchObject({ tilt: null, keyframes: { tiltX: [] } });
+    // get_project says nothing of a tilt, and an agent that takes it as flat is right.
+    expect(listing(off, { detail: true })).not.toContain("tilt");
+    const guarded = [{ op: "update_clip", clipId: "c1", patch: { tilt: { x: 10, y: 0 } }, expect: { tilt: null } }];
+    expect((applyOps(off, prepareOps(guarded as OpInput[])).doc.tracks[0].clips[0] as { tilt?: unknown }).tilt).toEqual({ x: 10, y: 0 });
+    // Clear and a delete in the Effects tab do the same for a turn that ends at 0; an eye of its own is kept.
+    const ending = text("x1", 0, 60, { keyframes: { tiltY: [{ at: 0, value: 0 }, { at: 20, value: 30 }] } });
+    expect(clearKeyframesOps(ending, "tiltY")).toEqual(patch("x1", { keyframes: { tiltY: [] }, tilt: null }));
+    expect(deleteKeyframeOps(text("x1", 0, 60, { keyframes: { tiltY: [{ at: 0, value: 0 }] } }), "tiltY", 0)).toEqual(patch("x1", { keyframes: { tiltY: [] }, tilt: null }));
+    expect(clearKeyframesOps({ ...ending, tilt: { x: 0, y: 0, perspective: 2 } } as Clip, "tiltY")).toEqual(patch("x1", { keyframes: { tiltY: [] }, tilt: { x: 0, y: 0, perspective: 2 } }));
+  });
+
+  it("a slot's turn keys come off with Clear, a delete or the diamond, as a slot has no tilt of its own to keep the turn on", () => {
+    const keyed = (keys: unknown) => {
+      const doc = applyOps(sampleDoc(), prepareOps([{ op: "add_clip", trackId: "v1", clip: { ...slot, start: 60, keyframes: { tiltY: keys } } }] as OpInput[])).doc;
+      return { doc, p1: doc.tracks[0].clips.find((c) => c.id === "p1")! };
+    };
+    const two = keyed([{ at: 0, value: -80 }, { at: 15, value: 0 }]);
+    const one = keyed([{ at: 0, value: -80 }]);
+    const cases: [string, ReturnType<typeof keyed>, OpInput[]][] = [
+      ["clear", two, clearKeyframesOps(two.p1, "tiltY")],
+      ["delete the last", one, deleteKeyframeOps(one.p1, "tiltY", 0)],
+      ["diamond off the last", one, toggleKeyframeOps(one.p1, "tiltY", 60)],
+    ];
+    for (const [what, { doc }, ops] of cases) {
+      expect(ops, what).toEqual(patch("p1", { keyframes: { tiltY: [] } }));
+      const after = applyOps(doc, prepareOps(ops)).doc.tracks[0].clips.find((c) => c.id === "p1")!;
+      expect(after.keyframes?.tiltY, what).toEqual([]);
+      expect(after, what).not.toHaveProperty("tilt");
+    }
   });
 
   it("what they save is a change the project takes, and its undo puts the clip back flat", () => {
