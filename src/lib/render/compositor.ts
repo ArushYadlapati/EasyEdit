@@ -21,7 +21,7 @@ import { STYLE_OFF, createFinisher, type FinishPass, type Finisher } from "./fin
 import { project, tiltMatrix, tiltWarp, type Axes } from "./tilt";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { FROM_BEFORE, SHINE_DEFAULTS, clipLook, effectWindows, moveShutter, pushSeam, tailLook, tailShutter, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
+import { FROM_BEFORE, SHINE_BLOOM, SHINE_DEFAULTS, clipLook, effectWindows, moveShutter, pushSeam, shineShade, tailLook, tailShutter, transformAt, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
 import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { cutToWipe } from "./wipe";
 import { TEXT_BOX_WIDTH, alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
@@ -530,6 +530,19 @@ function shineFill(ctx: Ctx2D, shine: ShineLook, box: LocalRect, shift: number):
   return band;
 }
 
+// The shade laid over pale letters during a shine: black at `shade` away from the band, clear in its middle, along a
+// line through the band's middle twice as long as the band is thick, so it fades out across the band's soft edges.
+function shadeFill(ctx: Ctx2D, shine: ShineLook, box: LocalRect, shift: number, shade: number): Fill {
+  const line = shineLine(box, shine.p, shine.angle, shine.width);
+  const dx = (line.x1 - line.x0) / 2;
+  const dy = (line.y1 - line.y0) / 2;
+  const dark = ctx.createLinearGradient(line.x0 - dx - shift, line.y0 - dy, line.x1 + dx - shift, line.y1 + dy);
+  dark.addColorStop(0, `rgba(0,0,0,${shade})`);
+  dark.addColorStop(0.5, "rgba(0,0,0,0)");
+  dark.addColorStop(1, `rgba(0,0,0,${shade})`);
+  return dark;
+}
+
 // A rounded box path made with arcTo, so every canvas can take it.
 function roundedBox(ctx: Ctx2D, box: LocalRect, r: number): void {
   const { left: l, top: t } = box;
@@ -694,15 +707,33 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   };
   // The band of light of a shine, laid over the letters once everything else of the text is down.
   const shining = () => {
-    if (!look.shine) return;
-    // The letters are filled once more with the band in place of their colours, so it falls on the letters alone,
-    // on the ones a typewriter has typed so far and where an animation has brought each. It only ever lights what is
-    // already painted: on the text's own layer that is the text itself.
+    const shine = look.shine;
+    if (!shine) return;
+    // The letters are filled again in place of their colours, so it falls on the letters, on the ones a typewriter
+    // has typed so far and where an animation has brought each. Pale letters are first dimmed a little away from the
+    // band, on the letters alone (source-atop: on the text's own layer that is the text itself).
     ctx.save();
-    ctx.globalCompositeOperation = "source-atop";
-    const band = shineFill(ctx, look.shine, lettersBox(), shift);
+    const shade = shineShade(clip.style, shine);
+    if (shade > 0) {
+      ctx.globalCompositeOperation = "source-atop";
+      const dark = shadeFill(ctx, shine, lettersBox(), shift, shade);
+      ctx.fillStyle = dark;
+      letters(false, dark);
+    }
+    // Then the band is added to them as light, and blooms past their edges where it crosses them: the lit letters'
+    // own soft light, straight under them, which comes only from where the band is, so it is as wide as the band. A
+    // tight glint first, then a wider glow.
+    ctx.globalCompositeOperation = "lighter";
+    const band = shineFill(ctx, shine, lettersBox(), shift);
+    const k = canvasScale(ctx);
+    ctx.shadowColor = shine.color;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
     ctx.fillStyle = band;
-    letters(false, band);
+    for (const reach of SHINE_BLOOM) {
+      ctx.shadowBlur = fontSize * reach * k;
+      letters(false, band);
+    }
     ctx.restore();
   };
   if (!outlined && !shadowed && !glowing) {

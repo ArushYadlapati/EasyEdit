@@ -101,6 +101,31 @@ export function shineAt(clip: TextClip, frame: number): ShineLook | null {
   return { p: (n + 0.5) / s.frames, angle: s.angle ?? SHINE_DEFAULTS.angle, width: s.width ?? SHINE_DEFAULTS.width, color: s.color ?? SHINE_DEFAULTS.color, strength };
 }
 
+// A shine's band is light added to the letters, so on white letters it has nothing to be brighter than. It blooms a
+// little past their edges where it crosses them, a tight glint and a wider glow, each reaching that share of the font
+// size, and pale letters are first dimmed a little away from the band: by at most SHINE_SHADE of their light, for
+// white letters at the shine's full strength in the middle of a crossing.
+export const SHINE_BLOOM = [0.08, 0.3] as const;
+export const SHINE_SHADE = 0.2;
+
+// How pale a #rrggbb colour is, 0 to 1: nothing up to a light grey (its brightness 0.65 of white), all of it at white,
+// eased between. A colour written any other way counts as not pale.
+function paleness(color: string | null | undefined): number {
+  if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return 0;
+  const n = parseInt(color.slice(1), 16);
+  const light = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  const p = Math.min(1, Math.max(0, (light - 0.65) / 0.35));
+  return p * p * (3 - 2 * p);
+}
+
+// How much a text's letters are dimmed away from its shine's band at a frame, as the opacity of black laid over them:
+// as pale as the paler of its colours makes them, as strong as the shine, and eased in as the band comes on and out
+// as it leaves, so nothing jumps when a crossing starts or ends. 0 for letters that are not pale.
+export function shineShade(style: { color: string; gradientColor?: string | null }, shine: ShineLook): number {
+  const pale = Math.max(paleness(style.color), paleness(style.gradientColor));
+  return Math.round(SHINE_SHADE * pale * shine.strength * Math.sin(Math.PI * shine.p) * 10000) / 10000;
+}
+
 // How one piece of a text stands while it is animated, as it differs from where it rests: moved by dx and dy project
 // pixels in the text's own space (so it turns and scales with the clip), scaled and turned (in degrees) about its own
 // middle, at a share of its opacity, and blurred by so many project pixels.
