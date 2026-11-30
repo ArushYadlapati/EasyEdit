@@ -100,6 +100,19 @@ describe("project api", () => {
     expect(await apiWith(() => json(200, {})).api.putPreviewSheet(6, jpeg, plan)).toEqual({ ok: false, kind: "network" });
   });
 
+  it("getPreviewSheetVersion asks which version the stored sheet shows, null for none", async () => {
+    const { api, fetchFn } = apiWith(() => json(200, { version: 7 }));
+    expect(await api.getPreviewSheetVersion()).toEqual({ ok: true, version: 7 });
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe("/api/projects/p1/preview-sheet/version");
+    expect(init).toMatchObject({ method: "GET", cache: "no-store" });
+
+    expect(await apiWith(() => json(200, { version: null })).api.getPreviewSheetVersion()).toEqual({ ok: true, version: null });
+    expect(await apiWith(() => json(200, {})).api.getPreviewSheetVersion()).toEqual({ ok: false, kind: "network" });
+    expect(await apiWith(() => json(200, { version: "7" })).api.getPreviewSheetVersion()).toEqual({ ok: false, kind: "network" });
+    expect(await apiWith(() => json(404, { code: "NOT_FOUND", message: "m" })).api.getPreviewSheetVersion()).toEqual({ ok: false, kind: "not-found" });
+  });
+
   it.each([
     [400, { code: "OVERLAP", message: "m", opIndex: 0 },{ ok: false, kind: "op", code: "OVERLAP", message: "m", opIndex: 0 }],
     [409, { code: "CONFLICT", message: "m", currentVersion: 9 }, { ok: false, kind: "conflict", currentVersion: 9 }],

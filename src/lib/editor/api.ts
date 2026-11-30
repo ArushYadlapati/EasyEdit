@@ -23,6 +23,7 @@ export type ProjectApi = {
   rename(name: string): Promise<ApiResult<{ name: string }>>; // not an op: no version, no undo
   putThumbnail(version: number, jpeg: Blob): Promise<ApiResult<{ saved: boolean }>>; // the dashboard picture; not an op: no version, no undo
   putPreviewSheet(version: number, jpeg: Blob, plan: PreviewSheetPlan): Promise<ApiResult<{ saved: boolean }>>; // the contact sheet an AI agent looks at; not an op either
+  getPreviewSheetVersion(): Promise<ApiResult<{ version: number | null }>>; // which version the stored sheet shows; null: none
 };
 
 // The space the project is in now, when the answer names it: a tab open in another one learns the project moved.
@@ -172,6 +173,9 @@ export function createProjectApi(projectId: string, fetchFn?: typeof fetch): Pro
         { method: "PUT", headers: { "content-type": "image/jpeg" }, body: jpeg },
         (b) => (typeof b.saved === "boolean" ? { saved: b.saved } : null),
       );
+    },
+    getPreviewSheetVersion() {
+      return get("/preview-sheet/version", (b) => (typeof b.version === "number" || b.version === null ? { version: b.version } : null));
     },
   };
 }

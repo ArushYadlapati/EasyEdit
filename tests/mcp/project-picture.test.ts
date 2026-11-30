@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@/lib/limits";
-import { PREVIEW_SHEET_DELAY_MS } from "@/lib/editor/preview-sheet-trigger";
+import { PREVIEW_SHEET_DELAY_MS, PREVIEW_SHEET_SPREAD_MS } from "@/lib/editor/preview-sheet-trigger";
 import { POLL_DELAYS_MS, POLL_IDLE_LIMIT_MS, nextPollDelay } from "@/lib/editor/sync";
 import { PICTURE_CURSOR, SHEET_COMES_SECONDS, SHEET_OVERDUE_MS, lookAtOps } from "@/lib/mcp/picture";
 import { editTimelineTool } from "@/lib/mcp/tools/edit-timeline";
@@ -134,8 +134,9 @@ describe("get_project's picture", () => {
   it("the waits it gives are the editor's: its checks for changes, the sheet's delay, and when an untouched tab stops checking", () => {
     // The fastest: a tab in use checks within 2 s, then waits PREVIEW_SHEET_DELAY_MS, then draws and sends.
     expect(nextPollDelay(0) + PREVIEW_SHEET_DELAY_MS).toBeLessThanOrEqual(SHEET_COMES_SECONDS.least * 1000);
-    // The slowest a showing tab gets is its longest wait between checks, then the same.
-    expect(Math.max(...POLL_DELAYS_MS) + PREVIEW_SHEET_DELAY_MS).toBeLessThan(SHEET_COMES_SECONDS.most * 1000);
+    // The slowest a showing tab gets is its longest wait between checks, then the same, then the spread a tab waits
+    // before it asks whether another tab drew that version already.
+    expect(Math.max(...POLL_DELAYS_MS) + PREVIEW_SHEET_DELAY_MS + PREVIEW_SHEET_SPREAD_MS).toBeLessThan(SHEET_COMES_SECONDS.most * 1000);
     expect(SHEET_COMES_SECONDS.most * 1000).toBeLessThan(SHEET_OVERDUE_MS);
     expect(WHO_DRAWS).toContain(`untouched for ${POLL_IDLE_LIMIT_MS / 60_000} minutes`);
   });

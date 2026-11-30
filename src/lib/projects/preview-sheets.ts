@@ -41,6 +41,18 @@ export async function savePreviewSheet(
   return { saved: rowsOf(result).length > 0 };
 }
 
+// Which version the stored sheet shows, without its bytes: null inside when the project has none, and null for a
+// project that is deleted or unknown. An editor's tab asks before it draws a version it heard of from elsewhere (an
+// agent, a teammate, another tab), and draws and sends nothing when another tab showing the project already has.
+export async function readPreviewSheetVersion(db: DB, actor: Actor, id: string): Promise<{ version: number | null } | null> {
+  requireRole(actor, "viewer");
+  const rows = await db
+    .select({ version: projects.previewSheetVersion })
+    .from(projects)
+    .where(and(eq(projects.id, id), eq(projects.spaceId, actor.spaceId), isNull(projects.deletedAt)));
+  return rows[0] ?? null;
+}
+
 // The stored sheet, the version it was drawn from and its plan, or null when the project has none, is deleted or is
 // unknown. A plan that does not hold together is read as none, and the picture is still handed over. The only read of
 // the bytes.

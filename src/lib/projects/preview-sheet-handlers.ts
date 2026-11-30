@@ -4,7 +4,7 @@ import type { CurrentUser } from "@/lib/access-rules";
 import { requireRole, type Actor } from "@/lib/actor";
 import { apiRoute } from "@/lib/api-route";
 import { PREVIEW_SHEET_BYTES, PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
-import { PREVIEW_SHEET_BAD_PLAN, PREVIEW_SHEET_TOO_LARGE, readPreviewSheet, savePreviewSheet } from "@/lib/projects/preview-sheets";
+import { PREVIEW_SHEET_BAD_PLAN, PREVIEW_SHEET_TOO_LARGE, readPreviewSheet, readPreviewSheetVersion, savePreviewSheet } from "@/lib/projects/preview-sheets";
 import type { ErrorBody } from "@/lib/service-error";
 import { projectActor } from "@/lib/spaces/access";
 
@@ -53,6 +53,17 @@ export function makePreviewSheetHandlers(deps: PreviewSheetHandlerDeps) {
       return new Response(stored.jpeg, {
         headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff" },
       });
+    }),
+
+    // /preview-sheet/version: which version the stored sheet shows, { version } with null for none, and none of its
+    // bytes. Never kept by the browser either.
+    version: apiRoute(async (req: Request, ctx: PreviewSheetRouteContext): Promise<Response> => {
+      const { id } = await ctx.params;
+      const actor = await actorFor(deps, req, id);
+      if (actor instanceof Response) return actor;
+      const stored = await readPreviewSheetVersion(deps.db(), actor, id);
+      if (!stored) return refuse(404, { code: "NOT_FOUND", message: `Project "${id}" not found` });
+      return Response.json(stored, { headers: { "Cache-Control": "private, no-cache" } });
     }),
 
     // PUT ?v=<version>&plan=<the plan as JSON>, the JPEG as the body. The plan is only numbers, so nothing a person

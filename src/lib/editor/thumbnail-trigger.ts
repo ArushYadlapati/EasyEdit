@@ -9,7 +9,8 @@ export type ThumbnailTriggerDeps = {
   storedVersion: number | null; // the stored picture's version when the page loaded; null: none
   // isCurrent turns false once the capture is stale (a newer save, leaving, edit access lost, the project deleted,
   // the editor playing, dragging or typing in place, or an export starting); renderThumbnail then stops at its next step.
-  capture(doc: TimelineDoc, isCurrent: () => boolean): Promise<ThumbnailResult>;
+  // version is the saved version doc is.
+  capture(doc: TimelineDoc, isCurrent: () => boolean, version: number): Promise<ThumbnailResult>;
   upload(version: number, jpeg: Blob): Promise<unknown>;
   onLibraryChange(listener: () => void): () => void;
   delayMs?: number; // THUMBNAIL_DELAY_MS
@@ -68,7 +69,7 @@ export function startThumbnailTrigger(deps: ThumbnailTriggerDeps): () => void {
       return !stopped && generation === started && canEdit && status !== "deleted" && quiet();
     };
     void Promise.resolve()
-      .then(() => deps.capture(doc, isCurrent))
+      .then(() => deps.capture(doc, isCurrent, version))
       .catch((): ThumbnailResult => ({ kind: "skip" }))
       .then((result) => {
         running = false;

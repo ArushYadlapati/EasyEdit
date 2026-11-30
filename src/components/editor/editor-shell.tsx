@@ -160,6 +160,10 @@ export function EditorShell({ initial, space, layout, prefs = DEFAULT_PREFS, gui
       storedVersion: initial.previewSheetVersion ?? null,
       capture: (doc, isCurrent) => renderPreviewSheet(doc, deps, isCurrent),
       upload: (version, sheet) => api.putPreviewSheet(version, sheet.jpeg, sheet.plan),
+      storedNow: async () => {
+        const answer = await api.getPreviewSheetVersion();
+        return answer.ok ? answer.version : null;
+      },
       onLibraryChange: (listener) => media.library.subscribe(() => listener()),
     });
   }, [store, api, media, initial.previewSheetVersion]);

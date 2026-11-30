@@ -83,6 +83,7 @@ export function makeFakeServer(initial: TimelineDoc, startVersion: number) {
     // Not recorded in `calls`, so the sync tests' call lists stay as they are.
     putThumbnail: async () => ({ ok: false, kind: "network" }),
     putPreviewSheet: async () => ({ ok: false, kind: "network" }),
+    getPreviewSheetVersion: async () => ({ ok: false, kind: "network" }),
   };
 
   return {

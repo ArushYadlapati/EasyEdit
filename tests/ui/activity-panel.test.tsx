@@ -103,6 +103,7 @@ it("at the most the list keeps, it says so instead of offering earlier changes",
     rename: async () => ({ ok: false, kind: "network" }),
     putThumbnail: async () => ({ ok: false, kind: "network" }),
     putPreviewSheet: async () => ({ ok: false, kind: "network" }),
+    getPreviewSheetVersion: async () => ({ ok: false, kind: "network" }),
     getOpsSince: async () => {
       calls += 1;
       return { ok: true, version: 500, entries: [], hasMore: false };

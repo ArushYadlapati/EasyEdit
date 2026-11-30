@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PreviewSheetResult } from "@/lib/editor/preview-sheet";
-import { PREVIEW_SHEET_DELAY_MS, PREVIEW_SHEET_RESEND_MS, startPreviewSheetTrigger, type PreviewSheetTriggerDeps } from "@/lib/editor/preview-sheet-trigger";
+import { PREVIEW_SHEET_DELAY_MS, PREVIEW_SHEET_RESEND_MS, PREVIEW_SHEET_SPREAD_MS, startPreviewSheetTrigger, type PreviewSheetTriggerDeps } from "@/lib/editor/preview-sheet-trigger";
 import type { EditorStore } from "@/lib/editor/store";
 import { THUMBNAIL_DELAY_MS } from "@/lib/editor/thumbnail-trigger";
 import type { EditorInit } from "@/lib/editor/types";
 import type { PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
-import { makeStore } from "./fixtures";
+import { entry, makeStore } from "./fixtures";
 
 const JPEG = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
 const PLAN: PreviewSheetPlan = { fps: 30, columns: 4, frames: [5, 15, 25, 35], markers: [15] };
@@ -17,7 +17,20 @@ type Answer = PreviewSheetResult | (() => Promise<PreviewSheetResult>);
 let store: EditorStore;
 const stops: (() => void)[] = []; // every trigger a test started, stopped after it
 
-function setup({ storedVersion = 5, init = {}, results = [] }: { storedVersion?: number | null; init?: Partial<EditorInit>; results?: Answer[] } = {}) {
+// stored: what the website says its sheet shows when asked (null: none); random: where in the spread this tab asks.
+function setup({
+  storedVersion = 5,
+  init = {},
+  results = [],
+  stored = async () => null,
+  random = () => 0,
+}: {
+  storedVersion?: number | null;
+  init?: Partial<EditorInit>;
+  results?: Answer[];
+  stored?: PreviewSheetTriggerDeps["storedNow"];
+  random?: () => number;
+} = {}) {
   vi.useFakeTimers();
   store = makeStore({ version: 5, ...init });
   const capture = vi.fn<PreviewSheetTriggerDeps["capture"]>(() => {
@@ -25,19 +38,22 @@ function setup({ storedVersion = 5, init = {}, results = [] }: { storedVersion?:
     return typeof next === "function" ? next() : Promise.resolve(next);
   });
   const upload = vi.fn<PreviewSheetTriggerDeps["upload"]>(async () => ({ ok: true, saved: true }));
+  const storedNow = vi.fn<PreviewSheetTriggerDeps["storedNow"]>(stored);
   const listeners = new Set<() => void>();
   const stop = startPreviewSheetTrigger({
     store,
     storedVersion,
     capture,
     upload,
+    storedNow,
+    random,
     onLibraryChange: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
   });
   stops.push(stop);
-  return { capture, upload, changed: () => [...listeners].forEach((listener) => listener()), stop };
+  return { capture, upload, storedNow, changed: () => [...listeners].forEach((listener) => listener()), stop };
 }
 
 const saved = (v: number) => store.getState().replaceServer(store.getState().server.doc, v);
@@ -294,5 +310,112 @@ describe("startPreviewSheetTrigger", () => {
     await wait(60_000);
     expect(upload).not.toHaveBeenCalled();
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a version heard of from elsewhere", () => {
+  // An agent's change, as this tab's check for changes brings it in.
+  const agent = (version: number) => entry(version, [{ op: "remove_clip", clipId: "x2" }], "agent:claude:u1", "Claude");
+
+  it("is not drawn or sent when the website already holds its sheet, and is not asked about again", async () => {
+    const { capture, upload, storedNow } = setup({ stored: async () => 6 });
+    store.getState().applyRemote([agent(6)]);
+    await wait(6_000);
+    await flush();
+    expect(storedNow).toHaveBeenCalledTimes(1);
+    await wait(60_000);
+    expect(storedNow).toHaveBeenCalledTimes(1);
+    expect(capture).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("is asked about after a spread of up to three seconds, and drawn when the stored sheet is older, missing or not told", async () => {
+    expect(PREVIEW_SHEET_SPREAD_MS).toBe(3_000);
+    for (const stored of [async () => 5, async () => null, async () => Promise.reject(new Error("offline"))]) {
+      const { capture, upload, storedNow, stop } = setup({ stored, random: () => 0.5 });
+      store.getState().applyRemote([agent(6)]);
+      await wait(6_000 + 1_499);
+      expect(storedNow).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+      await wait(1);
+      await flush();
+      expect(storedNow).toHaveBeenCalledTimes(1);
+      expect(capture).toHaveBeenCalledTimes(1);
+      expect(upload.mock.calls.map(([version]) => version)).toEqual([6]);
+      stop();
+    }
+  });
+
+  it("one saved in this tab is drawn at once without asking; this person's edit from another tab is asked about", async () => {
+    const here = setup({ stored: async () => 6, random: () => 0.9 });
+    store.getState().edit([{ op: "remove_clip", clipId: "x2" }], "Delete");
+    const [edit] = store.getState().queue;
+    store.getState().ack(edit.id, 6, edit.inverse);
+    await wait(6_000);
+    await flush();
+    expect(here.storedNow).not.toHaveBeenCalled();
+    expect(here.upload.mock.calls.map(([version]) => version)).toEqual([6]);
+    here.stop();
+
+    const otherTab = setup({ stored: async () => 6, random: () => 0.9 });
+    store.getState().applyRemote([{ ...entry(6, [{ op: "remove_clip", clipId: "x2" }], "u1", "Ada"), requestId: "edit-in-another-tab" }]);
+    await wait(10_000);
+    await flush();
+    expect(otherTab.storedNow).toHaveBeenCalledTimes(1);
+    expect(otherTab.capture).not.toHaveBeenCalled();
+  });
+
+  it("given up during the spread, it is not asked about until things are quiet again", async () => {
+    const { capture, upload, storedNow } = setup({ stored: async () => 5, random: () => 0.5 });
+    store.getState().applyRemote([agent(6)]);
+    await wait(6_500);
+    store.getState().play();
+    await wait(1_000);
+    await flush();
+    expect(storedNow).not.toHaveBeenCalled();
+    store.getState().pause();
+    await wait(6_000 + 1_500);
+    await flush();
+    expect(storedNow).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(upload.mock.calls.map(([version]) => version)).toEqual([6]);
+  });
+
+  // The finding this guards: every editor tab showing the project drew all twelve frames of an agent's change and
+  // sent them, and the website kept only the first.
+  it("two tabs that hear an agent's change draw and send one sheet between them", async () => {
+    vi.useFakeTimers();
+    let website: number | null = 5; // the version of the sheet the website keeps
+    const tab = (spread: number) => {
+      const tabStore = makeStore({ version: 5 });
+      const capture = vi.fn<PreviewSheetTriggerDeps["capture"]>(async () => SHEET);
+      const upload = vi.fn<PreviewSheetTriggerDeps["upload"]>(async (version) => {
+        website = Math.max(website ?? -1, version);
+        return { ok: true, saved: true };
+      });
+      stops.push(
+        startPreviewSheetTrigger({
+          store: tabStore,
+          storedVersion: 5,
+          capture,
+          upload,
+          storedNow: async () => website,
+          random: () => spread,
+          onLibraryChange: () => () => {},
+        }),
+      );
+      return { tabStore, capture, upload };
+    };
+    const a = tab(0.1);
+    const b = tab(0.4);
+    // Each hears it at its own check for changes, half a second apart.
+    a.tabStore.getState().applyRemote([agent(6)]);
+    await wait(500);
+    b.tabStore.getState().applyRemote([agent(6)]);
+    await wait(30_000);
+    expect(a.capture).toHaveBeenCalledTimes(1);
+    expect(a.upload.mock.calls.map(([version]) => version)).toEqual([6]);
+    expect(b.capture).not.toHaveBeenCalled();
+    expect(b.upload).not.toHaveBeenCalled();
   });
 });

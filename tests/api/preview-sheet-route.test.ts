@@ -3,8 +3,8 @@ import { user } from "@/db/schema";
 import type { CurrentUser } from "@/lib/access-rules";
 import { makePreviewSheetHandlers } from "@/lib/projects/preview-sheet-handlers";
 import type { PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
-import { readPreviewSheet } from "@/lib/projects/preview-sheets";
-import { createProject, deleteProject } from "@/lib/projects/service";
+import { readPreviewSheet, savePreviewSheet } from "@/lib/projects/preview-sheets";
+import { applyProjectOps, createProject, deleteProject } from "@/lib/projects/service";
 import { joinSpace, testActor } from "../helpers/actor";
 import { makeTestDb } from "../helpers/db";
 
@@ -172,6 +172,40 @@ describe("the contact sheet route", () => {
     expect(await res.json()).toEqual({ code: "LIMIT_EXCEEDED", message: "A contact sheet can be at most 250 KB." });
     expect(req.bodyUsed).toBe(false);
     expect((await sheets.get(get(id), ctx(id))).status).toBe(404);
+  });
+
+  it("GET /version answers which version the stored sheet shows, null for none, and none of its bytes", async () => {
+    const { db, sheets, id } = await setup("viewer");
+    const version = (projectId: string) => sheets.version(new Request(`http://x/api/projects/${projectId}/preview-sheet/version`), ctx(projectId));
+
+    const none = await version(id);
+    expect(none.status).toBe(200);
+    expect(none.headers.get("cache-control")).toBe("private, no-cache");
+    expect(await none.json()).toEqual({ version: null });
+
+    await applyProjectOps(db, EDITOR, { projectId: id, baseVersion: 0, ops: [{ op: "add_marker", marker: { at: 0, name: "look" } }] });
+    await savePreviewSheet(db, EDITOR, id, 1, JPEG_BYTES, PLAN);
+    expect(await (await version(id)).json()).toEqual({ version: 1 });
+
+    const { id: deleted } = await createProject(db, EDITOR, { name: "Gone", format: "short_9x16" });
+    await deleteProject(db, EDITOR, deleted);
+    for (const missing of ["nope", deleted]) {
+      const res = await version(missing);
+      expect(res.status, missing).toBe(404);
+      expect(await res.json()).toEqual({ code: "NOT_FOUND", message: `Project "${missing}" not found` });
+    }
+  });
+
+  it("GET /version answers someone outside the project's space as for an unknown project, and a signed-out request is refused", async () => {
+    const { db, sheets, auth, id } = await setup("editor");
+    const version = () => sheets.version(new Request(`http://x/api/projects/${id}/preview-sheet/version`), ctx(id));
+    await db.insert(user).values({ id: "u9", name: "U9", email: "u9@gmail.com" });
+    auth.mockResolvedValueOnce({ id: "u9", email: "u9@gmail.com", name: "U9", image: null, allowlistRole: "editor" });
+    const outside = await version();
+    expect(outside.status).toBe(404);
+    expect(await outside.json()).toEqual({ code: "NOT_FOUND", message: `Project "${id}" not found` });
+    auth.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await version()).status).toBe(401);
   });
 
   it("a PUT from another site is refused", async () => {

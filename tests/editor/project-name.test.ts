@@ -17,6 +17,7 @@ function fakeApi(answer: (name: string) => Promise<RenameResult>) {
     rename,
     putThumbnail: async () => ({ ok: false, kind: "network" }),
     putPreviewSheet: async () => ({ ok: false, kind: "network" }),
+    getPreviewSheetVersion: async () => ({ ok: false, kind: "network" }),
   };
   return { api, rename };
 }

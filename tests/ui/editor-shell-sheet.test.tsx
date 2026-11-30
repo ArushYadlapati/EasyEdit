@@ -6,7 +6,7 @@ import { browserPreviewSheetDeps } from "@/components/editor/preview-sheet-deps"
 import { browserThumbnailDeps } from "@/components/editor/thumbnail-deps";
 import type { FrameCanvas } from "@/lib/editor/frame-render";
 import { previewSheetFrames, type PreviewSheetDeps } from "@/lib/editor/preview-sheet";
-import { startPreviewSheetTrigger } from "@/lib/editor/preview-sheet-trigger";
+import { PREVIEW_SHEET_SPREAD_MS, startPreviewSheetTrigger } from "@/lib/editor/preview-sheet-trigger";
 import type { EditorInit } from "@/lib/editor/types";
 import { sampleDoc } from "../editor/fixtures";
 import { act, cleanup, fireEvent, render, screen } from "../helpers/dom";
@@ -36,8 +36,9 @@ vi.mock("@/components/editor/thumbnail-deps", async (importOriginal) => {
 const SPACE = { id: "s1", slug: "seattle-solvers", storageReady: true };
 const initial = (): EditorInit => ({ projectId: "p1", name: "Qual recap", doc: sampleDoc(), version: 5, me: { id: "u1", name: "Ada" }, canEdit: true });
 
-// The projects API as the shell's fetch sees it: every post of edits is the next version, a picture is kept.
-function stubServer() {
+// The projects API as the shell's fetch sees it: every post of edits is the next version, a picture is kept, and the
+// stored sheet's version (sheet; null: none) is what a sheet sent last made it.
+function stubServer(sheet: number | null = null) {
   const requests: string[] = [];
   let version = 5;
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
@@ -45,6 +46,8 @@ function stubServer() {
     requests.push(`${method} ${url}`);
     if (url.endsWith("/presence") && method === "POST") return Response.json({ version, peers: [], spaceId: "s1" });
     if (url.includes("/presence?") && method === "DELETE") return new Response(null, { status: 204 });
+    if (url.endsWith("/preview-sheet/version")) return Response.json({ version: sheet });
+    if (method === "PUT" && url.includes("/preview-sheet?")) sheet = Number(new URL(url, "http://x").searchParams.get("v"));
     if (method === "PUT") return Response.json({ saved: true });
     if (method === "POST") return Response.json({ version: ++version, ops: [], inverse: [] });
     if (url.endsWith("/version")) return Response.json({ version, spaceId: "s1" });
@@ -134,10 +137,12 @@ it("a saved change is drawn as a sheet and sent once, six seconds later, after t
 
 it("on open, a project whose stored sheet is older gets a new one, and one whose sheet is this version's does not", async () => {
   vi.mocked(browserPreviewSheetDeps).mockReturnValue(fakeDeps());
-  const server = stubServer();
+  const server = stubServer(4);
   const { unmount } = render(<EditorShell space={SPACE} initial={{ ...initial(), thumbnailVersion: 5, previewSheetVersion: 4 }} />);
-  await after(6_000);
+  // Not saved in this tab, so it asks first, at most PREVIEW_SHEET_SPREAD_MS later.
+  await after(6_000 + PREVIEW_SHEET_SPREAD_MS);
   await flush();
+  expect(server.requests).toContain("GET /api/projects/p1/preview-sheet/version");
   expect(server.puts().map((r) => r.split("&")[0])).toEqual(["PUT /api/projects/p1/preview-sheet?v=5"]);
   const frames = JSON.parse(new URL(server.puts()[0].slice(4), "http://x").searchParams.get("plan")!).frames;
   expect(frames).toEqual(previewSheetFrames(sampleDoc()).frames);
@@ -147,6 +152,16 @@ it("on open, a project whose stored sheet is older gets a new one, and one whose
   render(<EditorShell space={SPACE} initial={{ ...initial(), thumbnailVersion: 5, previewSheetVersion: 5 }} />);
   await after(60_000);
   expect(again.puts()).toEqual([]);
+});
+
+it("a version not saved in this tab whose sheet another tab has sent already is not drawn or sent again", async () => {
+  const sheet = fakeDeps();
+  vi.mocked(browserPreviewSheetDeps).mockReturnValue(sheet);
+  const server = stubServer(5);
+  render(<EditorShell space={SPACE} initial={{ ...initial(), thumbnailVersion: 5, previewSheetVersion: 4 }} />);
+  await after(60_000);
+  expect(server.requests.filter((r) => r.includes("/preview-sheet"))).toEqual(["GET /api/projects/p1/preview-sheet/version"]);
+  expect(sheet.makeCanvas).not.toHaveBeenCalled();
 });
 
 it("someone who may only watch draws no sheet", async () => {
