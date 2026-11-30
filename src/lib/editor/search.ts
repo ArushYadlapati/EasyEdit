@@ -230,8 +230,9 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("green-screen", "Green screen", ["key", "keying", "background", "remove", "color", "colour"], ["chroma key"]),
   inspect("scopes", "Scopes", ["waveform", "vectorscope", "histogram", "parade", "levels", "color", "colour"]),
   inspect("mask", "Mask", ["cutout", "shape", "feather", "vignette", "hide", "reveal", "spotlight", "mask tracking", "tracked mask", "moving mask", "blur a face"], ["masks"]),
-  // "blur" finds it first, for its zoom and directional blurs, and Motion blur after it.
-  inspect("stylize", "Stylize", ["glow", "bloom", "zoom blur", "directional blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise", "blur"]),
+  // "blur" finds it first, for its zoom and directional blurs, and Motion blur after it. Its name has "blur" second, so
+  // the start of the word ("bl") still finds Blend first, whose own name starts so.
+  inspect("stylize", "Stylize", ["glow", "bloom", "zoom blur", "streak", "grain", "film", "vhs", "pixelate", "sharpen", "effect", "look"], ["stylise", "directional blur"]),
   inspect("text-style", "Text style", ["gradient", "glow", "outline", "stroke", "shadow", "background", "box", "letter spacing", "tracking", "line height", "wrap", "one line", "font", "bold", "italic", "underline"], ["text look"]),
   inspect("blend", "Blend and flip", ["blend mode", "opacity", "multiply", "screen", "overlay", "mirror", "flip", "upside down"]),
   inspect("speed", "Speed", ["slow motion", "slowmo", "fast", "faster", "slower", "time", "rate", "percent", "smooth slow motion", "frame blending", "blend frames", "choppy", "stutter"]),

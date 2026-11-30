@@ -290,6 +290,15 @@ describe("the newer features", () => {
   it("“blur” finds Stylize's blurs first, then Motion blur, then Color's own Blur and a mask that blurs a face", () => {
     expect(labels("blur", selected)).toEqual(["Stylize", "Motion blur", "Color", "Mask"]);
     expect(labels("blu", selected).slice(0, 2)).toEqual(["Stylize", "Motion blur"]);
+    // Typed on the way to Blend, the start of the word still finds Blend first: Stylize's blurs come after it.
+    expect(labels("bl", selected).slice(0, 3)).toEqual(["Blend and flip", "Stylize", "Motion blur"]);
+  });
+
+  it("the start of “film” and “look” finds Color, which holds the filters and the film looks, before what only shares the letters", () => {
+    expect(labels("fi", selected).slice(0, 3)).toEqual(["Fit the timeline", "Color", "Subtitle files: SRT and VTT"]);
+    expect(labels("fil", selected).slice(0, 2)).toEqual(["Color", "Subtitle files: SRT and VTT"]);
+    // Color's Look menu first, then a text's own look.
+    expect(labels("look", selected).slice(0, 2)).toEqual(["Color", "Text style"]);
   });
 
   it("“film” and “warm” find Color's film looks before any light: a film burn is the light leak's, found after", () => {
