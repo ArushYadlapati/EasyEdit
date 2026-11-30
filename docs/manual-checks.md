@@ -243,7 +243,7 @@ The sounds were measured in tests and in headless Edge's audio engine; nobody ha
 Following reads real footage in the browser, so the tests only use made-up frames. Do this once after a change to Follow, Stabilize, Reframe or mask following, with a video of something that moves.
 
 1. Put a text over a moving thing at the playhead and press **Follow what is under it**: a progress line and **Cancel** show, then the text stays on the thing. Turn on **Also follow size and turn** and run it again on a thing that comes closer: the text grows and turns with it.
-2. Press **Stick to the background** with **Depth** 100% on a text over a panning shot: the text moves with the background. At 50% it lags like something far off.
+2. Press **Stick to the background** with **Amount** 100% on a text over a panning shot: the text moves with the background. At 50% it lags like something far off.
 3. Start Stabilize on the video and press **Cancel**: nothing changes and nothing is said. Select another clip and come back while a job runs: the section shows its progress again.
 4. On an adjustment layer over the video, turn on the **Mask**, put its middle on a face and press **Follow what is under it** in the Mask section: the mask's middle stays on the face, and Mask X and Mask Y get keyframes in the Effects tab.
 5. Click the diamond beside **Mask width**, move the playhead and type another width: the mask grows as the clip plays.
