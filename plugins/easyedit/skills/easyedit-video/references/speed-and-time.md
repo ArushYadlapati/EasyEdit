@@ -61,7 +61,7 @@ A freeze at the end of a clip holds its last frame while a title lands. The goal
 {"op":"add_clip","trackId":"v1","clip":{"type":"video","assetId":"asset8","start":390,"duration":60,"in":209,"speed":0,"volume":0,"transform":{"x":0.5,"y":0.5,"scale":1,"rotation":0,"opacity":1,"fit":"cover"}}}
 ```
 
-Use the clip's own assetId from `get_project` (asset4 and asset8 stand in for it here). In the editor, Reverse and Freeze frame do the same for the person, and Freeze frame pushes the rest of the track later.
+Use the clip's own assetId from `get_project` (asset4 and asset8 stand in for it here), and give the new clip the clip's transform and the look `get_project` shows on it: `adjust`, `grade`, `blend`, `chroma`, `mask`, `rounding`, `motionBlur`, `tilt` and `depth`, each at its value on that frame where it is keyed. Without them a graded or tilted shot jumps to plain at the cut. In the editor, Reverse and Freeze frame do the same for the person, and Freeze frame pushes the rest of the track later.
 
 ## Smooth slow motion
 

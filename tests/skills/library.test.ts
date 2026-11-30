@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
+import { freezeFrameOps } from "@/lib/editor/speed";
 import { LIMITS } from "@/lib/limits";
 import { registerTools } from "@/lib/mcp/server";
 import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skillFiles, skillTopic } from "@/lib/skills";
@@ -583,6 +584,37 @@ describe("what transitions-and-motion says about a cut and an ease", () => {
     expect([needsFinisher(tilted), needsFinisher(moved)]).toEqual([true, false]);
     expect(topic()).toContain("A tilt is drawn on the graphics card, and an export in a browser without one stops with a message about effects. A camera needs none.");
     expect(topic()).not.toContain("Both are drawn on the graphics card");
+  });
+});
+
+describe("what speed-and-time says about a freeze", () => {
+  it("has a hold made by hand take every part of the clip's look that the editor's Freeze frame gives its hold", () => {
+    // A video with every part of a look a hold can carry, frozen in the editor.
+    const look = {
+      grade: filmLookPatch(FILM_LOOKS[0]).grade,
+      adjust: { contrast: 0.2 },
+      blend: "screen",
+      chroma: { color: "#00ff00", tolerance: 0.3, softness: 0.1 },
+      mask: { shape: "ellipse", x: 0.5, y: 0.5, width: 0.6, height: 0.6, feather: 0.2, invert: false },
+      rounding: 0.2,
+      motionBlur: 0.5,
+      tilt: { x: 20, y: 0 },
+      depth: 0.5,
+    };
+    const doc = applyOps(everyKindDoc(), prepareOps([{ op: "update_clip", clipId: "video", patch: look } as OpInput])).doc;
+    let n = 0;
+    const frozen = freezeFrameOps(doc, ["video"], 10, () => `f${n++}`);
+    const held = frozen.ok ? frozen.ops.find((op) => op.op === "add_clip") : undefined;
+    expect(held?.op).toBe("add_clip");
+    // What it takes beyond the file, the times and the place every add_clip of a video gives. Its steadying is left
+    // out: get_project says only how much larger a steadied clip is drawn, not its moves, so it cannot be copied.
+    const basic = ["id", "type", "assetId", "start", "duration", "in", "speed", "volume", "transform"];
+    const taken = Object.keys(held?.op === "add_clip" ? held.clip : {}).filter((key) => !basic.includes(key));
+    expect(taken.sort()).toEqual(["adjust", "blend", "chroma", "depth", "grade", "mask", "motionBlur", "rounding", "tilt"]);
+    const said = disk.topics["speed-and-time"].split("\n").find((line) => line.startsWith("Use the clip's own assetId from `get_project`"));
+    expect(said).toBeDefined();
+    expect(said).toContain("transform");
+    for (const key of taken) expect(said, key).toContain(`\`${key}\``);
   });
 });
 
