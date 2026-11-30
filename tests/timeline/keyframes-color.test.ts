@@ -25,8 +25,8 @@ describe("a picture's colours over time", () => {
   it("every colour change and stylised effect can be keyed", () => {
     expect(ADJUST_KEYS).toHaveLength(19);
     expect(KEYFRAME_PROPS.slice(0, 25)).toEqual(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_KEYS]);
-    // Then a mask's middle and size, a clip's speed, and last the crop's sides.
-    expect(KEYFRAME_PROPS.slice(25)).toEqual(["maskX", "maskY", "maskWidth", "maskHeight", "speed", "cropLeft", "cropTop", "cropRight", "cropBottom"]);
+    // Then a mask's middle and size, a clip's speed, a text's letter spacing, and last the crop's sides.
+    expect(KEYFRAME_PROPS.slice(25)).toEqual(["maskX", "maskY", "maskWidth", "maskHeight", "speed", "letterSpacing", "cropLeft", "cropTop", "cropRight", "cropBottom"]);
     // The document's list is in the same order.
     expect(KeyframeProp.options).toEqual([...KEYFRAME_PROPS]);
     // The document's own list of them is written out by hand, and is the same list in the same order.
