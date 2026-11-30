@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { drawFrame, drawnClips, type Ctx2D, type LayerUse, type ResolvedSource } from "@/lib/render/compositor";
-import { clipLook, moveShutter, tailShutter } from "@/lib/render/effects";
+import { GLOW_CORE, GLOW_WIDE, clipLook, moveShutter, tailShutter } from "@/lib/render/effects";
+import { flareGhosts } from "@/lib/render/lights";
 import { applyOps, prepareOps, type Clip, type OpInput, type TimelineDoc } from "@/lib/timeline";
 import { ease } from "@/lib/timeline/keyframes";
 import { sampleDoc } from "../editor/fixtures";
@@ -37,6 +38,20 @@ export const EXAMPLE_CAMERA_TO_THE_CUT: OpInput[] = [
 ];
 // Twelve markers: every one gets its tile on the contact sheet.
 export const EXAMPLE_TWELVE_MARKERS: OpInput[] = [2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46].map((at, i) => ({ op: "add_marker", marker: { id: `m${i + 1}`, at, name: `beat ${i + 1}` } }));
+
+
+// Stage 2: light and text. A shine at its defaults on the sample's white text, crossing once from its first frame.
+export const EXAMPLE_SHINE: OpInput = { op: "update_clip", clipId: "x1", patch: { shine: { at: 0, frames: 20 } } };
+// A neon title: pale letters with a cyan glow, its hot core and wide falloff from the one size.
+export const EXAMPLE_NEON: OpInput = { op: "update_clip", clipId: "x1", patch: { style: { color: "#e8fbff", glowColor: "#00c8ff", glowSize: 30, glowStrength: 2 } } };
+// Lights at their defaults, as the editor adds them: embers and dust over the video, and a lens flare.
+const PLACE = { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1, fit: "cover" as const };
+export const EXAMPLE_LIGHTS: OpInput[] = [
+  { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
+  { op: "add_clip", trackId: "lights", clip: { id: "em", type: "light", light: "embers", seed: 31415, color: "#ff7a2a", color2: "#ffb347", start: 0, duration: 60, blend: "screen", transform: PLACE } },
+  { op: "add_clip", trackId: "lights", clip: { id: "du", type: "light", light: "dust", seed: 2718, color: "#fff4dc", start: 60, duration: 60, blend: "screen", transform: PLACE } },
+  { op: "add_clip", trackId: "lights", clip: { id: "fl", type: "light", light: "flare", seed: 11, color: "#ffe2b8", color2: "#7fb4ff", start: 120, duration: 60, blend: "screen", transform: { ...PLACE, x: 0.28, y: 0.3 } } },
+];
 
 const run = (d: TimelineDoc, ops: OpInput[]) => applyOps(d, prepareOps(ops)).doc;
 const clip = (d: TimelineDoc, id: string) => d.tracks.flatMap((t) => t.clips).find((c) => c.id === id) as Clip;
@@ -110,6 +125,37 @@ describe("the examples in the looks lane's notes", () => {
   it("with twelve markers every tile of the contact sheet is a marker", () => {
     const d = run(sampleDoc(), EXAMPLE_TWELVE_MARKERS);
     expect(previewSheetFrames(d)).toEqual({ frames: [2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46], markers: [2, 6, 10, 14, 18, 22, 26, 30, 34, 38, 42, 46] });
+  });
+});
+
+describe("the light and text examples in the looks lane's notes", () => {
+  it("a shine on white letters dims them a little away from the band, then adds its light with a bloom past their edges", () => {
+    const d = run(sampleDoc(), [EXAMPLE_SHINE]);
+    const layer = drawn(d, 10).layers.get("text")!.calls;
+    expect(only(layer, "set globalCompositeOperation")).toEqual([["set globalCompositeOperation", "source-atop"], ["set globalCompositeOperation", "lighter"]]);
+    expect(only(layer, "set shadowColor")).toEqual([["set shadowColor", "#ffffff"]]);
+    expect(only(layer, "set shadowBlur")).toHaveLength(2);
+  });
+
+  it("a neon glow is a wide pass and a core nearer white, for each pass of its strength", () => {
+    const d = run(sampleDoc(), [EXAMPLE_NEON]);
+    const layer = drawn(d, 10).layers.get("text")!.calls;
+    expect(only(layer, "set shadowBlur").map((call) => call[1])).toEqual([30 * GLOW_WIDE, 30 * GLOW_WIDE, 30 * GLOW_CORE, 30 * GLOW_CORE]);
+    expect(only(layer, "set shadowColor").map((call) => call[1])).toEqual(["rgba(0,200,255,1)", "rgba(0,200,255,1)", "rgba(115,225,255,1)", "rgba(115,225,255,1)", "transparent"]);
+  });
+
+  it("embers at their defaults rise from the lower part of the frame, dust has hot hearts, and the flare has no spikes", () => {
+    const d = run(sampleDoc(), EXAMPLE_LIGHTS);
+    // Embers: their bodies (every third dot) on the light's layer, in its own space about the frame's middle.
+    const embers = only(drawn(d, 30).layers.get("light")!.calls, "arc").filter((_, i) => i % 3 === 1);
+    expect(embers.length).toBeGreaterThan(40);
+    expect(embers.filter((call) => (call[2] as number) > 0).length).toBeGreaterThan(embers.length * 0.75);
+    // Dust: most motes are a halo and a heart.
+    expect(only(drawn(d, 90).layers.get("light")!.calls, "arc").length).toBeGreaterThan(160 * 1.7);
+    // The flare: only its streak is turned, and it has its ghosts.
+    const flare = drawn(d, 150).layers.get("light")!.calls;
+    expect(only(flare, "rotate")).toHaveLength(2);
+    expect(only(flare, "createRadialGradient")).toHaveLength(4 + flareGhosts(11, 6, 1).length);
   });
 });
 
