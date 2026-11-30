@@ -332,6 +332,33 @@ export function transitionScalePeak(clip: Transitioned): number {
   return peak;
 }
 
+// A push and a custom transition that slides its clip carry the whole picture a long way in a few frames: drawn sharp,
+// that strobes. While one moves its clip, the clip is drawn with motion blur of at least this share of a frame (a
+// shutter open half the time, as most cameras film), as a whip is always drawn smeared. A clip's own wider motionBlur
+// wins; its own narrower one, 0 included, gives way to this while the transition runs, and is its own again after.
+export const MOVE_SHUTTER = 0.5;
+
+// Whether a transition carries its clip across the frame: a push, or a custom one whose far end is moved across or
+// down.
+const slides = (t: Transitioned["transitionIn"]) => !!t && (t.kind === "push" || (t.kind === "custom" && ((t.from?.x ?? 0) !== 0 || (t.from?.y ?? 0) !== 0)));
+
+// The shutter a clip's own way in or out gives it at a frame: MOVE_SHUTTER while one that slides it runs, 0 at any
+// other frame and for every other kind. clip: as drawn (asDrawn), so a way out the cut leaves out gives none.
+export function moveShutter(clip: Clip, frame: number): number {
+  if (clip.type !== "video" && clip.type !== "image" && clip.type !== "shape" && clip.type !== "nest") return 0;
+  const { inFrames, outFrames } = effectWindows(clip);
+  const end = clip.start + clip.duration;
+  const coming = frame >= clip.start && frame - clip.start < inFrames && slides(clip.transitionIn);
+  const going = frame < end && frame >= end - outFrames && slides(clip.transitionOut);
+  return coming || going ? MOVE_SHUTTER : 0;
+}
+
+// And the shutter of the clip that plays on under a cut, while the clip coming in over it (into, as drawn) pushes it
+// out: it slides as far and as fast as the new one, so it is smeared as the new one is. 0 under any other kind.
+export function tailShutter(into: Clip, frame: number): number {
+  return (into.type === "video" || into.type === "image") && into.transitionIn?.kind === "push" ? moveShutter(into, frame) : 0;
+}
+
 // How the outgoing clip is drawn while the clip that blends from it comes in over it: where it is placed, and how
 // much it is blurred, in project pixels (no blur, no key). It plays on as it is, its own way out left to the cut, but
 // for what the new clip's transition asks of it: under a blur it blurs as the new clip clears, by as much as that one

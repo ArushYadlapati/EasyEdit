@@ -350,11 +350,14 @@ describe("an outgoing clip under a cut, under a camera", () => {
       close(last, moved(d, k, 29, at(0.5, 0.5, { scale: 1.05 })), `${kind} at 29`);
       // Under a crossfade and a wipe the outgoing shot stays exactly where the camera last had it, shake and all.
       if (kind !== "push") for (const frame of [30, 34, 39]) close(landsAt(d, frame, "A"), last, `${kind} at ${frame}`);
-      // Under a push it slides out from there, by the push's own move, through the same held camera.
+      // Under a push it slides out from there, through the same held camera. (A push is drawn smeared along its slide,
+      // so here it holds, which leaves the old shot where it stands, drawn once, until the push's last frame.)
       if (kind === "push") {
-        const [a, b] = d.tracks[0].clips;
-        close(landsAt(d, 34, "A"), moved(d, k, 29, tailLook(a, b, 34, d).transform), kind);
-        expect(landsAt(d, 34, "A")[4].x, kind).toBeLessThan(last[4].x - 100);
+        const held = cut(kind, [k]);
+        (held.tracks[0].clips[1] as unknown as { transitionIn: Record<string, unknown> }).transitionIn.ease = "hold";
+        for (const frame of [30, 34, 38]) close(landsAt(held, frame, "A"), last, `${kind} at ${frame}`);
+        const [a, b] = held.tracks[0].clips;
+        expect(tailLook(a, b, 34, held).transform).toEqual(effectiveTransform(a, 34));
       }
       // The clip coming in has no camera over it: it is drawn as it is.
       close(landsAt(d, 40, "B"), CORNERS.map(([x, y]) => ({ x, y })), `${kind} B at 40`);
@@ -383,8 +386,9 @@ describe("a push with motion blur under a camera", () => {
   it("lays the old clip's floor under the line where the camera shows it", () => {
     const view = { x: 0.55, y: 0.5, zoom: 1.2, roll: 10 };
     const look = camera("k1", 0, 90, { transform: at(view.x, view.y, { scale: view.zoom, rotation: view.roll }) });
+    // The new clip a little see-through, so the two are drawn apart and the floor is laid.
     const pushed = (cameras: Track[]) =>
-      project([track("v1", [image("A", 0, 30, { motionBlur: 0.5 }), image("B", 30, 30, { motionBlur: 0.5, transitionIn: { kind: "push", frames: 10 } })]), ...cameras]);
+      project([track("v1", [image("A", 0, 30, { motionBlur: 0.5 }), image("B", 30, 30, { motionBlur: 0.5, transitionIn: { kind: "push", frames: 10 }, transform: at(0.5, 0.5, { opacity: 0.9 }) })]), ...cameras]);
     const transforms = (calls: Call[]) => calls.filter(([name]) => name === "transform");
     const m = cameraMatrix(view, 1, pushed([]));
     const under = callsOf(pushed([track("cam", [look])]), 35, true);
