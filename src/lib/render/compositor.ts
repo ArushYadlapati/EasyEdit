@@ -1795,8 +1795,9 @@ function drawFloored(
   joinLayer(ctx, layer, { alpha: draw.alpha, composite });
 }
 
-// A camera that moves a clip, and the clip's depth (above 0).
-type Lens = { camera: CameraClip; depth: number };
+// A camera that moves a clip, and the clip's depth (above 0). until: the last frame the camera is read at, for an
+// outgoing clip that plays on under a cut after its camera has ended: past it, the camera is as it was then.
+type Lens = { camera: CameraClip; depth: number; until?: number };
 // A place no camera moves.
 const asItIs = (t: Transform): Transform => t;
 
@@ -1852,12 +1853,24 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
     const depth = depthOf(clip);
     return camera && depth > 0 ? { camera, depth } : null;
   };
+  // The camera an outgoing clip is seen through while it plays on under the cut: the one that was over its track on
+  // its own last frame, as that camera is now while it is still on, and as it was on its own last frame once it has
+  // ended (a camera that ends on the cut), so the shot keeps its framing to the end of the cut. A camera that starts
+  // at the cut or later is not the shot's.
+  const tailLensOf = (track: Track, clip: Clip): Lens | null => {
+    if (!takesDepth(clip) || depthOf(clip) <= 0) return null;
+    const camera = cameraOver(camerasAt(doc.tracks, clip.start + clip.duration - 1), place(track));
+    return camera ? { camera, depth: depthOf(clip), until: camera.start + camera.duration - 1 } : null;
+  };
   // A clip's place as the camera shows it at a moment of the frame: the camera's move at that moment (a camera that
   // holds jumps, as any clip does), laid over the clip's own place at that moment. So a motion blur sees the camera
   // move as it sees the clip move.
-  const seenBy = (lens: Lens | null): ((t: Transform, moment?: number) => Transform) =>
-    lens ? (t, moment = frame) => throughCamera(t, cameraView(lens.camera, transformAt(lens.camera, frame, moment), moment, doc), lens.depth, doc) : asItIs;
-  const moveOf = (lens: Lens) => cameraMatrix(cameraView(lens.camera, transformAt(lens.camera, frame, frame), frame, doc), lens.depth, doc);
+  const viewOf = (lens: Lens, moment: number) => {
+    const [f, m] = lens.until === undefined ? [frame, moment] : [Math.min(frame, lens.until), Math.min(moment, lens.until)];
+    return cameraView(lens.camera, transformAt(lens.camera, f, m), m, doc);
+  };
+  const seenBy = (lens: Lens | null): ((t: Transform, moment?: number) => Transform) => (lens ? (t, moment = frame) => throughCamera(t, viewOf(lens, moment), lens.depth, doc) : asItIs);
+  const moveOf = (lens: Lens) => cameraMatrix(viewOf(lens, frame), lens.depth, doc);
   for (const { track, clip, tail, into } of drawnClips(doc, frame)) {
     if (layers.length > 0) adjustUpTo(place(track));
     if (!captionsDrawn && doc.tracks.indexOf(track) > captionAt) {
@@ -1869,7 +1882,7 @@ function drawTracks(ctx: Ctx2D, doc: TimelineDoc, frame: number, options: DrawOp
       // Under the clip that blends from it the outgoing clip plays on, solid: its own out-transition belongs to the
       // cut, not the blend. What the new clip's transition asks of it (a blur, a push's slide) is all that changes it.
       const coming = into ? asDrawn(track, into) : clip;
-      const lens = lensOf(track, clip);
+      const lens = tailLensOf(track, clip);
       const seen = seenBy(lens);
       const under = tailLook(clip, coming, frame, doc);
       const t = seen(under.transform);

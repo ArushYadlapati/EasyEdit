@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTo, multiply, placement, type Matrix } from "@/lib/render/affine";
 import { drawFrame, drawnClips, type ResolvedSource } from "@/lib/render/compositor";
+import { tailLook } from "@/lib/render/effects";
 import type { FinishPass } from "@/lib/render/finish-gl";
 import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
@@ -322,6 +323,59 @@ describe("motion blur under a camera", () => {
     const moves = spread.drawn.map((one) => one.m.e);
     expect(Math.max(...moves) - Math.min(...moves)).toBeGreaterThan(0.009 * W * ((moves.length - 1) / moves.length));
     expect(Math.max(...moves) - Math.min(...moves)).toBeLessThanOrEqual(0.01 * W);
+  });
+});
+
+describe("an outgoing clip under a cut, under a camera", () => {
+  // A on Video 1 to frame 30, B from 30 coming in by `kind` over 10 frames; a camera over the track from 0 for `length`
+  // frames, pushing in and drifting right over its first 30 frames, shaking a little.
+  const pushing = (length: number) =>
+    camera("k1", 0, length, { shake: { amount: 0.4 }, keyframes: { scale: [{ at: 0, value: 1 }, { at: 29, value: 1.3 }], x: [{ at: 0, value: 0.5 }, { at: 29, value: 0.56 }] } });
+  const cut = (kind: string, cameras: CameraClip[]) =>
+    project([track("v1", [image("A", 0, 30, { transform: at(0.5, 0.5, { scale: 1.05 }) }), image("B", 30, 30, { transitionIn: { kind, frames: 10 } })]), track("cam", cameras)]);
+  const landsAt = (d: TimelineDoc, frame: number, id: string) => CORNERS.map(([x, y]) => draw(d, frame).lands(id, x, y)!);
+  const moved = (d: TimelineDoc, k: CameraClip, frame: number, t: Transform) =>
+    CORNERS.map(([x, y]) => expected(t, cameraMatrix(cameraView(k, effectiveTransform(k, frame), frame, d), 1, d), 1, x, y));
+  const close = (got: { x: number; y: number }[], want: { x: number; y: number }[], what: string) =>
+    got.forEach((p, i) => {
+      expect(p.x, what).toBeCloseTo(want[i].x, 6);
+      expect(p.y, what).toBeCloseTo(want[i].y, 6);
+    });
+
+  it("is seen through the camera as it was on that clip's last frame when the camera ends on the cut, so the shot does not jump back to its own framing", () => {
+    for (const kind of ["crossfade", "wipe", "push"]) {
+      const k = pushing(30);
+      const d = cut(kind, [k]);
+      const last = landsAt(d, 29, "A");
+      close(last, moved(d, k, 29, at(0.5, 0.5, { scale: 1.05 })), `${kind} at 29`);
+      // Under a crossfade and a wipe the outgoing shot stays exactly where the camera last had it, shake and all.
+      if (kind !== "push") for (const frame of [30, 34, 39]) close(landsAt(d, frame, "A"), last, `${kind} at ${frame}`);
+      // Under a push it slides out from there, by the push's own move, through the same held camera.
+      if (kind === "push") {
+        const [a, b] = d.tracks[0].clips;
+        close(landsAt(d, 34, "A"), moved(d, k, 29, tailLook(a, b, 34, d).transform), kind);
+        expect(landsAt(d, 34, "A")[4].x, kind).toBeLessThan(last[4].x - 100);
+      }
+      // The clip coming in has no camera over it: it is drawn as it is.
+      close(landsAt(d, 40, "B"), CORNERS.map(([x, y]) => ({ x, y })), `${kind} B at 40`);
+    }
+  });
+
+  it("goes on moving with a camera that goes on past the cut, held where that camera ends, and is not taken by a camera that starts at the cut", () => {
+    // On past the cut: as the camera is at each frame.
+    const longer = camera("k1", 0, 60, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 59, value: 1.6 }] } });
+    const on = cut("crossfade", [longer]);
+    close(landsAt(on, 35, "A"), moved(on, longer, 35, at(0.5, 0.5, { scale: 1.05 })), "on past the cut");
+    // Ending four frames into the crossfade: as it is while it is on, then as on its own last frame.
+    const short = camera("k1", 0, 34, { keyframes: { scale: [{ at: 0, value: 1 }, { at: 33, value: 1.4 }] } });
+    const ends = cut("crossfade", [short]);
+    close(landsAt(ends, 32, "A"), moved(ends, short, 32, at(0.5, 0.5, { scale: 1.05 })), "while it is on");
+    for (const frame of [34, 37]) close(landsAt(ends, frame, "A"), moved(ends, short, 33, at(0.5, 0.5, { scale: 1.05 })), `held at ${frame}`);
+    // A camera that starts at the cut moves the clip coming in, and leaves the outgoing one as it was on its last frame.
+    const late = camera("k2", 30, 30, { transform: at(0.6, 0.5, { scale: 1.5 }) });
+    const starts = cut("crossfade", [late]);
+    close(landsAt(starts, 34, "A"), CORNERS.map(([x, y]) => expected(at(0.5, 0.5, { scale: 1.05 }), { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, 1, x, y)), "not taken by a later camera");
+    close(landsAt(starts, 34, "B"), moved(starts, late, 34, at(0.5, 0.5)), "the later camera moves B");
   });
 });
 
