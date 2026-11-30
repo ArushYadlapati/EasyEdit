@@ -1,3 +1,4 @@
+import { asDrawn } from "@/lib/render/compositor";
 import { applyOps, docDuration, prepareOps, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
 // Exporting a part of a project: the project as it would be if only that part existed, starting at frame 0. The
@@ -41,6 +42,9 @@ export function rangeDoc(doc: TimelineDoc, span: Span): TimelineDoc {
       }
       const has = (key: string) => (clip as Record<string, unknown>)[key] !== undefined;
       const without = (keys: Record<string, unknown>) => Object.fromEntries(Object.entries(keys).filter(([key]) => has(key)));
+      // A clip the next one blends in from draws whole up to the cut, its own way out left out (asDrawn). Where the
+      // part ends on that cut, the next clip is gone, so the clip leaves its way out off here, as the whole project does.
+      if (end === span.to && asDrawn(track, clip) !== clip) ops.push({ op: "update_clip", clipId: clip.id, patch: { transitionOut: null } });
       if (clip.start < span.from) {
         ops.push({ op: "trim_clip", clipId: clip.id, edge: "start", to: span.from });
         const patch = without(NO_WAY_IN);

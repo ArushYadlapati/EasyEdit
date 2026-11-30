@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { RANGE_LABEL, rangeDoc, spanOf } from "@/lib/editor/export-range";
 import { frameCount } from "@/lib/export/schedule";
+import { asDrawn } from "@/lib/render/compositor";
+import { clipLook } from "@/lib/render/effects";
 import { sourceSeconds } from "@/lib/render/source-time";
-import { docDuration, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { docDuration, type Clip, type MediaClip, type TimelineDoc } from "@/lib/timeline";
 import { sampleDoc, video } from "./fixtures";
 
 // The sample project: v1 holds c1 (0–30) and c2 (30–60); t1 holds x1 (0–60) and x2 (90–120). It is 120 frames long.
@@ -58,6 +60,30 @@ describe("a project cut down to a part of itself", () => {
     expect(tail).toMatchObject({ fadeIn: 0, transitionIn: null, fadeOut: 10, transitionOut: { kind: "fade", frames: 10 } });
     const head = clipOf(rangeDoc(d, { from: 0, to: 40 }), "c1");
     expect(head).toMatchObject({ fadeIn: 10, transitionIn: { kind: "fade", frames: 10 }, fadeOut: 0, transitionOut: null });
+  });
+
+  it("a clip that ends the part where the next one blends in from it draws whole to its end, as it does in the whole project", () => {
+    for (const kind of ["crossfade", "wipe", "iris", "blur", "push"] as const) {
+      const d = sampleDoc();
+      d.tracks[0].clips = [video("c1", 0, 60, { transitionOut: { kind: "fade", frames: 15 } }), video("c2", 60, 60, { transitionIn: { kind, frames: 20 } })];
+      // The whole project draws c1 whole up to the cut: the clip blending in from it owns the cut.
+      const whole = asDrawn(d.tracks[0], clipOf(d, "c1"));
+      for (const span of [{ from: 0, to: 60 }, { from: 10, to: 60 }]) {
+        const part = rangeDoc(d, span);
+        expect(places(part, 0), kind).toEqual([["c1", 0, 60 - span.from]]);
+        for (const frame of [45, 50, 59]) {
+          const look = (doc: TimelineDoc, clip: Clip, at: number) => {
+            const l = clipLook(asDrawn(doc.tracks[0], clip), at, doc);
+            return l.alpha * l.transform.opacity;
+          };
+          expect(look(part, clipOf(part, "c1"), frame - span.from), `${kind} frame ${frame}`).toBeCloseTo(look(d, whole, frame), 9);
+        }
+      }
+    }
+    // With nothing blending in from it, it keeps its way out.
+    const d = sampleDoc();
+    d.tracks[0].clips = [video("c1", 0, 60, { transitionOut: { kind: "fade", frames: 15 } }), video("c2", 60, 60, { transitionIn: { kind: "fade", frames: 20 } })];
+    expect(clipOf(rangeDoc(d, { from: 0, to: 60 }), "c1").transitionOut).toEqual({ kind: "fade", frames: 15 });
   });
 
   it("keyframes stay on the pictures they were set on", () => {
