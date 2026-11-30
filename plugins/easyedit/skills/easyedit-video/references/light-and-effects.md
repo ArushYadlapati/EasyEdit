@@ -5,6 +5,7 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 ## The short version
 
 - Lights and glows are finishing touches. A video takes one or two, at the moments that matter: a title, a reveal, the change of mood. Most shots get none.
+- An end card takes one or two light effects, with one beat: a flare or a shine, not both. A glow, a flare with its rings and a shine on one title fight over the same letters.
 - A light is a clip that draws light by itself, with no file: `add_clip` of type "light" on an overlay track after the footage's tracks and before the text. Give it blend "screen".
 - Pick the kind from what is in the shot: a flare where the sun or a lamp is, a leak over a warm memory, rays through a window, dust in a quiet room, embers near a fire, snow in winter, bokeh for a soft night or a product, sparks on a hit.
 - Keep it under the picture: opacity 0.5 to 0.9, and a fade in and out of 10 to 15 frames at 30 fps.
@@ -41,8 +42,10 @@ Start from the kind's own colors, the ones it starts in, unless the person wants
 | in | whole frames | 0 | how far into its own motion it starts |
 
 - transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
-- A field is a box the size of the frame about the clip's x and y (scale sizes it). Embers and sparks start in the lowest fifth of it and rise, so at y 0.5 they come up from the bottom of the frame. To start them over a fire higher up, move y up: at y 0.3 they start between about 60% and 80% of the way down the frame.
+- A field is a box the size of the frame, centred on the clip's x and y and scaled by its scale, motes and all: at scale 0.25 it is a quarter of the frame wide and a quarter high, and each mote is drawn at a quarter of its size. Embers and sparks spread across its whole width and start in about its lowest fifth: in a 16:9 frame at size 1, between y + 0.3 × scale and y + 0.55 × scale of the frame's height. So at y 0.5 and scale 1 they come up from the bottom of the frame, and at y 0.3 they start between about 60% and 85% of the way down.
+- To put embers or sparks on a fire rather than over the whole frame, set x to the fire's middle, scale to the fire's width as a share of the frame's width, and y to the flames minus about 0.4 × scale. Every mote then crowds into the smaller box, each one smaller, so lower density and raise size.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
+- At a cut where the next shot comes in with a crossfade, wipe, iris, blur, push, spin or custom transition, the shot before plays on under it for the transition's frames. A light over that shot that ends on the cut switches off while the shot still shows. Run the light on to the transition's end and give it a fade out of the same frames, so it leaves with the shot.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
 
 ## Placing a light
@@ -89,6 +92,7 @@ adjust.glow (0 to 1) on a video, an image, a nest or an adjustment layer blurs t
 
 - glowThreshold (0 to 1) is how bright a part must be to glow. Send it every time with glow: about 0.7 blooms only the highlights (street lights, the sun on water, a white shirt in the sun), and 0 makes the whole picture glow as a soft haze.
 - glowSpread (0 to 1) is how far the light reaches: 1.5% of the frame's shorter side at 0, 8% at 1.
+- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves that part out (invert true, topic "color-and-looks").
 
 A night street (c4) with its lamps blooming:
 
@@ -158,6 +162,9 @@ Look at the contact sheet if the editor is open: a flare's place, a leak's color
 ## Common mistakes
 
 - A light on every shot, or two lights at once. Keep them for the moments that matter.
+- A glow, a flare and a shine all on one end card. Pick one beat; a flare at density 0 draws no rings over the letters.
+- Embers left over the whole frame when the fire is a small part of it. Place and scale the field on the fire.
+- A light that ends on a cut the next shot blends in over, so it switches off while its shot still shows.
 - A light on the top track, over the titles and captions, so they glow too. Put the lights' track before the text tracks.
 - A light left at blend "normal", which lays its light on flat like paint. Use "screen", or "add" for a hotter light.
 - A flare with its source in the exact middle of the frame, which stacks its rings.

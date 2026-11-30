@@ -10,7 +10,9 @@ Read this when you add whooshes, impacts, risers or other sound effects, time th
 - Fewer is better. A whoosh on every cut is noise. Give a sound to the few moments that deserve weight: a title, a reveal, a big cut, the last frame.
 - Levels: a hit at about 1, a whoosh or a riser at 0.6 to 0.8 when someone is talking, a drone at 0.3 to 0.5 under a voice. The voice still comes first.
 - Phone speakers barely play the deepest sounds. For a short, use sfx:impact-hard, or lay it with sfx:impact-deep or sfx:sub-drop.
-- An echo or a reverb rings on after its clip ends. Use it on a trailer's big hit, and give that clip no fade out.
+- A trailer's loudest moment is its title hit. Pull the music down for the second or so before it and let the hit land alone.
+- Every big visual move gets a whoosh under it: a push, a whip, a title flying in. Give it enough level to be heard over the music, and duck the music a little under it and under each hit.
+- A reverb or an echo rings on after its clip ends. On a trailer's big hit use a reverb's tail, not an even echo, and give that clip no fade out.
 - You can't hear any of it. Say what you placed, where and how loud, and ask the person to listen once, and once on a phone.
 
 ## The kit
@@ -52,7 +54,7 @@ Use one with `add_media` and the id as asset_id (`{"asset_id":"sfx:impact-deep",
 The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
 
 - **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. At 30 fps that is the cut itself for every sound whose hit is at its start, but sfx:stinger (9 frames before it) and sfx:braam-low (1 frame before it).
-- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
+- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. Every big move wants one; a move with no sound under it plays as if something is missing. On a plain cut, it sounds like a mistake.
 - **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
 - **The stinger** has a short lead-in, so it starts before its moment.
 - **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
@@ -85,17 +87,31 @@ Then the sounds. A dark drone under the opening, faded in and out. A short whoos
 ]
 ```
 
-Then let the title's hit ring on past the cut with an echo:
+Then let the title's hit ring on past the cut in a hall:
 
 ```json
-{"op":"update_clip","clipId":"hit1","patch":{"sound":{"echo":0.3,"echoTime":0.3}}}
+{"op":"update_clip","clipId":"hit1","patch":{"sound":{"reverb":0.4,"reverbSize":0.9}}}
 ```
 
 What makes it work:
 
-- **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
+- **Space before a hit.** A hit lands harder after a moment of quiet. Before the end title's hit, take the music down over about the last second (30 frames at 30 fps), with volume keyframes on the music clip or its fadeOut, so the hit lands alone. Before a smaller hit, a dip of 10 to 15 frames is enough; bring the music back on the hit.
+- **The title is the loudest moment.** Nothing before the end title's hit should be louder than it. In one trailer the opening boom came out 2.7 dB louder than the end hit (-5.6 against -8.3 dB RMS), so the trailer peaked on its first cut. Save the biggest sound and the highest volume for the title, and turn earlier hits down.
+- **Whooshes that are heard.** In that trailer, whooshes at volume 0.8 over music at 0.5 rose only 2 to 4 dB above the music and were not heard as events, while the impacts that were heard rose 9 to 13 dB. With nobody talking, give a whoosh under a big move a volume of 1 or more, and duck the music under it (below).
 - **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
-- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound still playing at the project's end is cut off there: in that trailer a deep impact stopped at -23 dB, and a fadeOut of 24 frames ending on the last frame brought it down to -63 dB. A fadeOut takes the clip's echo or reverb with it.
+
+## Duck the music under effects
+
+The editor's Duck under speech counts only voices: a kit sound is never speech to it, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
+
+Say the race-day trailer has music m1 from frame 0 at volume 0.5. Under the whoosh on the whip (pass1, frames 83 to 97) it dips to 0.25 and comes back:
+
+```json
+{"op":"update_clip","clipId":"m1","patch":{"keyframes":{"volume":[{"at":74,"value":0.5},{"at":83,"value":0.25},{"at":97,"value":0.25},{"at":106,"value":0.5}]}}}
+```
+
+Send every dip in one list: a new list replaces the old one. Before the end title's hit, the keys take the music down and leave it there.
 
 ## Every kind on one project
 
@@ -115,7 +131,7 @@ On a project at 30 fps with an audio track a1: an impact whose hit lands on a cu
 
 A video or audio clip's sound field also places it in a space. Each part is off until set, and a patch changes only the parts you name.
 
-- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a trailer's hit or a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s.
+- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s. On a trailer's impact, use a reverb instead: evenly spaced repeats tied to no tempo sound like a cheap slap, as a 0.3 s echo on one trailer's impact did.
 - **reverb** (0 to 1) is how much of a room, with reverbSize (0 a small room to 1 a hall, 0.5 when left out). 0.2 to 0.4 puts a dry voice-over in a room; a hall of 0.7 to 1 suits one big trailer hit, not a voice.
 - **width** runs from -1 (one channel) through 0 (as recorded) to 1 (wide). -1 sits a stereo music bed behind a voice or fixes a recording heard on one side only. 0.3 to 0.6 widens a drone or a whoosh.
 - echoTime and reverbSize alone switch nothing on.
@@ -160,6 +176,9 @@ Then tell the person what you added, in times they can find: "A whoosh on the wh
 ## Common mistakes
 
 - A whoosh on every cut. Keep them for fast moves.
+- A push, a whip or a title flying in with no whoosh, or a whoosh so low under the music that nobody hears it.
+- An opening hit louder than the end title's, or music left at full under the title's hit.
+- A sound left running into the project's end with no fadeOut, so it is cut off loud.
 - Starting a whoosh or a riser on the cut, so its pass or its top comes late. Start it its hit before.
 - A riser with nothing on the cut it builds to.
 - A low hit (sfx:impact-deep, sfx:boom, sfx:sub-drop) alone in a short meant for phones, where it is barely heard.

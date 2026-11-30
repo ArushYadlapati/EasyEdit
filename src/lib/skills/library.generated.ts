@@ -870,6 +870,8 @@ A box in the business's own colors (ask the person for them) can look cleaner th
 
 Light text needs a dark shadow, outline or box, and dark text needs a light one. Never leave yellow or pastel text bare over footage you haven't seen.
 
+A small, thin, widely spaced line is the easiest to lose. In one trailer, a 34 px line with letterSpacing 0.45 over lit shop fronts lost whole letters, even with a soft shadow. Over bright or busy footage, make such a line larger and heavier, or give it something to sit on: a box, or a shadow dark and wide enough to show against the brightest part behind it.
+
 ## Motion: in, out and emphasis
 
 Set these on a text clip with \`update_clip\`, or put them in the clip when you build it with \`add_clip\`. Each one is replaced whole, and null removes it.
@@ -981,6 +983,11 @@ Once you have looked, take it away, with the id the Markers line shows in place 
 
 Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
 
+## A trailer's cards
+
+- Give every card one type system: one font, one weight and one look (the same gradient and glow), with a size for each role. Five cards in five treatments read as five different films.
+- The end title is the last beat. Let it build and shine, then hold it clean and still for at least 2 s (60 frames at 30 fps) before its way out starts, with the shine done before the hold. In one trailer the end title was readable for only 1.3 s and its date line for 0.8 s.
+
 ## Every look on one text
 
 On a project with a text x1 on track t1: a wide title kept on one line, a soft glow, letters rising out of a blur from the middle out, one shine, a whole designed title added in one op, and the first word in its own color:
@@ -1004,6 +1011,8 @@ On a project with a text x1 on track t1: a wide title kept on one line, a soft g
 - Too much to read: three lines of body text up for 2 s, or a 12-word hook with a typewriter in.
 - Fonts that drift away from the brand kit, or three fonts and four colors in one video.
 - White text with no shadow, outline or box over footage you haven't seen.
+- A small, thin, widely spaced line over bright footage with only a soft shadow under it.
+- An end title that fades out before it has held still for 2 s, or a shine still crossing it as it fades.
 - A left-aligned name tag left at x 0.5, so it starts right at the frame's edge.
 - A video or overlay track added with \`add_track\` and no index. It goes last, draws on top and hides the text, so give it an index below the text tracks.
 - Animations that use up the reading time, or emphasis on more than one line.
@@ -1335,7 +1344,7 @@ A soccer club reel at 30 fps: the music clip c5 starts at frame 0 and plays at 0
 \`\`\`
 
 - To make ducked music quieter overall, lower its track's volume instead of rewriting every keyframe.
-- The person can also select a music clip in the editor and press Duck under speech in its Sound section. It writes these keyframes for them and, where a file has captions, follows each word. It ducks under every other clip that has sound, so set b-roll's own sound to 0 first. Offer it when they'd rather click than wait.
+- The person can also select a music clip in the editor and press Duck under speech in its Sound section. It writes these keyframes for them and, where a file has captions, follows each word. It ducks under every other clip that has sound but the kit's sounds, which it never takes for speech, so set b-roll's own sound to 0 first, and duck under effects by hand (topic "sound-design"). Offer it when they'd rather click than wait.
 - A split keeps the keyframes on both pieces, so ducked music stays ducked.
 
 ## Separate a video's sound
@@ -1358,6 +1367,23 @@ At 30 fps, the cooking clip c2 starts at frame 90, runs 300 frames, plays at vol
 \`\`\`
 
 Now you can cut the picture to close-ups while the voice runs on, or duck and clean the voice without touching the shot.
+
+## A song shorter than the video
+
+Ask the person for a longer track first. If one has to repeat, never lay each copy from its top: the opening phrase then comes back at every join, mid-shot and on no bar.
+
+- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start. Ask for the tempo, as End on the beat says.
+- Two copies that overlap with a fadeOut and a fadeIn dip in the middle. A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full. A 15-frame overlap leaves a hole you can hear: a trailer's dipped about 6 dB at each join.
+- A long overlap, a bar or more, makes the dip slow enough to pass. Better, set both fades to 0 and key both volumes across the overlap, through 0.7 of the volume at its middle, which holds the level.
+
+A reel at 30 fps uses a 20-second song at 120 BPM, a bar of 60 frames, with a one-bar intro. m1 plays it at 0.8 from frame 0 to 600. m2, from in_seconds 2, starts at 540, over m1's last bar (540 − 60 = 480, eight bars after m1's start):
+
+\`\`\`json
+[
+  {"op":"update_clip","clipId":"m1","patch":{"fadeOut":0,"keyframes":{"volume":[{"at":540,"value":0.8},{"at":570,"value":0.56},{"at":599,"value":0}]}}},
+  {"op":"update_clip","clipId":"m2","patch":{"fadeIn":0,"keyframes":{"volume":[{"at":0,"value":0},{"at":30,"value":0.56},{"at":59,"value":0.8}]}}}
+]
+\`\`\`
 
 ## Clean up a voice
 
@@ -1423,6 +1449,7 @@ A band's tour teaser at 30 fps: the last cut lands on a downbeat at 26.0 s, wher
 - Working in seconds, or at 30 fps, when ops want whole frames at the project's fps (24, 25, 30, 50 or 60). \`list_assets\` counts frames at 30 fps, so work from its seconds.
 - Moving only half of a linked pair. Your ops move one clip at a time, so move or trim the picture and its sound together.
 - Searching stock for a whoosh or an impact the built-in kit already has.
+- A short song laid again and again from its top, with short fades at each join, so the same phrase restarts over a hole in the sound.
 - Sound effects squeezed onto the music's track. Clips on one track can't overlap, so give effects an audio track of their own.
 `,
   },
@@ -1442,7 +1469,9 @@ Read this when you add whooshes, impacts, risers or other sound effects, time th
 - Fewer is better. A whoosh on every cut is noise. Give a sound to the few moments that deserve weight: a title, a reveal, a big cut, the last frame.
 - Levels: a hit at about 1, a whoosh or a riser at 0.6 to 0.8 when someone is talking, a drone at 0.3 to 0.5 under a voice. The voice still comes first.
 - Phone speakers barely play the deepest sounds. For a short, use sfx:impact-hard, or lay it with sfx:impact-deep or sfx:sub-drop.
-- An echo or a reverb rings on after its clip ends. Use it on a trailer's big hit, and give that clip no fade out.
+- A trailer's loudest moment is its title hit. Pull the music down for the second or so before it and let the hit land alone.
+- Every big visual move gets a whoosh under it: a push, a whip, a title flying in. Give it enough level to be heard over the music, and duck the music a little under it and under each hit.
+- A reverb or an echo rings on after its clip ends. On a trailer's big hit use a reverb's tail, not an even echo, and give that clip no fade out.
 - You can't hear any of it. Say what you placed, where and how loud, and ask the person to listen once, and once on a phone.
 
 ## The kit
@@ -1484,7 +1513,7 @@ Use one with \`add_media\` and the id as asset_id (\`{"asset_id":"sfx:impact-dee
 The rule is always the same: start = the frame it should land on − its hit. What changes is where each kind's hit is.
 
 - **Impacts, booms and horns** hit at their start, so they start on the cut or on the frame a title lands. At 30 fps that is the cut itself for every sound whose hit is at its start, but sfx:stinger (9 frames before it) and sfx:braam-low (1 frame before it).
-- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. On a plain cut, it sounds like a mistake.
+- **Whooshes** pass in their middle. Start one its hit before the cut, so it passes on the cut. A short whoosh starts 7 frames before. It belongs on a fast move: a whip, a push, a slide, a title that flies in. Every big move wants one; a move with no sound under it plays as if something is missing. On a plain cut, it sounds like a mistake.
 - **Risers and the reverse swell** build to their end. Start one its hit before the cut, so it reaches its top on the cut and stops a couple of frames after. A riser almost always wants an impact on the same cut, so the build lands on something.
 - **The stinger** has a short lead-in, so it starts before its moment.
 - **Drones** have no hit. Lay one under a stretch, at a low level, with a fadeIn and a fadeOut of about a second (30 frames at 30 fps).
@@ -1517,17 +1546,31 @@ Then the sounds. A dark drone under the opening, faded in and out. A short whoos
 ]
 \`\`\`
 
-Then let the title's hit ring on past the cut with an echo:
+Then let the title's hit ring on past the cut in a hall:
 
 \`\`\`json
-{"op":"update_clip","clipId":"hit1","patch":{"sound":{"echo":0.3,"echoTime":0.3}}}
+{"op":"update_clip","clipId":"hit1","patch":{"sound":{"reverb":0.4,"reverbSize":0.9}}}
 \`\`\`
 
 What makes it work:
 
-- **Space before a hit.** A hit lands harder after a moment of quiet. Duck the music to almost nothing for the 10 to 15 frames before the big hit, with volume keyframes on the music clip, and bring it back on the hit.
+- **Space before a hit.** A hit lands harder after a moment of quiet. Before the end title's hit, take the music down over about the last second (30 frames at 30 fps), with volume keyframes on the music clip or its fadeOut, so the hit lands alone. Before a smaller hit, a dip of 10 to 15 frames is enough; bring the music back on the hit.
+- **The title is the loudest moment.** Nothing before the end title's hit should be louder than it. In one trailer the opening boom came out 2.7 dB louder than the end hit (-5.6 against -8.3 dB RMS), so the trailer peaked on its first cut. Save the biggest sound and the highest volume for the title, and turn earlier hits down.
+- **Whooshes that are heard.** In that trailer, whooshes at volume 0.8 over music at 0.5 rose only 2 to 4 dB above the music and were not heard as events, while the impacts that were heard rose 9 to 13 dB. With nobody talking, give a whoosh under a big move a volume of 1 or more, and duck the music under it (below).
 - **One hit per moment.** The impact and the sub drop are one hit in two layers. A third layer, or a horn on the same frame, only makes it louder, not bigger.
-- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound cut off by the project's end feels like a mistake.
+- **The ending.** The last sound ends on the project's last frame, or rings out on silence. A sound still playing at the project's end is cut off there: in that trailer a deep impact stopped at -23 dB, and a fadeOut of 24 frames ending on the last frame brought it down to -63 dB. A fadeOut takes the clip's echo or reverb with it.
+
+## Duck the music under effects
+
+The editor's Duck under speech counts only voices: a kit sound is never speech to it, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
+
+Say the race-day trailer has music m1 from frame 0 at volume 0.5. Under the whoosh on the whip (pass1, frames 83 to 97) it dips to 0.25 and comes back:
+
+\`\`\`json
+{"op":"update_clip","clipId":"m1","patch":{"keyframes":{"volume":[{"at":74,"value":0.5},{"at":83,"value":0.25},{"at":97,"value":0.25},{"at":106,"value":0.5}]}}}
+\`\`\`
+
+Send every dip in one list: a new list replaces the old one. Before the end title's hit, the keys take the music down and leave it there.
 
 ## Every kind on one project
 
@@ -1547,7 +1590,7 @@ On a project at 30 fps with an audio track a1: an impact whose hit lands on a cu
 
 A video or audio clip's sound field also places it in a space. Each part is off until set, and a patch changes only the parts you name.
 
-- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a trailer's hit or a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s.
+- **echo** (0 to 1) is how loud the repeats are, with echoTime (0.05 to 1.5 seconds between repeats, 0.3 when left out). On a shouted word, 0.2 to 0.4 at 0.2 to 0.4 s. On a trailer's impact, use a reverb instead: evenly spaced repeats tied to no tempo sound like a cheap slap, as a 0.3 s echo on one trailer's impact did.
 - **reverb** (0 to 1) is how much of a room, with reverbSize (0 a small room to 1 a hall, 0.5 when left out). 0.2 to 0.4 puts a dry voice-over in a room; a hall of 0.7 to 1 suits one big trailer hit, not a voice.
 - **width** runs from -1 (one channel) through 0 (as recorded) to 1 (wide). -1 sits a stereo music bed behind a voice or fixes a recording heard on one side only. 0.3 to 0.6 widens a drone or a whoosh.
 - echoTime and reverbSize alone switch nothing on.
@@ -1592,6 +1635,9 @@ Then tell the person what you added, in times they can find: "A whoosh on the wh
 ## Common mistakes
 
 - A whoosh on every cut. Keep them for fast moves.
+- A push, a whip or a title flying in with no whoosh, or a whoosh so low under the music that nobody hears it.
+- An opening hit louder than the end title's, or music left at full under the title's hit.
+- A sound left running into the project's end with no fadeOut, so it is cut off loud.
 - Starting a whoosh or a riser on the cut, so its pass or its top comes late. Start it its hit before.
 - A riser with nothing on the cut it builds to.
 - A low hit (sfx:impact-deep, sfx:boom, sfx:sub-drop) alone in a short meant for phones, where it is barely heard.
@@ -1668,7 +1714,7 @@ A few things to know:
 
 - frames runs from 1 to 600. If a clip's way in and way out add up to more than the clip's length, EasyEdit squeezes them to fit. A 20-frame clip can't hold two 15-frame transitions.
 - direction (slide, whip, wipe and push) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
-- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it.
+- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it. In the soft band the two shots are mixed as in a crossfade, so a soft wipe is a moving dissolve: the band is softness × the frame's width on a sideways wipe, and softness × half the frame's diagonal on an iris. Where people are on screen, keep softness at 0.15 or lower, or a face floats over the other shot; a wipe at 0.2 and an iris at 0.3 both ghosted faces in one trailer.
 - A dip's and a flash's color is hex. A dip defaults to black, "#000000"; white feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
 - Video, image, nest, shape and light clips take transitions. Shapes and lights take every kind except crossfade and push. Text uses animationIn and animationOut instead (see below). Audio clips and cameras take none.
 - Transitions only change the picture. The sound still cuts at the clip's edge. To soften it, set fadeIn and fadeOut on the clip's sound, in frames.
@@ -1680,6 +1726,8 @@ A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go fro
 - The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
+- A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.
+- A push between two videos or images smears both by itself, as one picture. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
 
 ## Setting them in EasyEdit
 
@@ -1913,6 +1961,8 @@ Before you hand it back, read the project with \`get_project\`. Each clip's line
 - Fading a Short in from black, or animating its first text in. Frame 0 should show the hook, and a 15-frame fade hides it for half a second.
 - A slide-in with nothing under it, so black shows behind the moving shot. Use a push at the cut, or put the incoming shot on an overlay track over the end of the last one.
 - A crossfade, wipe or push across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
+- A soft wipe or iris over faces, which ghost over the other shot, or a title that fades in before the transition has ended.
+- A motionBlur put on a push's shots to make it smear. It smears them by itself, and a higher motionBlur only makes the smear heavier.
 - Transitions longer than 20 frames in a fast edit, or a way in and way out longer than the clip itself, which EasyEdit then squeezes.
 - Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show. A camera that pulls back or pans shows them too.
 - Forgetting the sound: a fade to black while the music plays on at full volume. Set fadeOut on the clip and on the music too.
@@ -2426,6 +2476,7 @@ Read this when you add a lens flare, a light leak, rays, dust, sparks, embers, s
 ## The short version
 
 - Lights and glows are finishing touches. A video takes one or two, at the moments that matter: a title, a reveal, the change of mood. Most shots get none.
+- An end card takes one or two light effects, with one beat: a flare or a shine, not both. A glow, a flare with its rings and a shine on one title fight over the same letters.
 - A light is a clip that draws light by itself, with no file: \`add_clip\` of type "light" on an overlay track after the footage's tracks and before the text. Give it blend "screen".
 - Pick the kind from what is in the shot: a flare where the sun or a lamp is, a leak over a warm memory, rays through a window, dust in a quiet room, embers near a fire, snow in winter, bokeh for a soft night or a product, sparks on a hit.
 - Keep it under the picture: opacity 0.5 to 0.9, and a fade in and out of 10 to 15 frames at 30 fps.
@@ -2462,8 +2513,10 @@ Start from the kind's own colors, the ones it starts in, unless the person wants
 | in | whole frames | 0 | how far into its own motion it starts |
 
 - transform x and y is a flare's or rays' source, and the middle of the field for the others. scale, rotation and opacity work as on any clip, and so do keyframes on those five.
-- A field is a box the size of the frame about the clip's x and y (scale sizes it). Embers and sparks start in the lowest fifth of it and rise, so at y 0.5 they come up from the bottom of the frame. To start them over a fire higher up, move y up: at y 0.3 they start between about 60% and 80% of the way down the frame.
+- A field is a box the size of the frame, centred on the clip's x and y and scaled by its scale, motes and all: at scale 0.25 it is a quarter of the frame wide and a quarter high, and each mote is drawn at a quarter of its size. Embers and sparks spread across its whole width and start in about its lowest fifth: in a 16:9 frame at size 1, between y + 0.3 × scale and y + 0.55 × scale of the frame's height. So at y 0.5 and scale 1 they come up from the bottom of the frame, and at y 0.3 they start between about 60% and 85% of the way down.
+- To put embers or sparks on a fire rather than over the whole frame, set x to the fire's middle, scale to the fire's width as a share of the frame's width, and y to the flames minus about 0.4 × scale. Every mote then crowds into the smaller box, each one smaller, so lower density and raise size.
 - Lights take transitions except crossfade and push. A fade in and out is almost always right.
+- At a cut where the next shot comes in with a crossfade, wipe, iris, blur, push, spin or custom transition, the shot before plays on under it for the transition's frames. A light over that shot that ends on the cut switches off while the shot still shows. Run the light on to the transition's end and give it a fade out of the same frames, so it leaves with the shot.
 - Changing light alone changes only the kind. Send the new kind's colors with it, and the source's place for a flare or rays.
 
 ## Placing a light
@@ -2510,6 +2563,7 @@ adjust.glow (0 to 1) on a video, an image, a nest or an adjustment layer blurs t
 
 - glowThreshold (0 to 1) is how bright a part must be to glow. Send it every time with glow: about 0.7 blooms only the highlights (street lights, the sun on water, a white shirt in the sun), and 0 makes the whole picture glow as a soft haze.
 - glowSpread (0 to 1) is how far the light reaches: 1.5% of the frame's shorter side at 0, 8% at 1.
+- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves that part out (invert true, topic "color-and-looks").
 
 A night street (c4) with its lamps blooming:
 
@@ -2579,6 +2633,9 @@ Look at the contact sheet if the editor is open: a flare's place, a leak's color
 ## Common mistakes
 
 - A light on every shot, or two lights at once. Keep them for the moments that matter.
+- A glow, a flare and a shine all on one end card. Pick one beat; a flare at density 0 draws no rings over the letters.
+- Embers left over the whole frame when the fire is a small part of it. Place and scale the field on the fire.
+- A light that ends on a cut the next shot blends in over, so it switches off while its shot still shows.
 - A light on the top track, over the titles and captions, so they glow too. Put the lights' track before the text tracks.
 - A light left at blend "normal", which lays its light on flat like paint. Use "screen", or "add" for a hotter light.
 - A flare with its source in the exact middle of the frame, which stacks its rings.

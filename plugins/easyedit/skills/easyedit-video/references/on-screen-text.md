@@ -140,6 +140,8 @@ A box in the business's own colors (ask the person for them) can look cleaner th
 
 Light text needs a dark shadow, outline or box, and dark text needs a light one. Never leave yellow or pastel text bare over footage you haven't seen.
 
+A small, thin, widely spaced line is the easiest to lose. In one trailer, a 34 px line with letterSpacing 0.45 over lit shop fronts lost whole letters, even with a soft shadow. Over bright or busy footage, make such a line larger and heavier, or give it something to sit on: a box, or a shadow dark and wide enough to show against the brightest part behind it.
+
 ## Motion: in, out and emphasis
 
 Set these on a text clip with `update_clip`, or put them in the clip when you build it with `add_clip`. Each one is replaced whole, and null removes it.
@@ -251,6 +253,11 @@ Once you have looked, take it away, with the id the Markers line shows in place 
 
 Check that the title sits inside the frame, that it reads against what is under it, and that nothing else is on screen with it. The frames are small, so a thin outline or a faint glow may not show; trust the numbers for those. Then tell the person what you made and where, for example: "The title RACE DAY comes in at 0:03, builds letter by letter from the middle, shines once and fades at 0:07. Its gold, glow and spacing are in the Text section if you want them quieter."
 
+## A trailer's cards
+
+- Give every card one type system: one font, one weight and one look (the same gradient and glow), with a size for each role. Five cards in five treatments read as five different films.
+- The end title is the last beat. Let it build and shine, then hold it clean and still for at least 2 s (60 frames at 30 fps) before its way out starts, with the shine done before the hold. In one trailer the end title was readable for only 1.3 s and its date line for 0.8 s.
+
 ## Every look on one text
 
 On a project with a text x1 on track t1: a wide title kept on one line, a soft glow, letters rising out of a blur from the middle out, one shine, a whole designed title added in one op, and the first word in its own color:
@@ -274,6 +281,8 @@ On a project with a text x1 on track t1: a wide title kept on one line, a soft g
 - Too much to read: three lines of body text up for 2 s, or a 12-word hook with a typewriter in.
 - Fonts that drift away from the brand kit, or three fonts and four colors in one video.
 - White text with no shadow, outline or box over footage you haven't seen.
+- A small, thin, widely spaced line over bright footage with only a soft shadow under it.
+- An end title that fades out before it has held still for 2 s, or a shine still crossing it as it fades.
 - A left-aligned name tag left at x 0.5, so it starts right at the frame's edge.
 - A video or overlay track added with `add_track` and no index. It goes last, draws on top and hides the text, so give it an index below the text tracks.
 - Animations that use up the reading time, or emphasis on more than one line.

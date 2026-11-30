@@ -61,7 +61,7 @@ A few things to know:
 
 - frames runs from 1 to 600. If a clip's way in and way out add up to more than the clip's length, EasyEdit squeezes them to fit. A 20-frame clip can't hold two 15-frame transitions.
 - direction (slide, whip, wipe and push) is the way the clip moves: "left" enters from the right, moving left. For a pair, give the outgoing clip's transitionOut and the incoming clip's transitionIn the same direction, so the motion carries through the cut.
-- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it.
+- A wipe and an iris take softness, 0 for a hard edge to 1, 0.15 when left out. No other kind takes it. In the soft band the two shots are mixed as in a crossfade, so a soft wipe is a moving dissolve: the band is softness × the frame's width on a sideways wipe, and softness × half the frame's diagonal on an iris. Where people are on screen, keep softness at 0.15 or lower, or a face floats over the other shot; a wipe at 0.2 and an iris at 0.3 both ghosted faces in one trailer.
 - A dip's and a flash's color is hex. A dip defaults to black, "#000000"; white feels lighter and suits a bakery or a wedding. A brand color only works when it's dark or calm.
 - Video, image, nest, shape and light clips take transitions. Shapes and lights take every kind except crossfade and push. Text uses animationIn and animationOut instead (see below). Audio clips and cameras take none.
 - Transitions only change the picture. The sound still cuts at the clip's edge. To soften it, set fadeIn and fadeOut on the clip's sound, in frames.
@@ -73,6 +73,8 @@ A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go fro
 - The outgoing clip keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
+- A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.
+- A push between two videos or images smears both by itself, as one picture. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
 
 ## Setting them in EasyEdit
 
@@ -306,6 +308,8 @@ Before you hand it back, read the project with `get_project`. Each clip's line l
 - Fading a Short in from black, or animating its first text in. Frame 0 should show the hook, and a 15-frame fade hides it for half a second.
 - A slide-in with nothing under it, so black shows behind the moving shot. Use a push at the cut, or put the incoming shot on an overlay track over the end of the last one.
 - A crossfade, wipe or push across a gap or between two tracks. The incoming clip has to start on the exact frame the outgoing one ends, on the same track, or it comes in over whatever is under it.
+- A soft wipe or iris over faces, which ghost over the other shot, or a title that fades in before the transition has ended.
+- A motionBlur put on a push's shots to make it smear. It smears them by itself, and a higher motionBlur only makes the smear heavier.
 - Transitions longer than 20 frames in a fast edit, or a way in and way out longer than the clip itself, which EasyEdit then squeezes.
 - Full-frame video zoomed below scale 1, or a zoomed clip moved more than (scale − 1) ÷ 2, so black edges show. A camera that pulls back or pans shows them too.
 - Forgetting the sound: a fade to black while the music plays on at full volume. Set fadeOut on the clip and on the music too.

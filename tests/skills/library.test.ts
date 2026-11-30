@@ -9,7 +9,7 @@ import { ECHO_SECONDS, ECHO_SECONDS_MAX, ECHO_SECONDS_MIN, RING_SECONDS_MAX } fr
 import { BUILT_IN_SOUNDS, builtInSound } from "@/lib/audio/sfx-catalogue";
 import { FILM_LOOKS, filmLookPatch } from "@/lib/color/film-looks";
 import { GLOW_REACH_LEAST, GLOW_REACH_MOST } from "@/lib/color/glow";
-import { VOICE_CLEANUP } from "@/lib/editor/sound";
+import { DUCK_LEVEL, DUCK_RAMP_SECONDS, VOICE_CLEANUP, duckOps } from "@/lib/editor/sound";
 import { freezeFrameOps } from "@/lib/editor/speed";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
@@ -59,8 +59,12 @@ import {
   EXAMPLE_WIPE,
   GLOW_EXAMPLES,
 } from "@/lib/mcp/guide-examples";
-import { FROM_BEFORE, GLOW_WIDE } from "@/lib/render/effects";
+import { fadeCurve, fadeGain } from "@/lib/render/clip-sound";
+import { drawFrame, drawnClips, tailAt } from "@/lib/render/compositor";
+import { DEFAULT_SOFTNESS, FROM_BEFORE, GLOW_WIDE } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
+import { drawLight } from "@/lib/render/lights";
+import { cutToWipe } from "@/lib/render/wipe";
 import {
   ADJUST_KEYS,
   Adjust,
@@ -85,11 +89,14 @@ import {
   prepareOps,
   sourceRange,
   takesDepth,
+  volumeAt,
+  type LightClip,
   type MediaClip,
   type TimelineDoc,
   type TrackKind,
 } from "@/lib/timeline";
 import { sampleDoc } from "../editor/fixtures";
+import { fakeCtx, type Call } from "../render/fake-ctx";
 import { lastKeyEases } from "../helpers/last-key-eases";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 import { andList, defaultEaseGroups } from "../helpers/transition-eases";
@@ -1018,6 +1025,177 @@ describe("what the topics say about looking and about a trailer, held to the cod
     expect(safeWidth).toBe(1728);
     const width = (spacing: number) => Math.round("RACE DAY".length * 160 * (0.45 + spacing));
     expect(disk.topics["on-screen-text"]).toContain(`about 8 × 160 × (0.45 + 0.35) = ${width(0.35).toLocaleString("en")} px wide, and ${width(0.45).toLocaleString("en")} at the 0.45 step 4 opens it to: well inside the ${safeWidth.toLocaleString("en")} px of the safe area`);
+  });
+});
+
+describe("what the topics teach from a trailer's review, held to the code", () => {
+  const named = (calls: Call[], name: string) => calls.filter((call) => call[0] === name);
+  // The one line of a topic that starts so.
+  const topicLine = (id: string, start: string) => {
+    const line = disk.topics[id].split("\n").find((l) => l.startsWith(start));
+    expect(line, `${id}: ${start}`).toBeDefined();
+    return line!;
+  };
+  // The sample project (c1 0–30, then c2 on v1) with c2 wiped in at the cut over 12 frames, and a lights track.
+  const WIPE = 12;
+  const wiped = (more: unknown[] = []) =>
+    runOps(sampleDoc(), [
+      { op: "update_clip", clipId: "c2", patch: { transitionIn: { kind: "wipe", frames: WIPE, direction: "left" } } },
+      { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
+      ...more,
+    ]);
+  const embers = (extra: Record<string, unknown>) => ({ op: "add_clip", trackId: "lights", clip: { id: "e1", type: "light", light: "embers", seed: 1, color: "#ff7a2a", start: 0, blend: "screen", transform: { ...DEFAULT_TRANSFORM }, ...extra } });
+  const drawnAt = (doc: TimelineDoc, frame: number) => drawnClips(doc, frame).map(({ clip, tail }) => `${clip.id}${tail ? " tail" : ""}`);
+
+  it("run a light over a shot on to the end of the transition the next shot blends in with, as the shot plays on under it and the light does not", () => {
+    // The bullet's first sentence names the kinds; a later one gives the light a fade.
+    const [kinds] = topicLine("light-and-effects", "- At a cut where the next shot comes in with").split(/(?<=\.) /);
+    expect(new Set(TransitionKind.options.filter((kind) => new RegExp(`\\b${kind}\\b`).test(kinds)))).toEqual(FROM_BEFORE);
+    // A light that ends on the cut is gone while the shot before still plays under the wipe.
+    const ending = wiped([embers({ duration: 30 })]);
+    expect(drawnAt(ending, 29)).toContain("e1");
+    for (let frame = 30; frame < 30 + WIPE; frame++) expect(drawnAt(ending, frame), `${frame}`).toEqual(expect.arrayContaining(["c1 tail"]));
+    expect(drawnAt(ending, 30)).not.toContain("e1");
+    // Run on the wipe's frames past the cut with a fade out of as many, it is there until the shot has gone, and no longer.
+    const carried = wiped([embers({ duration: 30 + WIPE, transitionOut: { kind: "fade", frames: WIPE } })]);
+    for (let frame = 30; frame < 30 + WIPE; frame++) expect(drawnAt(carried, frame), `${frame}`).toEqual(expect.arrayContaining(["c1 tail", "e1"]));
+    expect(drawnAt(carried, 30 + WIPE)).not.toContain("c1 tail");
+    expect(drawnAt(carried, 30 + WIPE)).not.toContain("e1");
+  });
+
+  it("place embers and sparks by the field's x, y and scale, as the drawing does: born between y + 0.3 and y + 0.55 of scale in 16:9 at size 1, across the field's width", () => {
+    expect(disk.topics["light-and-effects"]).toContain("between y + 0.3 × scale and y + 0.55 × scale of the frame's height");
+    expect(disk.topics["light-and-effects"]).toContain("y to the flames minus about 0.4 × scale");
+    // The frame moves the light's own space to its x and y and scales it by its scale, motes and all.
+    const doc = runOps(createEmptyDoc("long_16x9"), [
+      { op: "add_track", track: { id: "lights", kind: "overlay", name: "Lights" }, index: 1 },
+      { op: "add_clip", trackId: "lights", clip: { id: "e1", type: "light", light: "embers", seed: 1, color: "#ff7a2a", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM, x: 0.3, y: 0.6, scale: 0.25 } } },
+    ]);
+    const onFrame = fakeCtx();
+    (onFrame.ctx as unknown as { canvas: unknown }).canvas = { width: 1920, height: 1080 };
+    drawFrame(onFrame.ctx, doc, 10, { finish: null, makeLayer: () => null });
+    expect(named(onFrame.calls, "translate")[0]).toEqual(["translate", 0.3 * 1920, 0.6 * 1080]);
+    expect(named(onFrame.calls, "scale")[0]).toEqual(["scale", 0.25, 0.25]);
+    // In its own space, a 1920 × 1080 frame at size 1: one mote followed frame by frame (600 a second, so it moves
+    // little between two), and where it is on the first frame of each new life.
+    const H = 1080;
+    const births = (kind: "embers" | "sparks", speed: number) => {
+      const found: { x: number; y: number }[] = [];
+      for (let seed = 1; seed <= 30; seed++) {
+        const clip = { id: "l1", type: "light", light: kind, seed, color: "#ff7a2a", start: 0, duration: 1200, speed, density: 1 / lightMotes({ light: kind, density: 1 }), transform: { ...DEFAULT_TRANSFORM } } as LightClip;
+        let last: { x: number; y: number } | null = null;
+        for (let frame = 0; frame < 1200; frame++) {
+          const { ctx, calls } = fakeCtx();
+          drawLight(ctx, { width: 1920, height: H, fps: 600 }, clip, frame, clip.transform);
+          // An ember is three dots, its body the second; a spark is moved to its place.
+          const arcs = named(calls, "arc");
+          const at = kind === "embers" ? (arcs.length === 3 ? arcs[1] : null) : (named(calls, "translate")[0] ?? null);
+          if (!at) continue;
+          const now = { x: at[1] as number, y: at[2] as number };
+          // Within a life it moves well under a hundredth of the frame's height a frame; a jump is the next life.
+          if (last && Math.hypot(now.x - last.x, now.y - last.y) > H / 100) found.push(now);
+          last = now;
+        }
+      }
+      return found;
+    };
+    for (const [kind, speed] of [["embers", 4], ["sparks", 1]] as const) {
+      const born = births(kind, speed);
+      expect(born.length, kind).toBeGreaterThan(30);
+      const ys = born.map(({ y }) => y / H);
+      expect(Math.min(...ys), kind).toBeGreaterThanOrEqual(0.3 - 0.005);
+      expect(Math.min(...ys), kind).toBeLessThan(0.33);
+      expect(Math.max(...ys), kind).toBeLessThanOrEqual(0.55 + 1e-6);
+      expect(Math.max(...ys), kind).toBeGreaterThan(0.52);
+      // Across the whole width of the field: from near one side to near the other, and little past either.
+      const xs = born.map(({ x }) => x / 1920);
+      expect(Math.min(...xs), kind).toBeLessThan(-0.35);
+      expect(Math.max(...xs), kind).toBeGreaterThan(0.35);
+      expect(Math.max(...xs.map(Math.abs)), kind).toBeLessThan(0.56);
+      // So the middle of where they are born is about 0.4 of scale below y.
+      expect((Math.min(...ys) + Math.max(...ys)) / 2, kind).toBeCloseTo(0.4, 1);
+    }
+  });
+
+  it("keep a wipe's and an iris's softness low over faces, with the band each draws at a softness", () => {
+    expect(DEFAULT_SOFTNESS).toBe(0.15);
+    const topic = disk.topics["transitions-and-motion"];
+    expect(topic).toContain(`0 for a hard edge to 1, ${DEFAULT_SOFTNESS} when left out`);
+    expect(topic).toContain(`keep softness at ${DEFAULT_SOFTNESS} or lower`);
+    expect(topic).toContain("the band is softness × the frame's width on a sideways wipe, and softness × half the frame's diagonal on an iris");
+    const doc = { width: 1280, height: 720 };
+    const edge = fakeCtx();
+    cutToWipe(edge.ctx, doc, { shape: "edge", direction: "left", along: 0.5, softness: 0.2, ahead: false }, 1);
+    const [, x0, y0, x1, y1] = named(edge.calls, "createLinearGradient")[0] as [string, number, number, number, number];
+    expect(Math.hypot(x1 - x0, y1 - y0)).toBeCloseTo(0.2 * doc.width);
+    const iris = fakeCtx();
+    cutToWipe(iris.ctx, doc, { shape: "circle", open: 0.6, softness: 0.3 }, 1);
+    const [, , , inner, , , outer] = named(iris.calls, "createRadialGradient")[0] as [string, number, number, number, number, number, number];
+    expect(outer - inner).toBeCloseTo((0.3 * Math.hypot(doc.width, doc.height)) / 2);
+  });
+
+  it("start a title meant for the incoming shot on the frame the transition ends, the cut plus its frames", () => {
+    expect(disk.topics["transitions-and-motion"]).toContain("starts on the frame the transition ends, the cut plus its frames");
+    const doc = wiped();
+    const v1 = doc.tracks[0];
+    const c2 = clipOf(doc, "c2");
+    expect(tailAt(v1, c2, 30 + WIPE - 1)?.id).toBe("c1");
+    expect(tailAt(v1, c2, 30 + WIPE)).toBeNull();
+  });
+
+  it("duck the music under effects by hand, timed as Duck under speech times a voice, to half where it goes to a quarter, since it never takes a kit sound for speech", () => {
+    const topic = disk.topics["sound-design"];
+    expect(DUCK_LEVEL).toBe(1 / 4);
+    expect(Math.round(DUCK_RAMP_SECONDS * 30)).toBe(9);
+    expect(topic).toContain(`to about half the music's volume (${Math.round(-20 * Math.log10(0.5))} dB), not the quarter Duck under speech goes to under words, and take about ${DUCK_RAMP_SECONDS} s (9 frames at 30 fps)`);
+    expect(disk.topics["music-and-sound"]).toContain("but the kit's sounds, which it never takes for speech");
+    // The race-day music and the whoosh on the whip (pass1, 83 for 15 frames, from the trailer's own example).
+    const [dip] = blocksOf(sectionOf("sound-design", "Duck the music under effects")) as { patch: { keyframes: { volume: { at: number; value: number }[] } } }[];
+    const audio = (id: string, assetId: string, start: number, duration: number, volume: number) => ({ id, type: "audio", assetId, start, duration, in: 0, speed: 1, volume, transform: { ...DEFAULT_TRANSFORM } });
+    const project = (over: string) =>
+      runOps(createEmptyDoc("long_16x9"), [
+        { op: "add_track", track: { id: "a2", kind: "audio", name: "Audio 2" } },
+        { op: "add_clip", trackId: "a1", clip: audio("m1", "song", 0, 900, 0.5) },
+        { op: "add_clip", trackId: "a2", clip: audio("pass1", over, 83, 15, 1) },
+      ]);
+    expect(duckOps(project("sfx:whoosh-short"), ["m1"])).toEqual({ ok: false, why: "silent" });
+    const byEditor = duckOps(project("voice"), ["m1"]);
+    expect(byEditor.ok).toBe(true);
+    const editorKeys = byEditor.ok ? (byEditor.ops[0] as unknown as typeof dip).patch.keyframes.volume : [];
+    const keys = dip.patch.keyframes.volume;
+    expect(keys.map((k) => k.at)).toEqual(editorKeys.map((k) => k.at));
+    expect(keys.map((k) => k.value)).toEqual([0.5, 0.25, 0.25, 0.5]);
+    expect(editorKeys.map((k) => k.value)).toEqual([0.5, Math.round(0.5 * DUCK_LEVEL * 100) / 100, Math.round(0.5 * DUCK_LEVEL * 100) / 100, 0.5]);
+    const d = runOps(project("sfx:whoosh-short"), [dip]);
+    expect(lineOf(d, "m1")).toContain(" kf.volume=74:0.5,83:0.25,97:0.25,106:0.5");
+  });
+
+  it("repeat a short song with its bars lined up, and key the crossfade, which holds the level where two faded copies dip about 9 dB", () => {
+    const topic = disk.topics["music-and-sound"];
+    expect(fadeCurve(0.5)).toBe(1 / 4);
+    expect(Math.round(-10 * Math.log10(2 * fadeCurve(0.5) ** 2))).toBe(9);
+    expect(topic).toContain("A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full.");
+    expect(topic).toContain("A reel at 30 fps uses a 20-second song at 120 BPM, a bar of 60 frames, with a one-bar intro. m1 plays it at 0.8 from frame 0 to 600. m2, from in_seconds 2, starts at 540, over m1's last bar (540 − 60 = 480, eight bars after m1's start):");
+    const bar = ((4 * 60) / 120) * 30;
+    expect(bar).toBe(60);
+    expect((540 - 2 * 30) / bar).toBe(8);
+    const [ops] = blocksOf(sectionOf("music-and-sound", "A song shorter than the video"));
+    const audio = (id: string, start: number, duration: number, inFrames: number) => ({ id, type: "audio", assetId: "song", start, duration, in: inFrames, speed: 1, volume: 0.8, fadeIn: 15, fadeOut: 15, transform: { ...DEFAULT_TRANSFORM } });
+    const d = runOps(createEmptyDoc("long_16x9"), [
+      { op: "add_track", track: { id: "a2", kind: "audio", name: "Audio 2" } },
+      { op: "add_clip", trackId: "a1", clip: audio("m1", 0, 600, 0) },
+      { op: "add_clip", trackId: "a2", clip: audio("m2", 540, 360, 60) },
+      ops,
+    ]);
+    const [m1, m2] = [clipOf(d, "m1"), clipOf(d, "m2")] as MediaClip[];
+    expect([m1.fadeOut, m2.fadeIn]).toEqual([0, 0]);
+    // Against one copy at full: never a decibel under across the overlap, and level at its middle.
+    const level = (frame: number) => 10 * Math.log10((volumeAt(m1, frame) ** 2 + volumeAt(m2, frame) ** 2) / 0.8 ** 2);
+    for (let frame = 540; frame < 600; frame++) expect(level(frame), `${frame}`).toBeGreaterThan(-1);
+    expect(Math.abs(level(570))).toBeLessThan(0.1);
+    // The same overlap with a fade out and a fade in of its 60 frames: about 9 dB down at its middle.
+    const faded = 10 * Math.log10((0.8 * fadeGain(570, 600, 0, 60)) ** 2 / 0.8 ** 2 + (0.8 * fadeGain(30, 360, 60, 0)) ** 2 / 0.8 ** 2);
+    expect(Math.round(-faded)).toBe(9);
   });
 });
 

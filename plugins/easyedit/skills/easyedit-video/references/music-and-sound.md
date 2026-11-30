@@ -134,7 +134,7 @@ A soccer club reel at 30 fps: the music clip c5 starts at frame 0 and plays at 0
 ```
 
 - To make ducked music quieter overall, lower its track's volume instead of rewriting every keyframe.
-- The person can also select a music clip in the editor and press Duck under speech in its Sound section. It writes these keyframes for them and, where a file has captions, follows each word. It ducks under every other clip that has sound, so set b-roll's own sound to 0 first. Offer it when they'd rather click than wait.
+- The person can also select a music clip in the editor and press Duck under speech in its Sound section. It writes these keyframes for them and, where a file has captions, follows each word. It ducks under every other clip that has sound but the kit's sounds, which it never takes for speech, so set b-roll's own sound to 0 first, and duck under effects by hand (topic "sound-design"). Offer it when they'd rather click than wait.
 - A split keeps the keyframes on both pieces, so ducked music stays ducked.
 
 ## Separate a video's sound
@@ -157,6 +157,23 @@ At 30 fps, the cooking clip c2 starts at frame 90, runs 300 frames, plays at vol
 ```
 
 Now you can cut the picture to close-ups while the voice runs on, or duck and clean the voice without touching the shot.
+
+## A song shorter than the video
+
+Ask the person for a longer track first. If one has to repeat, never lay each copy from its top: the opening phrase then comes back at every join, mid-shot and on no bar.
+
+- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start. Ask for the tempo, as End on the beat says.
+- Two copies that overlap with a fadeOut and a fadeIn dip in the middle. A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full. A 15-frame overlap leaves a hole you can hear: a trailer's dipped about 6 dB at each join.
+- A long overlap, a bar or more, makes the dip slow enough to pass. Better, set both fades to 0 and key both volumes across the overlap, through 0.7 of the volume at its middle, which holds the level.
+
+A reel at 30 fps uses a 20-second song at 120 BPM, a bar of 60 frames, with a one-bar intro. m1 plays it at 0.8 from frame 0 to 600. m2, from in_seconds 2, starts at 540, over m1's last bar (540 − 60 = 480, eight bars after m1's start):
+
+```json
+[
+  {"op":"update_clip","clipId":"m1","patch":{"fadeOut":0,"keyframes":{"volume":[{"at":540,"value":0.8},{"at":570,"value":0.56},{"at":599,"value":0}]}}},
+  {"op":"update_clip","clipId":"m2","patch":{"fadeIn":0,"keyframes":{"volume":[{"at":0,"value":0},{"at":30,"value":0.56},{"at":59,"value":0.8}]}}}
+]
+```
 
 ## Clean up a voice
 
@@ -222,4 +239,5 @@ A band's tour teaser at 30 fps: the last cut lands on a downbeat at 26.0 s, wher
 - Working in seconds, or at 30 fps, when ops want whole frames at the project's fps (24, 25, 30, 50 or 60). `list_assets` counts frames at 30 fps, so work from its seconds.
 - Moving only half of a linked pair. Your ops move one clip at a time, so move or trim the picture and its sound together.
 - Searching stock for a whoosh or an impact the built-in kit already has.
+- A short song laid again and again from its top, with short fades at each join, so the same phrase restarts over a hole in the sound.
 - Sound effects squeezed onto the music's track. Clips on one track can't overlap, so give effects an audio track of their own.
