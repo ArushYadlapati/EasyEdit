@@ -1,0 +1,287 @@
+import { describe, expect, it } from "vitest";
+import { applyTo, multiply, placement, type Matrix } from "@/lib/render/affine";
+import { drawFrame, drawnClips, type ResolvedSource } from "@/lib/render/compositor";
+import { thumbnailFrame } from "@/lib/render/thumbnail-frame";
+import { effectiveTransform } from "@/lib/timeline/keyframes";
+import { DEFAULT_TRANSFORM, cameraMatrix, cameraView, type CameraClip, type Clip, type TimelineDoc, type Track, type Transform } from "@/lib/timeline";
+import { text, video } from "../editor/fixtures";
+import { fakeCtx, type Call } from "./fake-ctx";
+import { landing, placedFrame, type Placed } from "./placed-ctx";
+
+// What a camera does to the frame: every clip on the tracks under its own is drawn where the camera's move, at the
+// clip's own depth, puts it; nothing else changes.
+
+const W = 1920;
+const H = 1080;
+const at = (x: number, y: number, extra: Partial<Transform> = {}): Transform => ({ ...DEFAULT_TRANSFORM, x, y, ...extra });
+const image = (id: string, start: number, duration: number, extra: Record<string, unknown> = {}) => ({ ...video(id, start, duration, extra), type: "image", assetId: id }) as Clip;
+const camera = (id: string, start: number, duration: number, extra: Partial<CameraClip> = {}): CameraClip => ({ id, type: "camera", start, duration, transform: { ...DEFAULT_TRANSFORM }, ...extra });
+const track = (id: string, clips: Clip[], extra: Partial<Track> = {}): Track => ({ id, kind: "overlay", name: id, muted: false, hidden: false, locked: false, clips, ...extra });
+const project = (tracks: Track[]): TimelineDoc => ({ schemaVersion: 1, format: "long_16x9", width: W, height: H, fps: 30, tracks });
+
+// Each picture is a thing of its own, the size of the frame, so where it lands can be followed.
+const pictures = new Map<string, ResolvedSource>();
+const pictureOf = (id: string): ResolvedSource => {
+  if (!pictures.has(id)) pictures.set(id, { image: { picture: id } as unknown as CanvasImageSource, width: W, height: H });
+  return pictures.get(id)!;
+};
+
+// Draws a frame k times the project's size, every layer it asks for kept to follow pictures through.
+function draw(d: TimelineDoc, frame: number, k = 1) {
+  const placed = placedFrame(W, H, k);
+  drawFrame(placed.frame.ctx, d, frame, { resolveSource: (clip) => pictureOf(clip.assetId), finish: null, makeLayer: placed.makeLayer });
+  const lands = (id: string, x: number, y: number) => landing(placed.frame, placed.layers.values() as Iterable<Placed>, pictureOf(id).image, pictureOf(id), x, y);
+  return { ...placed, lands };
+}
+
+// Where a point of a full-frame picture placed at t lands on a frame k times the project's size, under a camera's move.
+function expected(t: Transform, move: Matrix, k: number, px: number, py: number) {
+  const onFrame = multiply({ a: k, b: 0, c: 0, d: k, e: 0, f: 0 }, multiply(move, placement(t, { width: W, height: H })));
+  return applyTo(onFrame, px - W / 2, py - H / 2);
+}
+const CORNERS: [number, number][] = [[0, 0], [W, 0], [W, H], [0, H], [W / 2, H / 2]];
+
+// Every call made on the frame itself. layered: layers are handed out (each a fake of its own, whose calls are not
+// counted), as an adjustment layer needs one.
+function callsOf(d: TimelineDoc, frame: number, layered = false): Call[] {
+  const made = fakeCtx();
+  (made.ctx as unknown as { canvas: unknown }).canvas = { width: W, height: H };
+  const layer = () => {
+    const one = fakeCtx();
+    (one.ctx as unknown as { canvas: unknown }).canvas = { width: W, height: H };
+    return one.ctx;
+  };
+  drawFrame(made.ctx, d, frame, { resolveSource: (clip) => pictureOf(clip.assetId), finish: null, makeLayer: layered ? layer : () => null });
+  return made.calls;
+}
+
+describe("three pictures at depths 0, 1 and 2 under a keyed pan and zoom", () => {
+  const panning = camera("k1", 0, 60, { keyframes: { x: [{ at: 0, value: 0.5 }, { at: 59, value: 0.7 }], scale: [{ at: 0, value: 1 }, { at: 59, value: 1.5 }] } });
+  const pinned = image("pin", 0, 60, { depth: 0, transform: at(0.3, 0.3, { scale: 0.25 }) });
+  const middle = image("mid", 0, 60, { transform: at(0.5, 0.5, { scale: 0.25 }) });
+  const near = image("near", 0, 60, { depth: 2, transform: at(0.7, 0.7, { scale: 0.25 }) });
+  const d = project([track("v1", [pinned]), track("v2", [middle]), track("v3", [near]), track("cam", [panning])]);
+
+  it("each lands where the camera's move at its own depth puts it, at every frame and at any canvas size", () => {
+    for (const frame of [0, 20, 40, 59]) {
+      const view = cameraView(panning, effectiveTransform(panning, frame), frame, d);
+      for (const k of [1, 0.5]) {
+        const drawn = draw(d, frame, k);
+        for (const [clip, depth] of [[pinned, 0], [middle, 1], [near, 2]] as const) {
+          for (const [x, y] of CORNERS) {
+            const got = drawn.lands(clip.id, x, y)!;
+            const want = expected(clip.transform, cameraMatrix(view, depth, d), k, x, y);
+            expect(got.x, `${clip.id} frame ${frame} k ${k}`).toBeCloseTo(want.x, 6);
+            expect(got.y, `${clip.id} frame ${frame} k ${k}`).toBeCloseTo(want.y, 6);
+          }
+        }
+      }
+    }
+  });
+
+  it("moves each by its share: the pinned one not at all, the near one twice the middle one's pan and the square of its zoom", () => {
+    const middleOf = (frame: number, id: string) => draw(d, frame, 1).lands(id, W / 2, H / 2)!;
+    const widthOf = (frame: number, id: string) => {
+      const drawn = draw(d, frame, 1);
+      return drawn.lands(id, W, H / 2)!.x - drawn.lands(id, 0, H / 2)!.x;
+    };
+    // At the first frame the camera is at rest: everything is where it was.
+    expect(middleOf(0, "pin")).toEqual({ x: 0.3 * W, y: 0.3 * H });
+    expect(middleOf(0, "mid")).toEqual({ x: 0.5 * W, y: 0.5 * H });
+    // At the last the camera looks 0.2 of the frame to the right and is half as close again.
+    expect(middleOf(59, "pin")).toEqual({ x: 0.3 * W, y: 0.3 * H });
+    expect(widthOf(59, "pin")).toBeCloseTo(0.25 * W, 9);
+    expect(middleOf(59, "mid").x).toBeCloseTo(W / 2 - 0.2 * W * 1.5, 6);
+    expect(widthOf(59, "mid")).toBeCloseTo(0.25 * W * 1.5, 6);
+    expect(middleOf(59, "near").x).toBeCloseTo(W / 2 + (0.2 - 0.2 * 2) * W * 1.5 ** 2, 6);
+    expect(widthOf(59, "near")).toBeCloseTo(0.25 * W * 1.5 ** 2, 6);
+  });
+});
+
+describe("which clips a camera moves", () => {
+  it("only those on the tracks under its own, while it is on, and not while its track is hidden", () => {
+    const under = image("under", 0, 90, { transform: at(0.5, 0.5, { scale: 0.5 }) });
+    const over = image("over", 0, 90, { transform: at(0.5, 0.5, { scale: 0.5 }) });
+    const look = camera("k1", 0, 60, { transform: at(0.6, 0.5) });
+    const d = project([track("v1", [under]), track("cam", [look]), track("v2", [over])]);
+    expect(draw(d, 10).lands("under", W / 2, H / 2)!.x).toBeCloseTo(0.4 * W, 9);
+    expect(draw(d, 10).lands("over", W / 2, H / 2)!.x).toBe(0.5 * W);
+    expect(draw(d, 70).lands("under", W / 2, H / 2)!.x).toBe(0.5 * W);
+    const hidden = project([track("v1", [under]), track("cam", [look], { hidden: true }), track("v2", [over])]);
+    expect(draw(hidden, 10).lands("under", W / 2, H / 2)!.x).toBe(0.5 * W);
+  });
+
+  it("text, shapes and lights move with it as pictures do", () => {
+    const look = camera("k1", 0, 60, { transform: at(0.6, 0.5, { scale: 2 }) });
+    const words = text("x1", 0, 60, { transform: at(0.5, 0.25) });
+    const shape = { id: "s1", type: "shape", shape: "rect", width: 100, height: 100, stroke: null, strokeWidth: 1, dash: "solid", fill: "#ff0000", start: 0, duration: 60, transform: at(0.25, 0.5) } as Clip;
+    const lit = { id: "l1", type: "light", light: "flare", seed: 3, color: "#ffffff", start: 0, duration: 60, transform: at(0.75, 0.75) } as Clip;
+    const still = callsOf(project([track("t1", [words]), track("s1", [shape]), track("o1", [lit])]), 10);
+    const moved = callsOf(project([track("t1", [words]), track("s1", [shape]), track("o1", [lit]), track("cam", [look])]), 10);
+    const places = (calls: Call[]) => calls.filter(([name]) => name === "translate" || name === "scale");
+    // Each is placed where the camera puts it: x = 0.5 + (x - 0.6) * 2, and twice its size. (A light then draws its
+    // own parts with moves of its own, the same with the camera as without.)
+    expect(places(moved).slice(0, 6)).toEqual([
+      ["translate", (0.5 + (0.5 - 0.6) * 2) * W, 0.5 * H - 0.25 * H * 2],
+      ["scale", 2, 2],
+      ["translate", (0.5 + (0.25 - 0.6) * 2) * W, 0.5 * H],
+      ["scale", 2, 2],
+      ["translate", (0.5 + (0.75 - 0.6) * 2) * W, 0.5 * H + 0.25 * H * 2],
+      ["scale", 2, 2],
+    ].map(([name, ...rest]) => [name, ...rest.map((n) => expect.closeTo(n as number, 6))]));
+    expect(places(moved).slice(6)).toEqual(places(still).slice(6));
+  });
+
+  it("captions, adjustment layers and a dip stay where they are on the frame", () => {
+    const look = camera("k1", 0, 60, { transform: at(0.7, 0.4, { scale: 2, rotation: 10 }) });
+    // A video that is moved, with a dip and with captions; then the captions' track, an adjustment layer with a mask,
+    // the camera, and a picture in front of it that it does not move.
+    const talk = video("talk", 0, 60, { assetId: "talk", captions: true, transitionIn: { kind: "dip", frames: 20 } });
+    const layer = { id: "j1", type: "adjustment", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM }, adjust: { brightness: 0.2 }, mask: { shape: "rect", x: 0.3, y: 0.3, width: 0.2, height: 0.2, feather: 0, invert: false } } as Clip;
+    const scene = (cameras: Track[]): TimelineDoc => ({
+      ...project([track("v0", [talk]), { ...track("cap", []), kind: "caption" }, track("j", [layer]), ...cameras, track("v2", [image("over", 0, 60)])]),
+      captions: { transcripts: { talk: [{ t: "hello", s: 0, e: 900 }, { t: "there", s: 900, e: 1800 }] } },
+    });
+    const without = callsOf(scene([]), 5, true);
+    const withCamera = callsOf(scene([track("cam", [look])]), 5, true);
+    // The video at the back is moved; everything drawn after it is drawn exactly as without the camera.
+    const after = (calls: Call[]) => calls.slice(calls.findIndex(([name], i) => name === "restore" && i > calls.findIndex(([n]) => n === "drawImage")) + 1);
+    expect(withCamera.slice(0, -after(withCamera).length)).not.toEqual(without.slice(0, -after(without).length));
+    expect(after(withCamera)).toEqual(after(without));
+    expect(after(without).some(([name]) => name === "fillText")).toBe(true);
+    expect(after(without).filter(([name]) => name === "drawImage").length).toBe(2);
+    expect(after(without).some(([name, ...args]) => name === "fillRect" && args[2] === W && args[3] === H)).toBe(true);
+  });
+});
+
+describe("a camera with nothing to do", () => {
+  const scene = (extra: Track[] = []) => project([track("v1", [image("a", 0, 60, { transform: at(0.4, 0.6, { scale: 0.5, rotation: 8 }) })]), track("t1", [text("x1", 0, 60)]), ...extra]);
+
+  it("draws the frame call for call as with no camera: at rest, not on yet, or with every clip at depth 0", () => {
+    const plain = callsOf(scene(), 10);
+    expect(callsOf(scene([track("cam", [camera("k1", 0, 60)])]), 10)).toEqual(plain);
+    expect(callsOf(scene([track("cam", [camera("k1", 30, 60, { transform: at(0.7, 0.2, { scale: 3 }) })])]), 10)).toEqual(plain);
+    const pinned = project([track("v1", [image("a", 0, 60, { depth: 0, transform: at(0.4, 0.6, { scale: 0.5, rotation: 8 }) })]), track("t1", [text("x1", 0, 60, { depth: 0 })]), track("cam", [camera("k1", 0, 60, { transform: at(0.7, 0.2, { scale: 3, rotation: 30 }), shake: { amount: 1 } })])]);
+    expect(callsOf(pinned, 10)).toEqual(plain);
+  });
+
+  it("is never drawn, never the outgoing clip of a crossfade, and never the thumbnail's frame", () => {
+    const d = project([track("v1", [camera("k1", 0, 30), video("c2", 30, 30, { transitionIn: { kind: "crossfade", frames: 10 } })]), track("v2", [image("late", 90, 60)])]);
+    expect(drawnClips(d, 35).map(({ clip, tail }) => `${clip.id}${tail ? " tail" : ""}`)).toEqual(["c2"]);
+    expect(drawnClips(d, 10)).toEqual([]);
+    expect(thumbnailFrame(project([track("v1", [camera("k1", 0, 300)]), track("v2", [image("late", 90, 60)])]))).toBe(120);
+  });
+});
+
+describe("a camera's shake", () => {
+  it("moves what it films a little, differently from one frame to the next, and the same each time a frame is drawn", () => {
+    const shaky = camera("k1", 0, 90, { shake: { amount: 1 } });
+    const d = project([track("v1", [image("a", 0, 90, { transform: at(0.5, 0.5, { scale: 0.5 }) })]), track("cam", [shaky])]);
+    const middle = (frame: number) => draw(d, frame).lands("a", W / 2, H / 2)!;
+    const seen = [10, 11, 12, 40].map(middle);
+    for (const p of seen) {
+      expect(Math.abs(p.x - W / 2)).toBeLessThanOrEqual(0.02 * H + 1e-9);
+      expect(Math.abs(p.y - H / 2)).toBeLessThanOrEqual(0.02 * H + 1e-9);
+    }
+    expect(new Set(seen.map((p) => `${p.x},${p.y}`)).size).toBe(4);
+    expect(middle(11)).toEqual(seen[1]);
+  });
+});
+
+describe("a nest under a camera", () => {
+  const nest = (inner: Clip[], extra: Record<string, unknown> = {}): Clip =>
+    ({
+      id: "n1",
+      type: "nest",
+      start: 0,
+      duration: 60,
+      in: 0,
+      volume: 1,
+      transform: { ...DEFAULT_TRANSFORM },
+      tracks: inner.map((clip, i) => ({ id: `nt${i}`, kind: "overlay", name: `Inner ${i}`, muted: false, hidden: false, locked: false, clips: [clip] })),
+      ...extra,
+    }) as Clip;
+
+  it("is moved as one picture: what it holds is drawn where it sits inside it, once, and the whole moved by the camera", () => {
+    const view = { x: 0.6, y: 0.45, zoom: 1.5, roll: 12 };
+    const look = camera("k1", 0, 60, { transform: at(view.x, view.y, { scale: view.zoom, rotation: view.roll }) });
+    const held = image("held", 0, 60, { transform: at(0.3, 0.6, { scale: 0.4 }) });
+    const d = project([track("v1", [nest([held], { depth: 0.5 })]), track("cam", [look])]);
+    for (const k of [1, 0.5]) {
+      const drawn = draw(d, 10, k);
+      for (const [x, y] of CORNERS) {
+        const got = drawn.lands("held", x, y)!;
+        const want = expected(held.transform, cameraMatrix(view, 0.5, d), k, x, y);
+        expect(got.x, `k ${k}`).toBeCloseTo(want.x, 6);
+        expect(got.y, `k ${k}`).toBeCloseTo(want.y, 6);
+      }
+    }
+  });
+
+  it("a camera inside a nest moves what the nest holds under it, and nothing outside the nest", () => {
+    const outside = image("outside", 0, 60, { transform: at(0.5, 0.5, { scale: 0.3 }) });
+    const held = image("held", 0, 60, { transform: at(0.5, 0.5, { scale: 0.3 }) });
+    const look = camera("k1", 0, 60, { transform: at(0.65, 0.5) });
+    const d = project([track("v1", [outside]), track("v2", [nest([held, look])])]);
+    const drawn = draw(d, 10);
+    expect(drawn.lands("held", W / 2, H / 2)!.x).toBeCloseTo(0.35 * W, 9);
+    expect(drawn.lands("outside", W / 2, H / 2)!.x).toBe(0.5 * W);
+  });
+});
+
+describe("motion blur under a camera", () => {
+  const blurred = (cam: CameraClip) => project([track("v1", [image("a", 0, 60, { motionBlur: 1, transform: at(0.5, 0.5, { scale: 0.3 }) })]), track("cam", [cam])]);
+
+  it("sees the camera's move as the clip's own: a clip that is still in itself is blurred while the camera pans", () => {
+    const panning = camera("k1", 0, 60, { keyframes: { x: [{ at: 0, value: 0.3 }, { at: 59, value: 0.7 }] } });
+    expect(draw(blurred(panning), 30).asked).toContain("motion-spread");
+    // A camera that holds still blurs nothing.
+    expect(draw(blurred(camera("k1", 0, 60, { transform: at(0.7, 0.4, { scale: 2 }) })), 30).asked).not.toContain("motion-spread");
+    // A hold is a jump: on the frame a held camera jumps, the clip is drawn once, where it lands.
+    const jumping = camera("k1", 0, 60, { keyframes: { x: [{ at: 0, value: 0.3, ease: "hold" }, { at: 30, value: 0.7 }] } });
+    expect(draw(blurred(jumping), 30).asked).not.toContain("motion-spread");
+    expect(draw(blurred(jumping), 30).lands("a", W / 2, H / 2)!.x).toBeCloseTo(0.3 * W, 9);
+  });
+
+  it("each copy is placed where the camera had the clip at that moment of the shutter", () => {
+    const panning = camera("k1", 0, 60, { keyframes: { x: [{ at: 0, value: 0.3 }, { at: 60, value: 0.9 }] } });
+    const drawn = draw(blurred(panning), 30);
+    const spread = drawn.layers.get("motion-spread")!;
+    // The clip sits inside the frame, so it is painted once and placed again for each moment: the copies' moves are
+    // the camera's pan between those moments, 0.01 of the frame a frame here, the other way.
+    const moves = spread.drawn.map((one) => one.m.e);
+    expect(Math.max(...moves) - Math.min(...moves)).toBeGreaterThan(0.009 * W * ((moves.length - 1) / moves.length));
+    expect(Math.max(...moves) - Math.min(...moves)).toBeLessThanOrEqual(0.01 * W);
+  });
+});
+
+describe("a push with motion blur under a camera", () => {
+  it("lays the old clip's floor under the line where the camera shows it", () => {
+    const view = { x: 0.55, y: 0.5, zoom: 1.2, roll: 10 };
+    const look = camera("k1", 0, 90, { transform: at(view.x, view.y, { scale: view.zoom, rotation: view.roll }) });
+    const pushed = (cameras: Track[]) =>
+      project([track("v1", [image("A", 0, 30, { motionBlur: 0.5 }), image("B", 30, 30, { motionBlur: 0.5, transitionIn: { kind: "push", frames: 10 } })]), ...cameras]);
+    const transforms = (calls: Call[]) => calls.filter(([name]) => name === "transform");
+    const m = cameraMatrix(view, 1, pushed([]));
+    const under = callsOf(pushed([track("cam", [look])]), 35, true);
+    const strip = under.findIndex(([name]) => name === "rect");
+    expect(under[strip - 2]).toEqual(["transform", m.a, m.b, m.c, m.d, m.e, m.f]);
+    expect(under.slice(strip + 1, strip + 3).map(([name]) => name)).toEqual(["clip", "setTransform"]);
+    expect(transforms(callsOf(pushed([]), 35, true))).toEqual([]);
+  });
+});
+
+describe("a whip under a zooming camera", () => {
+  it("is smeared as far as the camera draws its move, its zoom counted in", () => {
+    const whip = (zoom: number) =>
+      project([track("v1", [image("a", 0, 60, { transitionIn: { kind: "whip", frames: 8 } })]), track("cam", [camera("k1", 0, 60, { transform: at(0.5, 0.5, { scale: zoom }) })])]);
+    // The furthest one step of the smear moves the picture: drawImage(picture, ±half, 0) (the other draws stretch its
+    // edge pixels).
+    const reach = (zoom: number) => {
+      const layers = draw(whip(zoom), 3).layers;
+      const steps = [...layers.get("motion")!.drawn, ...layers.get("motion-spread")!.drawn].filter((one) => one.args.length === 2);
+      return Math.max(...steps.map((one) => Math.abs(one.args[0])));
+    };
+    expect(reach(2)).toBeCloseTo(2 * reach(1), 6);
+  });
+});

@@ -4,11 +4,11 @@ import { expandNests, nestClips } from "@/lib/timeline/nest";
 
 // A clip that puts something in the picture: a video, image or text clip visible at some point (a fade in from
 // opacity 0 counts), and text that is not blank. A light is not one: a frame of light alone says nothing of a project.
-// Nor is a nest whose pictures are all lights.
+// Nor is a nest whose pictures are all lights. A camera draws nothing at all.
 function shows(clip: Clip): boolean {
-  if (clip.type === "audio" || clip.type === "placeholder" || clip.type === "light" || !mayShow(clip)) return false;
+  if (clip.type === "audio" || clip.type === "placeholder" || clip.type === "light" || clip.type === "camera" || !mayShow(clip)) return false;
   if (clip.type === "nest") {
-    const pictures = nestClips(clip).filter((held) => held.type !== "audio");
+    const pictures = nestClips(clip).filter((held) => held.type !== "audio" && held.type !== "camera");
     return pictures.length === 0 || pictures.some((held) => held.type !== "light");
   }
   return clip.type !== "text" || clip.text.trim() !== "";
