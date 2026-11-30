@@ -23,6 +23,7 @@ export type SearchAction =
   | { kind: "track"; track: TrackKind }
   | { kind: "adjustment" }
   | { kind: "light"; light: LightKind }
+  | { kind: "camera" }
   | { kind: "panel"; side: PanelSide; tab: string }
   | { kind: "settings"; page: SettingsPage }
   | { kind: "safe-zones" }
@@ -192,7 +193,7 @@ const LIGHT_WORDS: Record<LightKind, string[]> = {
 const PANEL_WORDS: Record<string, string[]> = {
   text: ["titles", "presets", "heading"],
   media: ["upload", "import", "files", "library", "video", "image", "photo", "audio", "music", "assets"],
-  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays"],
+  builtin: ["builtin", "included", "ready-made", "elements", "adjustment layer", "layers", "lights", "lens flare", "light leak", "light rays", "particles", "overlays", "camera"],
   brand: ["brand", "colors", "colours", "fonts", "logo", "kit"],
   inspect: ["properties", "position", "size", "opacity", "volume", "details", "transform"],
   activity: ["history", "changes", "log", "who", "edits"],
@@ -404,6 +405,17 @@ export function searchItems(input: SearchInput): SearchItem[] {
           ...(FOLDED_LIGHTS.includes(kind) && { findOnly: true }),
         });
       }
+      // After the lights, a camera, added at the playhead. Not found by a push, which is a transition's; a push in finds
+      // the camera's section.
+      items.push({
+        id: "camera",
+        label: "Add camera",
+        group: "Add",
+        names: ["camera"],
+        keywords: ["parallax", "pan", "zoom", "pull back", "dolly", "roll", "shake", "handheld", "depth", "2.5d", "move"],
+        action: { kind: "camera" },
+        disabled: editBlocked,
+      });
       const full = input.trackCount >= LIMITS.tracksPerProject;
       for (const { kind, label } of TRACKS) {
         items.push({

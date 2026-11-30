@@ -283,12 +283,13 @@ describe("adding a light", () => {
 
   it("the timeline's menu adds one, greyed where it has no room and for a viewer", () => {
     const row = laneMenu(makeStore().getState(), false, "v1");
-    expect(row.at(-1)).toEqual({ id: "light", label: "Add light", disabled: false, edit: true });
-    expect(row.at(-2)).toMatchObject({ id: "adjustment-layer", separatorBefore: true });
-    expect(laneMenu(makeStore({ canEdit: false }).getState(), false, null).at(-1)).toMatchObject({ id: "light", disabled: true });
+    const at = row.findIndex((e) => e.id === "light");
+    expect(row[at]).toEqual({ id: "light", label: "Add light", disabled: false, edit: true });
+    expect(row[at - 1]).toMatchObject({ id: "adjustment-layer", separatorBefore: true });
+    expect(laneMenu(makeStore({ canEdit: false }).getState(), false, null).find((e) => e.id === "light")).toMatchObject({ id: "light", disabled: true });
     const d = sampleDoc();
     while (d.tracks.length < LIMITS.tracksPerProject) d.tracks.push({ id: `extra${d.tracks.length}`, kind: "audio", name: `Extra ${d.tracks.length}`, muted: false, hidden: false, locked: false, clips: [] });
-    expect(laneMenu(makeStore({ doc: d }).getState(), false, null).at(-1)).toMatchObject({ id: "light", disabled: true });
+    expect(laneMenu(makeStore({ doc: d }).getState(), false, null).find((e) => e.id === "light")).toMatchObject({ id: "light", disabled: true });
   });
 
   describe("in the search", () => {

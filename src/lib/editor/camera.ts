@@ -1,11 +1,23 @@
 import { applyTo, invert, type Matrix } from "@/lib/render/affine";
 import { cameraMatrix, cameraOver, cameraView, camerasAt, depthOf, isCamera, takesDepth, throughCamera, type CameraView } from "@/lib/timeline/camera";
 import { effectiveTransform } from "@/lib/timeline/keyframes";
+import { DEFAULT_TRANSFORM } from "@/lib/timeline/presets";
 import type { Clip, TimelineDoc, Transform } from "@/lib/timeline";
+import { addInFrontOps, type FrontPlan } from "./adjustment";
 import type { Point } from "./board";
 
-// The editor's side of cameras: whether a clip has a camera in front of it, and where the board shows a clip a camera
-// moves.
+// The editor's side of cameras: adding one, whether a clip has a camera in front of it, and where the board shows a
+// clip a camera moves.
+
+// How long a new camera lasts, where it has the room.
+export const CAMERA_SECONDS = 5;
+
+// A new camera starting at the frame, looking at the middle at its own size, so nothing moves until it is set. It goes
+// in front of every picture as an adjustment layer does (addInFrontOps): it moves the pictures under it, and the text
+// and shapes in front of it stay where they are.
+export function addCameraOps(doc: TimelineDoc, frame: number, ids: { clip: string; track: string }): FrontPlan {
+  return addInFrontOps(doc, frame, ids, CAMERA_SECONDS, (duration) => ({ id: ids.clip, type: "camera" as const, start: frame, duration, transform: { ...DEFAULT_TRANSFORM } }));
+}
 
 // Whether a camera sits on a track in front of the clip's own, at any time: only then can a camera move it, so only
 // then has its Depth anything to do. A clip a camera never moves (captions, an adjustment layer, a camera) has none.

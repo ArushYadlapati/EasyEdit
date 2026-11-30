@@ -7,7 +7,7 @@ import { FADE, FOCUS_RING, cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { LogoMark } from "@/components/ui/logo";
 import { Menu } from "@/components/ui/menu";
-import { addAdjustmentLayer, addLight, addText, addTrack } from "@/lib/editor/actions";
+import { addAdjustmentLayer, addCamera, addLight, addText, addTrack } from "@/lib/editor/actions";
 import { addGuideInMiddle } from "@/lib/editor/add-centred";
 import { editMenu, topMenuInput, viewMenu, type MenuEntry, type TopMenuInput, guideLinkOf, helpMenu, type GuideLink } from "@/lib/editor/menus";
 import { searchItems, type PanelSide, type SearchItem, type SettingsPage } from "@/lib/editor/search";
@@ -156,6 +156,8 @@ export function TopBar({
         return void addAdjustmentLayer(store);
       case "light":
         return void addLight(store, action.light);
+      case "camera":
+        return void addCamera(store);
       case "timeline-file":
         return setTimelineFile(action.mode);
       case "panel":

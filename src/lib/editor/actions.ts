@@ -52,6 +52,7 @@ import { nestOps, unnestOps } from "./nest";
 import { freezeFrameOps, rampOps, reverseOps, type RampId } from "./speed";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
 import { addAdjustmentOps } from "./adjustment";
+import { addCameraOps } from "./camera";
 import { addLightOps } from "./lights";
 import { findClip, type EditorStore } from "./store";
 import type { BrandFonts } from "@/lib/brand/types";
@@ -95,6 +96,21 @@ export function addAdjustmentLayer(store: EditorStore): string | null {
     return null;
   }
   if (!state.edit(plan.ops, "add adjustment layer").ok) return null;
+  state.select([plan.clipId]);
+  return plan.clipId;
+}
+
+// Puts a camera at the playhead, in front of every picture, and selects it, so where it looks, its zoom and its roll can
+// be set and keyed right away. Returns its id.
+export function addCamera(store: EditorStore): string | null {
+  const state = store.getState();
+  if (!state.canEdit) return null;
+  const plan = addCameraOps(state.doc, state.playhead, { clip: nanoid(10), track: nanoid(10) });
+  if (!plan.ok) {
+    state.notify("error", MESSAGES.noRoomForCamera);
+    return null;
+  }
+  if (!state.edit(plan.ops, "add camera").ok) return null;
   state.select([plan.clipId]);
   return plan.clipId;
 }

@@ -3,6 +3,7 @@ import { docDuration, isCropped, isNest, type LightKind, type MediaClip, type Tr
 import { splitIntoLinesOps } from "@/lib/captions/actions";
 import { addAdjustmentOps } from "./adjustment";
 import { addLightOps } from "./lights";
+import { addCameraOps } from "./camera";
 import { duplicateTrackOps, reorderTrackOps, splitOps } from "./commands";
 import { soundClipsOf } from "./sound";
 import { nestOps } from "./nest";
@@ -270,7 +271,7 @@ export function clipMenu(state: EditorState): MenuEntry[] {
   ];
 }
 
-export type LaneMenuId = "paste" | "track-duplicate" | "track-remove" | "adjustment-layer" | "light" | "add-video" | "add-overlay" | "add-text" | "add-audio" | "add-caption" | "add-shape";
+export type LaneMenuId = "paste" | "track-duplicate" | "track-remove" | "adjustment-layer" | "light" | "camera" | "add-video" | "add-overlay" | "add-text" | "add-audio" | "add-caption" | "add-shape";
 
 // The kind of light the timeline's menu adds.
 export const LANE_LIGHT: LightKind = "flare";
@@ -313,6 +314,8 @@ export function laneMenu(state: EditorState, canPaste: boolean, trackId: string 
   entries.push(entry("adjustment-layer", "Add adjustment layer", !addAdjustmentOps(doc, state.playhead, { clip: "new", track: "new" }).ok, { separatorBefore: true }));
   // A light goes in the same way. The menu adds a lens flare, the first of the kinds; its Kind in Inspect picks another.
   entries.push(entry("light", "Add light", !addLightOps(doc, state.playhead, LANE_LIGHT, { clip: "new", track: "new" }, 0).ok));
+  // And a camera, which moves the pictures under it.
+  entries.push(entry("camera", "Add camera", !addCameraOps(doc, state.playhead, { clip: "new", track: "new" }).ok));
   return entries;
 }
 
