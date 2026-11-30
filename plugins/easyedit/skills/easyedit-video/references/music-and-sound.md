@@ -162,7 +162,7 @@ Now you can cut the picture to close-ups while the voice runs on, or duck and cl
 
 Ask the person for a longer track first. If one has to repeat, never lay each copy from its top: the opening phrase then comes back at every join, mid-shot and on no bar.
 
-- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start. Ask for the tempo, as End on the beat says.
+- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start minus its in. Ask for the tempo, as End on the beat says.
 - Two copies that overlap with a fadeOut and a fadeIn dip in the middle. A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full. A 15-frame overlap leaves a hole you can hear: a trailer's dipped about 6 dB at each join.
 - A long overlap, a bar or more, makes the dip slow enough to pass. Better, set both fades to 0 and key both volumes across the overlap, through 0.7 of the volume at its middle, which holds the level.
 

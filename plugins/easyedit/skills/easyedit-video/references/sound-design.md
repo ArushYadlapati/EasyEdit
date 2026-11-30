@@ -103,7 +103,7 @@ What makes it work:
 
 ## Duck the music under effects
 
-The editor's Duck under speech counts only voices: a kit sound is never speech to it, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
+The editor's Duck under speech never takes a kit sound for speech, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
 
 Say the race-day trailer has music m1 from frame 0 at volume 0.5. Under the whoosh on the whip (pass1, frames 83 to 97) it dips to 0.25 and comes back:
 
@@ -171,7 +171,7 @@ Read the project with `get_project`. Each sound shows asset="sfx:…", its start
 - a riser has something landing on its cut;
 - the last sound ends by the project's last frame.
 
-Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that echoes, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
+Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that rings on, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 

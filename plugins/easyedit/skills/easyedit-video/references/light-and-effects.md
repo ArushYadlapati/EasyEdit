@@ -92,7 +92,7 @@ adjust.glow (0 to 1) on a video, an image, a nest or an adjustment layer blurs t
 
 - glowThreshold (0 to 1) is how bright a part must be to glow. Send it every time with glow: about 0.7 blooms only the highlights (street lights, the sun on water, a white shirt in the sun), and 0 makes the whole picture glow as a soft haze.
 - glowSpread (0 to 1) is how far the light reaches: 1.5% of the frame's shorter side at 0, 8% at 1.
-- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves that part out (invert true, topic "color-and-looks").
+- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves out that part and the reach of its bloom (invert true, topic "color-and-looks").
 
 A night street (c4) with its lamps blooming:
 

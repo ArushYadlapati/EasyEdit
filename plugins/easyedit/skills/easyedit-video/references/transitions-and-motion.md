@@ -74,7 +74,7 @@ A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go fro
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
 - A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.
-- A push between two videos or images smears both by itself, as one picture. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
+- A push between two videos or images smears both by itself, as one picture, when neither is tilted and the two share one opacity and blend. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
 
 ## Setting them in EasyEdit
 

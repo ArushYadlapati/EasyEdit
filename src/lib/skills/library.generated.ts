@@ -1372,7 +1372,7 @@ Now you can cut the picture to close-ups while the voice runs on, or duck and cl
 
 Ask the person for a longer track first. If one has to repeat, never lay each copy from its top: the opening phrase then comes back at every join, mid-shot and on no bar.
 
-- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start. Ask for the tempo, as End on the beat says.
+- Lay each later copy on the next audio track, over the end of the one before, with in_seconds on a bar line past the song's intro. Start it so its bars fall on the first copy's: its start minus its in a whole number of bars after the first copy's start minus its in. Ask for the tempo, as End on the beat says.
 - Two copies that overlap with a fadeOut and a fadeIn dip in the middle. A fade's curve is x squared, so half way through each is at a quarter of its level and the two together about 9 dB under one copy at full. A 15-frame overlap leaves a hole you can hear: a trailer's dipped about 6 dB at each join.
 - A long overlap, a bar or more, makes the dip slow enough to pass. Better, set both fades to 0 and key both volumes across the overlap, through 0.7 of the volume at its middle, which holds the level.
 
@@ -1562,7 +1562,7 @@ What makes it work:
 
 ## Duck the music under effects
 
-The editor's Duck under speech counts only voices: a kit sound is never speech to it, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
+The editor's Duck under speech never takes a kit sound for speech, so the music keeps its level under every whoosh and hit. Duck it under them yourself with keyframes.volume on the music clip, where at counts from the music clip's start. Go down a little, to about half the music's volume (6 dB), not the quarter Duck under speech goes to under words, and take about 0.3 s (9 frames at 30 fps) to go down and to come back, as it does.
 
 Say the race-day trailer has music m1 from frame 0 at volume 0.5. Under the whoosh on the whip (pass1, frames 83 to 97) it dips to 0.25 and comes back:
 
@@ -1630,7 +1630,7 @@ Read the project with \`get_project\`. Each sound shows asset="sfx:…", its sta
 - a riser has something landing on its cut;
 - the last sound ends by the project's last frame.
 
-Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that echoes, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
+Then tell the person what you added, in times they can find: "A whoosh on the whip at 0:03, a riser into the title with a hit on it at 0:08 that rings on, and the low horn on the end card. Listen once with headphones and once on a phone." People can undo any change from the editor's Activity list.
 
 ## Common mistakes
 
@@ -1727,7 +1727,7 @@ A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go fro
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, or the clips on different tracks, they bring the clip in over whatever is under it, as a fade does, and a push is a slide in.
 - A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.
-- A push between two videos or images smears both by itself, as one picture. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
+- A push between two videos or images smears both by itself, as one picture, when neither is tilted and the two share one opacity and blend. It needs no motionBlur, and it needs a whoosh under it (topic "sound-design").
 
 ## Setting them in EasyEdit
 
@@ -2563,7 +2563,7 @@ adjust.glow (0 to 1) on a video, an image, a nest or an adjustment layer blurs t
 
 - glowThreshold (0 to 1) is how bright a part must be to glow. Send it every time with glow: about 0.7 blooms only the highlights (street lights, the sun on water, a white shirt in the sun), and 0 makes the whole picture glow as a soft haze.
 - glowSpread (0 to 1) is how far the light reaches: 1.5% of the frame's shorter side at 0, 8% at 1.
-- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves that part out (invert true, topic "color-and-looks").
+- On footage the threshold catches the brightest small things first: a guitar's shine, chrome, a white shoe. In one trailer a glow at threshold 0.55 bloomed a guitar into a white patch that pulled the eye off the faces. Raise glowThreshold until it stops, or put the glow on an adjustment layer over the shot with a mask that leaves out that part and the reach of its bloom (invert true, topic "color-and-looks").
 
 A night street (c4) with its lamps blooming:
 
