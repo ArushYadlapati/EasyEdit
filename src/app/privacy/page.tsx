@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <LegalContents sections={SECTIONS} />
         <article className={LEGAL_ARTICLE}>
           <h1 className={LEGAL_TITLE}>Privacy</h1>
-          <p className="text-sm text-(--h-muted)">Last updated November 26, 2026.</p>
+          <p className="text-sm text-(--h-muted)">Last updated November 29, 2026.</p>
 
           <LegalH2>What we collect</LegalH2>
           <p>
@@ -38,8 +38,8 @@ export default function PrivacyPage() {
           </p>
           <p>
             It also keeps what you make in a space: your projects (their names, their timelines and the text in them), a small picture of each
-            project for the dashboard, the history of every change and who made it (Activity), review comments, named versions, folders, pins,
-            templates and the brand kit. It notes which projects you opened and when, for your Recent list, and what you have selected in a
+            project for the dashboard, a sheet of small frames from the project for connected AI agents to look at, the history of every
+            change and who made it (Activity), review comments, named versions, folders, pins, templates and the brand kit. It notes which projects you opened and when, for your Recent list, and what you have selected in a
             project you have open, so the people editing with you can see it.
           </p>
           <p>
@@ -62,8 +62,9 @@ export default function PrivacyPage() {
             EasyEdit can see only that folder.
           </p>
           <p>
-            In a Personal space you can keep media in a folder on your computer instead of in Drive. Those files stay on that computer, and
-            EasyEdit keeps only their names and details.
+            In a Personal space you can keep media in a folder on your computer instead of in Drive. Those files stay on that computer.
+            EasyEdit keeps their names and details, and the small pictures your browser draws from a project that uses them: the dashboard
+            picture and the sheet of frames for AI agents.
           </p>
           <p>
             EasyEdit&apos;s use and transfer of information received from Google APIs to any other app will adhere to the{" "}
@@ -125,6 +126,12 @@ export default function PrivacyPage() {
             An AI agent can work on your projects only after you connect it to your account. It acts as you, in the spaces you are in: it can
             read what EasyEdit keeps there, such as project names, timelines and the text in them, your media&apos;s names and details, caption
             words and the space&apos;s style, and it can change your projects. Every change it makes is listed in Activity with its name on it.
+          </p>
+          <p>
+            An agent can also look at a project. While someone who may edit a project has it open in the editor, their browser draws a sheet of
+            up to twelve small frames from it, your footage included, and EasyEdit keeps the newest one in its database with the project.
+            Everyone in the space can open that sheet, and the AI agents they connect can ask for it, to see what the project looks like. Like
+            everything else an agent reads, the sheet then goes to the company that makes the agent.
           </p>
           <p>
             What an agent reads goes to the company that makes it, such as Anthropic for Claude or OpenAI for ChatGPT, and that company&apos;s own

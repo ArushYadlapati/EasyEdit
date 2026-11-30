@@ -83,7 +83,30 @@ describe("privacy page", () => {
 
   it("carries the date it was last changed, set like the terms' date", () => {
     render(<PrivacyPage />);
-    expect(screen.getByText("Last updated November 26, 2026.").className).toBe("text-sm text-(--h-muted)");
+    expect(screen.getByText("Last updated November 29, 2026.").className).toBe("text-sm text-(--h-muted)");
+  });
+
+  it("says a sheet of small frames of each open project is kept, and that a connected AI agent can look at it", () => {
+    const { container } = render(<PrivacyPage />);
+    const text = container.textContent!;
+    expect(text).toContain("a small picture of each project for the dashboard, a sheet of small frames from the project for connected AI agents to look at,");
+    expect(text).toContain(
+      "An agent can also look at a project. While someone who may edit a project has it open in the editor, their browser draws a sheet of up to twelve small frames from it, your footage included, and EasyEdit keeps the newest one in its database with the project.",
+    );
+    // In a team the sheet is the team's, as the project is: any member may open it and any member's agent may ask for it.
+    expect(text).toContain("Everyone in the space can open that sheet, and the AI agents they connect can ask for it, to see what the project looks like.");
+    expect(text).not.toContain("An agent you connected can ask for that sheet");
+    // What an agent reads goes to its maker, and the page says so of the sheet by name.
+    expect(text).toContain("Like everything else an agent reads, the sheet then goes to the company that makes the agent.");
+  });
+
+  it("says pictures drawn from computer-kept media are kept, where it says those files stay on the computer", () => {
+    const { container } = render(<PrivacyPage />);
+    const text = container.textContent!;
+    expect(text).toContain(
+      "In a Personal space you can keep media in a folder on your computer instead of in Drive. Those files stay on that computer. EasyEdit keeps their names and details, and the small pictures your browser draws from a project that uses them: the dashboard picture and the sheet of frames for AI agents.",
+    );
+    expect(text).not.toContain("EasyEdit keeps only their names and details");
   });
 
   it("names everything EasyEdit keeps about a person and what they make", () => {

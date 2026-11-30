@@ -22,7 +22,8 @@ Track v1 [video] "Video 1"
 Track t1 [text] "Text 1"
   x1  text  0.50–2.00s  frames 15–60  "QUALIFIER RECAP"  font="Geist" size=96 weight=700 color="#ffffff" align=center x=0.5 y=0.5
 Track a1 [audio] "Audio 1"
-  (empty)` });
+  (empty)
+Picture: none drawn yet. get_project with project_id "${id}" and cursor 1000000000 says how to get one.` });
   });
 
   it("says so when the project does not exist or was deleted", async () => {
@@ -66,7 +67,11 @@ Track a1 [audio] "Audio 1"
     expect(pages).toBeGreaterThan(3);
     expect(seen).toHaveLength(1000);
     expect(new Set(seen).size).toBe(1000);
-    expect((await getProjectTool(ctx, { project_id: id, cursor: 5000, version })).text.split("\n").at(-1)).toBe("(no more lines)");
+    // Past the end there is nothing left, and the read closes as any read does: with the picture's line.
+    expect((await getProjectTool(ctx, { project_id: id, cursor: 5000, version })).text.split("\n").slice(-2)).toEqual([
+      "(no more lines)",
+      `Picture: none drawn yet. get_project with project_id "${id}" and cursor 1000000000 says how to get one.`,
+    ]);
   });
 
   it("refuses the next page when the project changed between two pages", async () => {

@@ -12,6 +12,8 @@ import {
 } from "@/lib/editor/settings";
 import { createEditorStore } from "@/lib/editor/store";
 import { createSync } from "@/lib/editor/sync";
+import { renderPreviewSheet } from "@/lib/editor/preview-sheet";
+import { startPreviewSheetTrigger } from "@/lib/editor/preview-sheet-trigger";
 import { renderThumbnail } from "@/lib/editor/thumbnail";
 import { startThumbnailTrigger } from "@/lib/editor/thumbnail-trigger";
 import type { EditorInit } from "@/lib/editor/types";
@@ -32,6 +34,7 @@ import { CaptionsProvider } from "./captions/captions-context";
 import { MediaProvider, createMediaServices, gateStorage, keepsLocalFolder, useLibrary, type StorageProblem } from "./media/media-context";
 import { PresenceProvider } from "./presence-context";
 import { ReviewProvider } from "./review/review-context";
+import { browserPreviewSheetDeps } from "./preview-sheet-deps";
 import { browserThumbnailDeps } from "./thumbnail-deps";
 
 const ACTIVITY_THROTTLE_MS = 1000;
@@ -147,6 +150,19 @@ export function EditorShell({ initial, space, layout, prefs = DEFAULT_PREFS, gui
       onLibraryChange: (listener) => media.library.subscribe(() => listener()),
     });
   }, [store, api, media, initial.thumbnailVersion]);
+
+  // The contact sheet an AI agent looks at, drawn after each save by the same rule, a little later, and on open when
+  // the stored one is missing or older. It too stops before the media services close.
+  useEffect(() => {
+    const deps = browserPreviewSheetDeps(media);
+    return startPreviewSheetTrigger({
+      store,
+      storedVersion: initial.previewSheetVersion ?? null,
+      capture: (doc, isCurrent) => renderPreviewSheet(doc, deps, isCurrent),
+      upload: (version, sheet) => api.putPreviewSheet(version, sheet.jpeg, sheet.plan),
+      onLibraryChange: (listener) => media.library.subscribe(() => listener()),
+    });
+  }, [store, api, media, initial.previewSheetVersion]);
 
   useEffect(() => {
     const { library, queue } = media;

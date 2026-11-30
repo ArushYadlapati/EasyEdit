@@ -37,6 +37,7 @@ const OFFLINE_API: ProjectApi = {
   getProject: async () => NETWORK,
   rename: async () => NETWORK,
   putThumbnail: async () => NETWORK,
+  putPreviewSheet: async () => NETWORK,
 };
 
 type EditorProviderProps = {

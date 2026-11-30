@@ -1,3 +1,4 @@
+import type { PreviewSheetPlan } from "@/lib/projects/preview-sheet-plan";
 import type { Op, OpErrorCode, TimelineDoc } from "@/lib/timeline";
 import type { ActivityEntry } from "./types";
 
@@ -21,6 +22,7 @@ export type ProjectApi = {
   getProject(): Promise<ApiResult<{ doc: TimelineDoc; version: number; name: string }>>;
   rename(name: string): Promise<ApiResult<{ name: string }>>; // not an op: no version, no undo
   putThumbnail(version: number, jpeg: Blob): Promise<ApiResult<{ saved: boolean }>>; // the dashboard picture; not an op: no version, no undo
+  putPreviewSheet(version: number, jpeg: Blob, plan: PreviewSheetPlan): Promise<ApiResult<{ saved: boolean }>>; // the contact sheet an AI agent looks at; not an op either
 };
 
 // The space the project is in now, when the answer names it: a tab open in another one learns the project moved.
@@ -159,6 +161,14 @@ export function createProjectApi(projectId: string, fetchFn?: typeof fetch): Pro
     putThumbnail(version, jpeg) {
       return request(
         `${base}/thumbnail?v=${version}`,
+        { method: "PUT", headers: { "content-type": "image/jpeg" }, body: jpeg },
+        (b) => (typeof b.saved === "boolean" ? { saved: b.saved } : null),
+      );
+    },
+    // The plan is only numbers, so it rides in the address and the JPEG is the whole body.
+    putPreviewSheet(version, jpeg, plan) {
+      return request(
+        `${base}/preview-sheet?v=${version}&plan=${encodeURIComponent(JSON.stringify(plan))}`,
         { method: "PUT", headers: { "content-type": "image/jpeg" }, body: jpeg },
         (b) => (typeof b.saved === "boolean" ? { saved: b.saved } : null),
       );

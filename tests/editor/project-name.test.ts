@@ -16,6 +16,7 @@ function fakeApi(answer: (name: string) => Promise<RenameResult>) {
     getProject: async () => ({ ok: false, kind: "network" }),
     rename,
     putThumbnail: async () => ({ ok: false, kind: "network" }),
+    putPreviewSheet: async () => ({ ok: false, kind: "network" }),
   };
   return { api, rename };
 }

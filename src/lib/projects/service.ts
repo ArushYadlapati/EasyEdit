@@ -36,6 +36,8 @@ export type ProjectRecord = {
   thumbnailVersion: number | null;
   // The version the last move to another space landed at; edits and undos from before it are refused.
   movedAtVersion: number | null;
+  // The version the stored contact sheet was drawn from; null: none.
+  previewSheetVersion: number | null;
 };
 
 export type ProjectSummary = {
@@ -162,6 +164,7 @@ export async function getProject(db: DB, actor: Actor, id: string): Promise<Proj
       updatedAt: projects.updatedAt,
       thumbnailVersion: projects.thumbnailVersion,
       movedAtVersion: projects.movedAtVersion,
+      previewSheetVersion: projects.previewSheetVersion,
     })
     .from(projects)
     .where(liveProject(actor, id));
@@ -391,15 +394,16 @@ export async function renameProject(db: DB, actor: Actor, id: string, name: stri
   return { id, name: rows[0].name };
 }
 
-// A soft delete: the row and its op log are kept, and the row records who deleted it. Its picture, its pin and what a
-// style learned from it are dropped in the same statement, so a deleted project never leaves a pin or a style
-// reference behind.
+// A soft delete: the row and its op log are kept, and the row records who deleted it. Its picture, its contact sheet,
+// its pin and what a style learned from it are dropped in the same statement, so a deleted project never leaves a pin
+// or a style reference behind.
 export async function deleteProject(db: DB, actor: Actor, id: string): Promise<void> {
   requireRole(actor, "editor");
   const result = await db.execute(sql`
     with upd as (
       update projects
-      set deleted_at = now(), updated_by = ${actor.userId}::text, updated_at = now(), thumbnail = null, thumbnail_version = null
+      set deleted_at = now(), updated_by = ${actor.userId}::text, updated_at = now(), thumbnail = null, thumbnail_version = null,
+          preview_sheet = null, preview_sheet_version = null, preview_sheet_frames = null
       where ${liveProject(actor, id)}
       returning id
     ),
