@@ -243,6 +243,7 @@ function createEcho(sampleRate) {
     const eases = settle(EASE_SECONDS, sampleRate);
     const dulls = 1 - Math.exp((-2 * Math.PI * ECHO_DULL_HZ) / sampleRate);
     let delay = Math.round(ECHO_SECONDS * sampleRate);
+    let asked = delay;
     let at = 0;
     let dullL = 0;
     let dullR = 0;
@@ -265,10 +266,9 @@ function createEcho(sampleRate) {
         set(amount, seconds) {
             want = amount > 0 ? Math.min(1, amount) : 0;
             if (want > 0) {
-                const next = Math.max(1, Math.min(size - 1, Math.round(echoSeconds(seconds) * sampleRate)));
-                if (next !== delay && !fresh)
-                    forget();
-                delay = next;
+                asked = Math.max(1, Math.min(size - 1, Math.round(echoSeconds(seconds) * sampleRate)));
+                if (fresh)
+                    delay = asked;
             }
             if (fresh)
                 level = want;
@@ -278,9 +278,15 @@ function createEcho(sampleRate) {
                 return;
             fresh = false;
             for (let i = 0; i < left.length; i++) {
-                level += (want - level) * eases;
-                if (want === 0 && level < FADED)
-                    return forget();
+                const goal = asked === delay ? want : 0;
+                level += (goal - level) * eases;
+                if (goal === 0 && level < FADED) {
+                    if (want === 0)
+                        return forget();
+                    forget();
+                    delay = asked;
+                    fresh = false;
+                }
                 dullL += dulls * (heldL[at] - dullL);
                 dullR += dulls * (heldR[at] - dullR);
                 heldL[at] = left[i] + dullL * ECHO_FEEDBACK;

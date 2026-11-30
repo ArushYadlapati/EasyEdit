@@ -352,6 +352,7 @@ export function createEcho(sampleRate: number): Ringer {
   const eases = settle(EASE_SECONDS, sampleRate);
   const dulls = 1 - Math.exp((-2 * Math.PI * ECHO_DULL_HZ) / sampleRate);
   let delay = Math.round(ECHO_SECONDS * sampleRate); // samples between repeats
+  let asked = delay; // the time asked for: while it is not `delay`, the repeats held fade out before it is taken
   let at = 0;
   let dullL = 0;
   let dullR = 0;
@@ -377,10 +378,8 @@ export function createEcho(sampleRate: number): Ringer {
       want = amount > 0 ? Math.min(1, amount) : 0;
       // Turned off, it only fades what it holds: its time is of no matter then.
       if (want > 0) {
-        const next = Math.max(1, Math.min(size - 1, Math.round(echoSeconds(seconds) * sampleRate)));
-        // Repeats on their way at another time would come back at the wrong moments: they are dropped.
-        if (next !== delay && !fresh) forget();
-        delay = next;
+        asked = Math.max(1, Math.min(size - 1, Math.round(echoSeconds(seconds) * sampleRate)));
+        if (fresh) delay = asked; // nothing is held, so the new time is taken at once
       }
       if (fresh) level = want;
     },
@@ -388,9 +387,17 @@ export function createEcho(sampleRate: number): Ringer {
       if (want === 0 && fresh) return;
       fresh = false;
       for (let i = 0; i < left.length; i++) {
-        level += (want - level) * eases;
-        // Turned off and faded: from this sample on there is nothing to add.
-        if (want === 0 && level < FADED) return forget();
+        // Repeats on their way at another time would come back at the wrong moments. While a new time waits, they fade
+        // out as for an echo turned off, so nothing clicks, and the echo then starts again empty at the new time.
+        const goal = asked === delay ? want : 0;
+        level += (goal - level) * eases;
+        if (goal === 0 && level < FADED) {
+          // Turned off and faded: from this sample on there is nothing to add.
+          if (want === 0) return forget();
+          forget();
+          delay = asked;
+          fresh = false;
+        }
         // What went in `delay` samples ago, its top taken down a little.
         dullL += dulls * (heldL[at] - dullL);
         dullR += dulls * (heldR[at] - dullR);

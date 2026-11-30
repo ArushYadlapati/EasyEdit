@@ -432,6 +432,41 @@ describe("an echo and a reverb while they play", () => {
     expect(rms(b, 4800)).toBeGreaterThan(rms(a, 4800) * 1.2); // and it did get louder
   });
 
+  it("an echo's time changed while it rings fades the repeats on their way out, with no click, then comes back at the new time", () => {
+    const chain = createChain(RATE);
+    chain.set(fx({ echo: 0.5, echoTime: 0.3 }));
+    // Half a second of a 220 Hz tone, in blocks of 128 as the worklet gives it, then its echo ringing on silence, up to
+    // a moment where the tone and every repeat of it are near their top (the repeats come back in step with it).
+    const sound = Float32Array.from({ length: at(0.5) }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 220 * i) / RATE));
+    const ringing = new Float32Array(at(0.4) + 55);
+    const blocks = (left: Float32Array) => {
+      const right = Float32Array.from(left);
+      for (let from = 0; from < left.length; from += 128) chain.process(left.subarray(from, from + 128), right.subarray(from, from + 128));
+    };
+    blocks(Float32Array.from(sound));
+    blocks(ringing);
+    expect(rms(ringing, ringing.length - 1_280)).toBeGreaterThan(0.01); // still ringing when the time is changed
+    const steps = (x: Float32Array, from = 1) => {
+      let most = 0;
+      for (let i = from; i < x.length; i++) most = Math.max(most, Math.abs(x[i] - x[i - 1]));
+      return most;
+    };
+    // Dragged on by a hundredth of a second, as the field's scrub does: the step from the last sample to the next, and
+    // every step after, are no larger than the ringing tone's own.
+    chain.set(fx({ echo: 0.5, echoTime: 0.31 }));
+    const after = new Float32Array(at(0.2));
+    blocks(after);
+    const tone = steps(ringing);
+    expect(Math.abs(after[0] - ringing[ringing.length - 1])).toBeLessThanOrEqual(tone);
+    expect(steps(after)).toBeLessThanOrEqual(tone);
+    expect(peak([after.subarray(at(0.15))])).toBe(0); // the old repeats are gone
+    // Then a click comes back 0.31 s later, as the new time says.
+    const next = click(0.5);
+    blocks(next);
+    expect(peak([next.subarray(1, at(0.3))])).toBe(0);
+    expect(peak([next.subarray(at(0.31) - 2, at(0.31) + 2)])).toBeGreaterThan(0.1);
+  });
+
   it("a room made smaller and then larger again does not give back what it held when it was large", () => {
     const chain = createChain(RATE);
     chain.set(fx({ reverb: 1, reverbSize: 1 }));
