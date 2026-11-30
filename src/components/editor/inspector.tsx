@@ -1649,6 +1649,8 @@ function ClipInspector({ clip }: { clip: Clip }) {
         <h2 className="text-sm leading-5 font-semibold text-ed-text">Slot: {clip.slot.name}</h2>
       ) : clip.type === "nest" ? (
         <h2 className="text-sm leading-5 font-semibold text-ed-text">{nestName(clip)}</h2>
+      ) : clip.type === "camera" ? (
+        <h2 className="text-sm leading-5 font-semibold text-ed-text">Camera</h2>
       ) : clip.type === "video" || clip.type === "image" || clip.type === "audio" ? (
         <>
           <h2 className="text-sm leading-5 font-semibold text-ed-text">{MEDIA_TITLE[clip.type]}</h2>
