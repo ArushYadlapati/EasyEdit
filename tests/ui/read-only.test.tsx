@@ -89,7 +89,7 @@ const STATES: [string, (store: EditorStore) => void, string[]][] = [
       "textarea Text", "button Bold", "button Italic", "button Underline", "button All plain", "select Font", "input Size", "select Weight", "input Color", "input Hex color", "button Left", "button Center", "button Right",
       "input Letter spacing", "input Line height", "button Outline", "button Shadow", "button Background",
       "input X", "button Add X keyframe", "input Y", "button Add Y keyframe", "input Width", "button Lock aspect ratio", "input Height",
-      "input Scale", "button Add Scale keyframe", "input Rotation", "button Add Rotation keyframe", "input Opacity", "button Add Opacity keyframe",
+      "input Scale", "button Add Scale keyframe", "input Rotation", "button Add Rotation keyframe", "input Opacity", "button Add Opacity keyframe", "input Motion blur",
       "input Start", "input Length", "select Blend mode",
       "input Crop left", "button Add Crop left keyframe", "input Crop top", "button Add Crop top keyframe", "input Crop right", "button Add Crop right keyframe", "input Crop bottom", "button Add Crop bottom keyframe", "button Reset crop",
       "button Follow what is under it", "button Make this a slot",

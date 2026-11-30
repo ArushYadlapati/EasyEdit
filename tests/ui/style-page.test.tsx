@@ -12,7 +12,7 @@ import type { AnalyzeReferenceOptions, ReferenceProgress } from "@/components/st
 import type { AssetView, UploadItem } from "@/lib/media/types";
 import type { ChannelStatus } from "@/lib/style/channel";
 import { STYLE_MESSAGES, STYLE_WORDS } from "@/lib/style/messages";
-import { applyStylePatch, DEFAULT_STYLE, type Style, type StylePatch, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
+import { applyStylePatch, DEFAULT_STYLE, transitionCounts, type Style, type StylePatch, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
 import { SEED_TEAM_ID } from "@/lib/spaces/types";
 import { act, fireEvent, render, screen, waitFor, within } from "../helpers/dom";
 import { fakeFolder } from "../helpers/fake-folder";
@@ -703,7 +703,7 @@ describe("the style form", () => {
         shots: shots(20, 2),
         text: { clips: 0, perMinute: 0, fonts: [], averageWords: 0, sizes: { small: 0, medium: 0, large: 0 } },
         captions: null,
-        transitions: { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 },
+        transitions: transitionCounts(),
         textAnimations: {},
         music: null,
         speedChanges: 0,

@@ -8,6 +8,7 @@ import { cx } from "@/components/ui/cx";
 import { IconButton } from "@/components/ui/icon-button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
+import { CUSTOM_CURVE, EASES, START_CURVE } from "@/lib/editor/effect-fields";
 import { ADJUST_RANGE, parseNumber } from "@/lib/editor/inspector-fields";
 import { clearKeyframesOps, deleteKeyframeOps, editKeyframeOps, keyframeRows } from "@/lib/editor/keyframe-list";
 import { KEYFRAME_PROPS } from "@/lib/timeline/keyframes";
@@ -17,7 +18,7 @@ import { UNIT_SUFFIX, fromUnit, showUnit } from "@/lib/editor/units";
 import { CROP_KEY_MAX, VOLUME_MAX, type Clip, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type OpInput } from "@/lib/timeline";
 import { useEditor, useEditorStore, useSettings } from "./context";
 import { AnimationSection, TransitionsSection } from "./effects-section";
-import { EaseCurve } from "./ease-curve";
+import { KeyframeEaseCurve } from "./ease-curve";
 import { KenBurnsButton, PROP_LABEL } from "./keyframe-button";
 
 const TEXT = "text-[13px] leading-5";
@@ -25,16 +26,8 @@ const CAPTION = "text-xs font-medium text-ed-muted";
 // Time, value, and the row's buttons.
 const ROW = "grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1";
 
-// The Ease menu's value for a curve shaped by hand, and the curve it starts as (a gentle ease in and out).
-const CUSTOM = "custom";
-const START_CURVE: KeyframeCurve = [0.4, 0, 0.2, 1];
-
-const EASES: { value: Ease; label: string }[] = [
-  { value: "linear", label: "Linear" },
-  { value: "ease_in", label: "Ease in" },
-  { value: "ease_out", label: "Ease out" },
-  { value: "ease_in_out", label: "Ease in-out" },
-];
+// The Ease menu's value for a curve shaped by hand.
+const CUSTOM = CUSTOM_CURVE;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -261,7 +254,7 @@ function KeyframeRow({ clipId, prop, keyframe, fps, canEdit, onMoved, onDelete }
           <Trash2 />
         </IconButton>
       </div>
-      {ease === CUSTOM && keyframe.curve && <EaseCurve clipId={clipId} prop={prop} at={at} curve={keyframe.curve} canEdit={canEdit} />}
+      {ease === CUSTOM && keyframe.curve && <KeyframeEaseCurve clipId={clipId} prop={prop} at={at} curve={keyframe.curve} canEdit={canEdit} />}
     </div>
   );
 }

@@ -44,10 +44,21 @@ function slotSuffix(slot: Slot | undefined): string {
   return ` slot=${slot.name}${slot.hint ? ` "${describeText(slot.hint)}"` : ""}`;
 }
 
-// The words inside these tokens are enum values and hex colours, never user text, so they need no escaping.
+// The words inside these tokens are enum values, hex colours and numbers, never user text, so they need no escaping.
+// After the kind comes what it is set to: a slide's or whip's direction, a dip's or flash's colour, a spin's direction
+// when it turns anticlockwise, and a custom one's far end as the JSON its `from` takes. Then how it travels when that
+// is not the kind's own way, written as a keyframe's is: ~ease, or ~curve(x1 y1 x2 y2) for the four numbers of `curve`.
 function transitionToken(t: Transition): string {
-  const detail = t.kind === "slide" || t.kind === "whip" ? `-${t.direction ?? "left"}` : t.kind === "dip" ? `-${t.color ?? "#000000"}` : "";
-  return `${t.kind}${detail}`;
+  let detail = "";
+  if (t.kind === "slide" || t.kind === "whip" || t.kind === "wipe" || t.kind === "push") detail = `-${t.direction ?? "left"}`;
+  else if (t.kind === "dip") detail = `-${t.color ?? "#000000"}`;
+  else if (t.kind === "flash") detail = `-${t.color ?? "#ffffff"}`;
+  else if (t.kind === "spin" && t.direction === "left") detail = "-left";
+  else if (t.kind === "custom") detail = JSON.stringify(t.from ?? {});
+  // A wipe's or an iris's softness, when it has one of its own, as a patch takes it.
+  if (t.softness !== undefined) detail += JSON.stringify({ softness: t.softness });
+  const travel = t.curve ? `~curve(${t.curve.join(" ")})` : t.ease ? `~${t.ease}` : "";
+  return `${t.kind}${detail}${travel}`;
 }
 
 // The preset, then what it is set to apart from its own look: a highlight's colour, or a shake's or pulse's amount and
@@ -109,6 +120,8 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   }
   if (isColorClip(clip)) out += gradeToken(clip.grade);
   if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.blend && clip.blend !== "normal") out += ` blend=${clip.blend}`;
+  // The share of a frame its shutter is open, as update_clip takes it; nothing for a clip with none.
+  if (clip.type !== "placeholder" && clip.type !== "adjustment" && clip.type !== "caption" && (clip.motionBlur ?? 0) > 0) out += ` motionBlur=${clip.motionBlur}`;
   if ((clip.type === "video" || clip.type === "image") && (clip.rounding ?? 0) > 0) out += ` rounding=${clip.rounding}`;
   if ((clip.type === "video" || clip.type === "image") && clip.chroma) out += ` chroma=${JSON.stringify(clip.chroma)}`;
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;

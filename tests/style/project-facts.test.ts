@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectFacts, type AssetKinds } from "@/lib/style/project-facts";
 import { suggestStyle } from "@/lib/style/suggest";
-import { ProjectAnalysis } from "@/lib/style/types";
+import { ProjectAnalysis, transitionCounts } from "@/lib/style/types";
 import {
   DEFAULT_TRANSFORM,
   LOOKS,
@@ -49,7 +49,7 @@ function project(...tracks: Track[]): TimelineDoc {
 }
 
 const KINDS: AssetKinds = { cam: "video", song: "audio", beat: "audio", photo: "image" };
-const NO_TRANSITIONS = { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 };
+const NO_TRANSITIONS = transitionCounts();
 
 // The facts, checked against what a reference may keep.
 function facts(doc: TimelineDoc, kinds: AssetKinds = KINDS): ProjectAnalysis {
@@ -265,7 +265,7 @@ describe("a past project's facts", () => {
       ]),
       track("s1", "shape", [shape]),
     );
-    expect(facts(doc).transitions).toEqual({ fade: 2, crossfade: 1, slide: 1, zoom: 0, whip: 1, dip: 1 });
+    expect(facts(doc).transitions).toEqual({ ...NO_TRANSITIONS, fade: 2, crossfade: 1, slide: 1, whip: 1, dip: 1 });
   });
 
   it("count the transitions at the cuts between shots, one for each cut, apart from those on every clip", () => {

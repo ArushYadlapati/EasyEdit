@@ -505,7 +505,7 @@ describe("position and size in your units", () => {
     expect(names).toEqual([
       "Previous keyframe", "Next keyframe",
       "X", "Add X keyframe", "Y", "Add Y keyframe", "Width", "Lock aspect ratio", "Height",
-      "Scale", "Add Scale keyframe", "Rotation", "Add Rotation keyframe", "Opacity", "Add Opacity keyframe",
+      "Scale", "Add Scale keyframe", "Rotation", "Add Rotation keyframe", "Opacity", "Add Opacity keyframe", "Motion blur",
     ]);
   });
 });

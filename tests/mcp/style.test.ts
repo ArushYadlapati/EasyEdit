@@ -18,7 +18,7 @@ import { SEED_TEAM_ID } from "@/lib/spaces/types";
 import { hasStyle } from "@/lib/style/agent";
 import { STYLE_MESSAGES } from "@/lib/style/messages";
 import { addLinkReference, addProjectReference, addVideoReference, getStyle, saveVideoAnalysis, updateStyle } from "@/lib/style/service";
-import { DEFAULT_STYLE, type ProjectAnalysis, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
+import { DEFAULT_STYLE, transitionCounts, type ProjectAnalysis, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
 import { joinSpace, testActor } from "../helpers/actor";
 import { makeTestDb } from "../helpers/db";
 import { insertAsset } from "../media/context";
@@ -53,7 +53,7 @@ const PROJECT_FACTS: ProjectAnalysis = {
   shots: { count: 22, averageSeconds: 1.41, medianSeconds: 1.4, firstSeconds: 1, perMinute: 42.6 },
   text: { clips: 2, perMinute: 4, fonts: ["Anton"], averageWords: 3, sizes: { small: 0, medium: 1, large: 1 } },
   captions: { look: "word", uppercase: true, y: 0.45 },
-  transitions: { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 2, dip: 1 },
+  transitions: transitionCounts({ whip: 2, dip: 1 }),
   textAnimations: { "pop in": 2 },
   music: { clips: 1, averageVolume: 0.3 },
   speedChanges: 1,
@@ -219,7 +219,7 @@ describe("the style as agents read it", () => {
   it("says at how many of a project's cuts there is a transition, the share the transitions field goes by", () => {
     const cutsOf = (transitions: ProjectAnalysis["transitions"]) =>
       referenceLine(reference({ kind: "project", title: "Spring cup final", analysis: { ...PROJECT_FACTS, shots: { ...PROJECT_FACTS.shots, transitions } } }));
-    const none = { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 };
+    const none = transitionCounts();
     // 22 shots, so 21 cuts; 7 of them with a transition is about a third: "few", not "lots".
     expect(cutsOf({ ...none, whip: 5, dip: 2 })).toContain("; transitions at 7 of 21 cuts between shots (whip 5, dip 2); ");
     expect(cutsOf(none)).toContain("; no transitions at the 21 cuts between shots; ");

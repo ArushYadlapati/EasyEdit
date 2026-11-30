@@ -119,6 +119,13 @@ const TRANSITION_HELP: Record<TransitionKind, string> = {
   zoom: "Zooms in or out.",
   whip: "A fast, blurred swipe.",
   dip: "Dips to a color, then back.",
+  spin: "Turns and shrinks as it fades.",
+  blur: "Fades through a blur.",
+  flash: "A flash of light, then the shot.",
+  wipe: "An edge crosses the frame, bringing the shot with it.",
+  iris: "A circle opens on the shot from the middle.",
+  push: "Slides in, pushing the shot before out.",
+  custom: "A move, turn, fade or blur set by hand.",
 };
 
 // The kinds of transition, named as the editor's Effects tab names them.

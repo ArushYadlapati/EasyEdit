@@ -113,6 +113,8 @@ export type ClipField =
   // How round a video's or image's corners are, in percent, and its green screen: on or off, the colour taken out,
   // and how near that colour a pixel must be (tolerance) and how softly the edge fades (softness), in percent.
   | "rounding"
+  // How long its shutter is open while it moves, in percent of a frame: 0 is no motion blur.
+  | "motionBlur"
   | "chroma"
   | "chromaColor"
   | "chromaTolerance"
@@ -226,6 +228,7 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   flipV: "flip",
   blend: "blend change",
   rounding: "style change",
+  motionBlur: "motion blur",
   chroma: "green screen",
   chromaColor: "green screen",
   chromaTolerance: "green screen",
@@ -325,6 +328,11 @@ export const MASK_RANGE: Record<keyof typeof MASK_PART, { min: number; max: numb
   maskHeight: { min: 1, max: 300 },
   maskFeather: { min: 0, max: 100 },
 };
+
+// What is placed on the frame and can be moved there takes motion blur: a video, an image, text, a shape and a nest.
+export function takesMotionBlur(clip: Clip): clip is Extract<Clip, { type: "video" | "image" | "text" | "shape" | "nest" }> {
+  return clip.type === "video" || clip.type === "image" || clip.type === "text" || clip.type === "shape" || clip.type === "nest";
+}
 
 function isPicture(clip: Clip): clip is MediaClip & { type: "video" | "image" } {
   return clip.type === "video" || clip.type === "image";
@@ -511,6 +519,8 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return clip.type === "audio" || clip.type === "placeholder" || clip.type === "adjustment" ? "" : (clip.blend ?? "normal");
     case "rounding":
       return isPicture(clip) ? oneDecimal((clip.rounding ?? 0) * 100) : "";
+    case "motionBlur":
+      return takesMotionBlur(clip) ? oneDecimal((clip.motionBlur ?? 0) * 100) : "";
     case "chroma":
       return isPicture(clip) ? (clip.chroma ? "on" : "off") : "";
     case "chromaColor":
@@ -1030,6 +1040,12 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
       if (n === null || !isPicture(clip)) return null;
       const rounding = round(clamp(n, 0, 100) / 100, 3);
       return rounding === (clip.rounding ?? 0) ? [] : update({ rounding });
+    }
+    case "motionBlur": {
+      const n = parseNumber(raw);
+      if (n === null || !takesMotionBlur(clip)) return null;
+      const motionBlur = round(clamp(n, 0, 100) / 100, 3);
+      return motionBlur === (clip.motionBlur ?? 0) ? [] : update({ motionBlur });
     }
     case "chroma": {
       if ((raw !== "on" && raw !== "off") || !isPicture(clip)) return null;

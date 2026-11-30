@@ -9,28 +9,42 @@ import { TextInput } from "@/components/ui/text-input";
 import {
   ANIMATION_IN,
   ANIMATION_OUT,
+  CUSTOM_CURVE,
   DIRECTIONS,
+  EASES,
   EMPHASIS_FIELDS,
-  TRANSITION_KINDS,
+  FROM_FIELDS,
+  SPIN_WAYS,
   animationOps,
   clampEffectFrames,
   defaultEffectFrames,
   emphasisOps,
   emphasisOptions,
   emphasisPercent,
+  fromShown,
+  goesAWay,
+  hasSoftEdge,
   movesText,
   pickEmphasis,
   pickTransition,
+  softnessPercent,
+  transitionEase,
+  transitionKinds,
   transitionOps,
   withEmphasisPercent,
+  withFrom,
+  withSoftness,
+  withTransitionEase,
 } from "@/lib/editor/effect-fields";
-import type { EditorStore } from "@/lib/editor/store";
+import { findClip, type EditorStore } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
-import { DEFAULT_DIP_COLOR, DEFAULT_HIGHLIGHT_COLOR } from "@/lib/render/effects";
-import type { Emphasis, OpInput, TextAnimationIn, TextAnimationOut, TextClip, Transition } from "@/lib/timeline";
+import { DEFAULT_DIP_COLOR, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR } from "@/lib/render/effects";
+import type { Emphasis, KeyframeCurve, OpInput, TextAnimationIn, TextAnimationOut, TextClip, Transition } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "./context";
+import { EaseCurve } from "./ease-curve";
+import { useLiveEdit } from "./use-live-edit";
 
-// type: a shape has nothing to blend from, so it is offered no crossfade.
+// type: a shape has nothing to blend from, so it is offered no crossfade and no push.
 type Transitioned = Parameters<typeof transitionOps>[0] & { type?: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -120,9 +134,17 @@ function send(store: EditorStore, ops: OpInput[], label: string) {
 
 function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side: "in" | "out"; canEdit: boolean; fps: number }) {
   const store = useEditorStore();
+  const live = useLiveEdit(store, "transition");
   const current = (side === "in" ? clip.transitionIn : clip.transitionOut) ?? null;
   const title = side === "in" ? "In" : "Out";
   const set = (next: Transition | null) => send(store, transitionOps(clip, side, next), "transition");
+  // A drag of the curve is worked out against the clip as saved now, not against what the drag is showing.
+  const curveOps = (curve: KeyframeCurve): OpInput[] | null => {
+    const saved = findClip(store.getState().doc, clip.id)?.clip as Transitioned | undefined;
+    const now = saved && (side === "in" ? saved.transitionIn : saved.transitionOut);
+    return saved && now ? transitionOps(saved, side, { ...now, curve }) : null;
+  };
+  const ease = current ? transitionEase(current) : "";
   return (
     <div className="flex flex-col gap-2">
       <Field label={title}>
@@ -137,8 +159,8 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
           }}
         >
           <option value="">None</option>
-          {/* A shape and a light have no picture to blend from the clip before, so no crossfade. */}
-          {TRANSITION_KINDS.filter((k) => (side === "in" ? k.in : k.out) && (k.value !== "crossfade" || (clip.type !== "shape" && clip.type !== "light"))).map((k) => (
+          {/* A shape and a light have no picture to blend from the clip before, so no crossfade and no push. */}
+          {transitionKinds(side, clip.type).map((k) => (
             <option key={k.value} value={k.value}>
               {k.label}
             </option>
@@ -148,7 +170,7 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
       {current && (
         <div className="grid grid-cols-2 gap-2">
           <LengthField label={`${title} length`} frames={current.frames} fps={fps} canEdit={canEdit} onCommit={(frames) => set({ ...current, frames })} />
-          {(current.kind === "slide" || current.kind === "whip") && (
+          {goesAWay(current) && (
             <Field label={`${title} direction`}>
               <Select
                 data-edit-control
@@ -164,10 +186,104 @@ function TransitionSide({ clip, side, canEdit, fps }: { clip: Transitioned; side
               </Select>
             </Field>
           )}
+          {current.kind === "spin" && (
+            <Field label={`${title} direction`}>
+              <Select
+                data-edit-control
+                disabled={!canEdit}
+                value={current.direction === "left" ? "left" : "right"}
+                onChange={(event) => {
+                  // Clockwise is a spin's own way, kept as no direction at all.
+                  const next: Transition = { ...current };
+                  delete next.direction;
+                  set(event.target.value === "left" ? { ...next, direction: "left" } : next);
+                }}
+              >
+                {SPIN_WAYS.map((way) => (
+                  <option key={way.value} value={way.value}>
+                    {way.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
           {current.kind === "dip" && (
             <EffectColor label={`${title} color`} value={current.color ?? DEFAULT_DIP_COLOR} canEdit={canEdit} onCommit={(color) => set({ ...current, color })} />
           )}
+          {current.kind === "flash" && (
+            <EffectColor label={`${title} color`} value={current.color ?? DEFAULT_FLASH_COLOR} canEdit={canEdit} onCommit={(color) => set({ ...current, color })} />
+          )}
+          {hasSoftEdge(current) && (
+            <Field label={`${title} softness`}>
+              <NumberInput
+                ariaLabel={`${title} softness`}
+                data-edit-control
+                disabled={!canEdit}
+                value={softnessPercent(current)}
+                suffix="%"
+                min={0}
+                max={100}
+                step={5}
+                scrub={1}
+                decimals={0}
+                onCommit={(percent) => set(withSoftness(current, percent))}
+              />
+            </Field>
+          )}
+          <Field label={`${title} ease`}>
+            <Select
+              title="Easing shapes how the transition travels through its length"
+              data-edit-control
+              disabled={!canEdit}
+              value={ease}
+              onChange={(event) => set(withTransitionEase(current, event.target.value))}
+            >
+              <option value="">Default</option>
+              {EASES.map((e) => (
+                <option key={e.value} value={e.value}>
+                  {e.label}
+                </option>
+              ))}
+              <option value={CUSTOM_CURVE}>Custom curve</option>
+              {/* Not offered, but an agent may set it; shown as it is rather than as Default. */}
+              {ease === "hold" && <option value="hold">Hold</option>}
+            </Select>
+          </Field>
         </div>
+      )}
+      {current?.kind === "custom" && (
+        <div role="group" aria-label={side === "in" ? "Where it starts" : "Where it ends"} className="flex flex-col gap-1">
+          <span className={CAPTION}>{side === "in" ? "Starts from" : "Ends at"}</span>
+          <div className="grid grid-cols-2 gap-2">
+            {FROM_FIELDS.map((field) => (
+              <Field key={field.key} label={field.label}>
+                <NumberInput
+                  ariaLabel={`${title} ${field.label.toLowerCase()}`}
+                  data-edit-control
+                  disabled={!canEdit}
+                  value={fromShown(current, field.key)}
+                  suffix={field.suffix}
+                  min={field.min}
+                  max={field.max}
+                  step={field.step}
+                  scrub={1}
+                  decimals={1}
+                  onCommit={(typed) => set(withFrom(current, field.key, typed))}
+                />
+              </Field>
+            ))}
+          </div>
+        </div>
+      )}
+      {current?.curve && (
+        <EaseCurve
+          label={`${title} ease curve`}
+          curve={current.curve}
+          canEdit={canEdit}
+          onPreview={(curve) => live.preview(curveOps(curve))}
+          onEnd={live.finish}
+          onCommit={(curve) => send(store, curveOps(curve) ?? [], "transition")}
+        />
       )}
     </div>
   );

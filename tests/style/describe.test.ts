@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CHANNEL_DAYS, canTryAgain, channelFactsStale, fillInWaitsFor, lengthWords, profileValueWords, progressWords, referenceFacts, referenceTitle } from "@/lib/style/describe";
 import { STYLE_MESSAGES, STYLE_WORDS } from "@/lib/style/messages";
 import { CHANNEL_FACTS_DAYS } from "@/lib/style/service";
-import { ANALYSIS_LIMITS, type LinkAnalysis, type ProjectAnalysis, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
+import { ANALYSIS_LIMITS, transitionCounts, type LinkAnalysis, type ProjectAnalysis, type StyleReference, type VideoAnalysis } from "@/lib/style/types";
 
 const shots = (count: number, medianSeconds: number) => ({ count, averageSeconds: medianSeconds, medianSeconds, firstSeconds: medianSeconds, perMinute: 60 / medianSeconds });
 
@@ -32,7 +32,7 @@ function project(over: Partial<ProjectAnalysis> = {}): ProjectAnalysis {
     shots: shots(18, 2.14),
     text: { clips: 0, perMinute: 0, fonts: [], averageWords: 0, sizes: { small: 0, medium: 0, large: 0 } },
     captions: null,
-    transitions: { fade: 1, crossfade: 2, slide: 0, zoom: 0, whip: 0, dip: 0 },
+    transitions: transitionCounts({ fade: 1, crossfade: 2 }),
     textAnimations: {},
     music: null,
     speedChanges: 0,
@@ -86,7 +86,7 @@ describe("a reference's line of facts", () => {
 
   it("counts a project's shots and transitions, and whether it has captions", () => {
     expect(facts({ kind: "project", analysis: project() })).toBe("Project · 42 s · 18 shots, about 2.1 s each · 3 transitions");
-    const plain = project({ transitions: { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 }, captions: { look: "karaoke", uppercase: false, y: 0.8 } });
+    const plain = project({ transitions: transitionCounts(), captions: { look: "karaoke", uppercase: false, y: 0.8 } });
     expect(facts({ kind: "project", analysis: plain })).toBe("Project · 42 s · 18 shots, about 2.1 s each · straight cuts · captions");
   });
 });

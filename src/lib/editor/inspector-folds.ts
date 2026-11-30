@@ -156,6 +156,7 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add(t.scale !== 1, "Scale");
       add(t.rotation !== 0, "Rotation");
       add(t.opacity !== 1, "Opacity");
+      add("motionBlur" in clip && (clip.motionBlur ?? 0) > 0, "Motion blur");
       add(keyed(clip, ["x", "y", "scale", "rotation", "opacity"]), "Keyframes");
       break;
     case "crop":

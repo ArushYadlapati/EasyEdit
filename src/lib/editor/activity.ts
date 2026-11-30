@@ -82,6 +82,7 @@ const ASPECTS: [name: string, touched: (patch: Record<string, unknown>) => boole
   ["stretch", (p) => has(p.transform, "stretch")],
   ["rotation", (p) => has(p.transform, "rotation")],
   ["opacity", (p) => has(p.transform, "opacity")],
+  ["motion blur", (p) => "motionBlur" in p],
   ["fit", (p) => has(p.transform, "fit")],
   ["crop", (p) => has(p.transform, "crop")],
   ["source", (p) => "assetId" in p],

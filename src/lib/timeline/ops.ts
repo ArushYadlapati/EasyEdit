@@ -76,6 +76,7 @@ const ClipExpect = z
     mask: MediaClip.shape.mask,
     rounding: MediaClip.shape.rounding,
     steady: MediaClip.shape.steady,
+    motionBlur: MediaClip.shape.motionBlur,
     animationIn: TextClip.shape.animationIn,
     animationOut: TextClip.shape.animationOut,
     emphasis: TextClip.shape.emphasis,

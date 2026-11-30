@@ -339,7 +339,17 @@ const LookCounts = Counts.transform((counts) => {
   return kept;
 });
 
-const TransitionCounts = z.record(TransitionKind, tally());
+// How many transitions of each kind. Every kind is always there to read: a project counted before the editor had a
+// kind has no count for it, having used none, and reads as 0 of it.
+const TransitionCounts = z.strictObject(
+  Object.fromEntries(TransitionKind.options.map((kind) => [kind, tally().default(0)])) as Record<TransitionKind, z.ZodDefault<ReturnType<typeof tally>>>,
+);
+export type TransitionCounts = z.infer<typeof TransitionCounts>;
+
+// None of any kind, but for the counts given.
+export function transitionCounts(counted: Partial<TransitionCounts> = {}): TransitionCounts {
+  return { ...(Object.fromEntries(TransitionKind.options.map((kind) => [kind, 0])) as TransitionCounts), ...counted };
+}
 
 // What EasyEdit counted in one of the space's past projects. shots.transitions counts the cuts between its shots that
 // have a transition, by kind (one for each cut); transitions counts every transition in and out on every clip that is

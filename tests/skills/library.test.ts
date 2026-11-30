@@ -10,7 +10,7 @@ import { SKILL_DESCRIPTION, SKILL_MD, SKILL_NAME, SKILL_TOPICS, TOPIC_IDS, skill
 import { CAPTION_POSITION_Y } from "@/lib/style/caption-position";
 import { AGENT_SHEETS } from "@/lib/style/service";
 import { suggestStyle } from "@/lib/style/suggest";
-import { STYLE_PROFILE_KEYS, type ProjectAnalysis } from "@/lib/style/types";
+import { STYLE_PROFILE_KEYS, transitionCounts, type ProjectAnalysis } from "@/lib/style/types";
 import { FormatId, OpInput } from "@/lib/timeline";
 import { USE_CLIENT_AT_TOP, importsOf, sources } from "../helpers/sources";
 
@@ -371,7 +371,7 @@ describe("what the topics say about a style", () => {
     const rule = disk.topics["learn-a-style"].split("\n").find((line) => line.startsWith("- Transitions:"))!;
     expect(rule).toContain('None, or under about 1 cut in 20, is "cuts". Up to about half is "few". More than half, a transition at most cuts, is "lots".');
     const byTheTopic = (share: number) => (share < 1 / 20 ? "cuts" : share <= 0.5 ? "few" : "lots");
-    const none = { fade: 0, crossfade: 0, slide: 0, zoom: 0, whip: 0, dip: 0 };
+    const none = transitionCounts();
     const project = (shots: number, atCuts: number): ProjectAnalysis => ({
       kind: "project",
       seconds: 30,

@@ -1,6 +1,6 @@
 import { fitRect } from "@/lib/render/compositor";
 import { noLargerThan, type PictureSize } from "@/lib/render/decode-image";
-import { ZOOM_TRANSITION_SCALE } from "@/lib/render/effects";
+import { transitionScalePeak } from "@/lib/render/effects";
 import type { MediaClip, TimelineDoc, Transform } from "@/lib/timeline";
 import { stretchOf } from "@/lib/timeline/presets";
 import { expandNests } from "@/lib/timeline/nest";
@@ -41,12 +41,14 @@ export function neededSize(
 
 // The clip's transform at the largest scale it is drawn at. Keyframed scale replaces the transform's own, and the
 // eases never overshoot, so the curve's peak is its largest keyframe (one outside the clip only shapes the curve, so
-// counting it can only ask for more). A zoom transition draws the clip up to ZOOM_TRANSITION_SCALE larger on top.
+// counting it can only ask for more). A transition may draw the clip larger still, on top: a zoom by
+// ZOOM_TRANSITION_SCALE, a custom one that starts or ends above its own size by that much, and either by more when its
+// curve overshoots (transitionScalePeak).
 // Position, rotation and opacity keyframes don't change how large the picture is drawn.
 export function peakTransform(clip: MediaClip): Transform {
   const keyed = clip.keyframes?.scale;
   let scale = keyed && keyed.length > 0 ? Math.max(...keyed.map((k) => k.value)) : clip.transform.scale;
-  if (clip.transitionIn?.kind === "zoom" || clip.transitionOut?.kind === "zoom") scale *= ZOOM_TRANSITION_SCALE;
+  if (clip.transitionIn || clip.transitionOut) scale *= transitionScalePeak(clip);
   return scale === clip.transform.scale ? clip.transform : { ...clip.transform, scale };
 }
 

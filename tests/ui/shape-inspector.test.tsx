@@ -146,12 +146,11 @@ describe("the inspector for a shape", () => {
     expect((screen.getByRole("radio", { name: "Both" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("the Effects tab offers a shape its transitions, without crossfade", () => {
+  it("the Effects tab offers a shape its transitions, without the two that need a clip before it: crossfade and push", () => {
     const store = makeStore({ doc: docWith(shape("rect")) });
     store.getState().select(["sh"]);
     render(<EditorProvider store={store}><EffectsPanel /></EditorProvider>);
     const inKinds = [...(screen.getAllByRole("combobox")[0] as HTMLSelectElement).options].map((o) => o.textContent);
-    expect(inKinds).toContain("Fade");
-    expect(inKinds).not.toContain("Crossfade");
+    expect(inKinds).toEqual(["None", "Fade", "Slide", "Zoom", "Whip", "Dip to color", "Spin", "Blur", "Flash", "Wipe", "Iris", "Custom"]);
   });
 });
