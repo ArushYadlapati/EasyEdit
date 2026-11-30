@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blendsFrames, fitsMedia, isSlowed, reversedTiming, sourceRange } from "@/lib/timeline";
+import { blendsFrames, fitsMedia, isSlowed, reversedTiming, slowAt, sourceRange } from "@/lib/timeline";
 import { UP, media, ramped } from "../helpers/ramp";
 
 describe("the frames of its file a clip with a keyed speed uses", () => {
@@ -39,5 +39,17 @@ describe("slow motion along a keyed speed", () => {
     expect(blendsFrames(ramped(dip))).toBe(false);
     expect(blendsFrames(ramped(UP, { frameBlend: true }))).toBe(false);
     expect(blendsFrames(ramped(dip, { type: "audio", frameBlend: true }))).toBe(false);
+  });
+  it("is mixed only on the frames that play slower than recorded, so its fast stretches show one frame at a time", () => {
+    // The dip runs from twice the speed down to half at frame 30 and back: below 1 from frame 21 to frame 39.
+    const clip = ramped(dip, { start: 100, frameBlend: true });
+    const slow = Array.from({ length: 60 }, (_, i) => 100 + i).filter((frame) => slowAt(clip, frame));
+    expect(slow).toEqual(Array.from({ length: 19 }, (_, i) => 121 + i));
+    // A clip with one speed is slow on every frame or on none, wherever the frame is.
+    expect(slowAt(media({ speed: 0.5 }), 30)).toBe(true);
+    expect(slowAt(media({ speed: 0.5 }), -5)).toBe(true);
+    expect(slowAt(media({ speed: 1 }), 30)).toBe(false);
+    expect(slowAt(media({ speed: -0.5 }), 30)).toBe(false);
+    expect(slowAt(media({ speed: 0 }), 30)).toBe(false);
   });
 });

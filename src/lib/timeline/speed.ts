@@ -1,4 +1,4 @@
-import { footage, isSpeedKeyed, speedRange, type Clocked } from "./time-map";
+import { footage, isSpeedKeyed, speedAt, speedRange, type Clocked } from "./time-map";
 import type { MediaClip } from "./types";
 
 // A video clip's speed is signed. Above 0 it plays forward at that rate. Below 0 it plays backward, and `in` is then
@@ -29,6 +29,15 @@ export function isSlowed(clip: Pick<MediaClip, "speed" | "duration"> & Pick<Cloc
 // export all ask here, so they blend the same clips.
 export function blendsFrames(clip: Pick<MediaClip, "type" | "speed" | "duration" | "frameBlend"> & Pick<Clocked, "keyframes">): boolean {
   return clip.type === "video" && clip.frameBlend === true && isSlowed(clip);
+}
+
+// Whether a clip plays slower than recorded on one timeline frame: forward, and below as recorded there. A clip with
+// one speed is that on every frame or on none; a ramp only along its slow stretches. The drawing mixes a smoothed
+// clip's two frames only on such a frame (compositor.ts), so a ramp's fast stretches show one frame of the file at a
+// time, as they would with the switch off.
+export function slowAt(clip: Clocked & { start: number }, frame: number): boolean {
+  const speed = speedAt(clip, frame - clip.start);
+  return speed > 0 && speed < 1;
 }
 
 // The frames of its file a clip uses: `from` is the earliest, `to` the one after the latest.

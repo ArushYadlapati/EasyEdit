@@ -7,6 +7,7 @@ import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { moveAt } from "@/lib/media/steady";
 import { adjustAt, effectiveTransform } from "@/lib/timeline/keyframes";
 import { sourceFrameAt } from "@/lib/timeline/time-map";
+import { slowAt } from "@/lib/timeline/speed";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
 import { STYLE_KEYS, TONE_KEYS, type FullAdjust } from "@/lib/timeline/adjust";
 import { adjustFilter, compositeOf, needsLayer, temperatureColor } from "./adjust";
@@ -21,8 +22,9 @@ export type { LocalRect };
 
 export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 // A clip's picture at one frame. next: for smooth slow motion, the frame of the file that follows this one, the same
-// size, and how far the moment drawn is from this one to it (0 this one, 1 the next): the two are mixed before
-// anything else is done to the picture. Left out, the picture is drawn as it is.
+// size, and how far the moment drawn is from this one to it (0 this one, 1 the next): on a frame where the clip plays
+// slower than recorded the two are mixed before anything else is done to the picture. Left out, or on any other
+// frame, the picture is drawn as it is.
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number; next?: { image: CanvasImageSource; mix: number } };
 export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread";
 export type DrawOptions = {
@@ -737,7 +739,9 @@ function blended(source: ResolvedSource, options: DrawOptions): ResolvedSource {
 
 function drawMedia(ctx: Ctx2D, doc: TimelineDoc, clip: MediaClip & { type: "video" | "image" }, frame: number, options: DrawOptions): void {
   const given = options.resolveSource?.(clip, frame) ?? null;
-  const raw = hasPicture(given) ? blended(given, options) : given;
+  // Two frames are mixed only on a frame where the clip plays slower than recorded: a ramp's fast stretches draw the
+  // frame shown at the moment alone. A picture handed over alone is never asked about.
+  const raw = hasPicture(given) && given.next && slowAt(clip, frame) ? blended(given, options) : given;
   const source = hasPicture(raw) && clip.chroma ? keyed(raw, clip.chroma, options) : raw;
   const size = mediaSize(doc, clip, source);
   const crop = clip.transform.crop;

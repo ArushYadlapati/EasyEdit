@@ -94,10 +94,24 @@ describe("drawing a picture handed over as two frames and a mix", () => {
     expect(drawn(calls)).toBe(keyed);
   });
 
-  it("mixes whatever pair it is handed, so the frame source alone decides which clips are smoothed", () => {
+  it("mixes whatever pair it is handed on a slowed frame, so the frame source alone decides which clips are smoothed", () => {
     // The switch is read by what hands the pictures over (blendsFrames), not by the drawing.
     const layer = blendLayer();
-    expect(drawn(draw(pair(0.5), { layer, clip: { speed: 1, frameBlend: false } }).calls)).toBe(MIXED);
+    expect(drawn(draw(pair(0.5), { layer, clip: { speed: 0.5, frameBlend: false } }).calls)).toBe(MIXED);
+  });
+
+  it("mixes a ramp only where it plays slower than recorded: on its fast stretches the first frame is drawn alone", () => {
+    // Frame 10 is drawn. Slowing from twice the speed to half by frame 10, it is slow there; speeding up from half
+    // to twice by frame 5, it is fast there, and draws the frame shown at the moment as a plain clip would.
+    const slowing = { keyframes: { speed: [{ at: 0, value: 2 }, { at: 10, value: 0.5 }] } };
+    const quick = { keyframes: { speed: [{ at: 0, value: 0.5 }, { at: 5, value: 2 }] } };
+    expect(drawn(draw(pair(0.5), { layer: blendLayer(), clip: slowing }).calls)).toBe(MIXED);
+    const { calls, asked } = draw(pair(0.5), { layer: blendLayer(), clip: quick });
+    expect(asked).toEqual([]);
+    expect(drawn(calls)).toBe(FIRST);
+    expect(calls).toEqual(draw({ image: FIRST, width: 4, height: 2 }, { layer: blendLayer(), clip: quick }).calls);
+    // At exactly as recorded nothing is between two frames either.
+    expect(drawn(draw(pair(0.5), { layer: blendLayer(), clip: { keyframes: { speed: [{ at: 0, value: 1 }] } } }).calls)).toBe(FIRST);
   });
 
   it("leaves a picture handed over alone as it was: no canvas asked for, the same calls", () => {
