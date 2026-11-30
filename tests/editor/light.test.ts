@@ -399,14 +399,20 @@ describe("a light's own fields", () => {
     expect(typed("lightColor", "")).toBeNull(); // a light always has its first colour
     expect(typed("lightColor2", "#00ff00")).toEqual(patch({ color2: "#00ff00" }));
     expect(typed("lightColor2", "#7FB4FF")).toEqual([]);
-    expect(typed("lightColor2", "")).toEqual(patch({ color2: null }));
-    expect(typed("lightColor2", "", flare({ color2: null }))).toEqual([]);
-    expect(typed("lightColor2", "", { id: "l1", ...newLightClip("snow", { start: 0, duration: 60, seed: 1 }) })).toEqual([]);
     expect(typed("lightColor2", "green")).toBeNull();
+    // An emptied hex box is a colour being retyped, not one taken away: only Two colors takes it away.
+    expect(typed("lightColor2", "")).toBeNull();
+    expect(typed("lightTwoColors", "off")).toEqual(patch({ color2: null }));
+    expect(typed("lightTwoColors", "off", flare({ color2: null }))).toEqual([]);
+    expect(typed("lightTwoColors", "on")).toEqual([]);
+    expect(typed("lightTwoColors", "on", flare({ color2: null }))).toEqual(patch({ color2: "#7fb4ff" }));
+    expect(typed("lightTwoColors", "on", { id: "l1", ...newLightClip("snow", { start: 0, duration: 60, seed: 1 }) })).toEqual(patch({ color2: secondColorStart("snow") }));
+    expect(typed("lightTwoColors", "maybe")).toBeNull();
+    expect([shown("lightTwoColors"), shown("lightTwoColors", flare({ color2: null }))]).toEqual(["on", "off"]);
   });
 
   it("every change is taken by the document and undone to what it was", () => {
-    for (const [field, raw] of [["lightSize", "250"], ["lightDensity", "10"], ["lightSpeed", "300"], ["lightAngle", "90"], ["lightColor", "#123456"], ["lightColor2", ""], ["lightKind", "embers"]] as const) {
+    for (const [field, raw] of [["lightSize", "250"], ["lightDensity", "10"], ["lightSpeed", "300"], ["lightAngle", "90"], ["lightColor", "#123456"], ["lightTwoColors", "off"], ["lightKind", "embers"]] as const) {
       const done = applyOps(d, prepareOps(typed(field, raw)!));
       expect(findClip(done.doc, "l1")!.clip, field).not.toEqual(clip);
       const undone = applyOps(done.doc, JSON.parse(JSON.stringify(done.inverse))).doc;

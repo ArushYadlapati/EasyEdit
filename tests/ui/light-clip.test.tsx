@@ -120,6 +120,21 @@ it("Two colors takes the second colour away and gives one back; each colour is t
   expect(light(store)).toMatchObject({ color: "#ff0000", color2: "#00ff88" });
 });
 
+it("emptying the Second color hex box to type another keeps the box under the hand and the second colour on", () => {
+  const { store } = inspect();
+  const hex = screen.getByLabelText("Second color hex") as HTMLInputElement;
+  hex.focus();
+  fireEvent.change(hex, { target: { value: "" } });
+  expect(hex.isConnected).toBe(true);
+  expect(document.activeElement).toBe(hex);
+  expect(screen.getByRole("switch", { name: "Two colors" }).getAttribute("aria-checked")).toBe("true");
+  expect(store.getState().queue).toEqual([]);
+  fireEvent.change(hex, { target: { value: "#22aaff" } });
+  fireEvent.blur(hex);
+  expect(light(store).color2).toBe("#22aaff");
+  expect(store.getState().queue.map((edit) => edit.label)).toEqual(["light change"]);
+});
+
 it("Shuffle scatters it another way and changes nothing else", () => {
   const { store } = inspect();
   const before = light(store);

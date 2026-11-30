@@ -39,7 +39,7 @@ import {
   takesTilt,
   type ClipField, CAMERA_FIELD_RANGE, LIGHT_FIELD_RANGE, MASK_RANGE } from "@/lib/editor/inspector-fields";
 import { cameraInFront } from "@/lib/editor/camera";
-import { LIGHT_HINT, secondColorStart } from "@/lib/editor/lights";
+import { LIGHT_HINT } from "@/lib/editor/lights";
 import type { Guide } from "@/lib/timeline";
 import { SECTION_ORDER, createFoldStore, isOpen, sectionChanges, type Folds, type SectionId } from "@/lib/editor/inspector-folds";
 import { mediaLengthFrames } from "@/lib/editor/media-clips";
@@ -849,7 +849,7 @@ function LightSection({ clip, canEdit }: { clip: LightClip; canEdit: boolean }) 
       </Field>
       <Hint>{LIGHT_HINT[clip.light]}</Hint>
       <ColorField clip={clip} canEdit={canEdit} field="lightColor" label="Color" />
-      <Toggle label="Two colors" data-edit-control checked={two} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "lightColor2", on ? secondColorStart(clip.light) : "")} />
+      <Toggle label="Two colors" data-edit-control checked={two} disabled={!canEdit} onChange={(on) => editField(store, clip.id, "lightTwoColors", on ? "on" : "off")} />
       {two && <ColorField clip={clip} canEdit={canEdit} field="lightColor2" label="Second color" />}
       <div className="grid grid-cols-2 gap-2">
         <NumberField clipId={clip.id} field="lightSize" label="Size" suffix="%" {...LIGHT_FIELD_RANGE.lightSize} step={10} />

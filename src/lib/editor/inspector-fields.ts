@@ -13,7 +13,7 @@ import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
 import { clipFrame, ownTilt, turnedTilt, writeAdjustOps, writeLetterSpacingOps, writeMaskOps, writeTiltOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
-import { lightKindOps } from "./lights";
+import { lightKindOps, secondColorStart } from "./lights";
 import { trimBounds } from "./media-clips";
 import { ECHO_REVERB_OFF } from "./sound";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedKeyOps, speedOps } from "./speed";
@@ -177,11 +177,12 @@ export type ClipField =
   | "headSize"
   | "path"
   | "bend"
-  // A light's: its kind, its two colours (the second may be none), its own size, how many of its motes, rings,
-  // patches or beams there are and how fast it lives, each in percent, and the way it goes, in degrees.
+  // A light's: its kind, its two colours and whether it has the second ("on" or "off"), its own size, how many of its
+  // motes, rings, patches or beams there are and how fast it lives, each in percent, and the way it goes, in degrees.
   | "lightKind"
   | "lightColor"
   | "lightColor2"
+  | "lightTwoColors"
   | "lightSize"
   | "lightDensity"
   | "lightSpeed"
@@ -318,6 +319,7 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   lightKind: "light change",
   lightColor: "light change",
   lightColor2: "light change",
+  lightTwoColors: "light change",
   lightSize: "light change",
   lightDensity: "light change",
   lightSpeed: "light change",
@@ -984,13 +986,16 @@ function lightFieldValue(clip: LightClip, field: ClipField): string {
       return clip.color.toLowerCase();
     case "lightColor2":
       return (clip.color2 ?? "").toLowerCase();
+    case "lightTwoColors":
+      return onOff(clip.color2 != null);
     default:
       return "";
   }
 }
 
-// A light's own field, set to what was typed or picked. Its second colour may be cleared (""); its first may not.
-// Another kind takes more than the kind with it (lightKindOps).
+// A light's own field, set to what was typed or picked. Each colour takes only a hex, so a box emptied to type another
+// takes nothing away; only Two colors takes the second away ("off") or gives one back ("on", its kind's own to start
+// from). Another kind takes more than the kind with it (lightKindOps).
 function lightFieldOps(clip: LightClip, field: ClipField, raw: string): OpInput[] | null {
   const update = (patch: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId: clip.id, patch }];
   if (isLightNumber(field)) {
@@ -1013,10 +1018,13 @@ function lightFieldOps(clip: LightClip, field: ClipField, raw: string): OpInput[
     }
     case "lightColor2": {
       const color = raw.trim().toLowerCase();
-      if (color === "") return clip.color2 == null ? [] : update({ color2: null });
       if (!HEX_COLOR.test(color)) return null;
       return color === clip.color2?.toLowerCase() ? [] : update({ color2: color });
     }
+    case "lightTwoColors":
+      if (raw !== "on" && raw !== "off") return null;
+      if ((raw === "on") === (clip.color2 != null)) return [];
+      return update({ color2: raw === "on" ? secondColorStart(clip.light) : null });
     default:
       return null;
   }
