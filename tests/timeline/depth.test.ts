@@ -62,14 +62,16 @@ describe("a clip's depth", () => {
     for (const depth of [0, 2]) expect((find(run(d, patch("c1", { depth })).doc, "c1") as { depth?: number }).depth).toBe(depth);
   });
 
-  it("is refused by a sound, an adjustment layer, a camera and an empty slot", () => {
+  it("is refused by a sound, an adjustment layer, a camera and a sound's slot; a picture's slot keeps it for what fills it", () => {
     const d = everyKind();
     refused(() => run(d, patch("au1", { depth: 0.5 })), /"depth" is not allowed on an audio clip/);
     refused(() => run(d, patch("j1", { depth: 0.5 })), /"depth" is not allowed on an adjustment clip/);
     refused(() => run(d, patch("k1", { depth: 0.5 })), /"depth" is not allowed on a camera clip/);
     refused(() => run(d, [{ op: "add_clip", trackId: "a1", clip: { id: "au2", type: "audio", assetId: "a-snd", in: 0, speed: 1, volume: 1, start: 100, duration: 30, transform: { ...DEFAULT_TRANSFORM }, depth: 0.5 } }]), /"depth" is not allowed on an audio clip/);
     const slot = run(d, [{ op: "add_clip", trackId: "v1", clip: { id: "p1", type: "placeholder", accepts: "visual", slot: { name: "hero" }, start: 200, duration: 30, transform: { ...DEFAULT_TRANSFORM } } }]).doc;
-    refused(() => run(slot, patch("p1", { depth: 0.5 })), /"depth" is not allowed on a visual placeholder clip/);
+    expect((find(run(slot, patch("p1", { depth: 0.5 })).doc, "p1") as { depth?: number }).depth).toBe(0.5);
+    const sound = run(d, [{ op: "add_clip", trackId: "a1", clip: { id: "p2", type: "placeholder", accepts: "audio", slot: { name: "music" }, start: 200, duration: 30, transform: { ...DEFAULT_TRANSFORM } } }]).doc;
+    refused(() => run(sound, patch("p2", { depth: 0.5 })), /"depth" is not allowed on an audio placeholder clip/);
   });
 
   it("a change guarded by an expect is refused once the depth is no longer as expected; a first one is expected at 1", () => {

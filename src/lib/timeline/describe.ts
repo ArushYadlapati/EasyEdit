@@ -150,8 +150,9 @@ function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   // tilt with both turns 0 draws flat but is still said, so that what is said is what the clip has.
   const tilt = "tilt" in clip ? clip.tilt : null;
   if (tilt) out += ` tilt=${JSON.stringify(tilt)}`;
-  // How near a camera's move takes it, as update_clip takes it; nothing for a clip at the depth leaving it out means.
-  if (takesDepth(clip) && depthOf(clip) !== DEPTH_DEFAULT) out += ` depth=${clip.depth}`;
+  // How near a camera's move takes it, as update_clip takes it; nothing for a clip at the depth leaving it out means. A
+  // visual slot says the depth it keeps for what fills it.
+  if ((takesDepth(clip) || clip.type === "placeholder") && depthOf(clip) !== DEPTH_DEFAULT) out += ` depth=${clip.depth}`;
   if ((clip.type === "video" || clip.type === "image") && (clip.rounding ?? 0) > 0) out += ` rounding=${clip.rounding}`;
   if ((clip.type === "video" || clip.type === "image") && clip.chroma) out += ` chroma=${JSON.stringify(clip.chroma)}`;
   if (isColorClip(clip) && clip.mask) out += ` mask=${JSON.stringify(clip.mask)}`;

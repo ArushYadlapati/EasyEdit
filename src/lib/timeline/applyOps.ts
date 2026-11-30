@@ -127,9 +127,10 @@ const WAY_NONE: Record<string, unknown> = { transitionIn: null, transitionOut: n
 
 type EffectsHolder = Pick<Clip, "type"> & { accepts?: "visual" | "audio" };
 
-// Every kind of clip can be in a group, an empty slot too.
+// Every kind of clip can be in a group, an empty slot too. A visual slot keeps its clip's depth as it keeps its place,
+// for the video or image that fills it.
 function clipEffects(clip: EffectsHolder): readonly string[] {
-  if (clip.type === "placeholder") return clip.accepts === "visual" ? [...VISUAL_EFFECTS, "group"] : ["group"];
+  if (clip.type === "placeholder") return clip.accepts === "visual" ? [...VISUAL_EFFECTS, "depth", "group"] : ["group"];
   return [...CLIP_EFFECTS[clip.type], "group"];
 }
 

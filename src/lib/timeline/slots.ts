@@ -85,6 +85,8 @@ export function toTemplateDoc(doc: TimelineDoc): TimelineDoc {
           ...(clip.type !== "audio" && clip.keyframes !== undefined && { keyframes: slotKeyframes(clip.keyframes) }),
           ...(clip.type !== "audio" && clip.transitionIn !== undefined && { transitionIn: structuredClone(clip.transitionIn) }),
           ...(clip.type !== "audio" && clip.transitionOut !== undefined && { transitionOut: structuredClone(clip.transitionOut) }),
+          // And its depth, its place under a camera, so a camera moves what fills it as far.
+          ...(clip.type !== "audio" && clip.depth !== undefined && { depth: clip.depth }),
         };
       }),
     })),

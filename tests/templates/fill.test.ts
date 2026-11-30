@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fillSlots, type FillAsset } from "@/lib/templates/fill";
-import { DEFAULT_TRANSFORM, applyOps, createEmptyDoc, prepareOps, toTemplateDoc, type TimelineDoc } from "@/lib/timeline";
+import { DEFAULT_TRANSFORM, applyOps, createEmptyDoc, describe as describeDoc, prepareOps, toTemplateDoc, type OpInput, type TimelineDoc } from "@/lib/timeline";
 
 const style = { fontFamily: "Inter", fontSize: 96, fontWeight: 800, color: "#FFFFFF", align: "center" } as const;
 const T = { ...DEFAULT_TRANSFORM, x: 0.3 };
@@ -130,6 +130,32 @@ describe("fillSlots", () => {
     expect(applyOps(r.doc, r.inverse).doc).toEqual(doc);
     // An image takes them too.
     expect(ok(fillSlots(doc, [{ slot: "hero_clip", assetId: "img" }], assets))[1]).toMatchObject({ clip: { type: "image", transitionIn: fade, keyframes } });
+  });
+
+  it("a slot keeps its clip's depth, as it keeps its place, so a camera moves the clip that fills it as far", () => {
+    const made = (depth?: number) => {
+      const d = applyOps(
+        template(),
+        prepareOps([{ op: "remove_clip", clipId: "c1" }]),
+      ).doc;
+      const shot = { id: "c1", type: "video", assetId: "old", start: 10, duration: 240, in: 0, speed: 1, volume: 1, transform: T, slot: { name: "hero_clip" }, ...(depth !== undefined && { depth }) };
+      return toTemplateDoc(applyOps(d, prepareOps([{ op: "add_clip", trackId: "v", clip: shot } as OpInput])).doc);
+    };
+    const slot = made(0.5).tracks[0].clips[0];
+    expect(slot).toMatchObject({ type: "placeholder", depth: 0.5 });
+    expect(describeDoc(made(0.5))).toContain("depth=0.5");
+    for (const asset of ["vid20", "img"]) {
+      const filled = applyOps(made(0.5), prepareOps(ok(fillSlots(made(0.5), [{ slot: "hero_clip", assetId: asset }], assets)))).doc;
+      expect(filled.tracks[0].clips[0], asset).toMatchObject({ id: "c1", assetId: asset, depth: 0.5 });
+    }
+    // One at the depth leaving it out means has none to carry.
+    expect("depth" in made().tracks[0].clips[0]).toBe(false);
+    // A slot's depth is set and taken off as a clip's is; a sound's slot takes none.
+    const d = made();
+    const set = applyOps(d, prepareOps([{ op: "update_clip", clipId: "c1", patch: { depth: 0 } }]));
+    expect(set.doc.tracks[0].clips[0]).toMatchObject({ depth: 0 });
+    expect(applyOps(set.doc, set.inverse).doc.tracks[0].clips[0]).toMatchObject({ depth: 1 });
+    expect(() => applyOps(d, prepareOps([{ op: "update_clip", clipId: "a1", patch: { depth: 0 } }]))).toThrow(/"depth" is not allowed on an audio placeholder clip/);
   });
 
   it("a slot with no effects fills a clip with none, and an audio slot never carries any", () => {

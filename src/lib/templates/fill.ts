@@ -10,9 +10,9 @@ const TAKES = { text: "text", visual: "a video or image", audio: "audio" } as co
 // A slot whose footage is shorter than the slot: the rest of it stays empty.
 export type ShortSlot = { slot: string; filledFrames: number; slotFrames: number; trackId: string; endFrame: number };
 
-// The effects a slot's clip carries over to the video or image that fills it: its keyframes and transitions. Sound
-// takes none, so an audio fill drops them (an audio slot never has any).
-type VisualEffects = Pick<MediaClip, "keyframes" | "transitionIn" | "transitionOut">;
+// The effects a slot's clip carries over to the video or image that fills it: its keyframes and transitions, and its
+// depth under a camera. Sound takes none, so an audio fill drops them (an audio slot never has any).
+type VisualEffects = Pick<MediaClip, "keyframes" | "transitionIn" | "transitionOut" | "depth">;
 
 function visualEffects(clip: Clip): VisualEffects {
   if (clip.type === "text" || clip.type === "audio" || clip.type === "adjustment") return {};
@@ -20,6 +20,7 @@ function visualEffects(clip: Clip): VisualEffects {
   if (clip.keyframes !== undefined) out.keyframes = clip.keyframes;
   if (clip.transitionIn !== undefined) out.transitionIn = clip.transitionIn;
   if (clip.transitionOut !== undefined) out.transitionOut = clip.transitionOut;
+  if ("depth" in clip && clip.depth !== undefined) out.depth = clip.depth;
   return out;
 }
 

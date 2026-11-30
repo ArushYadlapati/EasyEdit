@@ -702,6 +702,8 @@ export const PlaceholderClip = z.object({
   keyframes: Keyframes.optional(),
   transitionIn: Transition.nullable().optional(),
   transitionOut: TransitionOut.nullable().optional(),
+  // A visual slot's place under a camera, as its transform is its place on the frame: the clip that fills it takes it.
+  depth: Depth.optional(),
 });
 export type PlaceholderClip = z.infer<typeof PlaceholderClip>;
 
