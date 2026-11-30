@@ -4,7 +4,7 @@ import { crossfadeFrames, crossfadeInto } from "./compositor";
 
 // Where the compositor draws each picture a nest holds. The project's laid-out clips (expandNests) have a nest's clips
 // cut to the part the nest plays, but the drawing follows the nest's own timeline: a clip inside that the next one
-// blends from (a crossfade, a wipe, an iris, a blur or a push) is drawn on under it past its end, even where the
+// blends from (any kind in FROM_BEFORE, a spin and a custom one too) is drawn on under it past its end, even where the
 // nest's cut has left that clip out, and a nest that the next clip on its own track blends from is drawn on past its
 // end, with whatever its timeline shows there. Whatever finds a frame's media (the preview's, the export's, Save
 // frame's) reads these spans as well, so that what is drawn there has its picture.
