@@ -56,7 +56,7 @@ import { PREVIEW_SHEET_FRAMES } from "@/lib/projects/preview-sheet-plan";
 import { previewSheetFrames } from "@/lib/editor/preview-sheet";
 import { applyGain } from "@/lib/export/mix";
 import { soundSchedule } from "@/lib/export/sound-schedule";
-import { crossfadeFrom } from "@/lib/render/compositor";
+import { asDrawn, crossfadeFrom } from "@/lib/render/compositor";
 import { FROM_BEFORE, GLOW_WIDE, MOVE_SHUTTER, glowLayers, moveShutter } from "@/lib/render/effects";
 import { needsFinisher } from "@/lib/render/grade";
 import { SKILL_TOPICS, TOPIC_IDS, skillIndexLines, skillTopic } from "@/lib/skills";
@@ -617,9 +617,9 @@ describe("the Motion section", () => {
     expect(MOTION_REFERENCE).toContain(`a ${cut.slice(0, -1).join(", ")} or ${cut[cut.length - 1]} as that video's or image's transitionIn goes from the one picture to the other`);
   });
 
-  it("says only a video or image coming in goes from the clip before, a video, image or nest, as the drawing finds that clip", () => {
+  it("says only a video or image coming in goes from the clip before, a video, image or nest trimmed at its end, as the drawing finds and draws that clip", () => {
     expect(MOTION_REFERENCE).toContain("- At a cut, where a clip ends on the same track exactly where a video or image starts, a ");
-    expect(MOTION_REFERENCE).toContain("the clip before (a video, image or nest) plays on past its end underneath");
+    expect(MOTION_REFERENCE).toContain("the clip before (a video, image, or nest trimmed at its end) plays on past its end underneath");
     expect(MOTION_REFERENCE).toContain(
       "Only videos and images blend so: anywhere else, and on a nest, shape or light, these come in over whatever is under them (black on the bottom track), as a text's animationIn always does, and a push is a slide in.",
     );
@@ -628,11 +628,13 @@ describe("the Motion section", () => {
       expect(TRACK_ACCEPTS[kind], kind).toEqual(expect.arrayContaining(["video", "image", "nest"]));
       for (const type of ["shape", "text"] as const) expect(TRACK_ACCEPTS[kind], `${kind} ${type}`).not.toContain(type);
     }
-    const nest = (id: string, start: number, extra: Record<string, unknown> = {}) =>
+    // A nest 30 frames long whose own timeline runs `inner` frames: 60 is trimmed at its end, 30 plays to it.
+    const nest = (id: string, start: number, extra: Record<string, unknown> = {}, inner = 60) =>
       ({
         id, type: "nest", start, duration: 30, in: 0, volume: 1, transform: { ...DEFAULT_TRANSFORM }, ...extra,
-        tracks: [{ id: "nv", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("n", 0, 60)] }],
+        tracks: [{ id: "nv", kind: "video", name: "Video 1", muted: false, hidden: false, locked: false, clips: [video("n", 0, inner)] }],
       }) as Clip;
+    const wayOut = (track: TimelineDoc["tracks"][number], clip: Clip) => (asDrawn(track, clip) as { transitionOut?: unknown }).transitionOut;
     const shapeAt = (id: string, start: number) => ({ id, ...newShapeClip("rect", { start, duration: 30, x: 0.5, y: 0.5, width: 300, height: 200 }, { width: 1080, height: 1920 }) });
     // Two shapes on a shape track, r2 starting where r1 ends.
     const shapes = run(sampleDoc(), [
@@ -649,8 +651,14 @@ describe("the Motion section", () => {
       expect(crossfadeFrom(v1, c2)?.id, kind).toBe("c1");
       const still = { ...c2, type: "image" } as Clip;
       expect(crossfadeFrom({ ...v1, clips: [c1, still] }, still)?.id, kind).toBe("c1");
-      // The clip before may be a nest too.
+      // The clip before may be a nest too. Trimmed at its end it plays on, its way out ignored; one played to its
+      // timeline's end has nothing to show past it and keeps its way out.
       expect(crossfadeFrom({ ...v1, clips: [nest("n1", 0), c2] }, c2)?.id, kind).toBe("n1");
+      const fade = { transitionOut: { kind: "fade", frames: 10 } };
+      for (const [inner, kept] of [[60, false], [30, true]] as const) {
+        const before = nest("n1", 0, fade, inner);
+        expect(!!wayOut({ ...v1, clips: [before, c2] }, before), `${kind} after a nest of ${inner}`).toBe(kept);
+      }
       // A nest coming in where c1 ends finds none.
       const nested = nest("n2", 30, { transitionIn });
       expect(crossfadeFrom({ ...v1, clips: [c1, nested] }, nested), kind).toBeNull();

@@ -1706,7 +1706,7 @@ If someone asks for "some transitions" and doesn't say where, find the two or th
 | "dip" | Going out, the frame fills with one color. Coming in, the color clears. Use them as a pair. | A clear break: a new day, a new chapter | 6–10 on each side |
 | "flash" | A dip that adds its color as light, white when left out. Use a pair. | A camera flash, a hard hit in a trailer | 3–6 on each side |
 | "slide" | The clip travels a whole frame in from one side, or out to one side. | Lists, screen recordings, a playful "next" | 10–15 |
-| "push" | In only. The clip slides in a whole frame while the clip before it slides out the same way. | A fast "next" in a list or a recap | 8–12 |
+| "push" | In only. The clip slides in a whole frame. At a cut, the clip before it slides out the same way. | A fast "next" in a list or a recap | 8–12 |
 | "wipe" | A straight edge crosses the whole frame the way of direction. At a cut it uncovers the next clip over the last. | Before and after, a clean change of place | 10–15 |
 | "iris" | A circle opens from the frame's middle; as a way out, it closes. | A playful reveal, an old-film ending | 12–20 |
 | "zoom" | Coming in, the clip shrinks from 1.25 times its size to its own while fading in. Going out, it grows to 1.25 while fading out. | An energetic arrival; a picture or arrow popping in | 8–12 |
@@ -1730,7 +1730,7 @@ A few things to know:
 
 A crossfade, a wipe, an iris, a blur, a push, a spin and a custom one can go from one picture to the other. That happens at a cut: the incoming clip is a video or image, it starts on the exact frame the outgoing one ends, on the same track, and the transition is its transitionIn.
 
-- The outgoing clip (a video, image or nest) keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
+- The outgoing clip (a video, image, or nest trimmed at its end) keeps playing under the new one for the length of the transition, past its own end. Under a crossfade, a wipe, an iris, a spin and a custom one it plays whole, under a blur it blurs out, and under a push it slides out. So it needs that much footage left after its out point. If its file runs out, its last frame holds under the change, which shows on moving footage. Trim it back a little to make room.
 - At a cut these own it, so EasyEdit ignores the outgoing clip's own transitionOut. Don't add one.
 - With a gap of even one frame, the clips on different tracks, or a nest, shape or light coming in, they bring the clip in over whatever is under it, as a fade does (black on the bottom track), and a push is a slide in. A text's animationIn always comes in that way.
 - A title meant for the incoming shot starts on the frame the transition ends, the cut plus its frames, not during it. Started while a wipe or an iris is still running, it lies over the outgoing shot.

@@ -868,17 +868,19 @@ describe("what transitions-and-motion says about a cut and an ease", () => {
     const lines = topic().split("\n");
     const sentences = [
       ...lines.flatMap((line) => line.split(/(?<=\.) /)).filter((s) => /goe?s? from one picture to the other/.test(s)),
-      ...lines.filter((line) => line.startsWith("- The outgoing clip (a video, image or nest) keeps playing under the new one")),
+      ...lines.filter((line) => line.startsWith("- The outgoing clip (a video, image, or nest trimmed at its end) keeps playing under the new one")),
     ];
     expect(sentences.length).toBeGreaterThanOrEqual(3);
     for (const sentence of sentences) expect(new Set(kindsIn(sentence)), sentence).toEqual(FROM_BEFORE);
   });
 
-  it("says only a video or image coming in goes from the clip before, a video, image or nest, as the drawing finds that clip", () => {
+  it("says only a video or image coming in goes from the clip before, a video, image or nest trimmed at its end, as the drawing finds that clip", () => {
     for (const words of [
       "goes from one picture to the other when that clip is a video or image. Anywhere else, and on a nest, shape or light, it brings the clip in over what is under it.",
+      '| "push" | In only. The clip slides in a whole frame. At a cut, the clip before it slides out the same way. |',
       "That happens at a cut: the incoming clip is a video or image, it starts on the exact frame the outgoing one ends, on the same track",
-      "- The outgoing clip (a video, image or nest) keeps playing under the new one",
+      // A nest played to its timeline's end has nothing to show past it and keeps its way out (asDrawn, held in the guide's test).
+      "- The outgoing clip (a video, image, or nest trimmed at its end) keeps playing under the new one",
       "- With a gap of even one frame, the clips on different tracks, or a nest, shape or light coming in, they bring the clip in over whatever is under it, as a fade does (black on the bottom track), and a push is a slide in. A text's animationIn always comes in that way.",
       "The incoming clip has to be a video or image and start on the exact frame the outgoing one ends",
     ]) {
