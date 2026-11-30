@@ -200,6 +200,33 @@ describe("text, a shape and a nest", () => {
   });
 });
 
+describe("with the text lane's own layer", () => {
+  const STYLE = { fontFamily: "Geist", fontSize: 64, fontWeight: 700, color: "#ffffff", align: "center" };
+  const faded = { ...DEFAULT_TRANSFORM, opacity: 0.5 };
+  const looks = [
+    { style: { ...STYLE, glowColor: "#ff00ff", glowSize: 20 } },
+    { style: { ...STYLE, outlineColor: "#000000", outlineWidth: 4 }, transform: faded },
+    { style: { ...STYLE, shadowColor: "#000000", shadowBlur: 8 }, blend: "screen" },
+  ];
+
+  it("a tilted text that glows, or fades or blends with an outline or a shadow, is joined once, from the tilt's layer alone", () => {
+    for (const look of looks) {
+      const { asked, layers, onFrame } = draw([text("x", 0, 30, { tilt: { x: 40, y: 0 }, ...look })], { layers: ["tilt", "text"] });
+      expect(asked, JSON.stringify(look)).toEqual(["tilt"]);
+      expect(layers.get("tilt")!.calls.map(([name]) => name)).toContain("fillText");
+      expect(onFrame.filter(([name]) => name === "drawImage"), JSON.stringify(look)).toEqual([["drawImage", SEEN, 0, 0]]);
+    }
+  });
+
+  it("while its keyed turn is at 0 it takes its own text layer, as a flat text does", () => {
+    const keyframes = { tiltX: [{ at: 0, value: 0 }, { at: 10, value: 0 }, { at: 20, value: 40 }] };
+    for (const look of looks) {
+      expect(draw([text("x", 0, 30, { keyframes, ...look })], { layers: ["tilt", "text"], frame: 5 }).asked, JSON.stringify(look)).toEqual(["text"]);
+      expect(draw([text("x", 0, 30, { keyframes, ...look })], { layers: ["tilt", "text"], frame: 15 }).asked, JSON.stringify(look)).toEqual(["tilt"]);
+    }
+  });
+});
+
 describe("with the motion lane's steps", () => {
   const moving = { x: [{ at: 0, value: 0.2 }, { at: 20, value: 0.8 }] };
 

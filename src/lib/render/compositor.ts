@@ -1539,7 +1539,9 @@ function drawClip(
     joinLayer(ctx, moved, { alpha: draw.alpha, composite, filter });
     return;
   }
-  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite)) {
+  // A text turned in depth at this frame is painted whole on the tilt's layer, which joins the frame as one picture
+  // with its opacity and blend already, so it needs no layer of its own as well.
+  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite) && !turnedAt(clip, frame)) {
     // Where no layer can be made, it is drawn straight onto the frame below, as it always was.
     const layer = paintOnLayer(ctx, options, "text", own);
     if (layer) {
@@ -1590,6 +1592,13 @@ function placeClip(
 // Set while a tilted clip is painted flat, so what is painted then is painted flat, and the one layer is never
 // wanted twice at once.
 let tilting = false;
+
+// Whether drawTilted turns the clip at this frame, a layer given.
+function turnedAt(clip: Clip, frame: number): boolean {
+  if (tilting) return false;
+  const tilt = tiltAt(clip, frame);
+  return tilt.x !== 0 || tilt.y !== 0;
+}
 
 // A clip turned in depth (its tilt, render/tilt.ts): painted flat and whole on a layer of its own, as it would be
 // drawn on the frame, then seen tilted by the graphics card, and that picture drawn onto the frame once, with the
