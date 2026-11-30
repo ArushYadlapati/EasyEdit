@@ -10,7 +10,7 @@ import { shapeToolOf } from "./shapes";
 import { LIGHT_DEFAULTS } from "./lights";
 import { TEXT_EXTRA_KEYS, TEXT_STYLE_DEFAULTS } from "./text-style";
 import { isColorClip } from "./types";
-import type { Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
+import type { Clip, ColorBands, Emphasis, Grade, Keyframe, KeyframeProp, LightClip, MediaClip, NestClip, ShapeClip, Slot, TextAnimationIn, TextAnimationOut, TextStyle, Track, TimelineDoc, Transform, Transition } from "./types";
 
 const TEXT_PREVIEW_CHARS = 40;
 
@@ -107,12 +107,23 @@ function gradeToken(grade: Grade | undefined): string {
   return Object.keys(set).length > 0 ? ` grade=${JSON.stringify(set)}` : "";
 }
 
+// A text animation: its preset and length, then whatever else it sets (what moves, the overlap, the order, the ease,
+// a custom one's state) as the JSON keys an update_clip takes beside them. One that sets nothing else prints as it
+// always did.
+function animationToken(a: TextAnimationIn | TextAnimationOut, fps: number): string {
+  const { preset, frames, ...rest } = a;
+  const set = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined));
+  return `${preset} ${framesToSeconds(frames, fps)}s${Object.keys(set).length > 0 ? ` ${JSON.stringify(set)}` : ""}`;
+}
+
 function describeEffects(clip: Clip, fps: number, detail: boolean): string {
   let out = "";
   if (clip.type === "text") {
-    if (clip.animationIn) out += ` anim-in=${clip.animationIn.preset} ${framesToSeconds(clip.animationIn.frames, fps)}s`;
-    if (clip.animationOut) out += ` anim-out=${clip.animationOut.preset} ${framesToSeconds(clip.animationOut.frames, fps)}s`;
+    if (clip.animationIn) out += ` anim-in=${animationToken(clip.animationIn, fps)}`;
+    if (clip.animationOut) out += ` anim-out=${animationToken(clip.animationOut, fps)}`;
     if (clip.emphasis) out += ` emphasis=${emphasisToken(clip.emphasis)}`;
+    // A band of light across its letters, whole, as update_clip takes it.
+    if (clip.shine) out += ` shine=${JSON.stringify(clip.shine)}`;
     // The stretches of its words with a look of their own, as update_clip takes them.
     if (detail && clip.spans && clip.spans.length > 0) out += ` spans=${JSON.stringify(clip.spans)}`;
   } else if (clip.type !== "adjustment") {

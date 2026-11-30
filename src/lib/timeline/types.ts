@@ -200,7 +200,7 @@ export type BlendMode = z.infer<typeof BlendMode>;
 export const Ease = z.enum(["linear", "ease_in", "ease_out", "ease_in_out", "hold"]);
 export type Ease = z.infer<typeof Ease>;
 
-// The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the rest
+// The first five move and fade a clip's picture. volume is a video's or audio clip's loudness over time, and the next
 // are a video's or image's colour changes and stylised effects (the keys of Adjust), so a filter can fade in or
 // change as the clip plays. Which kind of clip takes which is checked in the ops.
 const ADJUST_PROPS = ["brightness", "contrast", "saturation", "temperature", "hue", "blur", "vignette", "sharpen", "grain", "pixelate", "split", "glitch", "vhs", "glow", "glowSpread", "glowThreshold", "dirBlur", "dirBlurAngle", "zoomBlur"] as const;
@@ -213,7 +213,8 @@ const CROP_PROPS = ["cropLeft", "cropTop", "cropRight", "cropBottom"] as const;
 // speed is how fast a video or audio clip that plays forward runs at that frame of the clip (1 is as recorded). While
 // it has any keyframes they take the place of the clip's own `speed`, and the clip plays the footage under the curve
 // (time-map.ts): a speed ramp.
-export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...MASK_PROPS, "speed", ...CROP_PROPS]);
+// And the room between a text's letters (its style's letterSpacing), so a title can open out or close up as it plays.
+export const KeyframeProp = z.enum(["x", "y", "scale", "rotation", "opacity", "volume", ...ADJUST_PROPS, ...MASK_PROPS, "speed", "letterSpacing", ...CROP_PROPS]);
 export type KeyframeProp = z.infer<typeof KeyframeProp>;
 
 // `at` counts frames from the clip's start. It may be negative or past the end: a keyframe outside the clip only
@@ -227,6 +228,11 @@ export const KeyframeCurve = z.tuple([BezierX, BezierY, BezierX, BezierY]);
 export type KeyframeCurve = z.infer<typeof KeyframeCurve>;
 export const Keyframe = z.strictObject({ at: z.number().int(), value: z.number(), ease: Ease.optional(), curve: KeyframeCurve.optional() });
 export type Keyframe = z.infer<typeof Keyframe>;
+
+// The room a text adds after each of its characters, as a share of its font size: what its style takes, and what a
+// keyframe of it takes. A hand-shaped curve between two keyframes that overshoots is drawn inside it too.
+export const LETTER_SPACING_RANGE = { min: -0.2, max: 2 } as const;
+const LetterSpacing = z.number().min(LETTER_SPACING_RANGE.min).max(LETTER_SPACING_RANGE.max);
 
 const KeyframeList = z
   .array(Keyframe)
@@ -266,6 +272,7 @@ export const Keyframes = z
     maskWidth: KeyframeList.optional(),
     maskHeight: KeyframeList.optional(),
     speed: KeyframeList.optional(),
+    letterSpacing: KeyframeList.optional(),
     cropLeft: KeyframeList.optional(),
     cropTop: KeyframeList.optional(),
     cropRight: KeyframeList.optional(),
@@ -295,6 +302,9 @@ export const Keyframes = z
       if (k[key]?.some((f) => f.value < 0 || f.value > CROP_KEY_MAX)) {
         ctx.addIssue({ code: "custom", path: [key], message: `${key} keyframes must be between 0 and ${CROP_KEY_MAX}` });
       }
+    }
+    if (k.letterSpacing?.some((f) => !LetterSpacing.safeParse(f.value).success)) {
+      ctx.addIssue({ code: "custom", path: ["letterSpacing"], message: "letterSpacing keyframes must be between -0.2 and 2" });
     }
     // A colour keyframe takes what the colour itself takes.
     for (const key of ADJUST_PROPS) {
@@ -390,17 +400,88 @@ const transitionInAlone = (what: string) =>
 const ShapeTransitionIn = transitionInAlone("a shape");
 const LightTransitionIn = transitionInAlone("a light");
 
-export const TextAnimationIn = z.strictObject({
-  preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch"]),
-  frames: EffectFrames,
+// What a text animation moves on its own: the whole text at once ("clip"), or each line, each word or each letter
+// in turn.
+export const AnimationBy = z.enum(["clip", "line", "word", "letter"]);
+export type AnimationBy = z.infer<typeof AnimationBy>;
+
+// The order the lines, words or letters go in: as they are read, the last one first, from the middle outwards, from
+// both ends inwards, or shuffled (the same shuffle every time, for the same number of them).
+export const AnimationOrder = z.enum(["forward", "backward", "center", "edges", "random"]);
+export type AnimationOrder = z.infer<typeof AnimationOrder>;
+
+// Where a custom animation starts from on the way in, and ends at on the way out; a part left out is as the text is
+// at rest. x and y are in font sizes (x to the right, y down), scale is a factor of the text's own size, rotation is
+// in degrees, opacity a share, and blur is in project pixels.
+export const AnimationFrom = z.strictObject({
+  x: z.number().min(-4).max(4).optional(),
+  y: z.number().min(-4).max(4).optional(),
+  scale: z.number().min(0).max(4).optional(),
+  rotation: z.number().min(-360).max(360).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  blur: z.number().min(0).max(100).optional(),
 });
+export type AnimationFrom = z.infer<typeof AnimationFrom>;
+
+// What every text animation may also say. frames is the whole of it, however many pieces it moves.
+// by: what moves on its own; absent, the whole text ("clip"). A typewriter always types letter by letter.
+// stagger: how far apart the pieces start, from 0 (all together) to 1 (one after another, no two moving at once);
+// absent, 0.5 when `by` is not the whole text.
+// order: which piece goes first; absent, "forward".
+// ease: how each piece travels through its own share of the time. Absent, a preset keeps its own look, and custom
+// eases out on the way in and eases in on the way out.
+// from: custom's own, and custom must have it.
+const animationKeys = {
+  frames: EffectFrames,
+  by: AnimationBy.optional(),
+  stagger: z.number().min(0).max(1).optional(),
+  order: AnimationOrder.optional(),
+  ease: Ease.optional(),
+  from: AnimationFrom.optional(),
+};
+
+function animationRules(a: { preset: string; from?: AnimationFrom }, ctx: z.RefinementCtx) {
+  if (a.preset === "custom" && !a.from) ctx.addIssue({ code: "custom", message: 'custom needs "from", the state it travels from' });
+  if (a.preset !== "custom" && a.from) ctx.addIssue({ code: "custom", message: 'only custom takes "from"' });
+}
+
+export const TextAnimationIn = z
+  .strictObject({
+    preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "typewriter", "scale_punch", "custom"]),
+    ...animationKeys,
+  })
+  .superRefine(animationRules);
 export type TextAnimationIn = z.infer<typeof TextAnimationIn>;
 
-export const TextAnimationOut = z.strictObject({
-  preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right"]),
-  frames: EffectFrames,
-});
+export const TextAnimationOut = z
+  .strictObject({
+    preset: z.enum(["fade", "pop", "slide_up", "slide_down", "slide_left", "slide_right", "custom"]),
+    ...animationKeys,
+  })
+  .superRefine(animationRules);
 export type TextAnimationOut = z.infer<typeof TextAnimationOut>;
+
+// A band of light that crosses a text's letters from left to right, lighting only the letters.
+// at: the frame it starts crossing, counted from the clip's start as a keyframe's is; it may be negative or past the
+// end, and moves with a start trim and a split as keyframes do.
+// frames: how long one crossing takes.
+// every: the frames from the start of one crossing to the start of the next; absent, it crosses once.
+// angle: how far the band leans off upright, in degrees, its top to the right; absent, 20.
+// width: how wide the band is, as a share of the text's width; absent, 0.25.
+// color: the light's colour; absent, white. strength: how much of it the letters take at the band's middle, 0 to 1;
+// absent, 0.8.
+export const Shine = z
+  .strictObject({
+    at: z.number().int(),
+    frames: EffectFrames,
+    every: z.number().int().min(1).optional(),
+    angle: z.number().min(-80).max(80).optional(),
+    width: z.number().min(0.02).max(1).optional(),
+    color: HexColor.optional(),
+    strength: z.number().min(0).max(1).optional(),
+  })
+  .refine((s) => s.every === undefined || s.every >= s.frames, { path: ["every"], message: "every must be at least frames: one crossing ends before the next starts" });
+export type Shine = z.infer<typeof Shine>;
 
 // How far and how fast a shake or pulse moves, as factors of its own look: 1, or absent, is the look it has always had.
 export const EMPHASIS_AMOUNT = { min: 0.1, max: 3 };
@@ -489,7 +570,8 @@ export type MediaClip = z.infer<typeof MediaClip>;
 
 // The first five are always there. The rest are optional, and absent means the value in TEXT_STYLE_DEFAULTS
 // (text-style.ts): slanted and underlined letters, the room between letters and between lines (as shares of the font
-// size), an outline around the letters, a shadow under them and a box behind the lines.
+// size), whether a long line is wrapped, a second colour the letters' fill travels to, a glow and an outline around
+// the letters, a shadow under them and a box behind the lines.
 export const TextStyle = z.object({
   fontFamily: z.string(),
   fontSize: z.number().positive(),
@@ -498,8 +580,20 @@ export const TextStyle = z.object({
   align: z.enum(["left", "center", "right"]),
   italic: z.boolean().optional(),
   underline: z.boolean().optional(),
-  letterSpacing: z.number().min(-0.2).max(2).optional(),
+  letterSpacing: LetterSpacing.optional(),
   lineHeight: z.number().min(0.5).max(4).optional(),
+  // False keeps each typed line on one line, as it was typed: it is never broken at 90% of the frame's width, a word
+  // wider than that is never cut, and the spaces typed inside it all stay. Absent or true: wrapped, as a text always was.
+  wrap: z.boolean().optional(),
+  // A second colour makes the fill a gradient: it travels from `color` to this one across the letters. null or
+  // absent: the one colour.
+  gradientColor: HexColor.nullable().optional(),
+  gradientAngle: z.number().min(-180).max(180).optional(), // degrees, the way the colour travels: 0 left to right, 90 top to bottom
+  // A soft light around the letters, in this colour. null or absent: none. It also needs a size above 0.
+  glowColor: HexColor.nullable().optional(),
+  glowSize: z.number().min(0).max(400).optional(), // project pixels, how far it reaches out from the letters
+  // How strong: each whole 1 lays the glow down once more and the rest once more at that share, so 1 is soft and 3 hot.
+  glowStrength: z.number().min(0).max(3).optional(),
   outlineColor: HexColor.nullable().optional(),
   outlineWidth: z.number().min(0).max(200).optional(), // project pixels
   shadowColor: HexColor.nullable().optional(),
@@ -540,6 +634,7 @@ export const TextClip = z.object({
   emphasis: Emphasis.nullable().optional(),
   blend: BlendMode.optional(),
   motionBlur: MotionBlur.optional(),
+  shine: Shine.nullable().optional(), // null or absent: no band of light crosses it
 });
 export type TextClip = z.infer<typeof TextClip>;
 

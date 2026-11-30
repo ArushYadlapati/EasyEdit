@@ -579,6 +579,8 @@ export function toggleKeyframe(store: EditorStore, clipId: string, prop: Keyfram
   const sounds = clip.type === "video" || clip.type === "audio";
   if (prop === "speed" ? !(sounds && clip.speed > 0) : prop === "volume" ? !sounds : clip.type === "audio") return;
   if (isMaskProp(prop) && !(isColorClip(clip) && clip.mask)) return;
+  // And only a text has room between its letters.
+  if (prop === "letterSpacing" && clip.type !== "text") return;
   const ops = fit(clip, toggleKeyframeOps(clip, prop, clipFrame(clip, state.playhead)));
   if (ops.length > 0) state.edit(ops, "keyframe");
 }

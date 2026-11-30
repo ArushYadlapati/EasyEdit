@@ -69,7 +69,7 @@ import { SHAPE_COLOR, arrowLook, arrowThrough, shapeName, takesRadius } from "@/
 import { CROP_PROPS, speedValueAt, volumeAt, type MaskProp } from "@/lib/timeline/keyframes";
 import { isSlowed } from "@/lib/timeline/speed";
 import { isSpeedKeyed } from "@/lib/timeline/time-map";
-import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
+import { hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { useEditor, useEditorStore, useSettings, useSettingsStore } from "./context";
 import { FontSelect } from "./font-select";
 import { FormatFields } from "./format-select";
@@ -270,6 +270,9 @@ function scrubOf(field: ClipField, units: Units, fps: number): { scrub: number; 
       return { scrub: 0.01, decimals: 2 };
     case "outlineWidth":
       return { scrub: 0.5, decimals: 1 };
+    case "gradientAngle":
+    case "glowSize":
+    case "glowStrength":
     case "shadowBlur":
     case "shadowX":
     case "shadowY":
@@ -421,9 +424,9 @@ function NumberField(props: {
   );
 }
 
-// The native color input previews while the picker moves and saves when it closes. field: a text clip's colour, a
-// shape's outline or fill, or either of a light's colours.
-type ColorFieldName = "color" | "stroke" | "fill" | "outlineColor" | "shadowColor" | "backgroundColor" | "chromaColor" | "lightColor" | "lightColor2";
+// The native color input previews while the picker moves and saves when it closes. field: a text clip's colour or
+// any of its looks' colours, a shape's outline or fill, or either of a light's colours.
+type ColorFieldName = "color" | "stroke" | "fill" | "gradientColor" | "glowColor" | "outlineColor" | "shadowColor" | "backgroundColor" | "chromaColor" | "lightColor" | "lightColor2";
 
 function ColorField({ clip, canEdit, field = "color", label = "Color" }: { clip: Clip; canEdit: boolean; field?: ColorFieldName; label?: string }) {
   const store = useEditorStore();
@@ -563,6 +566,8 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
   const weight = clip.style.fontWeight;
   const weights = weightOptions(clip.style.fontFamily, weight);
   const look = textExtras(clip.style);
+  const graded = hasGradient(look);
+  const glowing = hasGlow(look);
   const outlined = hasOutline(look);
   const shadowed = hasShadow(look);
   const boxed = hasBackground(look);
@@ -609,6 +614,14 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
         </Field>
       </div>
       <ColorField clip={clip} canEdit={canEdit} />
+      {/* The fill travels from the colour above to this one, so the switch sits right under it. */}
+      <Toggle label="Gradient" data-edit-control checked={graded} disabled={!canEdit} onChange={(on) => toggle("gradient", on)} />
+      {graded && (
+        <div className="grid grid-cols-2 items-end gap-2">
+          <ColorField clip={clip} canEdit={canEdit} field="gradientColor" label="To color" />
+          <NumberField clipId={clip.id} field="gradientAngle" label="Angle" suffix="°" min={-180} max={180} />
+        </div>
+      )}
       <div className="flex min-w-0 items-center gap-2">
         <span className={cx(CAPTION, "w-12 shrink-0")}>Align</span>
         <Segmented<Align>
@@ -621,10 +634,15 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
           onChange={(align) => editField(store, clip.id, "align", align)}
         />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        <NumberField clipId={clip.id} field="letterSpacing" label="Letter spacing" suffix="%" min={-20} max={200} />
+      {/* Lined up by their boxes: beside its keyframe diamond, Letter spacing's name may take two lines in a narrow panel. */}
+      <div className="grid grid-cols-2 items-end gap-2">
+        <Keyed clipId={clip.id} prop="letterSpacing">
+          <NumberField clipId={clip.id} field="letterSpacing" label="Letter spacing" suffix="%" min={-20} max={200} />
+        </Keyed>
         <NumberField clipId={clip.id} field="lineHeight" label="Line height" suffix="×" min={0.5} max={4} step={0.1} />
       </div>
+      <Toggle label="Wrap lines" data-edit-control checked={look.wrap} disabled={!canEdit} onChange={(on) => toggle("wrap", on)} />
+      {!look.wrap && <Hint>Each line you type stays on one line, however wide. Press Enter where you want a new one.</Hint>}
       <Toggle label="Outline" data-edit-control checked={outlined} disabled={!canEdit} onChange={(on) => toggle("outline", on)} />
       {outlined && (
         <div className="grid grid-cols-2 items-end gap-2">
@@ -641,6 +659,16 @@ function TextSection({ clip, canEdit }: { clip: Clip; canEdit: boolean }) {
             <NumberField clipId={clip.id} field="shadowBlur" label="Shadow blur" suffix="px" min={0} max={400} />
             <NumberField clipId={clip.id} field="shadowX" label="Shadow X" suffix="px" min={-1000} max={1000} />
             <NumberField clipId={clip.id} field="shadowY" label="Shadow Y" suffix="px" min={-1000} max={1000} />
+          </div>
+        </>
+      )}
+      <Toggle label="Glow" data-edit-control checked={glowing} disabled={!canEdit} onChange={(on) => toggle("glow", on)} />
+      {glowing && (
+        <>
+          <ColorField clip={clip} canEdit={canEdit} field="glowColor" label="Glow color" />
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField clipId={clip.id} field="glowSize" label="Glow size" suffix="px" min={0} max={400} />
+            <NumberField clipId={clip.id} field="glowStrength" label="Glow strength" suffix="%" min={0} max={300} />
           </div>
         </>
       )}

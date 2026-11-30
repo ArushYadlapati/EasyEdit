@@ -7,7 +7,7 @@ import type { AdjustmentClip, Clip, Crop, Grade, LightClip, Mask, MediaClip, Nes
 import { nestFrame, nestTracks } from "@/lib/timeline/nest";
 import { shapeBox } from "@/lib/timeline/shapes";
 import { moveAt } from "@/lib/media/steady";
-import { adjustAt, effectiveTransform, maskAt } from "@/lib/timeline/keyframes";
+import { adjustAt, effectiveTransform, maskAt, textAt, widestSpacing } from "@/lib/timeline/keyframes";
 import { sourceFrameAt } from "@/lib/timeline/time-map";
 import { slowAt } from "@/lib/timeline/speed";
 import { isCropped, stretchOf } from "@/lib/timeline/presets";
@@ -19,10 +19,11 @@ import { zoomSpill } from "@/lib/color/smear";
 import { createFinisher, type FinishPass, type Finisher } from "./finish-gl";
 import { bakeGrade } from "./grade";
 import { keyOut, type ChromaKey } from "./chroma";
-import { FROM_BEFORE, clipLook, effectWindows, pushSeam, tailLook, type Smear, type Wipe } from "./effects";
-import { hasBackground, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
+import { FROM_BEFORE, SHINE_DEFAULTS, clipLook, effectWindows, pushSeam, tailLook, unitState, type Build, type ShineLook, type Smear, type UnitState, type Wipe } from "./effects";
+import { glowPasses, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, textExtras } from "@/lib/timeline/text-style";
 import { cutToWipe } from "./wipe";
-import { TEXT_BOX_WIDTH, alignShift, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, spanRuns, textFont, textRect, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { TEXT_BOX_WIDTH, alignShift, fixedLines, gradientBox, gradientLine, layoutText, letterSpacingOf, lettersWidth, lineHeightOf, linesRect, shineLine, spanRuns, textFont, textRect, type LineReach, type LocalRect, type StyledMeasure, type TextLine } from "./text-layout";
+import { unitPieces, type TextPiece } from "./text-units";
 
 export type { LocalRect };
 
@@ -32,7 +33,7 @@ export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 // slower than recorded the two are mixed before anything else is done to the picture. Left out, or on any other
 // frame, the picture is drawn as it is.
 export type ResolvedSource = { image: CanvasImageSource; width: number; height: number; next?: { image: CanvasImageSource; mix: number } };
-export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "light" | "blur" | "wipe" | "seam";
+export type LayerUse = "tone" | "finish" | "under" | "mask" | "nest" | "motion" | "motion-spread" | "light" | "blur" | "wipe" | "seam" | "text";
 export type DrawOptions = {
   // The seam where media plugs in. clip: the video or image clip being drawn. frame: the timeline frame being drawn.
   resolveSource?: (clip: MediaClip, frame: number) => ResolvedSource | null;
@@ -50,9 +51,10 @@ export type DrawOptions = {
   // whipping clip drawn on its own before it is smeared along its move, "motion-spread" for the other half of each
   // step of that smear (a clip with motion blur uses the same two: one to draw it on, one to add up its copies),
   // "light" for a light clip's glows and motes adding up before they join the frame as one picture, "blur" for a
-  // clip drawn whole before a transition blurs it, "wipe" for one drawn whole before a wipe or an iris cuts it, and
+  // clip drawn whole before a transition blurs it, "wipe" for one drawn whole before a wipe or an iris cuts it,
   // "seam" for a see-through or blended clip being pushed out, drawn with the floor laid under the line where the
-  // clip pushing in meets it. Default: an OffscreenCanvas; null where there is none.
+  // clip pushing in meets it, and "text" for a text whose glow, shine, outline or shadow has to join the frame as one
+  // picture with its letters. Default: an OffscreenCanvas; null where there is none.
   makeLayer?: (width: number, height: number, use: LayerUse) => Ctx2D | null;
   // What grades a picture and draws its stylised effects (finish-gl.ts). Default: one on the graphics card, shared;
   // null draws every picture without them.
@@ -186,8 +188,13 @@ export function cropRect(rect: LocalRect, crop: Crop | undefined): LocalRect {
 const centred = ({ width, height }: { width: number; height: number }): LocalRect => ({ left: -width / 2, top: -height / 2, right: width / 2, bottom: height / 2 });
 
 // reveal: how many of the text's graphemes are drawn (null, all). litWord: which of its words is drawn in litColor.
-type TextLook = { reveal: number | null; litWord: number | null; litColor: string | null };
+// build: the animation that is moving the text's pieces on their own at this frame; absent, the text is drawn whole.
+// shine: the band of light crossing its letters at this frame; absent, none is.
+type TextLook = { reveal: number | null; litWord: number | null; litColor: string | null; build?: Build; shine?: ShineLook };
 const PLAIN_TEXT: TextLook = { reveal: null, litWord: null, litColor: null };
+
+// What a text's letters are filled with: its one colour, or its gradient.
+type Fill = string | CanvasGradient;
 
 type Placed = { g: string; at: number; word: number };
 
@@ -227,11 +234,12 @@ function placeGraphemes(text: string, lines: TextLine[]): Placed[][] {
 
 // Draws a typed-in prefix or one word at a time. Each piece is drawn left-aligned from where the whole line starts,
 // so it lands where it sits in the line, whatever the line's alignment.
-// outline: the pieces' outlines are drawn, not the pieces, so every outline can go under every letter.
-function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, measure: (s: string) => number, outline = false): void {
-  const { color, align } = clip.style;
+// fill: what the letters are filled with, which is set already. outline: the pieces' outlines are drawn, not the
+// pieces, so every outline can go under every letter.
+function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, measure: (s: string) => number, fill: Fill, outline = false): void {
+  const { align } = clip.style;
   ctx.textAlign = "left";
-  let style = color;
+  let style = fill;
   const placed = placeGraphemes(clip.text, lines);
   lines.forEach((line, n) => {
     const width = measure(line.text);
@@ -256,7 +264,7 @@ function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Tex
       }
       let j = i;
       while (j < shown.length && shown[j].word === shown[i].word) j++;
-      const want = shown[i].word === look.litWord ? (look.litColor ?? color) : color;
+      const want = shown[i].word === look.litWord ? (look.litColor ?? fill) : fill;
       if (want !== style) {
         ctx.fillStyle = want;
         style = want;
@@ -270,10 +278,11 @@ function drawTextPieces(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Tex
 
 // A text with styled spans, drawn stretch by stretch: each in its own font and colour, from where the one before it
 // ended. A typed-in reveal shows only the characters reached so far, and a lit word takes its colour over its span's.
-// outline: the stretches' outlines are drawn, not the stretches. It leaves the font, colour and alignment as the
-// clip's own, for whatever is drawn next.
-function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, fontOf: (span: TextSpan | null) => string, outline: boolean): void {
-  const { color, align } = clip.style;
+// fill: what a stretch with no colour of its own is filled with. outline: the stretches' outlines are drawn, not the
+// stretches. over: one fill for every stretch, whatever its own colour or a lit word's. It leaves the font, fill and
+// alignment as the clip's own, for whatever is drawn next.
+function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: TextLook, fontOf: (span: TextSpan | null) => string, fill: Fill, outline: boolean, over: Fill | null = null): void {
+  const { align } = clip.style;
   const measure = (s: string) => ctx.measureText(s).width;
   ctx.textAlign = "left";
   for (const line of lines) {
@@ -286,7 +295,7 @@ function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Te
       const shown = look.reveal === null ? run.cells : run.cells.filter((cell) => cell.at < look.reveal!);
       if (shown.length > 0) {
         const text = shown.map((cell) => cell.g).join("");
-        const own = run.span?.color ?? color;
+        const own = over ?? run.span?.color ?? fill;
         if (outline) ctx.strokeText(text, x, line.y);
         else {
           ctx.fillStyle = own;
@@ -298,7 +307,7 @@ function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Te
             while (i < shown.length) {
               let j = i + 1;
               while (j < shown.length && shown[j].word === shown[i].word) j++;
-              ctx.fillStyle = shown[i].word !== -1 && shown[i].word === look.litWord ? (look.litColor ?? own) : own;
+              ctx.fillStyle = over === null && shown[i].word !== -1 && shown[i].word === look.litWord ? (look.litColor ?? own) : own;
               ctx.fillText(shown.slice(i, j).map((cell) => cell.g).join(""), x + measure(shown.slice(0, i).map((cell) => cell.g).join("")), line.y);
               i = j;
             }
@@ -309,8 +318,158 @@ function drawStyledLines(ctx: Ctx2D, clip: TextClip, lines: TextLine[], look: Te
     }
   }
   ctx.font = fontOf(null);
-  ctx.fillStyle = color;
+  ctx.fillStyle = over ?? fill;
   ctx.textAlign = align;
+}
+
+// A text's pieces while it is being built or taken apart, and how each unit of them stands (null: at rest).
+// alpha: the opacity the text is drawn at, which a piece's own is a share of.
+type UnitPlan = { pieces: TextPiece[]; states: (UnitState | null)[]; alpha: number };
+
+// What those pieces are drawn with. fill: the text's own colour or gradient. lit: the colour of a lit word. over: one
+// fill that takes the place of every colour, a span's and a lit word's too. fontOf: a styled stretch's font, for a
+// text that has styled spans. k: canvas pixels to a project pixel, which a blur is measured in. box: the letters' box
+// at rest, given for a pass that casts a light, and reach: how far past it, in the clip's pixels, the letters' ink and
+// outline may go.
+type UnitPaint = { fill: Fill; lit: string | null; over: Fill | null; fontOf: ((span: TextSpan | null) => string) | null; k: number; box: LocalRect | null; reach: number };
+
+// One of the passes a text's look is laid down in. outline: the pieces' outlines are drawn, not the pieces. cast: the
+// sideways offset, in canvas pixels, of the light the pass casts from them (a glow's or a shadow's, which is set on
+// the canvas); null when it casts none. last: no pass after it fills the letters (or strokes their outlines) again.
+type UnitPass = { outline: boolean; cast: number | null; last: boolean };
+
+// How far right, in canvas pixels, a piece standing where the context stands now must be drawn to be wholly off the
+// canvas, so that only its shadow, brought back by as much, is seen. box: what it covers in the clip's pixels; reach:
+// how far past that it may be seen, in canvas pixels (a blur's spread).
+function offCanvas(ctx: Ctx2D, m: DOMMatrix, box: LocalRect, reach: number): number {
+  const xs = [box.left, box.right].flatMap((x) => [box.top, box.bottom].map((y) => m.a * x + m.c * y + m.e));
+  const width = ctx.canvas?.width;
+  return Math.ceil(Math.max(0, (typeof width === "number" ? width : 0) - Math.min(...xs)) + reach);
+}
+
+// A piece moved to where its state puts it: shifted, and turned and scaled about its own middle (cx, cy). What is
+// drawn after it is drawn where it rests, so a gradient across the text travels with the piece.
+function placeUnit(ctx: Ctx2D, state: UnitState, cx: number, cy: number): void {
+  if (state.rotation === 0 && state.scale === 1) {
+    if (state.dx !== 0 || state.dy !== 0) ctx.translate(state.dx, state.dy);
+    return;
+  }
+  ctx.translate(cx + state.dx, cy + state.dy);
+  if (state.rotation !== 0) ctx.rotate((state.rotation * Math.PI) / 180);
+  if (state.scale !== 1) ctx.scale(state.scale, state.scale);
+  ctx.translate(-cx, -cy);
+}
+
+// A blur of so many project pixels as a canvas filter, which counts in canvas pixels. A canvas without filters (some
+// browsers have none) draws the piece sharp.
+const blurFilter = (blur: number, k: number) => `blur(${Math.round(blur * k * 100) / 100}px)`;
+
+// A text drawn piece by piece while an animation builds it or takes it apart: each line, word or letter where its own
+// share of the animation has brought it. A piece at rest is drawn as it is; one that is fully see-through or scaled
+// to nothing is left out. pass.outline: the pieces' outlines are drawn, not the pieces, each moved as its piece is, so
+// every outline can go under every letter. It expects the fill to be set (paint.over, else paint.fill) and leaves the
+// font, fill and alignment as the clip's own.
+// A look of several passes fills every letter once in each, which at rest is one solid letter. A piece below its full
+// opacity is filled only in the last of them, so it is as see-through as it should be and not one coat over another;
+// in each pass before that it only casts the pass's light, at its own opacity, drawn off the canvas with the shadow
+// brought back, so its glow and shadow are laid down as at rest and fade with it.
+function drawTextUnits(ctx: Ctx2D, clip: TextClip, plan: UnitPlan, paint: UnitPaint, pass: UnitPass): void {
+  const { outline } = pass;
+  const { pieces, states, alpha } = plan;
+  const base = paint.over ?? paint.fill;
+  const ownFont = paint.fontOf ? paint.fontOf(null) : null;
+  let font = ownFont;
+  let filled = base;
+  // What a piece is filled with.
+  const paintOf = (piece: TextPiece): Fill => {
+    const own = piece.span?.color ?? paint.fill;
+    return paint.over ?? (piece.lit ? (paint.lit ?? own) : own);
+  };
+  const underlined = (piece: TextPiece) => piece.span?.underline ?? clip.style.underline ?? false;
+  const stateOf = (piece: TextPiece) => states[piece.unit] ?? null;
+  // Whether two pieces stand alike: both at rest, of one unit, or moved by the same shift, opacity and blur with no
+  // turn and no scale (which each piece takes about its own middle).
+  const alike = (a: UnitState | null, b: UnitState | null) =>
+    a === b || (a !== null && b !== null && a.scale === 1 && b.scale === 1 && a.rotation === 0 && b.rotation === 0 && a.dx === b.dx && a.dy === b.dy && a.alpha === b.alpha && a.blur === b.blur);
+  // Pieces that stand alike side by side in one run share one underline, drawn with the first of them, so the line
+  // under a finished stretch is the unbroken line the text has at rest, and letters fading together show no joins
+  // in theirs. done: the pieces whose underline is drawn already.
+  let done = -1;
+  ctx.textAlign = "left";
+  let i = 0;
+  while (i < pieces.length) {
+    let j = i + 1;
+    while (j < pieces.length && pieces[j].group === pieces[i].group) j++;
+    const state = states[pieces[i].unit] ?? null;
+    if (state && (state.alpha <= 0 || state.scale <= 0)) {
+      i = j;
+      continue;
+    }
+    const kept = { font, filled };
+    // The pieces from i to j, as they stand now.
+    const group = () => {
+      for (let n = i; n < j; n++) {
+        const piece = pieces[n];
+        if (paint.fontOf) {
+          const want = paint.fontOf(piece.span);
+          if (want !== font) {
+            ctx.font = want;
+            font = want;
+          }
+        }
+        if (outline) {
+          ctx.strokeText(piece.text, piece.x, piece.y);
+          continue;
+        }
+        const want = paintOf(piece);
+        if (want !== filled) {
+          ctx.fillStyle = want;
+          filled = want;
+        }
+        if (underlined(piece) && n > done) {
+          let last = n;
+          while (last + 1 < pieces.length && pieces[last + 1].run === piece.run && alike(stateOf(pieces[last + 1]), state) && paintOf(pieces[last + 1]) === want) last++;
+          underline(ctx, clip, piece.underX, piece.y, pieces[last].underX + pieces[last].under - piece.underX);
+          done = last;
+        }
+        ctx.fillText(piece.text, piece.x, piece.y);
+      }
+    };
+    // A piece below its full opacity, in a pass before the last: it only casts the pass's light, or, in a pass that
+    // casts none, waits for the last.
+    const early = state !== null && state.alpha < 1 && !pass.last;
+    if (early && (pass.cast === null || paint.box === null)) {
+      i = j;
+      continue;
+    }
+    if (state) {
+      ctx.save();
+      placeUnit(ctx, state, pieces[i].cx, pieces[i].cy);
+      if (state.alpha < 1) ctx.globalAlpha = alpha * state.alpha;
+      if (state.blur > 0) ctx.filter = blurFilter(state.blur, paint.k);
+      if (early) {
+        // The light alone: the piece is drawn off the canvas, and its shadow is brought back to where it stands.
+        const m = ctx.getTransform();
+        const r = paint.reach;
+        const rest = paint.box!;
+        const box = { left: rest.left - r, top: rest.top - r, right: rest.right + r, bottom: rest.bottom + r };
+        const away = offCanvas(ctx, m, box, state.blur * paint.k * 3 + 8);
+        ctx.setTransform(m.a, m.b, m.c, m.d, m.e + away, m.f);
+        ctx.shadowOffsetX = pass.cast! - away;
+      }
+    }
+    group();
+    if (state) {
+      // The piece's place, opacity, blur, font and colour all go back with this.
+      ctx.restore();
+      font = kept.font;
+      filled = kept.filled;
+    }
+    i = j;
+  }
+  if (ownFont !== null && font !== ownFont) ctx.font = ownFont;
+  if (filled !== base) ctx.fillStyle = base;
+  ctx.textAlign = clip.style.align;
 }
 
 // The line under underlined text: a tenth of the font size below the letters' feet, a fourteenth of it thick.
@@ -323,6 +482,48 @@ function underline(ctx: Ctx2D, clip: TextClip, left: number, y: number, width: n
 function withAlpha(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+
+// How far a line's letters reach above and below its middle on this canvas, in the font and baseline set on it now.
+// Null on a canvas that does not measure ink.
+function inkReach(ctx: Ctx2D): LineReach {
+  return (text) => {
+    const m = ctx.measureText(text);
+    return Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent) ? { up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent } : null;
+  };
+}
+
+// A text's gradient: from its colour at one end of the line across its letters to its second colour at the other.
+// shift: how far right the letters are drawn from where they were laid out (a gradient stands where the drawing does
+// when it is used, so it is moved back to stay on them). A colour the canvas cannot read leaves the one colour.
+function gradientFill(ctx: Ctx2D, from: string, to: string, angle: number, box: LocalRect, shift: number): Fill {
+  const line = gradientLine(box, angle);
+  const gradient = ctx.createLinearGradient(line.x0 - shift, line.y0, line.x1 - shift, line.y1);
+  try {
+    gradient.addColorStop(0, from);
+    gradient.addColorStop(1, to);
+  } catch {
+    return from;
+  }
+  return gradient;
+}
+
+// Canvas pixels to a project pixel where the context stands now: a canvas measures a shadow and a filter in its own
+// pixels, whatever the drawing's scale.
+function canvasScale(ctx: Ctx2D): number {
+  const m = ctx.getTransform();
+  return Math.hypot(m.a, m.b);
+}
+
+// The band of a shine as a fill: clear, up to the light's colour at its strength in the middle, and clear again,
+// across the band where it stands on the letters' box now. shift: as for a text's gradient.
+function shineFill(ctx: Ctx2D, shine: ShineLook, box: LocalRect, shift: number): Fill {
+  const line = shineLine(box, shine.p, shine.angle, shine.width);
+  const band = ctx.createLinearGradient(line.x0 - shift, line.y0, line.x1 - shift, line.y1);
+  band.addColorStop(0, withAlpha(shine.color, 0));
+  band.addColorStop(0.5, withAlpha(shine.color, shine.strength));
+  band.addColorStop(1, withAlpha(shine.color, 0));
+  return band;
 }
 
 // A rounded box path made with arcTo, so every canvas can take it.
@@ -344,6 +545,7 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
   const extras = textExtras(clip.style);
   const outlined = hasOutline(extras);
   const shadowed = hasShadow(extras);
+  const glowing = hasGlow(extras);
   const boxed = hasBackground(extras);
   ctx.font = textFont(clip.style, resolveFont(fontFamily));
   const spacing = letterSpacingOf(clip.style);
@@ -366,14 +568,45 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
           return width;
         }
       : undefined;
+  // A text whose letter spacing is keyed has its lines broken once, at the widest its keyframes reach, and drawn at
+  // the spacing it has now (placeClip): the canvas is set to the widest for the breaking and back again.
+  const widest = clip.style.wrap === false ? null : widestSpacing(clip);
+  const fixed =
+    widest === null
+      ? null
+      : fixedLines(clip, widest, doc.width, (as) => {
+          ctx.letterSpacing = letterSpacingOf(as.style) ?? "0px";
+          return { measure, styled };
+        });
+  // The box the letters take up, worked out once however many of the looks below need it.
+  let rect: LocalRect | null = null;
+  const lettersBox = () => (rect ??= fixed ? linesRect(clip, fixed, measure) : textRect(clip, doc.width, measure, styled));
+
+  // An animation that moves the text's pieces on their own is running. A blur is so many project pixels at the
+  // clip's own size, whatever a piece's own scale.
+  const build = look.build;
+  const blurScale = build ? canvasScale(ctx) : 1;
+  if (build?.by === "clip") {
+    // The whole text as one piece: all of it, its crop and its box too, is moved, turned and scaled about the middle
+    // of its letters, as a slide moves it, and blurred, then drawn as it always is. Its opacity is the clip's own
+    // (clipLook).
+    const whole = unitState(build, 0, 1);
+    if (whole) {
+      const r = lettersBox();
+      placeUnit(ctx, whole, (r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      if (whole.blur > 0) ctx.filter = blurFilter(whole.blur, blurScale);
+    }
+  }
+
   const crop = clip.transform.crop;
   if (crop && isCropped(crop)) {
-    const k = cropRect(textRect(clip, doc.width, measure, styled), crop);
+    const k = cropRect(lettersBox(), crop);
     // An uncut side moves out by the font size, so glyphs wider than their measured advance are not shaved, and by
-    // whatever else the text draws around itself: its outline, its shadow and its box.
+    // whatever else the text draws around itself: its outline, its glow, its shadow and its box.
     const out =
       fontSize +
       (outlined ? extras.outlineWidth : 0) +
+      (glowing ? extras.glowSize : 0) +
       (shadowed ? extras.shadowBlur + Math.max(Math.abs(extras.shadowX), Math.abs(extras.shadowY)) : 0) +
       (boxed ? extras.backgroundPadding * fontSize : 0);
     if (crop.left === 0) k.left -= out;
@@ -384,11 +617,17 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.rect(k.left, k.top, k.right - k.left, k.bottom - k.top);
     ctx.clip();
   }
-  const lines = layoutText(clip, doc.width, measure, styled);
+  const lines = fixed ?? layoutText(clip, doc.width, measure, styled);
+  // With room between its letters, a line is measured wider than its letters by the room after the last one, and a
+  // canvas centres or right-aligns that whole width: the letters are moved back to where the alignment means them.
+  const shift = spacing === null ? 0 : alignShift(clip.style);
+  // What fills the letters and their underline: the text's colour, or one gradient across all of them, in the
+  // clip's own pixels, so it is scaled, stretched and turned with the clip.
+  const fill = hasGradient(extras) ? gradientFill(ctx, color, extras.gradientColor, extras.gradientAngle, gradientBox(clip, lines, lettersBox(), inkReach(ctx)), shift) : color;
 
   if (boxed) {
     // One box behind all the lines, as much larger than them as its padding, at its own opacity on top of the clip's.
-    const r = textRect(clip, doc.width, measure, styled);
+    const r = lettersBox();
     const pad = extras.backgroundPadding * fontSize;
     const box = { left: r.left - pad, top: r.top - pad, right: r.right + pad, bottom: r.bottom + pad };
     const alpha = ctx.globalAlpha;
@@ -397,24 +636,44 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     roundedBox(ctx, box, Math.min(extras.backgroundRadius * fontSize, (box.right - box.left) / 2, (box.bottom - box.top) / 2));
     ctx.fill();
     ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-  }
+    ctx.fillStyle = fill;
+  } else if (fill !== color) ctx.fillStyle = fill;
 
-  // With room between its letters, a line is measured wider than its letters by the room after the last one, and a
-  // canvas centres or right-aligns that whole width: the letters are moved back to where the alignment means them.
-  const shift = spacing === null ? 0 : alignShift(clip.style);
   if (shift !== 0) ctx.translate(shift, 0);
   const pieces = look.reveal !== null || look.litWord !== null;
-  const letters = (outline: boolean) => {
+  // Lines, words or letters on their own: the text is cut into them once, and every pass below draws them where the
+  // animation has brought each. When all of them are at rest there is no plan, and the text is drawn in whole lines.
+  let plan: UnitPlan | null = null;
+  if (build && build.by !== "clip" && look.reveal === null) {
+    const placed = styled ? null : placeGraphemes(clip.text, lines);
+    const cut = unitPieces(clip, lines, lines.map((line, n) => line.cells ?? placed?.[n] ?? []), build.by, look.litWord, styled ?? ((text) => measure(text)));
+    const states = Array.from({ length: cut.count }, (_, i) => unitState(build, i, cut.count));
+    if (states.some((state) => state !== null)) plan = { pieces: cut.pieces, states, alpha: ctx.globalAlpha };
+  }
+  // The glow's passes, one for each whole part of its strength and one for what is left over.
+  const glowShares = glowing ? glowPasses(extras.glowStrength) : [];
+  // over: one fill, already set, in place of every colour the letters have: a shine's band, which is laid on once.
+  // cast: the sideways offset, in canvas pixels, of the glow's or the shadow's light the pass casts; null for none.
+  // last: no pass after this one fills the letters again.
+  const letters = (outline: boolean, over: Fill | null = null, cast: number | null = null, last = true) => {
+    if (plan) {
+      const pass = { outline, cast, last };
+      // The letters' box is measured before any piece changes the canvas's font, and only for a pass a piece may only
+      // cast its light in.
+      const box = cast !== null && !last ? lettersBox() : null;
+      const paint = { fill, lit: look.litColor, over, fontOf: styled ? fontOf : null, k: blurScale, box, reach: fontSize + (outlined ? extras.outlineWidth : 0) };
+      drawTextUnits(ctx, clip, plan, paint, pass);
+      return;
+    }
     if (styled) {
-      drawStyledLines(ctx, clip, lines, look, fontOf, outline);
+      drawStyledLines(ctx, clip, lines, look, fontOf, fill, outline, over);
       return;
     }
     if (pieces) {
-      drawTextPieces(ctx, clip, lines, look, measure, outline);
+      drawTextPieces(ctx, clip, lines, over ? { ...look, litWord: null } : look, measure, over ?? fill, outline);
       // The pieces are drawn from the left and in their own colours; the next pass starts as this one did.
       ctx.textAlign = align;
-      ctx.fillStyle = color;
+      ctx.fillStyle = over ?? fill;
       return;
     }
     for (const line of lines) {
@@ -429,10 +688,24 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
       ctx.fillText(line.text, line.x, line.y);
     }
   };
-  if (!outlined && !shadowed) {
+  // The band of light of a shine, laid over the letters once everything else of the text is down.
+  const shining = () => {
+    if (!look.shine) return;
+    // The letters are filled once more with the band in place of their colours, so it falls on the letters alone,
+    // on the ones a typewriter has typed so far and where an animation has brought each. It only ever lights what is
+    // already painted: on the text's own layer that is the text itself.
+    ctx.save();
+    ctx.globalCompositeOperation = "source-atop";
+    const band = shineFill(ctx, look.shine, lettersBox(), shift);
+    ctx.fillStyle = band;
+    letters(false, band);
+    ctx.restore();
+  };
+  if (!outlined && !shadowed && !glowing) {
     // Plain text, the common case: one pass.
-    if (pieces && !styled) drawTextPieces(ctx, clip, lines, look, measure);
+    if (pieces && !styled && !plan) drawTextPieces(ctx, clip, lines, look, measure, fill);
     else letters(false);
+    shining();
     return;
   }
   if (outlined) {
@@ -441,23 +714,55 @@ function drawText(ctx: Ctx2D, doc: TimelineDoc, clip: TextClip, resolveFont: (fa
     ctx.lineWidth = extras.outlineWidth * 2;
     ctx.strokeStyle = extras.outlineColor;
   }
+  // A canvas shadow ignores the drawing scale, so a glow's size and a shadow's blur and offsets are scaled by hand to
+  // stay the same share of the picture in the preview, a thumbnail and an export.
+  const m = glowing || shadowed ? ctx.getTransform() : null;
+  const k = m ? Math.hypot(m.a, m.b) : 1;
+  if (glowing) {
+    // A glow is the letters' own shadow, soft and straight under them, in the glow's colour: the one way every
+    // canvas, a worker's too, can spread light around a shape. It goes down first, under the drop shadow, once for
+    // each pass its strength asks for; a pass that is a share of one is that much fainter.
+    ctx.shadowBlur = extras.glowSize * k;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    glowShares.forEach((share, n) => {
+      ctx.shadowColor = withAlpha(extras.glowColor, share);
+      // Without an outline or a shadow, the last glow's letters are the letters.
+      const last = !outlined && !shadowed && n === glowShares.length - 1;
+      if (outlined) letters(true, null, 0, last);
+      letters(false, null, 0, last);
+    });
+    ctx.shadowColor = "transparent";
+  }
   if (shadowed) {
-    // A canvas shadow ignores the drawing scale, so its blur and offsets are scaled by hand to stay the same share of
-    // the picture in the preview, a thumbnail and an export.
-    const m = ctx.getTransform();
-    const k = Math.hypot(m.a, m.b);
     ctx.shadowColor = withAlpha(extras.shadowColor, extras.shadowOpacity);
     ctx.shadowBlur = extras.shadowBlur * k;
     ctx.shadowOffsetX = extras.shadowX * k;
     ctx.shadowOffsetY = extras.shadowY * k;
-    if (outlined) letters(true);
-    letters(false);
+    if (outlined) letters(true, null, extras.shadowX * k, false);
+    letters(false, null, extras.shadowX * k, !outlined);
     ctx.shadowColor = "transparent";
-    // With an outline the letters are drawn again without a shadow, so no letter's shadow lies on an outline.
-    if (!outlined) return;
   }
-  letters(true);
-  letters(false);
+  // With an outline the letters are drawn again with no glow and no shadow, so no letter's glow or shadow is left
+  // lying on an outline. Without one, the letters last drawn are the letters.
+  if (outlined) {
+    letters(true);
+    letters(false);
+  }
+  shining();
+}
+
+// Whether a text is painted on a layer of its own before it joins the frame. Each thing a text draws (a glow's
+// passes, an outline, a shadow, the letters) is blended onto the frame on its own, so at an opacity below 1 or with a
+// blend the outline shows through the letters and every pass counts twice. On a layer the text is painted whole and
+// opaque, and its opacity and blend are applied once, to the finished picture. A glow always takes the layer; an
+// outline or a shadow only when the text is faded or blended; plain letters never, as they are one draw as it is.
+// A shine takes the layer, so its light falls on the text's own picture and nothing under it; it keeps it between its
+// crossings too, so a faded or blended text does not change as a crossing starts or ends.
+function textOnLayer(clip: TextClip, alpha: number, composite: GlobalCompositeOperation | null): boolean {
+  const extras = textExtras(clip.style);
+  if (hasGlow(extras) || (clip.shine && (clip.shine.strength ?? SHINE_DEFAULTS.strength) > 0)) return true;
+  return (hasOutline(extras) || hasShadow(extras)) && (alpha < 1 || composite !== null);
 }
 
 // Canvases the size of the frame being drawn, kept between frames, one for each use, for a picture that has to be
@@ -1173,8 +1478,8 @@ function drawWiped(
 }
 
 // One clip at a transform and alpha, smeared along its move when it is whipping or has motion blur (a whip's own smear
-// wins, since it is the longer), cut by a wipe or an iris that is still crossing it, and blurred whole when a
-// transition blurs it.
+// wins, since it is the longer), cut by a wipe or an iris that is still crossing it, blurred whole when a transition
+// blurs it, and painted on a layer of its own first when it is a text that needs one.
 function drawClip(
   ctx: Ctx2D,
   doc: TimelineDoc,
@@ -1226,6 +1531,14 @@ function drawClip(
     joinLayer(ctx, moved, { alpha: draw.alpha, composite, filter });
     return;
   }
+  if (clip.type === "text" && textOnLayer(clip, draw.alpha, composite)) {
+    // Where no layer can be made, it is drawn straight onto the frame below, as it always was.
+    const layer = paintOnLayer(ctx, options, "text", own);
+    if (layer) {
+      joinLayer(ctx, layer, { alpha: draw.alpha, composite });
+      return;
+    }
+  }
   ctx.save();
   ctx.globalAlpha = draw.alpha;
   if (composite) ctx.globalCompositeOperation = composite;
@@ -1249,8 +1562,10 @@ function placeClip(
   // A nest's clips are drawn where they sit on the frame, before the nest itself is placed; unless that is done
   // already, for a nest placed more than once in a frame.
   const frameTransform = clip.type === "nest" && draw.nest === undefined ? ctx.getTransform() : null;
-  // A keyed crop is part of the transform at this frame: the clip is drawn as if it were its own.
-  const shown = t.crop === clip.transform.crop ? clip : ({ ...clip, transform: { ...clip.transform, crop: t.crop } } as Clip);
+  // A keyed crop is part of the transform at this frame: the clip is drawn as if it were its own. So is the keyed
+  // room between a text's letters.
+  const spaced = clip.type === "text" ? textAt(clip, frame) : clip;
+  const shown = t.crop === clip.transform.crop ? spaced : ({ ...spaced, transform: { ...spaced.transform, crop: t.crop } } as Clip);
   ctx.translate(t.x * doc.width, t.y * doc.height);
   ctx.rotate((t.rotation * Math.PI) / 180);
   // A stretch widens text glyphs too. Wrapping happens in local units, so it does not change.

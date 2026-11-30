@@ -1,13 +1,17 @@
-import { DEFAULT_DIP_COLOR, DEFAULT_DIRECTION, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_SOFTNESS } from "@/lib/render/effects";
+import { DEFAULT_DIP_COLOR, DEFAULT_DIRECTION, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR, DEFAULT_SOFTNESS, SHINE_DEFAULTS } from "@/lib/render/effects";
 import { LIMITS } from "@/lib/limits";
 import {
   EMPHASIS_AMOUNT,
   EMPHASIS_SPEED,
+  type AnimationBy,
+  type AnimationFrom,
+  type AnimationOrder,
   type Ease,
   type Emphasis,
   type KeyframeCurve,
   type MediaClip,
   type OpInput,
+  type Shine,
   type TextAnimationIn,
   type TextAnimationOut,
   type TextClip,
@@ -141,11 +145,157 @@ export const ANIMATION_IN: { value: TextAnimationIn["preset"]; label: string }[]
   { value: "slide_right", label: "Slide right" },
   { value: "typewriter", label: "Typewriter" },
   { value: "scale_punch", label: "Scale punch" },
+  { value: "custom", label: "Custom" },
 ];
 
 export const ANIMATION_OUT: { value: TextAnimationOut["preset"]; label: string }[] = ANIMATION_IN.filter(
   (a): a is { value: TextAnimationOut["preset"]; label: string } => a.value !== "typewriter" && a.value !== "scale_punch",
 );
+
+// What a text animation moves on its own, and the order its lines, words or letters go in.
+export const ANIMATION_BY: { value: AnimationBy; label: string }[] = [
+  { value: "clip", label: "Whole text" },
+  { value: "line", label: "Line" },
+  { value: "word", label: "Word" },
+  { value: "letter", label: "Letter" },
+];
+
+export const ANIMATION_ORDER: { value: AnimationOrder; label: string }[] = [
+  { value: "forward", label: "First to last" },
+  { value: "backward", label: "Last to first" },
+  { value: "center", label: "Middle out" },
+  { value: "edges", label: "Ends in" },
+  { value: "random", label: "Shuffled" },
+];
+
+type TextAnimation = TextAnimationIn | TextAnimationOut;
+
+// Where a Custom animation starts from when it is first picked: half a font size below its place, and see-through.
+export const CUSTOM_START: AnimationFrom = { y: 0.5, opacity: 0 };
+
+// A typewriter always types letter by letter, so it is not asked what it moves.
+export const movesPieces = (a: TextAnimation | null | undefined): a is TextAnimation => !!a && a.preset !== "typewriter";
+
+// The whole value of the chosen preset: the length it had, what it moved and how (a typewriter moves nothing of its
+// own), its ease, and for Custom its state, or the one it starts with.
+export function pickAnimation(prev: TextAnimation | null | undefined, preset: TextAnimationIn["preset"], fps: number): TextAnimation {
+  const next: Record<string, unknown> = { preset, frames: prev?.frames ?? defaultEffectFrames(fps) };
+  if (preset !== "typewriter") for (const key of ["by", "stagger", "order"] as const) if (prev?.[key] !== undefined) next[key] = prev[key];
+  if (prev?.ease !== undefined) next.ease = prev.ease;
+  if (preset === "custom") next.from = prev?.preset === "custom" && prev.from ? prev.from : { ...CUSTOM_START };
+  return next as TextAnimation;
+}
+
+// What the animation moves. The whole text has no pieces to set apart or put in order, so those go.
+export function withAnimationBy<A extends TextAnimation>(a: A, by: AnimationBy): A {
+  const next = { ...a };
+  delete next.by;
+  if (by === "clip") {
+    delete next.stagger;
+    delete next.order;
+    return next;
+  }
+  return { ...next, by };
+}
+
+// How much the pieces overlap, in whole percent: the other end of the stagger. 100% is all together, 0% one after
+// another. Half, which a build has when it says nothing, is kept as no value.
+export function overlapPercent(a: TextAnimation): number {
+  return Math.round((1 - (a.stagger ?? 0.5)) * 100);
+}
+
+export function withOverlapPercent<A extends TextAnimation>(a: A, percent: number): A {
+  const stagger = Number((1 - Math.min(100, Math.max(0, percent)) / 100).toFixed(2));
+  const next = { ...a };
+  delete next.stagger;
+  return stagger === 0.5 ? next : { ...next, stagger };
+}
+
+// First to last is kept as no value.
+export function withOrder<A extends TextAnimation>(a: A, order: AnimationOrder): A {
+  const next = { ...a };
+  delete next.order;
+  return order === "forward" ? next : { ...next, order };
+}
+
+// A Custom animation's state as its fields show it: moves in percent of the font size, scale and opacity in percent,
+// the turn in degrees and the blur in pixels. per: what one of the state's own units is as shown; rest: what the
+// text has at rest, shown when the part is left out.
+export const FROM_FIELDS = [
+  { key: "x", label: "X", suffix: "%", per: 100, min: -400, max: 400, step: 5, rest: 0 },
+  { key: "y", label: "Y", suffix: "%", per: 100, min: -400, max: 400, step: 5, rest: 0 },
+  { key: "scale", label: "Scale", suffix: "%", per: 100, min: 0, max: 400, step: 5, rest: 1 },
+  { key: "rotation", label: "Rotation", suffix: "°", per: 1, min: -360, max: 360, step: 5, rest: 0 },
+  { key: "opacity", label: "Opacity", suffix: "%", per: 100, min: 0, max: 100, step: 5, rest: 1 },
+  { key: "blur", label: "Blur", suffix: "px", per: 1, min: 0, max: 100, step: 1, rest: 0 },
+] as const;
+export type FromField = (typeof FROM_FIELDS)[number]["key"];
+
+export function fromShown(from: AnimationFrom, key: FromField): number {
+  const field = FROM_FIELDS.find((f) => f.key === key)!;
+  return Number(((from[key] ?? field.rest) * field.per).toFixed(1));
+}
+
+// The animation with one part of its state set from what was typed, kept in range. A part at rest is kept as no value.
+export function withFromShown<A extends TextAnimation>(a: A, key: FromField, typed: number): A {
+  const field = FROM_FIELDS.find((f) => f.key === key)!;
+  const value = Number((Math.min(field.max, Math.max(field.min, typed)) / field.per).toFixed(3));
+  const from = { ...a.from };
+  delete from[key];
+  if (value !== field.rest) from[key] = value;
+  return { ...a, from };
+}
+
+// A shine turned on: one crossing, 0.8 seconds long, starting once the text's way in is over.
+export function shineStart(clip: Pick<TextClip, "animationIn">, fps: number): Shine {
+  return { at: clip.animationIn?.frames ?? 0, frames: clampEffectFrames(Math.round(0.8 * fps)) };
+}
+
+// A shine as its fields show it: its times in seconds, its angle in degrees, its width and strength in percent.
+// Repeat every 0 means it crosses once.
+export const SHINE_FIELDS = [
+  { key: "at", label: "Starts at", suffix: "s", min: -3600, max: 3600, step: 0.1 },
+  { key: "frames", label: "Length", suffix: "s", min: 0, max: LIMITS.effectFramesMax, step: 0.1 },
+  { key: "every", label: "Repeat every", suffix: "s", min: 0, max: 3600, step: 0.1 },
+  { key: "angle", label: "Angle", suffix: "°", min: -80, max: 80, step: 5 },
+  { key: "width", label: "Width", suffix: "%", min: 2, max: 100, step: 5 },
+  { key: "strength", label: "Strength", suffix: "%", min: 0, max: 100, step: 5 },
+] as const;
+export type ShineField = (typeof SHINE_FIELDS)[number]["key"];
+
+export function shineShown(shine: Shine, key: ShineField, fps: number): number {
+  if (key === "at" || key === "frames" || key === "every") return Number(((shine[key] ?? 0) / fps).toFixed(2));
+  if (key === "angle") return shine.angle ?? SHINE_DEFAULTS.angle;
+  return Number(((shine[key] ?? SHINE_DEFAULTS[key]) * 100).toFixed(1));
+}
+
+// The shine with one part set from what was typed: times to whole frames, everything in range, and a part that is
+// what a shine has anyway kept as no value. It never repeats before a crossing is over: the repeat is at least as
+// long as the crossing, and a longer crossing pushes it out.
+export function withShineShown(shine: Shine, key: ShineField, typed: number, fps: number): Shine {
+  const field = SHINE_FIELDS.find((f) => f.key === key)!;
+  const kept = Math.min(field.max, Math.max(field.min, typed));
+  const next = { ...shine };
+  if (key === "at") next.at = Math.round(kept * fps) || 0;
+  else if (key === "frames") next.frames = clampEffectFrames(kept * fps);
+  else if (key === "every") {
+    delete next.every;
+    if (kept > 0) next.every = Math.max(1, Math.round(kept * fps));
+  } else {
+    delete next[key];
+    const value = key === "angle" ? Number(kept.toFixed(1)) : Number((kept / 100).toFixed(3));
+    if (value !== SHINE_DEFAULTS[key]) next[key] = value;
+  }
+  if (next.every !== undefined && next.every < next.frames) next.every = next.frames;
+  return next;
+}
+
+// The light's colour; white, which a shine has anyway, is kept as no value.
+export function withShineColor(shine: Shine, color: string): Shine {
+  const next = { ...shine };
+  delete next.color;
+  return color.toLowerCase() === SHINE_DEFAULTS.color ? next : { ...next, color: color.toLowerCase() };
+}
 
 // What the Emphasis menu offers. Highlight word is no longer one of them: it lights the words for equal shares of the
 // clip, which doesn't follow speech. A clip that has it keeps it, and its own menu lists it (emphasisOptions).
@@ -255,4 +405,8 @@ export function animationOps(clip: TextClip, side: "in" | "out", next: TextAnima
 
 export function emphasisOps(clip: TextClip, next: Emphasis | null): OpInput[] {
   return update(clip.id, clip.emphasis, { emphasis: next }, "emphasis");
+}
+
+export function shineOps(clip: TextClip, next: Shine | null): OpInput[] {
+  return update(clip.id, clip.shine, { shine: next }, "shine");
 }

@@ -216,6 +216,11 @@ describe("the newer features", () => {
     ["denoise", "Noise reduction"],
     ["green screen", "Green screen"],
     ["chroma", "Green screen"],
+    ["gradient", "Text style"],
+    ["wrap", "Text style"],
+    ["letter spacing", "Text style"],
+    ["outline", "Text style"],
+    ["text look", "Text style"],
     ["transitions", "Transitions"],
     ["spin", "Transitions"],
     ["flash", "Transitions"],
@@ -224,6 +229,9 @@ describe("the newer features", () => {
     ["push", "Transitions"],
     ["custom transition", "Transitions"],
     ["keyframes", "Keyframes"],
+    ["shine", "Text animation"],
+    ["letter by letter", "Text animation"],
+    ["typewriter", "Text animation"],
     ["language", "Captions in other languages"],
     ["srt", "Subtitle files: SRT and VTT"],
     ["record", "Record voiceover, screen or camera"],
@@ -237,6 +245,10 @@ describe("the newer features", () => {
   it.each(FILM_LOOKS.map((look) => look.label))("the film look “%s” finds Color first, by its own name", (name) => {
     expect(searchFeatures(searchItems(input(selected)), name)[0]?.label).toBe("Color");
     expect(searchFeatures(searchItems(input(selected)), name.toLowerCase())[0]?.label).toBe("Color");
+  });
+
+  it("“glow” finds the Stylize effects first and the text's glow after them", () => {
+    expect(labels("glow", selected)).toEqual(["Stylize", "Text style"]);
   });
 
   it("“speed” still finds Reverse clip and Freeze frame, after Speed", () => {

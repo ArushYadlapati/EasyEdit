@@ -19,7 +19,7 @@ import { drawFrame } from "@/lib/render/compositor";
 import type { Clip, TimelineDoc, Transform } from "@/lib/timeline";
 import { entry, makeStore, noticesOf, sampleDoc, text } from "../editor/fixtures";
 import { fakeCtx } from "../render/fake-ctx";
-import { act, fireEvent, render, screen, within } from "../helpers/dom";
+import { act, cleanup, fireEvent, render, screen, within } from "../helpers/dom";
 import { rect } from "../helpers/layout";
 
 vi.mock("@/lib/render/compositor", async (importOriginal) => {
@@ -444,6 +444,81 @@ describe("the selection outline", () => {
     const svg = overlay().querySelector("svg")!;
     expect(svg.getAttribute("class")).toContain("pointer-events-none");
     expect(svg.getAttribute("class")).toContain("overflow-visible");
+  });
+
+  it("the outline is as wide as a spaced text's letters, and slanted text is measured slanted", () => {
+    // A canvas that adds the room between letters to what it measures, as a real one does.
+    const { ctx, calls } = fakeCtx();
+    const spacing = new Proxy(ctx as object, {
+      get(target, key) {
+        if (key !== "measureText") return Reflect.get(target, key);
+        return (s: string) => {
+          const room: unknown = Reflect.get(target, "letterSpacing");
+          const size = parseFloat(/([\d.]+)px/.exec(String(Reflect.get(target, "font")))![1]);
+          return { width: s.length * (size / 2 + (typeof room === "string" ? parseFloat(room) : 0)) };
+        };
+      },
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(spacing as never);
+    const spaced = (extra: Record<string, unknown> = {}) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, letterSpacing: 0.25, italic: true }, ...extra });
+      return doc;
+    };
+    show({ over: { doc: spaced() }, selected: ["x1"] });
+    // "hi" at 64 px with 16 px after each letter is measured 96 wide, and its letters take 80 of that: 40 on the screen.
+    expect(outlines()).toEqual(["266,476.8 306,476.8 306,515.2 266,515.2"]);
+    expect(calls).toContainEqual(["set font", 'italic 700 64px "Geist", sans-serif']);
+    expect(calls).toContainEqual(["set letterSpacing", "16px"]);
+  });
+
+  it("the outline of a spaced text with styled words is as wide as its letters too", () => {
+    const { ctx } = fakeCtx();
+    const spacing = new Proxy(ctx as object, {
+      get(target, key) {
+        if (key !== "measureText") return Reflect.get(target, key);
+        return (s: string) => {
+          const room: unknown = Reflect.get(target, "letterSpacing");
+          const size = parseFloat(/([\d.]+)px/.exec(String(Reflect.get(target, "font")))![1]);
+          return { width: s.length * (size / 2 + (typeof room === "string" ? parseFloat(room) : 0)) };
+        };
+      },
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(spacing as never);
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, letterSpacing: 0.25 }, spans: [{ from: 0, to: 1, fontWeight: 900 }] });
+    show({ over: { doc }, selected: ["x1"] });
+    expect(outlines()).toEqual(["266,476.8 306,476.8 306,515.2 266,515.2"]);
+  });
+
+  it("the outline of a text whose letter spacing is keyed is as wide as its letters are at the playhead", () => {
+    const { ctx } = fakeCtx();
+    const spacing = new Proxy(ctx as object, {
+      get(target, key) {
+        if (key !== "measureText") return Reflect.get(target, key);
+        return (s: string) => {
+          const room: unknown = Reflect.get(target, "letterSpacing");
+          const size = parseFloat(/([\d.]+)px/.exec(String(Reflect.get(target, "font")))![1]);
+          return { width: s.length * (size / 2 + (typeof room === "string" ? parseFloat(room) : 0)) };
+        };
+      },
+      set: (target, key, value) => Reflect.set(target, key, value),
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(spacing as never);
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { keyframes: { letterSpacing: [{ at: 0, value: 0 }, { at: 20, value: 0.5 }] } });
+    // At frame 10 each letter has a quarter of a font size after it: as the spaced text above, 40 on the screen.
+    show({ over: { doc }, selected: ["x1"], at: 10 });
+    expect(outlines()).toEqual(["266,476.8 306,476.8 306,515.2 266,515.2"]);
+    cleanup();
+    // At its start it has none, and is as wide as plain "hi".
+    show({ over: { doc }, selected: ["x1"], at: 0 });
+    expect(outlines()).toEqual(["270,476.8 302,476.8 302,515.2 270,515.2"]);
   });
 
   it("under StrictMode the outline is drawn and a press still selects", () => {
@@ -1439,6 +1514,77 @@ describe("typing text in place", () => {
     expect(textBox()!.className.split(" ")).toEqual(
       expect.arrayContaining(["absolute", "resize-none", "overflow-hidden", "whitespace-pre-wrap", "wrap-anywhere", "bg-transparent", "p-0", "border-0", "outline", "outline-ed-accent", "select-text"]),
     );
+  });
+
+  it("a text that is not wrapped is typed on one line: the box does not wrap, and is as wide as its widest line", () => {
+    const unwrapped = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      return doc;
+    };
+    // Forty letters at 64 px are measured 1280 wide, past the 972 the wrapping box has: 640 on the screen at half size.
+    const long = "A".repeat(40);
+    const { store } = show({ over: { doc: unwrapped("center", `${long}\nshort`) } });
+    act(() => editTextInPlace(store, "x1"));
+    const box = textBox()!;
+    expect(box.style.width).toBe("642px");
+    expect(box.style.transform).toBe("translate(-50%, -50%) rotate(0deg) scaleX(1)");
+    const classes = box.className.split(" ");
+    expect(classes).toContain("whitespace-pre");
+    expect(classes).not.toContain("whitespace-pre-wrap");
+    expect(classes).not.toContain("wrap-anywhere");
+  });
+
+  it("an unwrapped line that runs past the box stays anchored where its alignment draws it from", () => {
+    const at = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      const { store } = show({ over: { doc } });
+      act(() => editTextInPlace(store, "x1"));
+      const { width, transform } = textBox()!.style;
+      return [width, transform];
+    };
+    // Left-aligned, the line starts at the wrapping box's left end and runs on: the wider box is moved right by half
+    // of what it gained, (642 - 486) / 2.
+    expect(at("left", "A".repeat(40))).toEqual(["642px", "translate(-50%, -50%) rotate(0deg) scaleX(1) translateX(78px)"]);
+  });
+
+  it("right-aligned, an unwrapped line runs on to the left, and a short one keeps the wrapping box", () => {
+    const at = (align: "left" | "center" | "right", words: string) => {
+      const doc = sampleDoc();
+      const x1 = doc.tracks[1].clips[0];
+      if (x1.type === "text") Object.assign(x1, { text: words, style: { ...x1.style, align, wrap: false } });
+      const { store } = show({ over: { doc } });
+      act(() => editTextInPlace(store, "x1"));
+      const { width, transform } = textBox()!.style;
+      return [width, transform];
+    };
+    expect(at("right", "A".repeat(40))).toEqual(["642px", "translate(-50%, -50%) rotate(0deg) scaleX(1) translateX(-78px)"]);
+  });
+
+  it("a text whose letter spacing is keyed is typed with the room it has at the playhead", () => {
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { keyframes: { letterSpacing: [{ at: 0, value: 0 }, { at: 20, value: 0.5 }] } });
+    // A quarter of the 32 px the box shows the text at, then half of it.
+    for (const [at, room] of [[10, "8px"], [20, "16px"], [0, "0px"]] as const) {
+      const { store } = show({ over: { doc }, at });
+      act(() => editTextInPlace(store, "x1"));
+      expect(textBox()!.style.letterSpacing).toBe(room);
+      cleanup();
+    }
+  });
+
+  it("a short unwrapped line keeps the wrapping box's width and place", () => {
+    const doc = sampleDoc();
+    const x1 = doc.tracks[1].clips[0];
+    if (x1.type === "text") Object.assign(x1, { style: { ...x1.style, align: "left", wrap: false } });
+    const { store } = show({ over: { doc } });
+    act(() => editTextInPlace(store, "x1"));
+    expect([textBox()!.style.width, textBox()!.style.transform]).toEqual(["486px", "translate(-50%, -50%) rotate(0deg) scaleX(1)"]);
+    expect(textBox()!.className.split(" ")).toContain("whitespace-pre");
   });
 
   it("on a keyframed clip the box opens where the text is drawn at the playhead", () => {

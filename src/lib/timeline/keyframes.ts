@@ -1,5 +1,5 @@
 import { ADJUST_KEYS, adjustOf, type AdjustKey, type FullAdjust } from "./adjust";
-import { SPEED_KEY_MAX, SPEED_KEY_MIN, isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type Transform } from "./types";
+import { LETTER_SPACING_RANGE, SPEED_KEY_MAX, SPEED_KEY_MIN, isColorClip, Mask, type Clip, type Crop, type Ease, type Keyframe, type KeyframeCurve, type KeyframeProp, type Keyframes, type TextClip, type Transform } from "./types";
 
 // The properties that move and fade a clip's picture, which are fields of its transform.
 export type TransformProp = "x" | "y" | "scale" | "rotation" | "opacity";
@@ -16,8 +16,8 @@ export const MASK_PROPS: readonly MaskProp[] = ["maskX", "maskY", "maskWidth", "
 export const MASK_PART: Record<MaskProp, "x" | "y" | "width" | "height"> = { maskX: "x", maskY: "y", maskWidth: "width", maskHeight: "height" };
 
 // Every property a clip can key: those, a video's or audio clip's volume, a picture's colour changes and stylised
-// effects, its mask's middle and size, and the speed of a clip that plays forward.
-export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, "speed", ...CROP_PROPS];
+// effects, its mask's middle and size, the speed of a clip that plays forward, and the room between a text's letters.
+export const KEYFRAME_PROPS: readonly KeyframeProp[] = [...TRANSFORM_PROPS, "volume", ...ADJUST_KEYS, ...MASK_PROPS, "speed", "letterSpacing", ...CROP_PROPS];
 
 export function isCropProp(prop: KeyframeProp): prop is CropProp {
   return (CROP_PROPS as readonly string[]).includes(prop);
@@ -165,10 +165,72 @@ export function speedValueAt(clip: Clip, frame: number): number {
   return Math.min(SPEED_KEY_MAX, Math.max(SPEED_KEY_MIN, valueAt(clip.keyframes!.speed!, frame - clip.start)));
 }
 
+// Room between letters kept in the style's own range, where a hand-shaped curve may throw it past either end.
+const keptSpacing = (value: number) => Math.min(LETTER_SPACING_RANGE.max, Math.max(LETTER_SPACING_RANGE.min, value));
+
+// The room between a text's letters at a timeline frame, as a share of its font size: its keyframed value there, else
+// its style's own. 0 for a clip that is not a text.
+export function letterSpacingAt(clip: Clip, frame: number): number {
+  if (clip.type !== "text") return 0;
+  return isKeyframed(clip, "letterSpacing") ? keptSpacing(valueAt(clip.keyframes!.letterSpacing!, frame - clip.start)) : (clip.style.letterSpacing ?? 0);
+}
+
+// The least and the most of the way a hand-shaped travel goes, 0 at its start and 1 at its end, past either where the
+// curve overshoots. The travel's distance is a cubic in the curve's own parameter, so it turns where its slope, a
+// quadratic, is 0.
+function curveReach(curve: KeyframeCurve): { least: number; most: number } {
+  const [, y1, , y2] = curve;
+  const along = (t: number) => 3 * y1 * t * (1 - t) ** 2 + 3 * y2 * t * t * (1 - t) + t ** 3;
+  // The slope over 3 is a·(1 − t)² + 2b·t(1 − t) + c·t², or A·t² + B·t + C.
+  const a = y1;
+  const b = y2 - y1;
+  const c = 1 - y2;
+  const A = a - 2 * b + c;
+  const B = 2 * (b - a);
+  const C = a;
+  const turns: number[] = [];
+  if (Math.abs(A) < 1e-12) {
+    if (Math.abs(B) > 1e-12) turns.push(-C / B);
+  } else {
+    const d = B * B - 4 * A * C;
+    if (d >= 0) turns.push((-B - Math.sqrt(d)) / (2 * A), (-B + Math.sqrt(d)) / (2 * A));
+  }
+  const values = [0, 1, ...turns.filter((t) => t > 0 && t < 1).map(along)];
+  return { least: Math.min(...values), most: Math.max(...values) };
+}
+
+// A text as it stands at a timeline frame: with the room between its letters that its keyframes give there. Hands
+// back the clip's own object when that room is not keyed.
+export function textAt(clip: TextClip, frame: number): TextClip {
+  if (!isKeyframed(clip, "letterSpacing")) return clip;
+  return { ...clip, style: { ...clip.style, letterSpacing: letterSpacingAt(clip, frame) } };
+}
+
+// The widest room between letters a text's keyframes reach, or null when that room is not keyed: the largest a
+// keyframe holds, or a hand-shaped curve between two of them overshoots to, kept in the style's range as it is drawn.
+// A text's lines are broken once, as if it were this wide all along, so no line breaks differently half way through
+// an opening title and no frame draws a line wider than its breaks allow.
+export function widestSpacing(clip: TextClip): number | null {
+  const list = clip.keyframes?.letterSpacing;
+  if (!list || list.length === 0) return null;
+  let most = -Infinity;
+  list.forEach((k, i) => {
+    most = Math.max(most, k.value);
+    const next = list[i + 1];
+    if (!next || !k.curve || k.ease === "hold") return;
+    // An ease never leaves the two values; a curve may, on either side, as the change between them is up or down.
+    const reach = curveReach(k.curve);
+    const change = next.value - k.value;
+    most = Math.max(most, k.value + change * reach.least, k.value + change * reach.most);
+  });
+  return keptSpacing(most);
+}
+
 // A property's value at a timeline frame, keyframes counted in.
 export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number {
   if (prop === "volume") return volumeAt(clip, frame);
   if (prop === "speed") return speedValueAt(clip, frame);
+  if (prop === "letterSpacing") return letterSpacingAt(clip, frame);
   if (isAdjustProp(prop)) return adjustAt(clip, frame)[prop];
   if (isMaskProp(prop)) return maskAt(clip, frame)?.[MASK_PART[prop]] ?? MASK_WHOLE[prop];
   const t = effectiveTransform(clip, frame);
@@ -176,11 +238,12 @@ export function propValue(clip: Clip, prop: KeyframeProp, frame: number): number
 }
 
 // The update_clip patch that sets a property where it lives when it is not keyframed: the transform, the volume, the
-// colour changes, or the mask. A crop is one value in the transform, so a side is set with the clip's other three; a
-// mask is one value too, sent whole, and with no mask there is nowhere to set it.
+// speed, the colour changes, the mask, or a text's style. A crop is one value in the transform, so a side is set with
+// the clip's other three; a mask is one value too, sent whole, and with no mask there is nowhere to set it.
 export function basePatch(clip: Clip, prop: KeyframeProp, value: number): Record<string, unknown> {
   if (prop === "volume") return { volume: value };
   if (prop === "speed") return { speed: value };
+  if (prop === "letterSpacing") return { style: { letterSpacing: value } };
   if (isAdjustProp(prop)) return { adjust: { [prop]: value } };
   if (isMaskProp(prop)) return isColorClip(clip) && clip.mask ? { mask: { ...clip.mask, [MASK_PART[prop]]: value } } : {};
   if (isCropProp(prop)) return { transform: { crop: fitCrop({ left: 0, top: 0, right: 0, bottom: 0, ...clip.transform.crop, [CROP_SIDE[prop]]: value }) } };
@@ -205,6 +268,12 @@ export function setKeyframe(list: readonly Keyframe[], at: number, value: number
 
 export function removeKeyframe(list: readonly Keyframe[], at: number): Keyframe[] {
   return list.filter((k) => k.at !== at);
+}
+
+// A text's shine starts at a frame counted from the clip's start, as a keyframe is, so it moves with them: whatever
+// shifts a clip's keyframes shifts this by as much.
+export function shiftShine<T extends { at: number }>(shine: T, by: number): T {
+  return by === 0 ? shine : { ...shine, at: shine.at + by };
 }
 
 export function shiftKeyframes(k: Keyframes | undefined, by: number): Keyframes | undefined {

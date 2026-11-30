@@ -9,7 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
 import { CUSTOM_CURVE, EASES, START_CURVE } from "@/lib/editor/effect-fields";
-import { ADJUST_RANGE, MASK_RANGE, parseNumber } from "@/lib/editor/inspector-fields";
+import { ADJUST_RANGE, MASK_RANGE, lookRange, parseNumber } from "@/lib/editor/inspector-fields";
 import { clearKeyframesOps, deleteKeyframeOps, editKeyframeOps, keyframeRows } from "@/lib/editor/keyframe-list";
 import { KEYFRAME_PROPS } from "@/lib/timeline/keyframes";
 import type { Units } from "@/lib/editor/settings";
@@ -110,6 +110,11 @@ function valueView(prop: KeyframeProp, value: number, units: Units, frame: { wid
       // A share of the picture, in percent, as the Mask section shows it.
       const range = MASK_RANGE[prop];
       return { shown: round(value * 100, 1), suffix: "%", step: 1, min: range.min, max: range.max, kept: (typed) => round(Math.min(range.max, Math.max(range.min, typed)) / 100, 4) };
+    }
+    case "letterSpacing": {
+      // The room between a text's letters, in percent of its font size, as its Inspect field shows it.
+      const range = lookRange("letterSpacing")!;
+      return { shown: round(value * 100, 1), suffix: "%", step: 1, min: range.min, max: range.max, kept: (typed) => round(Math.min(range.max, Math.max(range.min, typed)) / 100, 3) };
     }
     default: {
       // A colour change or a stylised effect, shown as its Inspect field shows it: percent, degrees or pixels.

@@ -81,6 +81,7 @@ const ClipExpect = z
     animationIn: TextClip.shape.animationIn,
     animationOut: TextClip.shape.animationOut,
     emphasis: TextClip.shape.emphasis,
+    shine: TextClip.shape.shine,
     spans: TextClip.shape.spans,
     name: NestClip.shape.name,
     shape: ShapeClipFields.shape.shape,

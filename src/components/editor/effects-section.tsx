@@ -6,40 +6,55 @@ import { Field } from "@/components/ui/field";
 import { NumberInput } from "@/components/ui/number-input";
 import { Select } from "@/components/ui/select";
 import { TextInput } from "@/components/ui/text-input";
+import { Toggle } from "@/components/ui/toggle";
 import {
+  ANIMATION_BY,
   ANIMATION_IN,
+  ANIMATION_ORDER,
   ANIMATION_OUT,
   CUSTOM_CURVE,
   DIRECTIONS,
   EASES,
   EMPHASIS_FIELDS,
   FROM_FIELDS,
+  SHINE_FIELDS,
   SPIN_WAYS,
   animationOps,
   clampEffectFrames,
-  defaultEffectFrames,
   emphasisOps,
   emphasisOptions,
   emphasisPercent,
   fromShown,
   goesAWay,
   hasSoftEdge,
+  movesPieces,
   movesText,
+  overlapPercent,
+  pickAnimation,
   pickEmphasis,
   pickTransition,
+  shineOps,
+  shineShown,
+  shineStart,
   softnessPercent,
   transitionEase,
   transitionKinds,
   transitionOps,
+  withAnimationBy,
   withEmphasisPercent,
   withFrom,
+  withFromShown,
+  withOrder,
+  withOverlapPercent,
+  withShineColor,
+  withShineShown,
   withSoftness,
   withTransitionEase,
 } from "@/lib/editor/effect-fields";
 import { findClip, type EditorStore } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
-import { DEFAULT_DIP_COLOR, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR } from "@/lib/render/effects";
-import type { Emphasis, KeyframeCurve, OpInput, TextAnimationIn, TextAnimationOut, TextClip, Transition } from "@/lib/timeline";
+import { DEFAULT_DIP_COLOR, DEFAULT_FLASH_COLOR, DEFAULT_HIGHLIGHT_COLOR, SHINE_DEFAULTS } from "@/lib/render/effects";
+import type { AnimationBy, AnimationOrder, Emphasis, KeyframeCurve, OpInput, Shine, TextAnimationIn, TextAnimationOut, TextClip, Transition } from "@/lib/timeline";
 import { useEditor, useEditorStore } from "./context";
 import { EaseCurve } from "./ease-curve";
 import { useLiveEdit } from "./use-live-edit";
@@ -49,6 +64,7 @@ type Transitioned = Parameters<typeof transitionOps>[0] & { type?: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const CAPTION = "text-xs font-medium text-ed-muted";
+const HINT = "text-[13px] leading-5 text-ed-muted";
 
 function Heading({ children }: { children: string }) {
   return <h2 className="text-sm leading-5 font-semibold text-ed-text">{children}</h2>;
@@ -302,11 +318,16 @@ export function TransitionsSection({ clip }: { clip: Transitioned }) {
   );
 }
 
+// A text's way in or out: its preset and length, what it moves (the whole text, or each line, word or letter in
+// turn, with how much they overlap and in what order), and for Custom the state the text travels from, or to.
 function AnimationSide({ clip, side, canEdit, fps }: { clip: TextClip; side: "in" | "out"; canEdit: boolean; fps: number }) {
   const store = useEditorStore();
   const current = (side === "in" ? clip.animationIn : clip.animationOut) ?? null;
   const options = side === "in" ? ANIMATION_IN : ANIMATION_OUT;
   const title = side === "in" ? "In" : "Out";
+  // Every change sends the whole animation, because the project replaces it whole.
+  const set = (next: TextAnimationIn | TextAnimationOut | null) => send(store, animationOps(clip, side, next), "text animation");
+  const pieces = movesPieces(current) && (current.by ?? "clip") !== "clip";
   return (
     <div className="flex flex-col gap-2">
       <Field label={title}>
@@ -317,8 +338,7 @@ function AnimationSide({ clip, side, canEdit, fps }: { clip: TextClip; side: "in
           value={current?.preset ?? ""}
           onChange={(event) => {
             const preset = event.target.value;
-            const next = preset === "" ? null : { preset, frames: current?.frames ?? defaultEffectFrames(fps) };
-            send(store, animationOps(clip, side, next as TextAnimationIn | TextAnimationOut | null), "text animation");
+            set(preset === "" ? null : pickAnimation(current, preset as TextAnimationIn["preset"], fps));
           }}
         >
           <option value="">None</option>
@@ -330,13 +350,126 @@ function AnimationSide({ clip, side, canEdit, fps }: { clip: TextClip; side: "in
         </Select>
       </Field>
       {current && (
-        <LengthField
-          label={`${title} length`}
-          frames={current.frames}
-          fps={fps}
-          canEdit={canEdit}
-          onCommit={(frames) => send(store, animationOps(clip, side, { ...current, frames } as TextAnimationIn | TextAnimationOut), "text animation")}
-        />
+        <div className="grid grid-cols-2 gap-2">
+          <LengthField label={`${title} length`} frames={current.frames} fps={fps} canEdit={canEdit} onCommit={(frames) => set({ ...current, frames })} />
+          {movesPieces(current) && (
+            <Field label="Animate">
+              <Select
+                aria-label={`${title} animate`}
+                data-edit-control
+                disabled={!canEdit}
+                value={current.by ?? "clip"}
+                onChange={(event) => set(withAnimationBy(current, event.target.value as AnimationBy))}
+              >
+                {ANIMATION_BY.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </div>
+      )}
+      {current && pieces && (
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Overlap">
+            <NumberInput
+              ariaLabel={`${title} overlap`}
+              data-edit-control
+              disabled={!canEdit}
+              value={overlapPercent(current)}
+              suffix="%"
+              min={0}
+              max={100}
+              step={5}
+              scrub={1}
+              decimals={0}
+              onCommit={(percent) => set(withOverlapPercent(current, percent))}
+            />
+          </Field>
+          <Field label="Order">
+            <Select
+              aria-label={`${title} order`}
+              data-edit-control
+              disabled={!canEdit}
+              value={current.order ?? "forward"}
+              onChange={(event) => set(withOrder(current, event.target.value as AnimationOrder))}
+            >
+              {ANIMATION_ORDER.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
+      {current?.preset === "custom" && (
+        <div className="flex flex-col gap-1">
+          <span className={CAPTION}>{side === "in" ? "Starts from" : "Ends at"}</span>
+          <div className="grid grid-cols-3 gap-2">
+            {FROM_FIELDS.map((f) => (
+              <Field key={f.key} label={f.label}>
+                <NumberInput
+                  ariaLabel={`${title} ${f.label.toLowerCase()}`}
+                  data-edit-control
+                  disabled={!canEdit}
+                  value={fromShown(current.from ?? {}, f.key)}
+                  suffix={f.suffix}
+                  min={f.min}
+                  max={f.max}
+                  step={f.step}
+                  scrub={1}
+                  decimals={0}
+                  onCommit={(typed) => set(withFromShown(current, f.key, typed))}
+                />
+              </Field>
+            ))}
+          </div>
+          <p className={HINT}>X and Y are in percent of the font size: 100% is one font size to the right, or down.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A band of light that crosses the text's letters: a switch, then when it starts, how long a crossing takes, how
+// often it comes back, and how it looks.
+function ShineGroup({ clip, canEdit, fps }: { clip: TextClip; canEdit: boolean; fps: number }) {
+  const store = useEditorStore();
+  const shine = clip.shine ?? null;
+  const set = (next: Shine | null) => send(store, shineOps(clip, next), "shine");
+  return (
+    <div className="flex flex-col gap-2">
+      <Toggle label="Shine" data-edit-control checked={shine !== null} disabled={!canEdit} onChange={(on) => set(on ? shineStart(clip, fps) : null)} />
+      {shine && (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {SHINE_FIELDS.map((f) => {
+              const timed = f.suffix === "s";
+              return (
+                <Field key={f.key} label={f.label}>
+                  <NumberInput
+                    ariaLabel={`Shine ${f.label.toLowerCase()}`}
+                    data-edit-control
+                    disabled={!canEdit}
+                    value={shineShown(shine, f.key, fps)}
+                    suffix={f.suffix}
+                    min={f.min}
+                    max={f.key === "frames" ? LIMITS.effectFramesMax / fps : f.max}
+                    step={f.step}
+                    scrub={timed ? 1 / fps : 1}
+                    decimals={timed ? 2 : 0}
+                    onCommit={(typed) => set(withShineShown(shine, f.key, typed, fps))}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+          <EffectColor label="Shine color" value={shine.color ?? SHINE_DEFAULTS.color} canEdit={canEdit} onCommit={(color) => set(withShineColor(shine, color))} />
+          <p className={HINT}>A band of light crosses the letters. It starts that long after the clip does; set Repeat every to 0 for one crossing.</p>
+        </>
       )}
     </div>
   );
@@ -396,6 +529,7 @@ export function AnimationSection({ clip }: { clip: TextClip }) {
       {emphasis?.preset === "highlight_word" && (
         <EffectColor label="Highlight color" value={emphasis.color ?? DEFAULT_HIGHLIGHT_COLOR} canEdit={canEdit} onCommit={(color) => setEmphasis({ ...emphasis, color })} />
       )}
+      <ShineGroup clip={clip} canEdit={canEdit} fps={fps} />
     </div>
   );
 }

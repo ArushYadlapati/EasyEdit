@@ -2,16 +2,16 @@ import { fontWeights, isListedFont, nearestWeight } from "@/lib/brand/fonts";
 import type { Clip, Crop, Mask, OpInput, TimelineDoc } from "@/lib/timeline";
 import { ArrowHead, ArrowHeads, BlendMode, LIGHT_DEFAULTS, LIGHT_RANGE, LOOKS, LightKind, ShapeDash, VOLUME_MAX, adjustOf, isColorClip, isMediaClip, lookMatch, lookPatch, type AdjustKey, type LightClip, type MediaClip, type ShapeClip, type TextClip } from "@/lib/timeline";
 import { ARROW_DEFAULTS, CURVED_BEND, arrowThrough, takesRadius } from "@/lib/timeline/shapes";
-import { BACKGROUND_START, hasBackground, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
+import { BACKGROUND_START, glowPasses, glowStart, gradientStart, hasBackground, hasGlow, hasGradient, hasOutline, hasShadow, outlineStart, shadowStart, textExtras } from "@/lib/timeline/text-style";
 import { straightenOps } from "./arrow-drag";
 import { LIMITS } from "@/lib/limits";
 import { CHROMA_START } from "@/lib/render/chroma";
 import { wheelOf, wheelOps } from "./grade";
-import { MASK_PROPS, adjustAt, effectiveTransform, isKeyframed, maskAt, speedValueAt, volumeAt } from "@/lib/timeline/keyframes";
+import { MASK_PROPS, adjustAt, effectiveTransform, isKeyframed, letterSpacingAt, maskAt, speedValueAt, textAt, volumeAt } from "@/lib/timeline/keyframes";
 import { NO_CROP, stretchOf } from "@/lib/timeline/presets";
 import { footage, isSpeedKeyed } from "@/lib/timeline/time-map";
 import { CROP_MIN_SHOWN, clipRects, type Sizer } from "./clip-box";
-import { clipFrame, writeAdjustOps, writeMaskOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
+import { clipFrame, writeAdjustOps, writeLetterSpacingOps, writeMaskOps, writeTransformOps, writeVolumeOps } from "./keyframe-edit";
 import { lightKindOps } from "./lights";
 import { trimBounds } from "./media-clips";
 import { SPEED_MAX, SPEED_MIN, hasSpeed, rateOf, roomAfter, speedKeyOps, speedOps } from "./speed";
@@ -30,13 +30,22 @@ export type ClipField =
   | "fontWeight"
   | "color"
   | "align"
-  // A text's optional look. Italic, Underline, Outline, Shadow and Background are "on" or "off"; the room between
-  // letters and the background's padding and rounding are percents of the font size, the line height a multiple of it,
-  // and the outline's width and the shadow's blur and offsets project pixels.
+  // A text's optional look. Italic, Underline, Wrap lines, Gradient, Glow, Outline, Shadow and Background are "on" or
+  // "off"; the room between letters and the background's padding and rounding are percents of the font size, the line
+  // height a multiple of it, the gradient's angle degrees, the glow's strength a percent, and the glow's size, the
+  // outline's width and the shadow's blur and offsets project pixels.
   | "italic"
   | "underline"
   | "letterSpacing"
   | "lineHeight"
+  | "wrap"
+  | "gradient"
+  | "gradientColor"
+  | "gradientAngle"
+  | "glow"
+  | "glowColor"
+  | "glowSize"
+  | "glowStrength"
   | "outline"
   | "outlineColor"
   | "outlineWidth"
@@ -177,6 +186,14 @@ export const FIELD_LABEL: Record<ClipField, string> = {
   underline: "style change",
   letterSpacing: "style change",
   lineHeight: "style change",
+  wrap: "style change",
+  gradient: "style change",
+  gradientColor: "style change",
+  gradientAngle: "style change",
+  glow: "style change",
+  glowColor: "style change",
+  glowSize: "style change",
+  glowStrength: "style change",
   outline: "style change",
   outlineColor: "style change",
   outlineWidth: "style change",
@@ -395,7 +412,9 @@ const PX_LOCKED: FieldPrefs = { units: "px", lockAspect: true };
 
 // The context of a clip in this document. Without prefs, pixels and locked; without a sizer, no box.
 export function fieldContext(doc: TimelineDoc, clip: Clip, prefs: FieldPrefs = PX_LOCKED, sizer: Sizer | null = null, playhead?: number): FieldContext {
-  const kept = sizer ? clipRects(doc, clip, sizer)?.kept : undefined;
+  // A text is measured with the room between its letters at the playhead, where that is keyed.
+  const measured = clip.type === "text" && playhead !== undefined ? textAt(clip, clipFrame(clip, playhead)) : clip;
+  const kept = sizer ? clipRects(doc, measured, sizer)?.kept : undefined;
   const track = doc.tracks.find((t) => t.clips.some((c) => c.id === clip.id));
   return {
     fps: doc.fps,
@@ -582,6 +601,9 @@ export function clipFieldValue(saved: Clip, field: ClipField, ctx: FieldContext)
       return clip.style.color.toLowerCase();
     case "align":
       return clip.style.align;
+    case "letterSpacing":
+      // A keyframed one shows what it is at the playhead.
+      return oneDecimal((ctx.playhead === undefined ? textExtras(clip.style).letterSpacing : letterSpacingAt(saved, clipFrame(saved, ctx.playhead))) * 100);
     default:
       return textLookValue(clip, field);
   }
@@ -595,18 +617,26 @@ function textLookValue(clip: TextClip, field: ClipField): string {
   switch (field) {
     case "italic":
     case "underline":
+    case "wrap":
       return onOff(look[field]);
+    case "gradient":
+      return onOff(hasGradient(look));
+    case "glow":
+      return onOff(hasGlow(look));
     case "outline":
       return onOff(hasOutline(look));
     case "shadow":
       return onOff(hasShadow(look));
     case "background":
       return onOff(hasBackground(look));
+    case "gradientColor":
+    case "glowColor":
     case "outlineColor":
     case "shadowColor":
     case "backgroundColor":
       return (look[field] ?? "").toLowerCase();
     case "letterSpacing":
+    case "glowStrength":
     case "shadowOpacity":
     case "backgroundOpacity":
     case "backgroundPadding":
@@ -614,6 +644,8 @@ function textLookValue(clip: TextClip, field: ClipField): string {
       return oneDecimal(look[field] * 100);
     case "lineHeight":
       return String(Number(look.lineHeight.toFixed(2)));
+    case "gradientAngle":
+    case "glowSize":
     case "outlineWidth":
     case "shadowBlur":
     case "shadowX":
@@ -624,13 +656,29 @@ function textLookValue(clip: TextClip, field: ClipField): string {
   }
 }
 
-type LookNumber = "letterSpacing" | "lineHeight" | "outlineWidth" | "shadowBlur" | "shadowX" | "shadowY" | "shadowOpacity" | "backgroundOpacity" | "backgroundPadding" | "backgroundRadius";
+type LookNumber =
+  | "letterSpacing"
+  | "lineHeight"
+  | "gradientAngle"
+  | "glowSize"
+  | "glowStrength"
+  | "outlineWidth"
+  | "shadowBlur"
+  | "shadowX"
+  | "shadowY"
+  | "shadowOpacity"
+  | "backgroundOpacity"
+  | "backgroundPadding"
+  | "backgroundRadius";
 
 // What each number of a text's look may be, as it is typed (percents, multiples and pixels); per: what one of the style's
 // own units is in typed ones; places: the decimals the style keeps.
 const LOOK_NUMBERS: Record<LookNumber, { min: number; max: number; per: number; places: number }> = {
   letterSpacing: { min: -20, max: 200, per: 100, places: 3 },
   lineHeight: { min: 0.5, max: 4, per: 1, places: 2 },
+  gradientAngle: { min: -180, max: 180, per: 1, places: 1 },
+  glowSize: { min: 0, max: 400, per: 1, places: 1 },
+  glowStrength: { min: 0, max: 300, per: 100, places: 3 },
   outlineWidth: { min: 0, max: 200, per: 1, places: 1 },
   shadowBlur: { min: 0, max: 400, per: 1, places: 1 },
   shadowX: { min: -1000, max: 1000, per: 1, places: 1 },
@@ -648,9 +696,9 @@ export function lookRange(field: ClipField): { min: number; max: number } | null
   return isLookNumber(field) ? { min: LOOK_NUMBERS[field].min, max: LOOK_NUMBERS[field].max } : null;
 }
 
-// A text's optional look, set to what was typed or picked. Turning an outline, a shadow or a background on gives it a
-// colour (and, the first time, a size that suits the text); turning it off takes only the colour away, so turning it
-// on again brings the same look back.
+// A text's optional look, set to what was typed or picked. Turning a gradient, a glow, an outline, a shadow or a
+// background on gives it a colour (and, the first time, a size that suits the text); turning it off takes only the
+// colour away, so turning it on again brings the same look back.
 function textLookOps(clip: TextClip, field: ClipField, raw: string): OpInput[] | null {
   const style = (patch: Record<string, unknown>): OpInput[] => [{ op: "update_clip", clipId: clip.id, patch: { style: patch } }];
   const look = textExtras(clip.style);
@@ -665,8 +713,23 @@ function textLookOps(clip: TextClip, field: ClipField, raw: string): OpInput[] |
   switch (field) {
     case "italic":
     case "underline":
+    case "wrap":
       if (raw !== "on" && raw !== "off") return null;
       return on === look[field] ? [] : style({ [field]: on });
+    case "gradient":
+      if (raw !== "on" && raw !== "off") return null;
+      if (on === hasGradient(look)) return [];
+      // The angle is the text's own and stays; the second colour starts as a shade of the first.
+      return style(on ? gradientStart(clip.style.color) : { gradientColor: null });
+    case "glow": {
+      if (raw !== "on" && raw !== "off") return null;
+      if (on === hasGlow(look)) return [];
+      if (!on) return style({ glowColor: null });
+      // In the text's own colour. A glow that was set up keeps its size and strength; one with none of either gets
+      // what shows, since a glow turned on must be seen.
+      const start = glowStart(clip.style.fontSize, HEX_COLOR.test(clip.style.color) ? clip.style.color.toLowerCase() : undefined);
+      return style({ glowColor: start.glowColor, ...(look.glowSize === 0 && { glowSize: start.glowSize }), ...(glowPasses(look.glowStrength).length === 0 && { glowStrength: 1 }) });
+    }
     case "outline":
       if (raw !== "on" && raw !== "off") return null;
       if (on === hasOutline(look)) return [];
@@ -684,6 +747,8 @@ function textLookOps(clip: TextClip, field: ClipField, raw: string): OpInput[] |
       if (on === hasBackground(look)) return [];
       if (!on) return style({ backgroundColor: null });
       return style(clip.style.backgroundOpacity === undefined || look.backgroundOpacity === 0 ? BACKGROUND_START : { backgroundColor: BACKGROUND_START.backgroundColor });
+    case "gradientColor":
+    case "glowColor":
     case "outlineColor":
     case "shadowColor":
     case "backgroundColor": {
@@ -1201,6 +1266,16 @@ export function clipFieldOps(saved: Clip, field: ClipField, raw: string, ctx: Fi
     case "align": {
       const align = ALIGNS.find((a) => a === raw);
       return align ? update({ style: { align } }) : null;
+    }
+    case "letterSpacing": {
+      // Keyframed, it is keyed at the playhead, as a keyframed position is; else it is the style's own.
+      if (playhead === undefined || saved.type !== "text" || !isKeyframed(saved, "letterSpacing")) return textLookOps(clip, field, raw);
+      const n = parseNumber(raw);
+      if (n === null) return null;
+      const range = LOOK_NUMBERS.letterSpacing;
+      const value = round(clamp(n, range.min, range.max) / range.per, range.places);
+      const frame = clipFrame(saved, playhead);
+      return value === round(letterSpacingAt(saved, frame), range.places) ? [] : writeLetterSpacingOps(saved, frame, value);
     }
     default:
       return textLookOps(clip, field, raw);

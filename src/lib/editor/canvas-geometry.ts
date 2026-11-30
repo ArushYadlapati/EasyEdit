@@ -2,7 +2,7 @@ import { captionsShow, cueKey, type CueKey } from "@/lib/captions/cues";
 import { captionLayout } from "@/lib/render/captions";
 import { activeClips, type LocalRect } from "@/lib/render/compositor";
 import { captionTrack } from "@/lib/timeline/captions";
-import { effectiveTransform } from "@/lib/timeline/keyframes";
+import { effectiveTransform, textAt } from "@/lib/timeline/keyframes";
 import { stretchOf } from "@/lib/timeline/presets";
 import type { ShapeClip, TimelineDoc } from "@/lib/timeline";
 import { distanceToPath, distanceToStretch } from "@/lib/timeline/arrow-path";
@@ -46,10 +46,11 @@ export function canvasItems(doc: TimelineDoc, frame: number, sizer: Sizer): Canv
     // Captions are not boxes of their own: their lines are found by captionItems.
     // A light that fills the frame has no box either (clipRects), so it is not an item to pick or drag.
     if (clip.type === "audio" || clip.type === "adjustment" || clip.type === "caption" || (clip.type === "placeholder" && clip.accepts === "audio")) continue;
-    // Keyframes move the box with the picture, and a keyed crop cuts it. Transitions do not: they play for a moment
-    // and the box stays at rest.
+    // Keyframes move the box with the picture, a keyed crop cuts it, and a text's keyed letter spacing widens it.
+    // Transitions do not: they play for a moment and the box stays at rest.
     const t = effectiveTransform(clip, frame);
-    const rects = clipRects(doc, t === clip.transform ? clip : ({ ...clip, transform: t } as typeof clip), sizer);
+    const shown = clip.type === "text" ? textAt(clip, frame) : clip;
+    const rects = clipRects(doc, t === clip.transform ? shown : ({ ...shown, transform: t } as typeof clip), sizer);
     if (!rects) continue;
     items.push({
       clipId: clip.id,

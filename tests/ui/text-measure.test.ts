@@ -43,3 +43,26 @@ it("without a 2D context, each character is half the font size wide", async () =
   const { measure } = await freshMeasure();
   expect(measure(hi, "hello")).toBe(160);
 });
+
+it("measures as the preview draws: slanted when the text is, and with the room between its letters", async () => {
+  const set: [string, string][] = [];
+  const fake = {
+    set font(value: string) {
+      set.push(["font", value]);
+    },
+    set letterSpacing(value: string) {
+      set.push(["letterSpacing", value]);
+    },
+    measureText: (s: string) => ({ width: s.length * 10 }),
+  };
+  const { measureLine } = await import("@/components/editor/text-measure");
+  const spaced: TextClip = { ...hi, style: { ...hi.style, italic: true, letterSpacing: 0.25 } };
+  expect(measureLine(fake, spaced, '"Geist", sans-serif', "hello")).toBe(50);
+  expect(set).toEqual([["font", 'italic 700 64px "Geist", sans-serif'], ["letterSpacing", "16px"]]);
+  // A styled span is measured in its own weight and slant, with the text's spacing; a text with none says so, since
+  // the context is kept between measures.
+  set.length = 0;
+  measureLine(fake, spaced, '"Geist", sans-serif', "h", { from: 0, to: 1, fontWeight: 900, italic: false });
+  measureLine(fake, hi, '"Geist", sans-serif', "h");
+  expect(set).toEqual([["font", '900 64px "Geist", sans-serif'], ["letterSpacing", "16px"], ["font", '700 64px "Geist", sans-serif'], ["letterSpacing", "0px"]]);
+});
