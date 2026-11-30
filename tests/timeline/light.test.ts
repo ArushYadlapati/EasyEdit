@@ -188,7 +188,7 @@ describe("a light in the ops", () => {
     expect(find(undone, "l1")).toMatchObject({ blend: "normal", group: null, transitionIn: null, transitionOut: null, keyframes: { x: [], scale: [], rotation: [], opacity: [] } });
   });
 
-  it("takes no crossfade and no push, since it has nothing to blend from, and no crop, colour or volume keyframes", () => {
+  it("takes no crossfade and no push, since it has nothing to blend from, and no crop, colour, mask or volume keyframes", () => {
     const d = lit();
     refused(() => run(d, patch("l1", { transitionIn: { kind: "crossfade", frames: 10 } })), /a light takes no crossfade: it has no clip before it to blend from/);
     refused(() => run(d, patch("l1", { transitionIn: { kind: "push", frames: 10 } })), /a light takes no push: it has no clip before it to blend from/);
@@ -196,6 +196,9 @@ describe("a light in the ops", () => {
     refused(() => run(d, patch("l1", { transitionOut: { kind: "push", frames: 10 } })), /push is only an in-transition/);
     refused(() => run(d, patch("l1", { keyframes: { cropLeft: [{ at: 0, value: 0.1 }] } })), /a light takes no crop keyframes/);
     refused(() => run(d, patch("l1", { keyframes: { blur: [{ at: 0, value: 4 }] } })), /only a video or image takes blur keyframes/);
+    // A light has no mask, so none of its four can move.
+    refused(() => run(d, patch("l1", { keyframes: { maskX: [{ at: 0, value: 0.2 }] } })), /only a video, an image, a nest or an adjustment layer takes maskX keyframes/);
+    refused(() => run(d, patch("l1", { keyframes: { maskHeight: [{ at: 0, value: 0.5 }] } })), /only a video, an image, a nest or an adjustment layer takes maskHeight keyframes/);
     refused(() => run(d, patch("l1", { keyframes: { volume: [{ at: 0, value: 1 }] } })), /only a video or audio clip takes volume keyframes/);
     expect(() => prepareOps([{ op: "add_clip", trackId: "o1", clip: light("l2", 100, 30, { transitionIn: { kind: "crossfade", frames: 5 } }) as never }])).toThrow(/invalid/);
   });
