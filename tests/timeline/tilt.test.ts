@@ -141,14 +141,17 @@ group("a tilt on a clip", () => {
     refused(() => run(doc0(), [{ op: "add_clip", trackId: "v1", clip: bad }]), /"tilt" is not allowed on an audio clip/);
   });
 
-  it("get_project shows it as update_clip takes it, and says nothing for a flat clip", () => {
+  it("get_project shows it as update_clip takes it, and says nothing for a clip with none", () => {
     const d = run(doc0(), [patch("c1", { tilt: { x: 30, y: -20 } }), patch("x1", { tilt: { x: 65, y: 0, perspective: 0.8 } }), patch("s1", { tilt: { x: 0, y: 0 } })]).doc;
     expect(line(d, "c1")).toContain(' tilt={"x":30,"y":-20}');
     expect(line(d, "x1")).toContain(' tilt={"x":65,"y":0,"perspective":0.8}');
-    // Both turns 0 and no perspective of its own is flat, and so is none.
-    expect(line(d, "s1")).not.toContain("tilt");
+    // None is said for a clip with no tilt.
     expect(line(run(d, [patch("c1", { tilt: null })]).doc, "c1")).not.toContain("tilt");
     expect(describe(doc0(), { detail: true })).not.toContain("tilt");
+    // A tilt set with both turns 0 draws flat, but is not none: it is said, so what is said holds as an expect.
+    expect(line(d, "s1")).toContain(' tilt={"x":0,"y":0}');
+    const said = JSON.parse(line(d, "s1").match(/ tilt=(\{[^}]*\})/)![1]);
+    expect(find(run(d, [patch("s1", { tilt: { x: 10, y: 0 } }, { tilt: said })]).doc, "s1").tilt).toEqual({ x: 10, y: 0 });
     // A perspective with both turns 0 is said, since keyframes may turn it: it shapes them.
     expect(line(run(d, [patch("s1", { tilt: { x: 0, y: 0, perspective: 2 } })]).doc, "s1")).toContain(' tilt={"x":0,"y":0,"perspective":2}');
     // The short listing names it too.
