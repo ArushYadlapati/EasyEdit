@@ -98,8 +98,9 @@ export type Separated = { ok: true; ops: OpInput[]; clipIds: string[] } | { ok: 
 
 // Takes the sound off each selected video clip and puts it on an audio clip of its own, at the same time and from the
 // same moment of the same file, on an audio track with room (a new one when none has). The video clip goes silent; its
-// volume, fades and captions go with the sound, and its speed, keyed or not, stays the video's. hasSound says whether a file has any; without it every video counts.
-// A clip that plays backward or holds one frame has no sound to take.
+// volume, keyed or not, its fades and captions go with the sound, its clean-up, echo, reverb, width and pan are copied
+// onto it, and its speed, keyed or not, stays the video's. hasSound says whether a file has any; without it every video
+// counts. A clip that plays backward or holds one frame has no sound to take.
 export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () => string, hasSound: (assetId: string) => boolean = () => true): Separated {
   const videos = unlocked(soundClipsOf(doc, clipIds))
     .map(({ clip }) => clip)
@@ -108,6 +109,7 @@ export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () 
   const sounds = videos.map((video): MediaClip => {
     const { fadeIn = 0, fadeOut = 0 } = video;
     const ramp = speedKeys(video);
+    const loudness = isKeyframed(video, "volume") ? video.keyframes!.volume! : null;
     return {
       id: "",
       type: "audio",
@@ -121,8 +123,11 @@ export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () 
       ...(fadeIn > 0 && { fadeIn }),
       ...(fadeOut > 0 && { fadeOut }),
       ...(video.captions && { captions: true }),
-      // A speed that changes along the video changes along its sound the same way, or the two would part.
-      ...(ramp && { keyframes: { speed: structuredClone(ramp) } }),
+      ...(video.pan !== undefined && video.pan !== 0 && { pan: video.pan }),
+      ...(video.sound && { sound: structuredClone(video.sound) }),
+      // A speed that changes along the video changes along its sound the same way, or the two would part; a keyed
+      // volume moves over with the rest of its loudness.
+      ...((ramp || loudness) && { keyframes: { ...(ramp && { speed: structuredClone(ramp) }), ...(loudness && { volume: structuredClone(loudness) }) } }),
     } as MediaClip;
   });
   const placement = placeClips(doc, sounds.map((clip) => ({ clip, trackId: null })), genId);
@@ -139,6 +144,7 @@ export function separateAudioOps(doc: TimelineDoc, clipIds: string[], genId: () 
     if ((video.fadeIn ?? 0) > 0) patch.fadeIn = 0;
     if ((video.fadeOut ?? 0) > 0) patch.fadeOut = 0;
     if (video.captions) patch.captions = false;
+    if (isKeyframed(video, "volume")) patch.keyframes = { volume: [] }; // keyed volume sounds over its volume of 0
     return { op: "update_clip", clipId: video.id, patch };
   });
   return { ok: true, ops: [...placement.ops, ...silenced], clipIds: placement.clipIds };

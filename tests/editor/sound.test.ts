@@ -5,7 +5,9 @@ import { runCommand } from "@/lib/editor/run-command";
 import { ECHO_REVERB_OFF, VOLUME_STEP, echoReverbOffOps, hasEchoReverbOrWidth, hasOwnSound, isCleanedUp, muteOps, separateAudioOps, soundClipsOf, volumeStepOps } from "@/lib/editor/sound";
 import { findClip } from "@/lib/editor/store";
 import { LIMITS } from "@/lib/limits";
-import type { MediaClip, TimelineDoc } from "@/lib/timeline";
+import { fxOf, panOf, ringOf } from "@/lib/render/clip-sound";
+import { applyOps, prepareOps, type MediaClip, type TimelineDoc } from "@/lib/timeline";
+import { volumeAt } from "@/lib/timeline/keyframes";
 import { makeStore, noticesOf, sampleDoc, text, video } from "./fixtures";
 
 // The sample project (v1: c1 0-30, c2 30-60; t1: x1, x2; cap; a1) with a song m1 on a1, frames 0 to 90.
@@ -92,6 +94,35 @@ describe("separating a video's audio", () => {
         { op: "update_clip", clipId: "c2", patch: { volume: 0, group: "n2", fadeIn: 0, fadeOut: 0, captions: false } },
       ],
     });
+  });
+
+  it("takes the video's echo, reverb, width, clean-up, pan and keyed volume with its sound, so it is heard as it was", () => {
+    const keys = [{ at: 0, value: 1 }, { at: 20, value: 0.4 }];
+    const d = soundDoc((doc) => {
+      doc.tracks[0].clips[1] = video("c2", 30, 30, { assetId: "clip-b", pan: -0.5, sound: { echo: 0.6, reverb: 0.4, width: 0.8, lowCut: true }, keyframes: { volume: keys } });
+      doc.tracks[3].clips = [];
+    });
+    const before = findClip(d, "c2")!.clip as MediaClip;
+    const out = separateAudioOps(d, ["c2"], ids());
+    if (!out.ok) throw new Error(out.why);
+    const added = out.ops.find((op) => op.op === "add_clip");
+    if (added?.op !== "add_clip") throw new Error("no clip added");
+    const given = added.clip as MediaClip;
+    // Copies, so changing the sound's settings later leaves the video's as they were.
+    expect(given.sound).toEqual(before.sound);
+    expect(given.sound).not.toBe(before.sound);
+    expect(given.keyframes?.volume).toEqual(keys);
+    expect(given.keyframes?.volume).not.toBe(before.keyframes?.volume);
+    const after = applyOps(d, prepareOps(out.ops)).doc;
+    const sound = findClip(after, out.clipIds[0])!.clip;
+    const silent = findClip(after, "c2")!.clip;
+    expect(fxOf(sound)).toEqual(fxOf(before));
+    expect(ringOf(sound)).toBe(ringOf(before));
+    expect(panOf(sound)).toBe(-0.5);
+    for (const frame of [30, 40, 50, 59]) {
+      expect(volumeAt(sound, frame)).toBe(volumeAt(before, frame));
+      expect(volumeAt(silent, frame)).toBe(0); // its keys went with the sound, or it would go on sounding
+    }
   });
 
   it("makes a new audio track when none has room there", () => {
