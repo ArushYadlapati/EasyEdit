@@ -1,7 +1,7 @@
 import { fxOf } from "@/lib/render/clip-sound";
 import { isGraded } from "@/lib/editor/grade";
 import { CROP_PROPS } from "@/lib/timeline/keyframes";
-import { LIGHT_DEFAULTS, STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
+import { CAMERA_PROPS, LIGHT_DEFAULTS, STYLE_KEYS, TONE_KEYS, isCropped, isStyled, isToned, lookOf, slotOf, type Clip, type KeyframeProp } from "@/lib/timeline";
 import { hasOwnColors } from "./lights";
 
 // The inspector's sections for one clip: which come first, which are open until a person says otherwise, and the
@@ -14,6 +14,7 @@ export type SectionId =
   | "nest"
   | "adjustment"
   | "light"
+  | "camera"
   | "position"
   | "timing"
   | "speed"
@@ -44,7 +45,7 @@ export const SECTION_ORDER: Readonly<Record<ClipKind, readonly SectionId[]>> = {
   adjustment: ["adjustment", "color", "timing", "stylize", "mask"],
   caption: ["lines", "timing"], // a caption clip has its own short inspector: its lines, the captions' style, then Timing
   light: ["light", "position", "timing", "blend"],
-  camera: ["timing"], // its move is its keyframes, which the Effects tab lists and edits
+  camera: ["camera", "timing"], // where it looks, its zoom, roll and shake, with their keyframes
 };
 
 // The two or three sections open the first time a kind of clip is selected.
@@ -59,7 +60,7 @@ export const OPEN_BY_DEFAULT: Readonly<Record<ClipKind, readonly SectionId[]>> =
   adjustment: ["adjustment", "color", "timing"],
   caption: ["lines", "timing"],
   light: ["light", "position", "timing"],
-  camera: ["timing"],
+  camera: ["camera", "timing"],
 };
 
 export const FOLDS_KEY = "easyedit-inspector-folds";
@@ -159,6 +160,7 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add(t.rotation !== 0, "Rotation");
       add(t.opacity !== 1, "Opacity");
       add("motionBlur" in clip && (clip.motionBlur ?? 0) > 0, "Motion blur");
+      add("depth" in clip && clip.depth !== undefined && clip.depth !== 1, "Depth");
       add(keyed(clip, ["x", "y", "scale", "rotation", "opacity"]), "Keyframes");
       break;
     case "crop":
@@ -195,6 +197,15 @@ export function sectionChanges(clip: Clip, id: SectionId): string[] {
       add((clip.density ?? LIGHT_DEFAULTS.density) !== LIGHT_DEFAULTS.density, "Amount");
       add((clip.speed ?? LIGHT_DEFAULTS.speed) !== LIGHT_DEFAULTS.speed, "Speed");
       add((clip.angle ?? LIGHT_DEFAULTS.angle) !== LIGHT_DEFAULTS.angle, "Direction");
+      break;
+    case "camera":
+      // A camera's place is its move: where it looks, how close it is, its roll and its shake all change the picture.
+      if (clip.type !== "camera") break;
+      add(t.x !== 0.5 || t.y !== 0.5, "Look at");
+      add(t.scale !== 1, "Zoom");
+      add(t.rotation !== 0, "Roll");
+      add(!!clip.shake && clip.shake.amount > 0, "Shake");
+      add(keyed(clip, CAMERA_PROPS), "Keyframes");
       break;
     case "sound":
       if (clip.type !== "video" && clip.type !== "audio") break;

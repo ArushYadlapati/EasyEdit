@@ -240,6 +240,8 @@ const PANEL_FEATURES: PanelFeature[] = [
   inspect("multicam", "Multicam", ["angles", "angle", "camera", "cameras", "switch", "sync"]),
   { id: "transitions", label: "Transitions", group: "Effects", side: "right", tab: "effects", keywords: ["fade", "dissolve", "wipe", "iris", "push", "slide", "dip", "cross", "spin", "flash", "custom", "ease", "easing"], needsClip: true },
   { id: "keyframes", label: "Keyframes", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "motion", "ease", "easing"], needsClip: true },
+  // After the transitions, so a push is still found as one first; a push in is the camera's.
+  inspect("camera", "Camera", ["parallax", "pan", "push in", "pull back", "zoom", "roll", "shake", "handheld", "look at", "depth", "dolly", "2.5d"]),
   { id: "text-animation", label: "Text animation", group: "Effects", side: "right", tab: "effects", keywords: ["animate", "animation", "typewriter", "pop", "words", "title"], needsClip: true },
   { id: "comments", label: "Comments", group: "Review", side: "right", tab: "review", names: ["comment"], keywords: ["feedback", "notes", "note", "review", "approve", "reply"] },
   { id: "versions", label: "Versions", group: "Review", side: "right", tab: "review", names: ["version"], keywords: ["history", "restore", "snapshot", "save point", "backup", "earlier", "review"] },

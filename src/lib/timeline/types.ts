@@ -396,7 +396,8 @@ const MotionBlur = z.number().min(0).max(1);
 // put while the shot moves, as a title laid over a camera move does. 2 is twice as near, moving twice as far as the
 // camera pans. Any depth above 0 rolls fully with the camera. Video, image, text, shape, nest and light clips take it
 // (checked in the ops).
-const Depth = z.number().min(0).max(2);
+export const DEPTH_RANGE = { min: 0, max: 2 } as const;
+const Depth = z.number().min(DEPTH_RANGE.min).max(DEPTH_RANGE.max);
 
 const ClipBase = {
   id: z.string().min(1),

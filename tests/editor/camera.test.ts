@@ -12,8 +12,7 @@ import { findClip } from "@/lib/editor/store";
 import { DEFAULT_TRANSFORM, applyOps, prepareOps, type CameraClip, type Clip, type NestClip, type TimelineDoc } from "@/lib/timeline";
 import { makeStore, sampleDoc } from "./fixtures";
 
-// What the editor's own logic makes of a camera clip as it stands, before the editor has a Camera section of its own:
-// the tables and switches that list the kinds of clip.
+// What the editor's own logic makes of a camera clip: the tables and switches that list the kinds of clip.
 
 const camera = (extra: Partial<CameraClip> = {}): Clip => ({ id: "k1", type: "camera", start: 0, duration: 60, transform: { ...DEFAULT_TRANSFORM }, ...extra });
 // The sample project with an overlay track o1 over its video track, and a camera on it: v1, o1 [k1 0-60], t1, cap, a1.
@@ -28,9 +27,9 @@ it("a camera has no box on the frame, so the board neither outlines nor picks it
   expect(canvasItems(d, 10, SIZER).map((item) => item.clipId)).toEqual(["c1", "x1"]);
 });
 
-it("the inspector shows a camera its timing", () => {
-  expect(SECTION_ORDER.camera).toEqual(["timing"]);
-  expect(OPEN_BY_DEFAULT.camera).toEqual(["timing"]);
+it("the inspector shows a camera its own section, then its timing", () => {
+  expect(SECTION_ORDER.camera).toEqual(["camera", "timing"]);
+  expect(OPEN_BY_DEFAULT.camera).toEqual(["camera", "timing"]);
 });
 
 it("a camera is never cropped", () => {

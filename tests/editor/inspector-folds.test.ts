@@ -10,12 +10,6 @@ it("opens two or three sections for each kind of clip, all of them sections that
       expect(SECTION_ORDER.caption).toEqual(["lines", "timing"]);
       continue;
     }
-    // A camera has its timing alone: its move is its keyframes, in the Effects tab.
-    if (kind === "camera") {
-      expect(open).toEqual(["timing"]);
-      expect(SECTION_ORDER.camera).toEqual(["timing"]);
-      continue;
-    }
     expect(open.length, kind).toBeGreaterThanOrEqual(2);
     expect(open.length, kind).toBeLessThanOrEqual(3);
     for (const id of open) expect(SECTION_ORDER[kind as keyof typeof SECTION_ORDER], `${kind}.${id}`).toContain(id);
